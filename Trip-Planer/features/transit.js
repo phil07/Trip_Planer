@@ -127,7 +127,7 @@
         // Abflughafen/Abfahrtsort: reines Kürzel ("NRT") lesbar machen ("Tokyo Narita (NRT)")
         const from = t.from ? (window.bookingRead?.airportLabel && /^[A-Z]{3}$/.test(t.from) ? window.bookingRead.airportLabel(t.from) : t.from) : '';
         return [t.train, from, t.dep ? `ab ${t.dep} Uhr` : '', t.arr ? `an ${t.arr} Uhr` : '', t.terminal ? `Terminal ${t.terminal}` : '',
-            t.gate ? `${gateLbl} ${t.gate}` : '', t.seat ? `Sitz ${t.seat}` : ''].filter(Boolean);
+            t.gate ? `${gateLbl} ${t.gate}` : '', t.seat ? (/^Nr\.\s/.test(t.seat) ? t.seat : `Sitz ${t.seat}`) : ''].filter(Boolean);
     }
     function connectionHtml(t) {
         if (!t) return '';

@@ -173,3 +173,23 @@ test('Abflughafen: aus Klammer-Kürzel bzw. eigener Zeile, Ankunftsort zählt ni
     assert.equal(br.mergeTransit({ train: 'GK 513', dep: '15:25' }, null, { from: 'Tokyo, Japan (NRT-Narita Intl.)' }).value.from, 'Tokyo Narita (NRT)');
     assert.equal(br.mergeTransit(null, { train: 'LH 716', from: 'FRA' }, null).value.from, 'Frankfurt am Main (FRA)');
 });
+
+test('Mietwagen: Abholort, Abholzeit, Fahrzeug, Buchungsnummer und Rückgabe (auch mit Zeilenumbrüchen)', () => {
+    const br = ctx.window.bookingRead;
+    const mail = 'Ihre Reservierung:\nReservierungsnummer: W8350993\nZeitpunkt und Datum der Annahme: 2026-11-29\n14:29:32\n'
+        + 'Abholort: Mietstandort Hakata Eki Chikushi-guchi\nRückgabeort: Miyazaki Tachibana-dori\nVermietungsstandort\n'
+        + 'Fahrzeugklasse: EA CLASS Kampagne Begrenzt\nNichtraucher-Ökoauto (Ökoauto &\nElektrofahrzeug)\n'
+        + 'Mietzeitraum: Montag, 30. November 2026, 9:30\nUhr - Freitag, 4. Dezember 2026, 19:00 Uhr\nPassagiere: 2 Erwachsene, 0 Kinder';
+    const t = br.extractTransit(mail);
+    assert.equal(t.kind, 'rental');
+    assert.equal(t.train, 'EA CLASS Kampagne Begrenzt Nichtraucher-Ökoauto');
+    assert.equal(t.dep, '09:30');
+    assert.equal(t.from, 'Mietstandort Hakata Eki Chikushi-guchi');
+    assert.equal(t.seat, 'Nr. W8350993');
+    assert.equal(t.note, 'Rückgabe: Miyazaki Tachibana-dori Vermietungsstandort, Freitag, 4. Dezember 2026, 19:00 Uhr');
+    // Englische Bestätigung
+    const en = br.extractTransit('Reservation number: ABC123\nPick-up location: Naha Airport\nPick-up date: 12/05/2026 10:00\nReturn location: Naha Airport\nVehicle class: Compact');
+    assert.equal(en.kind, 'rental'); assert.equal(en.from, 'Naha Airport'); assert.equal(en.dep, '10:00'); assert.equal(en.train, 'Compact');
+    // Hotel- oder Flugtext wird nicht als Mietwagen gelesen
+    assert.notEqual((br.extractTransit('Flugnummer LH716\nAbflug 10:15') || {}).kind, 'rental');
+});

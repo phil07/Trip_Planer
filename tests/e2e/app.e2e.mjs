@@ -1341,3 +1341,26 @@ t('Tagesplan: Reihenfolge optimieren (Wechseltag, eigene Punkte werden verortet,
     assert.ok(ok);
     assert.deepEqual(errors, []);
 });
+
+t('Mietwagen-Bestätigung: Prüfdialog mit Mietwagen-Feldern, Notiz zur Rückgabe, Anzeige ohne „Sitz“', async () => {
+    await open();
+    await go('view-places', 'Stationen');
+    const id = await page.evaluate(() => { places[2].transit = null; places[2].transport = ''; saveData(); return places[2].id; });
+    const mail = 'Reservierungsnummer: W8350993\nAbholort: Mietstandort Hakata Eki Chikushi-guchi\nRückgabeort: Miyazaki Tachibana-dori\nFahrzeugklasse: EA CLASS Ökoauto (Elektro)\nMietzeitraum: Montag, 30. November 2026, 9:30 Uhr - Freitag, 4. Dezember 2026, 19:00 Uhr';
+    const run = page.evaluate(([id, mail]) => window.bookingRead.applyTransit('leg:' + id, mail, null, false), [id, mail]);
+    const review = page.locator('#modal-booking-review');
+    await review.locator('[data-br="ok"]').waitFor({ timeout: 10000 });
+    assert.match(await review.locator('h3').innerText(), /Mietwagen übernehmen/);
+    assert.equal(await page.locator('label[for="br-from"]').innerText(), 'Abholort');
+    assert.equal(await review.locator('#br-dep').inputValue(), '09:30');
+    await review.locator('[data-br="ok"]').click();
+    await run;
+    const r = await page.evaluate(id => { const p = places.find(x => x.id === id); return { t: p.transit, mode: p.transport }; }, id);
+    assert.equal(r.t.train, 'EA CLASS Ökoauto'); assert.equal(r.t.from, 'Mietstandort Hakata Eki Chikushi-guchi');
+    assert.equal(r.t.seat, 'Nr. W8350993'); assert.match(r.t.note, /^Rückgabe: Miyazaki Tachibana-dori, Freitag/);
+    assert.equal(r.mode, 'Mietwagen');
+    const legText = await page.locator('#placesList .transit-leg', { hasText: 'Weiter nach Osaka' }).innerText();
+    assert.match(legText, /ab 09:30 Uhr · Nr\. W8350993/);
+    assert.doesNotMatch(legText, /Sitz Nr\./);
+    assert.deepEqual(errors, []);
+});

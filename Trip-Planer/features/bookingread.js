@@ -147,8 +147,48 @@
         }
         return out;
     }
+    // ─── Mietwagen ─────────────────────────────────────────────────────────
+    // Bestätigungen von Autovermietungen (Toyota, Times, Nippon, Europcar …) haben feste Beschriftungen:
+    // Abholort, Mietzeitraum/Abholung, Fahrzeugklasse, Reservierungsnummer, Rückgabeort.
+    const RENTAL_RE = /\b(abholort|abholstation|mietzeitraum|mietbeginn|fahrzeugklasse|rückgabeort|pick[- ]?up (location|station|date|time)|rental period|vehicle class|car class|return location|drop[- ]?off)\b/i;
+    // Wert hinter einer Beschriftung; umbrochene Folgezeilen ohne eigene Beschriftung gehören dazu
+    // ("Mietzeitraum: Montag, 30. November 2026, 9:30" + "Uhr - Freitag, 4. Dezember 2026, 19:00 Uhr").
+    const IS_LABEL = /^[^:：]{2,40}[:：](\s|$)/;
+    const labeled = (lines, re) => {
+        const head = new RegExp(`^\\s*(?:${re.source})\\s*[:：]\\s*(.+)$`, 'i');
+        for (let i = 0; i < lines.length; i++) {
+            const m = head.exec(lines[i]);
+            if (!m) continue;
+            let v = m[m.length - 1].trim();
+            for (let k = 1; k <= 2 && lines[i + k] && !IS_LABEL.test(lines[i + k]) && !/^[-–=_]{4,}/.test(lines[i + k]); k++) v += ' ' + lines[i + k];
+            return v.trim();
+        }
+        return '';
+    };
+    function extractRental(lines) {
+        if (lines.filter(l => RENTAL_RE.test(l)).length < 2) return null;
+        const from = labeled(lines, /abholort|abholstation|abholung(?:sort)?|pick[- ]?up(?: location| station)?/);
+        const back = labeled(lines, /rückgabeort|rückgabestation|rückgabe|return(?: location| station)?|drop[- ]?off(?: location)?/);
+        const period = labeled(lines, /mietzeitraum|mietdauer|rental period|zeitraum/);
+        const pickTime = labeled(lines, /abholung(?:szeit| am)?|abholdatum|mietbeginn|pick[- ]?up(?: date| time)?/);
+        const car = labeled(lines, /fahrzeugklasse|fahrzeug|fahrzeugtyp|vehicle(?: class)?|car class|car type/);
+        const resNo = labeled(lines, /reservierungsnummer|reservierungsnr\.?|buchungsnummer|buchungsnr\.?|reservation (?:number|no\.?)|booking (?:number|no\.?)|confirmation (?:number|no\.?)/);
+        // Zeit: erste Uhrzeit im Mietzeitraum bzw. bei der Abholung ("9:30 Uhr", "09.30")
+        const T = new RegExp(`(?:^|[^\\d])${TIME}(?!\\d)`, 'g');
+        const times = str => [...String(str || '').matchAll(T)].map(m => normTime(m[1]));
+        const periodParts = period.split(/\s+[-–]\s+|\s+bis\s+|\s+to\s+/i);
+        const dep = times(periodParts[0])[0] || times(pickTime)[0] || '';
+        const backWhen = periodParts.length > 1 ? periodParts.slice(1).join(' ').replace(/\s*Uhr\b/i, ' Uhr').trim() : '';
+        const shortCar = car.split(/\s*\(/)[0].trim().slice(0, 60);
+        const note = back ? `Rückgabe: ${back}${backWhen ? `, ${backWhen}` : ''}`.slice(0, 200) : '';
+        if (!from && !dep && !shortCar) return null;
+        return { kind: 'rental', train: shortCar || 'Mietwagen', dep, arr: '', from: from.slice(0, 60), terminal: '', gate: '',
+            seat: resNo ? `Nr. ${resNo}`.slice(0, 40) : '', note };
+    }
     function extractTransit(text) {
         const lines = String(text || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        const rental = extractRental(lines);
+        if (rental) return rental;
         lines.push(...tableLines(lines));
         let train = '';
         for (const l of lines) {
@@ -478,7 +518,7 @@
     // Ergebnisse zusammenführen: Barcode ist verlässlich (Flugnummer, Sitz), die Regeln danach,
     // die KI füllt nur, was noch fehlt. sources merkt sich, woher etwas kam (für den Prüfdialog).
     function mergeTransit(rules, codeInfo, ai) {
-        const out = { train: '', dep: '', arr: '', terminal: '', gate: '', seat: '', from: '', to: '', date: '' };
+        const out = { train: '', dep: '', arr: '', terminal: '', gate: '', seat: '', from: '', to: '', date: '', note: '', kind: '' };
         const sources = new Set();
         const take = (src, label) => {
             if (!src) return;
@@ -494,7 +534,8 @@
         take(ai, 'KI');
         if (!/^\d{2}:\d{2}$/.test(out.dep)) out.dep = '';
         if (!/^\d{2}:\d{2}$/.test(out.arr)) out.arr = '';
-        if (/^[A-Z]{3}$/.test(out.from)) out.from = airportLabel(out.from);
+        if (out.kind === 'rental') { /* Abholort bleibt, wie er ist */ }
+        else if (/^[A-Z]{3}$/.test(out.from)) out.from = airportLabel(out.from);
         // KI liefert gern "Tokyo, Japan (NRT-Narita Intl.)": auf Kürzel zurückführen
         else { const c = /\(([A-Z]{3})(?=[\s)\-–,])/.exec(out.from); if (c && AIRPORTS[c[1]]) out.from = airportLabel(c[1]); }
         out.from = out.from.slice(0, 60);
@@ -517,11 +558,16 @@
             const dateTxt = value.date ? value.date.split('-').reverse().join('.') : '';
             const meta = [route, dateTxt].filter(Boolean).join(' · ');
             const replaced = kind === 'hotel' ? current?.hotel : [current?.train, current?.dep].filter(Boolean).join(' · ');
-            dlg.innerHTML = `<h3 id="bookingReviewTitle">${kind === 'hotel' ? 'Unterkunft übernehmen?' : 'Verbindung übernehmen?'}</h3>
+            dlg.innerHTML = `<h3 id="bookingReviewTitle">${kind === 'hotel' ? 'Unterkunft übernehmen?' : value.kind === 'rental' ? 'Mietwagen übernehmen?' : 'Verbindung übernehmen?'}</h3>
                 <div class="dialog-body">
                     <p class="form-hint">Gelesen aus: ${esc(sources.join(', ') || 'Text')}${meta ? ` · ${esc(meta)}` : ''}. Bitte kurz prüfen.</p>
                     ${replaced ? `<p class="form-hint">Ersetzt: ${esc(replaced)}</p>` : ''}
-                    ${kind === 'hotel' ? field('br-hotel', 'Unterkunft', value.hotel, 'maxlength="80"') : `
+                    ${kind === 'hotel' ? field('br-hotel', 'Unterkunft', value.hotel, 'maxlength="80"') : value.kind === 'rental' ? `
+                    ${field('br-train', 'Fahrzeug', value.train, 'maxlength="60"')}
+                    ${field('br-from', 'Abholort', value.from, 'maxlength="60"')}
+                    ${field('br-dep', 'Abholzeit', value.dep, 'type="time"')}
+                    ${field('br-seat', 'Buchungsnr.', value.seat, 'maxlength="40"')}
+                    ${field('br-note', 'Notiz', value.note, 'maxlength="200"')}` : `
                     ${field('br-train', 'Flug / Zug', value.train, 'maxlength="60"')}
                     ${field('br-from', 'Abflughafen / Abfahrt von', value.from, 'maxlength="60" placeholder="z. B. Tokyo Narita (NRT)"')}
                     <div class="input-row">
@@ -542,7 +588,8 @@
             dlg.querySelector('[data-br="ok"]').onclick = () => {
                 const v = id => (dlg.querySelector('#' + id)?.value || '').trim();
                 result = kind === 'hotel' ? { hotel: v('br-hotel') }
-                    : { train: v('br-train'), dep: v('br-dep'), arr: v('br-arr'), from: v('br-from'), terminal: v('br-terminal'), gate: v('br-gate'), seat: v('br-seat') };
+                    : Object.assign({}, value, { train: v('br-train'), dep: v('br-dep'), arr: v('br-arr'), from: v('br-from'),
+                        terminal: v('br-terminal'), gate: v('br-gate'), seat: v('br-seat') }, dlg.querySelector('#br-note') ? { note: v('br-note') } : {});
                 dlg.close();
             };
             dlg.querySelector('[data-br="cancel"]').onclick = () => dlg.close();
@@ -594,6 +641,12 @@
         const p = places.find(x => Number(x.id) === Number(ref.slice(4)));
         return p ? { get: () => p.transit || null, set: v => { p.transit = v; } } : null;
     }
+    // Mietwagen-Bestätigung an einer Verbindung ohne gewähltes Verkehrsmittel: „Mietwagen“ eintragen
+    function setRentalMode(ref) {
+        const unset = v => !v || /^ausstehend$/i.test(String(v).trim());
+        const m = /^leg:(-?\d+(?:\.\d+)?)$/.exec(ref || '');
+        if (m) { const p = places.find(x => Number(x.id) === Number(m[1])); if (p && unset(p.transport)) p.transport = 'Mietwagen'; }
+    }
     async function applyTransit(ref, text, codeInfo, toast, quiet) {
         const rules = extractTransit(text);
         let merged = mergeTransit(rules, codeInfo, null);
@@ -605,7 +658,7 @@
         }
         const slot = transitSlot(ref);
         if (!slot) return true;
-        if (!merged) { toast('Keine Zug- oder Flugdaten gefunden – bitte selbst eintragen'); return true; }
+        if (!merged) { toast('Keine Zug-, Flug- oder Mietwagendaten gefunden – bitte selbst eintragen'); return true; }
         const cur = slot.get();
         let pick = merged.value;
         if (quiet) {
@@ -626,11 +679,12 @@
             if (!ok) return true;
             pick = ok;
         }
-        const value = normTransit({ note: cur?.note || '', train: pick.train, dep: /^\d{2}:\d{2}$/.test(pick.dep) ? pick.dep : '',
+        const value = normTransit({ note: pick.note || cur?.note || '', train: pick.train, dep: /^\d{2}:\d{2}$/.test(pick.dep) ? pick.dep : '',
             arr: /^\d{2}:\d{2}$/.test(pick.arr || '') ? pick.arr : '', from: pick.from || '',
             terminal: pick.terminal || '', gate: pick.gate || '', seat: pick.seat || '' });
         if (!value) return true;
         slot.set(value);
+        if (pick.kind === 'rental') setRentalMode(ref);
         saveData();
         const found = [value.train, value.from && `ab ${value.from}`, value.dep && `Abfahrt ${value.dep}`, value.arr && `Ankunft ${value.arr}`, value.terminal && `Terminal ${value.terminal}`,
             value.gate && `Gate ${value.gate}`, value.seat && `Sitz ${value.seat}`].filter(Boolean).join(' · ');
@@ -646,7 +700,7 @@
     }
     // Einmalig nach dem Update: alle schon vorhandenen Bestätigungen auslesen.
     // Erledigte IDs stehen in tp_booking_scanned; gelesen wird nur, was dort noch fehlt.
-    const SCANNED_KEY = 'tp_booking_scanned', RESCAN_KEY = 'tp_booking_rescan_v4';
+    const SCANNED_KEY = 'tp_booking_scanned', RESCAN_KEY = 'tp_booking_rescan_v5';
     function scannedIds() { try { return new Set(JSON.parse(localStorage.getItem(SCANNED_KEY) || '[]')); } catch (e) { return new Set(); } }
     async function scanExisting() {
         const api = window.documentsFeature?.sync;
