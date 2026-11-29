@@ -99,7 +99,9 @@
             info.est.dist = info.est.dist ?? info.km * 1.25;
             info.est.gm = info.est.gm || 'transit';
         }
-        const where = (pt, p, name) => pt ? `${pt.lat},${pt.lng}` : [p.hotel, name].filter(Boolean).join(', ');
+        // Ziel/Start der Route: Hotel-Koordinaten, sonst der Hotelname (Google Maps findet das Hotel),
+        // erst ohne Hotel die Stationsmitte – sonst endet die Route irgendwo in der Stadt bzw. Region.
+        const where = (pt, p, name) => pt?.hotel ? `${pt.lat},${pt.lng}` : p.hotel ? `${p.hotel}, ${name}` : pt ? `${pt.lat},${pt.lng}` : name;
         info.gmaps = 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(where(a, from, fromName)) +
             '&destination=' + encodeURIComponent(where(b, to, toName)) + '&travelmode=' + (info.est ? info.est.gm : 'transit');
         info.japan = (a && b) ? isJapan(a) && isJapan(b) : (typeof tripCountry !== 'string' || !tripCountry || /japan/i.test(tripCountry));
@@ -140,7 +142,7 @@
     // Gemeinsamer Inhalt für Stationsliste und Tagesplan.
     function bodyHtml(info, idx) {
         const basis = info.km == null ? 'Ohne Koordinaten – Google Maps sucht nach den Namen.'
-            : `${info.a.hotel ? 'Hotel' : 'Stationsmitte'} → ${info.b.hotel ? 'Hotel' : 'Stationsmitte'} · Luftlinie ${esc(fmtKm(info.km))} · geschätzt per ${esc(info.est.mode)}${info.est.note ? ` (${esc(info.est.note)})` : ''}${info.km > 900 && info.est.mode !== 'Flug' ? ' · Flug ist ggf. schneller' : ''}. Nur ein grober Richtwert.`;
+            : `${info.a.hotel || info.from.hotel ? 'Hotel' : 'Stationsmitte'} → ${info.b.hotel || info.to.hotel ? 'Hotel' : 'Stationsmitte'} · Luftlinie ${esc(fmtKm(info.km))} · geschätzt per ${esc(info.est.mode)}${info.est.note ? ` (${esc(info.est.note)})` : ''}${info.km > 900 && info.est.mode !== 'Flug' ? ' · Flug ist ggf. schneller' : ''}. Nur ein grober Richtwert.`;
         const t = info.to.transit;
         // Ebene 1: gebuchte Verbindung, ein Knopf für Transport und Buchung, Anhänge.
         // Ebene 2 („Routen und Richtwert“): Karten-Links und die Erklärung der Schätzung.

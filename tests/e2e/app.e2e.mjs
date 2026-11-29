@@ -1432,3 +1432,28 @@ t('Prüfdialog: fehlende Angaben als „nicht gefunden“; Hotel übernimmt Chec
     await page.waitForFunction(() => places[0].checkout === '10:00' && places[0].hotel === 'Hotel Gracery Shinjuku', null, { timeout: 10000 });
     assert.deepEqual(errors, []);
 });
+
+t('Standorte: Stadt statt Präfektur; Etappen-Route endet am Hotel (Name), nicht an der Stationsmitte', async () => {
+    await open();
+    const nomi = [
+        { lat: '32.6450475', lon: '130.6341345', addresstype: 'province', display_name: '熊本県, 日本', name: '熊本県' },
+        { lat: '32.8033909', lon: '130.7082737', addresstype: 'city', display_name: '熊本市, 熊本県, 日本', name: '熊本市' }];
+    await page.route(/nominatim\.openstreetmap\.org\/search/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(nomi) }));
+    const r = await page.evaluate(async () => {
+        const pick = pickSettlement([{ lat: '32.64', lon: '130.63', addresstype: 'province' }, { lat: '32.80', lon: '130.70', addresstype: 'city' }]);
+        // Station liegt auf dem Präfektur-Mittelpunkt → wird auf die Stadt korrigiert
+        places[2].name = 'Kumamoto'; places[2].lat = 32.6450475; places[2].lng = 130.6341345;
+        localStorage.removeItem('tp_geofix_v1');
+        await fixRegionStations();
+        // Route der Etappe: Hotel ohne Koordinaten → Hotelname als Ziel
+        places[2].hotel = 'Kumamoto Hotel Castle'; places[2].hotelLat = null; places[2].hotelLng = null;
+        const info = window.transit.legInfo(1);
+        return { pick, lat: places[2].lat, again: (await fixRegionStations(), places[2].lat), gmaps: decodeURIComponent(info.gmaps) };
+    });
+    assert.equal(r.pick.lat, 32.8);
+    assert.equal(r.lat, 32.8033909);
+    assert.equal(r.again, 32.8033909);
+    assert.match(r.gmaps, /destination=Kumamoto Hotel Castle, Kumamoto/);
+    assert.match(r.gmaps, /origin=35\.0094,135\.76/); // Hotel Kyoto mit Koordinaten
+    assert.deepEqual(errors, []);
+});

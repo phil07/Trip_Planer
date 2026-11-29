@@ -5145,6 +5145,9 @@ async function searchPlace() {
         const d = await (await nominatimFetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}`)).json();
         box.innerHTML = '';
         if (!d.length) { box.innerHTML = '<p style="padding:8px">Nichts gefunden.</p>'; return; }
+        // Städte/Orte zuerst, Präfekturen/Regionen danach (sonst landet die Station im Nirgendwo)
+        const rank = r => SETTLEMENT_TYPES.includes(r.addresstype || r.type) ? 0 : REGION_TYPES.includes(r.addresstype || r.type) ? 2 : 1;
+        d.sort((a, b) => rank(a) - rank(b));
         d.slice(0,4).forEach(item => {
             const div = document.createElement('div'); div.className = 'search-item'; div.innerText = item.display_name;
             div.onclick = () => { document.getElementById('p-name').value = item.name||item.display_name.split(',')[0]; document.getElementById('p-lat').value = item.lat; document.getElementById('p-lng').value = item.lon; box.innerHTML = '<span style="color:green;font-weight:bold;padding:8px;display:block">✓ Übernommen</span>'; };
@@ -5501,16 +5504,57 @@ async function aiSuggestStops(country, totalNights, wishes, maxStops, current) {
 // Geokodiert einen von der KI genannten Ortsnamen via Nominatim (gleiche Quelle
 // wie die manuelle Ortssuche) – die KI selbst liefert keine verlässlichen
 // Koordinaten, nur Namen.
+// Ortssuche liefert für „Kumamoto, Japan“ zuerst die Präfektur (Mittelpunkt irgendwo auf dem Land),
+// erst danach die Stadt. Für Stationen zählt der Ort selbst: Städte/Orte vor Regionen.
+const SETTLEMENT_TYPES = ['city', 'town', 'village', 'municipality', 'city_district', 'borough', 'suburb', 'quarter', 'hamlet', 'neighbourhood'];
+const REGION_TYPES = ['province', 'state', 'region', 'county', 'country', 'state_district'];
+function pickSettlement(results) {
+    const list = (Array.isArray(results) ? results : []).filter(r => Number.isFinite(parseFloat(r?.lat)));
+    const hit = list.find(r => SETTLEMENT_TYPES.includes(r.addresstype || r.type)) || list.find(r => !REGION_TYPES.includes(r.addresstype || r.type)) || list[0];
+    return hit ? { lat: parseFloat(hit.lat), lng: parseFloat(hit.lon), type: hit.addresstype || hit.type || '' } : null;
+}
 async function geocodeCity(name, country, region) {
     try {
         const parts = [name, region, country].filter(Boolean);
         const q = encodeURIComponent(parts.join(', '));
-        const res = await nominatimFetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`, 12000);
-        const d = await res.json();
-        if (d?.[0]) return { lat: parseFloat(d[0].lat), lng: parseFloat(d[0].lon) };
+        const res = await nominatimFetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${q}`, 12000);
+        const hit = pickSettlement(await res.json());
+        if (hit) return { lat: hit.lat, lng: hit.lng };
     } catch (e) { /* Fallback unten; Netzwerkfehler loggt der Fetch-Helper */ }
     return null;
 }
+// Einmalige Korrektur gespeicherter Stationen, die versehentlich auf dem Mittelpunkt einer
+// Präfektur/Region liegen (z. B. Kumamoto → Präfektur statt Stadt). Geändert wird nur, wenn der
+// gespeicherte Punkt genau auf so einem Regionstreffer liegt und es die Stadt gleichen Namens gibt.
+const GEOFIX_KEY = 'tp_geofix_v1';
+async function fixRegionStations() {
+    if (navigator.onLine === false || !places.length) return;
+    let done;
+    try { done = new Set(JSON.parse(localStorage.getItem(GEOFIX_KEY) || '[]')); } catch (e) { done = new Set(); }
+    const fixed = [];
+    for (const p of places.slice()) {
+        const key = `${p.id}|${clean(p.name)}`;
+        if (done.has(key) || p.lat == null || p.lng == null) continue;
+        try {
+            const q = encodeURIComponent([clean(p.name), tripCountry].filter(Boolean).join(', '));
+            const res = await nominatimFetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${q}`, 12000);
+            if (!res || !res.ok) continue;
+            const list = await res.json();
+            const region = list.find(r => REGION_TYPES.includes(r.addresstype || r.type) && distanceKm(p.lat, p.lng, +r.lat, +r.lon) < 2);
+            const town = pickSettlement(list);
+            if (region && town && SETTLEMENT_TYPES.includes(town.type) && distanceKm(p.lat, p.lng, town.lat, town.lng) > 3) {
+                p.lat = town.lat; p.lng = town.lng; fixed.push(clean(p.name));
+            }
+            done.add(key);
+        } catch (e) { /* nächstes Mal erneut */ }
+    }
+    try { localStorage.setItem(GEOFIX_KEY, JSON.stringify([...done].slice(-300))); } catch (e) {}
+    if (fixed.length) {
+        saveData();
+        showToast(`Standort korrigiert: ${fixed.join(', ')} (lag auf der Region statt auf der Stadt)`, 6000);
+    }
+}
+setTimeout(() => { fixRegionStations().catch(e => console.warn('Stations-Standorte prüfen:', e)); }, 8000);
 // Ladeindikator während der KI-Abfrage: Spinner im Button, Button/Abbrechen
 // deaktiviert, Antwort-Chips gesperrt (kein Ändern der Antworten mitten in der
 // laufenden Anfrage) und Hinweistext mit eigenem Spinner.
