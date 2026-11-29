@@ -1359,7 +1359,11 @@ t('Mietwagen-Bestätigung: Prüfdialog mit Mietwagen-Feldern, Notiz zur Rückgab
     assert.equal(r.t.train, 'EA CLASS Ökoauto'); assert.equal(r.t.from, 'Mietstandort Hakata Eki Chikushi-guchi');
     assert.equal(r.t.seat, 'Nr. W8350993'); assert.match(r.t.note, /^Rückgabe: Miyazaki Tachibana-dori, Freitag/);
     assert.equal(r.mode, 'Mietwagen');
-    const legText = await page.locator('#placesList .transit-leg', { hasText: 'Weiter nach Osaka' }).innerText();
+    const leg = page.locator('#placesList .transit-leg', { hasText: 'Weiter nach Osaka' });
+    // Eingeklappt: erst Verkehrsmittel, Entfernung und Dauer, dann kurz Fahrzeug und Abholzeit
+    assert.match(await leg.locator(':scope > summary').innerText(), /Mietwagen · ca\. \d+ km · ca\. [^·]+ · EA CLASS Ökoauto · ab 09:30/);
+    await leg.locator(':scope > summary').click();
+    const legText = await leg.innerText();
     assert.match(legText, /ab 09:30 Uhr · Nr\. W8350993/);
     assert.doesNotMatch(legText, /Sitz Nr\./);
     assert.deepEqual(errors, []);
@@ -1455,5 +1459,17 @@ t('Standorte: Stadt statt Präfektur; Etappen-Route endet am Hotel (Name), nicht
     assert.equal(r.again, 32.8033909);
     assert.match(r.gmaps, /destination=Kumamoto Hotel Castle, Kumamoto/);
     assert.match(r.gmaps, /origin=35\.0094,135\.76/); // Hotel Kyoto mit Koordinaten
+    assert.deepEqual(errors, []);
+});
+
+t('Etappe: Entfernung und Dauer immer zuerst; mit Abfahrt und Ankunft echte Dauer', async () => {
+    await open();
+    await go('view-places', 'Stationen');
+    await page.evaluate(() => { places[1].transit = { train: 'Nozomi 215', dep: '09:33', arr: '11:48', from: '', terminal: '', gate: '', seat: '12A', note: '' }; saveData(); });
+    const line = await page.locator('#placesList .transit-leg', { hasText: 'Weiter nach Kyoto' }).locator(':scope > summary').innerText();
+    assert.match(line, /Zug · ca\. \d+ km · 2 Std\. 15 Min\. · Nozomi 215 · ab 09:33/);
+    // Ohne Buchung: Schätzung
+    await page.evaluate(() => { places[1].transit = null; saveData(); });
+    assert.match(await page.locator('#placesList .transit-leg', { hasText: 'Weiter nach Kyoto' }).locator(':scope > summary').innerText(), /Zug · ca\. \d+ km · ca\. /);
     assert.deepEqual(errors, []);
 });

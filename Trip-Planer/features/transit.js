@@ -114,14 +114,25 @@
         return m.label ? ico(m.icon, m.fb) : ico('train-simple', '🚆');
     }
     const onRails = info => ['', 'Zug', 'Bus'].includes(transportMode(info.to.transport).label);
-    function summaryText(info) {
-        return info.km == null ? 'Distanz unbekannt (keine Koordinaten)'
-            : `${info.est.mode} · ca. ${fmtKm(info.est.dist)} · ca. ${fmtDuration(info.est.min)}`;
+    // Mit Abfahrt und Ankunft der Buchung die echte Dauer, sonst die Schätzung.
+    function bookedMinutes(t) {
+        if (!t || !/^\d{2}:\d{2}$/.test(t.dep || '') || !/^\d{2}:\d{2}$/.test(t.arr || '')) return null;
+        const m = s => { const [h, mi] = s.split(':').map(Number); return h * 60 + mi; };
+        let d = m(t.arr) - m(t.dep);
+        if (d <= 0) d += 1440; // Ankunft am Folgetag
+        return d;
     }
-    // Kurzfassung der gebuchten Verbindung für die eingeklappte Zeile.
-    function bookedText(t) {
-        if (!t) return '';
-        return bookedParts(t).join(' · ');
+    function summaryText(info) {
+        if (info.km == null) return 'Distanz unbekannt (keine Koordinaten)';
+        const real = bookedMinutes(info.to.transit);
+        return `${info.est.mode} · ca. ${fmtKm(info.est.dist)} · ${real != null ? fmtDuration(real) : `ca. ${fmtDuration(info.est.min)}`}`;
+    }
+    // Eingeklappte Zeile: zuerst immer Verkehrsmittel, Entfernung und Dauer, dann kurz die Buchung
+    // (Nummer/Fahrzeug und Abfahrt) – alle Einzelheiten stehen beim Aufklappen.
+    function lineText(info) {
+        const t = info.to.transit;
+        const short = t ? [t.train, t.dep ? `ab ${t.dep}` : ''].filter(Boolean).join(' · ') : '';
+        return [summaryText(info), short].filter(Boolean).join(' · ');
     }
     // Angaben der gebuchten Verbindung als Liste; Gate heißt bei Flügen "Gate", sonst "Gleis".
     function bookedParts(t) {
@@ -176,7 +187,7 @@
         el.open = openLegs.has(key);
         el.addEventListener('toggle', () => { el.open ? openLegs.add(key) : openLegs.delete(key); });
         el.innerHTML = `
-            <summary>${legIcon(info)}<span class="transit-sum-text"><b>Weiter nach ${esc(info.toName)}</b><small>${esc(bookedText(info.to.transit) || summaryText(info))}</small></span>${ico('caret-down')}</summary>
+            <summary>${legIcon(info)}<span class="transit-sum-text"><b>Weiter nach ${esc(info.toName)}</b><small>${esc(lineText(info))}</small></span>${ico('caret-down')}</summary>
             <div class="transit-body">${bodyHtml(info, i)}</div>`;
         wire(el);
         return el;
@@ -196,7 +207,7 @@
             const key = 'day:' + info.to.id;
             block.open = openLegs.has(key);
             block.addEventListener('toggle', () => { block.open ? openLegs.add(key) : openLegs.delete(key); });
-            block.innerHTML = `<summary class="transit-day-title">${legIcon(info)}<span class="transit-sum-text"><b>Weiter nach ${esc(info.toName)}</b><small>${esc(bookedText(info.to.transit) || summaryText(info))}</small></span>${ico('caret-down')}</summary>${bodyHtml(info, i)}`;
+            block.innerHTML = `<summary class="transit-day-title">${legIcon(info)}<span class="transit-sum-text"><b>Weiter nach ${esc(info.toName)}</b><small>${esc(lineText(info))}</small></span>${ico('caret-down')}</summary>${bodyHtml(info, i)}`;
             wire(block);
             const same = dayCards().find(c => c.dataset.day === info.day);
             if (same) { same.querySelector('.dayplan-header')?.after(block); return; }
