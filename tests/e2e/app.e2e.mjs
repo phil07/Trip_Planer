@@ -1473,3 +1473,25 @@ t('Etappe: Entfernung und Dauer immer zuerst; mit Abfahrt und Ankunft echte Daue
     assert.match(await page.locator('#placesList .transit-leg', { hasText: 'Weiter nach Kyoto' }).locator(':scope > summary').innerText(), /Zug · ca\. \d+ km · ca\. /);
     assert.deepEqual(errors, []);
 });
+
+t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
+    await open();
+    let asked = 0;
+    await page.route(/router\.project-osrm\.org/, r => { asked++; r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ code: 'Ok', routes: [{ distance: 108600, duration: 5594 }] }) }); });
+    await go('view-places', 'Stationen');
+    await page.evaluate(() => { places[1].transport = 'Mietwagen'; places[1].transit = null; saveData(); });
+    const sum = () => page.locator('#placesList .transit-leg', { hasText: 'Weiter nach Kyoto' }).locator(':scope > summary');
+    await page.waitForFunction(() => /Mietwagen · 109 km · 1 Std\. 35 Min\./.test(document.querySelector('#placesList')?.innerText || ''));
+    assert.match(await sum().innerText(), /Mietwagen · 109 km · 1 Std\. 35 Min\./);
+    await sum().click();
+    assert.match(await page.locator('#placesList .transit-leg[open] .transit-basis').textContent(), /Straßenroute 109 km \(OpenStreetMap\)/);
+    // Gemerkt: neu zeichnen fragt nicht erneut
+    await page.evaluate(() => { renderPlaces(); });
+    assert.equal(asked, 1);
+    // Bus nutzt dieselbe Route, aber langsamer und als Schätzung
+    await page.evaluate(() => { places[1].transport = 'Bus'; saveData(); });
+    await page.waitForFunction(() => /Bus · 109 km · ca\. 2 Std\./.test(document.querySelector('#placesList')?.innerText || ''));
+    assert.equal(asked, 1);
+    assert.deepEqual(errors, []);
+});

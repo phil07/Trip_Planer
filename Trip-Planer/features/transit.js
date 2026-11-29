@@ -84,6 +84,66 @@
     }
     const fmtKm = km => `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`;
 
+    // ─── Echte Straßenroute (OSRM, OpenStreetMap) ─────────────────────────
+    // Für Mietwagen, Bus und Fußwege fragt die App einmal pro Etappe einen freien Routendienst
+    // nach Straßen-km und Fahrzeit und merkt sich das Ergebnis (auch offline sichtbar). Ohne Netz
+    // oder ohne Antwort bleibt die Schätzung aus der Luftlinie.
+    const ROAD_KEY = 'tp_road_routes';
+    const ROAD_PROFILE = { 'Mietwagen': 'car', 'Bus': 'car', 'Zu Fuß': 'foot' };
+    const ROAD_URL = {
+        car: 'https://router.project-osrm.org/route/v1/driving/',
+        foot: 'https://routing.openstreetmap.de/routed-foot/route/v1/foot/'
+    };
+    const roadPending = new Set(), roadFailed = new Set();
+    let roadCache = null, roadTimer = 0;
+    function roadStore() {
+        if (!roadCache) { try { roadCache = JSON.parse(localStorage.getItem(ROAD_KEY) || '{}') || {}; } catch (e) { roadCache = {}; } }
+        return roadCache;
+    }
+    const roadKey = (profile, a, b) => `${profile}:${a.lat.toFixed(4)},${a.lng.toFixed(4)};${b.lat.toFixed(4)},${b.lng.toFixed(4)}`;
+    function rerenderSoon() {
+        clearTimeout(roadTimer);
+        roadTimer = setTimeout(() => {
+            try { if (typeof renderPlaces === 'function') renderPlaces(); } catch (e) {}
+            try { if (typeof renderDayPlan === 'function') renderDayPlan(); } catch (e) {}
+        }, 300);
+    }
+    async function fetchRoad(profile, a, b, key) {
+        roadPending.add(key);
+        try {
+            const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 12000);
+            const r = await fetch(`${ROAD_URL[profile]}${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`, { signal: ctl.signal });
+            clearTimeout(tm);
+            const d = await r.json();
+            const route = d && d.code === 'Ok' && d.routes && d.routes[0];
+            if (!route || !(route.distance > 0)) throw new Error('keine Route');
+            const store = roadStore();
+            store[key] = { km: route.distance / 1000, min: route.duration / 60, at: Date.now() };
+            const keys = Object.keys(store);
+            if (keys.length > 200) keys.sort((x, y) => store[x].at - store[y].at).slice(0, keys.length - 200).forEach(k => delete store[k]);
+            try { localStorage.setItem(ROAD_KEY, JSON.stringify(store)); } catch (e) {}
+            rerenderSoon();
+        } catch (e) {
+            roadFailed.add(key); // in dieser Sitzung nicht erneut fragen
+        } finally {
+            roadPending.delete(key);
+        }
+    }
+    // Gemerkte Straßenroute für die Etappe – oder null (und im Hintergrund abfragen).
+    function roadRoute(label, a, b) {
+        const profile = ROAD_PROFILE[label];
+        if (!profile || !a || !b) return null;
+        const key = roadKey(profile, a, b), hit = roadStore()[key];
+        if (hit) return hit;
+        if (!roadPending.has(key) && !roadFailed.has(key) && (typeof navigator === 'undefined' || navigator.onLine !== false)) fetchRoad(profile, a, b, key);
+        return null;
+    }
+    // Straßenroute in die Schätzung übernehmen: Auto/zu Fuß wie geliefert, Bus etwas langsamer plus Halte.
+    function applyRoad(est, label, road) {
+        const min = label === 'Bus' ? road.min * 1.3 + 15 : road.min;
+        return Object.assign({}, est, { dist: road.km, min, road: true });
+    }
+
     // Alles Nötige zur Etappe Station i → Station i+1.
     function legInfo(i) {
         const from = places[i], to = places[i + 1];
@@ -97,6 +157,8 @@
             info.est = estimateFor(label, a, b, info.km) ||
                 (isJapan(a) && isJapan(b) ? estimate(a, b, info.km) : estimateFor('Zug', a, b, info.km));
             info.est.dist = info.est.dist ?? info.km * 1.25;
+            const road = roadRoute(label, a, b);
+            if (road) info.est = applyRoad(info.est, label, road);
             info.est.gm = info.est.gm || 'transit';
         }
         // Ziel/Start der Route: Hotel-Koordinaten, sonst der Hotelname (Google Maps findet das Hotel),
@@ -125,7 +187,8 @@
     function summaryText(info) {
         if (info.km == null) return 'Distanz unbekannt (keine Koordinaten)';
         const real = bookedMinutes(info.to.transit);
-        return `${info.est.mode} · ca. ${fmtKm(info.est.dist)} · ${real != null ? fmtDuration(real) : `ca. ${fmtDuration(info.est.min)}`}`;
+        const ca = info.est.road ? '' : 'ca. ';
+        return `${info.est.mode} · ${ca}${fmtKm(info.est.dist)} · ${real != null ? fmtDuration(real) : `${info.est.road && info.est.mode !== 'Bus' ? '' : 'ca. '}${fmtDuration(info.est.min)}`}`;
     }
     // Eingeklappte Zeile: zuerst immer Verkehrsmittel, Entfernung und Dauer, dann kurz die Buchung
     // (Nummer/Fahrzeug und Abfahrt) – alle Einzelheiten stehen beim Aufklappen.
@@ -152,7 +215,10 @@
     }
     // Gemeinsamer Inhalt für Stationsliste und Tagesplan.
     function bodyHtml(info, idx) {
+        const ends = info.km == null ? '' : `${info.a.hotel || info.from.hotel ? 'Hotel' : 'Stationsmitte'} → ${info.b.hotel || info.to.hotel ? 'Hotel' : 'Stationsmitte'}`;
         const basis = info.km == null ? 'Ohne Koordinaten – Google Maps sucht nach den Namen.'
+            : info.est.road ? `${ends} · Straßenroute ${esc(fmtKm(info.est.dist))} (OpenStreetMap), Luftlinie ${esc(fmtKm(info.km))}. `
+                + (info.est.mode === 'Bus' ? 'Busfahrzeit aus der Autofahrzeit geschätzt (Halte, Umwege).' : 'Fahrzeit ohne Verkehr und Pausen.')
             : `${info.a.hotel || info.from.hotel ? 'Hotel' : 'Stationsmitte'} → ${info.b.hotel || info.to.hotel ? 'Hotel' : 'Stationsmitte'} · Luftlinie ${esc(fmtKm(info.km))} · geschätzt per ${esc(info.est.mode)}${info.est.note ? ` (${esc(info.est.note)})` : ''}${info.km > 900 && info.est.mode !== 'Flug' ? ' · Flug ist ggf. schneller' : ''}. Nur ein grober Richtwert.`;
         const t = info.to.transit;
         // Ebene 1: gebuchte Verbindung, ein Knopf für Transport und Buchung, Anhänge.

@@ -154,6 +154,8 @@ self.addEventListener('fetch', e => {
   const isApi = url.hostname.includes('wikipedia.org') ||
                 url.hostname.includes('wikimedia.org') ||
                 url.hostname.includes('nominatim.openstreetmap.org') ||
+                url.hostname.includes('router.project-osrm.org') ||
+                url.hostname.includes('routing.openstreetmap.de') ||
                 url.hostname.includes('opentripmap.com') ||
                 url.hostname.includes('overpass-api.de') ||
                 url.hostname.includes('overpass.kumi.systems') ||
