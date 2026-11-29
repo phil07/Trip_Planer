@@ -76,3 +76,9 @@ test('extract (Bild): Anweisung passend zur Art, Hotel mit Check-out', async () 
     await handleExtract(req({ kind: 'vision', mode: 'train', image: IMG }), env, url);
     assert.match(prompt, /Zugfahrt/);
 });
+test('extract (Bild): Mietwagen-Notiz enthält Rückgabeort', async () => {
+    const IMG = 'data:image/jpeg;base64,' + 'A'.repeat(200);
+    const env = { AI: { run: async () => ({ response: { kind: 'rental', number: 'EA CLASS', departure_time: '09:30', arrival_place: 'Miyazaki Tachibana-dori', note: 'Freitag, 4. Dezember 2026, 19:00 Uhr' } }) } };
+    const { data } = await (await handleExtract(req({ kind: 'vision', mode: 'rental', image: IMG }), env, url)).json();
+    assert.equal(data.note, 'Rückgabe: Miyazaki Tachibana-dori, Freitag, 4. Dezember 2026, 19:00 Uhr');
+});

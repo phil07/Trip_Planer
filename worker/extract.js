@@ -76,6 +76,8 @@ function clean(kind, d) {
         if (!out) return null;
         out.kind = k === 'rental' ? 'rental' : '';
         out.note = str(d.note, 200);
+        // Mietwagen: Rückgabeort steht oft nur in arrival_place – Notiz daraus vollständig machen
+        if (k === 'rental' && out.to && !out.note.includes(out.to)) out.note = `Rückgabe: ${out.to}${out.note ? `, ${out.note}` : ''}`.slice(0, 200);
         if (k === 'rental') out.seat = d.booking_number ? `Nr. ${str(d.booking_number, 30)}` : '';
         if (d.hotel) out.hotel = str(d.hotel, 80);
         return out;

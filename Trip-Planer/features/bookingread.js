@@ -573,6 +573,7 @@
             date: /^\d{4}-\d{2}-\d{2}$/.test(d.departure_date || '') ? d.departure_date : '', from: s60(d.departure_place, 60), to: s60(d.arrival_place, 60),
             terminal: s60(d.terminal, 6), gate: s60(d.gate, 6), seat: k === 'rental' ? (s60(d.booking_number, 30) ? `Nr. ${s60(d.booking_number, 30)}` : '') : s60(d.seat, 20),
             note: s60(d.note, 200), kind: k === 'rental' ? 'rental' : '' };
+        if (k === 'rental' && o.to && !o.note.includes(o.to)) o.note = `Rückgabe: ${o.to}${o.note ? `, ${o.note}` : ''}`.slice(0, 200);
         return o.number || o.dep ? o : null;
     }
     function canvasToJpeg(canvas) {
