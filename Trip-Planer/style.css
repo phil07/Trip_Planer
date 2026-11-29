@@ -1605,3 +1605,8 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
     border-radius: var(--radius-sm); background: var(--bg-secondary); color: var(--label); font: inherit; font-size: var(--fs-subhead); font-weight: 600; cursor: pointer; }
 .dayplan-optimize:disabled { opacity: .6; cursor: progress; }
 .dayplan-optimize:active { transform: scale(.99); }
+/* Einstellungen: Schalter mit Erklärung (z. B. Bild-KI für Bestätigungen) */
+.settings-switch { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; margin: 0 0 10px; font-size: var(--fs-callout); font-weight: 600; color: var(--label); cursor: pointer; }
+.settings-switch input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--primary-fill); flex-shrink: 0; }
+.settings-switch span { display: flex; flex-direction: column; gap: 2px; }
+.settings-switch small { font-size: var(--fs-footnote); font-weight: 400; color: var(--muted); line-height: 1.4; }

@@ -5397,6 +5397,18 @@ function puterBridgeReady() {
     puterReadyPromise.catch(() => {});
     return puterReadyPromise;
 }
+// Bild + Frage an Puter (Bestätigung auslesen, nur wenn in den Einstellungen eingeschaltet).
+function puterVision(text, image, ms) {
+    return new Promise((resolve, reject) => {
+        const id = ++puterMsgId;
+        const timer = setTimeout(() => { puterPending.delete(id); reject(new Error('Puter: Timeout')); }, ms);
+        puterPending.set(id, {
+            resolve: v => { clearTimeout(timer); resolve(v); },
+            reject: e => { clearTimeout(timer); reject(e); }
+        });
+        puterFrame.contentWindow.postMessage({ type: 'vision', id, text, image }, PUTER_BRIDGE_ORIGIN);
+    });
+}
 function puterChat(text, ms) {
     return new Promise((resolve, reject) => {
         const id = ++puterMsgId;

@@ -46,3 +46,22 @@ test('extract: Ankunftszeit wird übernommen', async () => {
     const { data } = await (await handleExtract(req({ kind: 'transit', text: 'Jetstar Japan 513 Abflug' }), env, url)).json();
     assert.equal(data.dep, '15:25'); assert.equal(data.arr, '17:55');
 });
+
+test('extract (Bild): Mietwagen und Flug aus der Bild-KI, ungültige Bilder abgelehnt', async () => {
+    const IMG = 'data:image/jpeg;base64,' + 'A'.repeat(200);
+    let seen;
+    const answer = { kind: 'rental', number: 'EA CLASS', departure_place: 'Hakata Eki', departure_time: '9:30', arrival_time: '', booking_number: 'W8350993', note: 'Rückgabe Miyazaki, 04.12. 19:00' };
+    const env = { AI: { run: async (model, input) => { seen = { model, input }; return { response: JSON.stringify(answer) }; } } };
+    const { data } = await (await handleExtract(req({ kind: 'vision', image: IMG }), env, url)).json();
+    assert.equal(data.kind, 'rental'); assert.equal(data.dep, '09:30'); assert.equal(data.from, 'Hakata Eki');
+    assert.equal(data.seat, 'Nr. W8350993'); assert.match(data.note, /Rückgabe Miyazaki/);
+    assert.match(seen.model, /llama-4-scout/);
+    assert.equal(seen.input.messages[0].content[1].image_url.url, IMG);
+    // Flug
+    const env2 = { AI: { run: async () => ({ response: { kind: 'flight', number: 'GK 513', departure_time: '15:25', arrival_time: '17:55', departure_place: 'NRT', terminal: 'Terminal 3', gate: 'D, Gate 1', seat: '' } }) } };
+    const f = (await (await handleExtract(req({ kind: 'vision', image: IMG }), env2, url)).json()).data;
+    assert.equal(f.number, 'GK 513'); assert.equal(f.arr, '17:55'); assert.equal(f.terminal, '3'); assert.equal(f.gate, '');
+    // Kein Bild / falsches Format
+    assert.equal((await handleExtract(req({ kind: 'vision', image: 'data:text/html;base64,AAAA' }), env, url)).status, 400);
+    assert.equal((await handleExtract(req({ kind: 'vision', image: IMG }, 'https://evil.example'), env, url)).status, 403);
+});

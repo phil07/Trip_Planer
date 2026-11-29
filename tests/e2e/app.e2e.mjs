@@ -1364,3 +1364,41 @@ t('Mietwagen-Bestätigung: Prüfdialog mit Mietwagen-Feldern, Notiz zur Rückgab
     assert.doesNotMatch(legText, /Sitz Nr\./);
     assert.deepEqual(errors, []);
 });
+
+t('Bild-KI: nur wenn eingeschaltet, springt ein wenn Text nichts findet, Herkunft im Prüfdialog', async () => {
+    await open();
+    await go('view-settings', 'Einstellungen');
+    const cb = page.locator('#vision-ai-on');
+    assert.equal(await cb.isChecked(), false, 'standardmäßig aus');
+    let calls = 0;
+    await page.route(/\/api\/extract$/, r => {
+        const body = JSON.parse(r.request().postData() || '{}');
+        if (body.image) calls++;
+        r.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: body.image
+            ? { number: 'GK 513', dep: '15:25', arr: '17:55', from: 'NRT', to: 'FUK', terminal: '3', gate: '', seat: '', note: '', kind: '' } : null }) });
+    });
+    const id = await page.evaluate(() => { places[1].transit = null; saveData(); return places[1].id; });
+    const runWith = () => page.evaluate(id => {
+        const c = document.createElement('canvas'); c.width = 400; c.height = 300;
+        c.getContext('2d').fillRect(0, 0, 10, 10);
+        return window.bookingRead.applyTransit('leg:' + id, 'nichts Lesbares', null, false, c);
+    }, id);
+    // Aus: keine Bildanfrage, nichts eingetragen
+    await runWith();
+    assert.equal(calls, 0);
+    assert.equal(await page.evaluate(id => places.find(p => p.id === id).transit, id), null);
+    // Ein: Bild-KI liest, Prüfdialog nennt sie als Quelle
+    await cb.check();
+    assert.equal(await page.evaluate(() => window.bookingRead.visionEnabled()), true);
+    const run = runWith();
+    const review = page.locator('#modal-booking-review');
+    await review.locator('[data-br="ok"]').waitFor({ timeout: 15000 });
+    assert.match(await review.innerText(), /Bild-KI \(Cloudflare\)/);
+    assert.equal(await review.locator('#br-from').inputValue(), 'Tokyo Narita (NRT)');
+    await review.locator('[data-br="ok"]').click();
+    await run;
+    assert.equal(calls, 1);
+    const tr = await page.evaluate(id => places.find(p => p.id === id).transit, id);
+    assert.equal(tr.train, 'GK 513'); assert.equal(tr.arr, '17:55');
+    assert.deepEqual(errors, []);
+});
