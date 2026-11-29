@@ -193,3 +193,12 @@ test('Mietwagen: Abholort, Abholzeit, Fahrzeug, Buchungsnummer und Rückgabe (au
     // Hotel- oder Flugtext wird nicht als Mietwagen gelesen
     assert.notEqual((br.extractTransit('Flugnummer LH716\nAbflug 10:15') || {}).kind, 'rental');
 });
+
+test('Hotel: Check-out-Uhrzeit aus der Bestätigung', () => {
+    const co = ctx.window.bookingRead.extractCheckout;
+    assert.equal(co('Check-in ab 15:00\nCheck-out: bis 11:00 Uhr'), '11:00');
+    assert.equal(co('Check-out until 10:00 AM'), '10:00');
+    assert.equal(co('Check-out until 12:00 PM'), '12:00');
+    assert.equal(co('Abreise bis 10.30 Uhr'), '10:30');
+    assert.equal(co('Check-in ab 15:00'), '');
+});

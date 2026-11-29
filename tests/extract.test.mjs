@@ -65,3 +65,14 @@ test('extract (Bild): Mietwagen und Flug aus der Bild-KI, ungültige Bilder abge
     assert.equal((await handleExtract(req({ kind: 'vision', image: 'data:text/html;base64,AAAA' }), env, url)).status, 400);
     assert.equal((await handleExtract(req({ kind: 'vision', image: IMG }, 'https://evil.example'), env, url)).status, 403);
 });
+
+test('extract (Bild): Anweisung passend zur Art, Hotel mit Check-out', async () => {
+    const IMG = 'data:image/jpeg;base64,' + 'A'.repeat(200);
+    let prompt;
+    const env = { AI: { run: async (m, input) => { prompt = input.messages[0].content[0].text; return { response: { kind: 'hotel', hotel: 'Zonk Hotel Hakata', checkout_time: '10:00' } }; } } };
+    const { data } = await (await handleExtract(req({ kind: 'vision', mode: 'hotel', image: IMG }), env, url)).json();
+    assert.equal(data.hotel, 'Zonk Hotel Hakata'); assert.equal(data.checkout, '10:00');
+    assert.match(prompt, /Unterkunft/); assert.match(prompt, /checkout_time/);
+    await handleExtract(req({ kind: 'vision', mode: 'train', image: IMG }), env, url);
+    assert.match(prompt, /Zugfahrt/);
+});

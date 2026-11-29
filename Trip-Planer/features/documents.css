@@ -43,3 +43,5 @@ dialog.doc-viewer::backdrop { background: #000; }
 .doc-viewer-msg .btn { margin-top: 14px; }
 #modal-booking-review .form-hint { margin: 0 0 6px; }
 #modal-booking-review .form-hint + .form-group, #modal-booking-review .form-hint + .input-row { margin-top: 14px; }
+#modal-booking-review .br-missing input { border-style: dashed; }
+#modal-booking-review .br-missing input::placeholder { color: var(--muted); font-style: italic; }

@@ -1402,3 +1402,33 @@ t('Bild-KI: nur wenn eingeschaltet, springt ein wenn Text nichts findet, Herkunf
     assert.equal(tr.train, 'GK 513'); assert.equal(tr.arr, '17:55');
     assert.deepEqual(errors, []);
 });
+
+t('Prüfdialog: fehlende Angaben als „nicht gefunden“; Hotel übernimmt Check-out-Zeit', async () => {
+    await open();
+    await go('view-places', 'Stationen');
+    // Verbindung: nur Zug und Abfahrt im Text
+    const id = await page.evaluate(() => places[1].id);
+    const run = page.evaluate(id => window.bookingRead.applyTransit('leg:' + id, 'Nozomi 215\nAbfahrt 09:33', null, false), id);
+    const review = page.locator('#modal-booking-review');
+    await review.locator('[data-br="ok"]').waitFor({ timeout: 10000 });
+    const txt = await review.innerText();
+    assert.match(txt, /Nicht gefunden: [^\n]*Ankunft[^\n]*Terminal[^\n]*Sitz/);
+    assert.equal(await review.locator('.br-missing').count() >= 4, true);
+    assert.equal(await review.locator('#br-train').inputValue(), 'Nozomi 215');
+    await review.locator('[data-br="cancel"]').click();
+    await run;
+    // Hotel: Name und Check-out aus der Bestätigung
+    await page.evaluate(() => { window.Tesseract = { recognize: async () => ({ data: { text: 'Booking confirmed\nHotel: Hotel Gracery Shinjuku\nCheck-in ab 15:00\nCheck-out: bis 10:00 Uhr' } }) }; });
+    const card = page.locator('#placesList .place-card.station >> nth=0');
+    await card.locator('.station-head').click();
+    await card.locator('.att-add').click();
+    await page.waitForFunction(() => document.getElementById('modal-doc').open);
+    await page.setInputFiles('#docFileInput', { name: 'buchung.png', mimeType: 'image/png', buffer: PNG });
+    await page.fill('#doc-title', 'Hotelbestätigung');
+    await page.click('#docSaveBtn');
+    await review.locator('[data-br="ok"]').waitFor({ timeout: 15000 });
+    assert.equal(await review.locator('#br-checkout').inputValue(), '10:00');
+    await review.locator('[data-br="ok"]').click();
+    await page.waitForFunction(() => places[0].checkout === '10:00' && places[0].hotel === 'Hotel Gracery Shinjuku', null, { timeout: 10000 });
+    assert.deepEqual(errors, []);
+});
