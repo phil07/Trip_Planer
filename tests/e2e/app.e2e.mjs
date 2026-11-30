@@ -1474,6 +1474,22 @@ t('Etappe: Entfernung und Dauer immer zuerst; mit Abfahrt und Ankunft echte Daue
     assert.deepEqual(errors, []);
 });
 
+t('Aktivitäten: bekannte Orte zuerst – OpenTripMap nach Bekanntheit, schnelle Fremdquellen warten', async () => {
+    await open();
+    const cors = { 'access-control-allow-origin': '*' };
+    await page.route(/api\.geoapify\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ features:
+        ['Some Gallery', 'Random Statue', 'Small Museum'].map((n, i) => ({ properties: { name: n, categories: ['tourism.sights'] }, geometry: { coordinates: [135.7681, 35.0116 + i * 0.001] } })) }) }));
+    await page.route(/api\.opentripmap\.com\/0\.1\/en\/places\/radius/, async r => { await new Promise(x => setTimeout(x, 800)); r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify([
+        { name: 'Guide Map', kinds: 'historic,interesting_places', rate: 2, xid: 'a', point: { lat: 35.012, lon: 135.768 } },
+        { name: 'Kyoto Imperial Palace', kinds: 'historic,castles', rate: 7, xid: 'b', point: { lat: 35.025, lon: 135.762 } }]) }); });
+    const titles = await page.evaluate(async () => {
+        acts = acts.filter(a => a.topPlace !== 'Kyoto');
+        await loadCategory('Kyoto', CATS[0], true, 2);
+        return acts.filter(a => a.topPlace === 'Kyoto').map(a => a.title);
+    });
+    assert.deepEqual(titles.sort(), ['Guide Map', 'Kyoto Imperial Palace']);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;

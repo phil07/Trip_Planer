@@ -1083,7 +1083,10 @@ async function otmCatQuery(lat, lng, radius, cat) {
     const list = await fetchOpenTripMapPOIs(lat, lng, radius, 40);
     // Restaurants behalten auch rein japanische Namen (wie bei Overpass) – sonst fallen
     // gerade in Japan die meisten lokalen Lokale ohne englischen Namen unnötig raus.
+    // Bekannte Orte zuerst (rate 7 = Kulturerbe/sehr bekannt, z. B. Kumamoto Castle): die ersten
+    // Treffer belegen das Kontingent pro Kategorie.
     return (list || []).filter(p => p.kinds && catKinds[cat.t].test(p.kinds) && (isResto || isLatinTitle(p.name)))
+        .sort((a, b) => (b.rate || 0) - (a.rate || 0))
         .map(p => ({ title: p.name, lat: p.point.lat, lng: p.point.lon, xid: p.xid, kinds: p.kinds }));
 }
 // ─── Weitere Restaurant-Quellen (alle optional, nur aktiv wenn Key hinterlegt) ──
@@ -1398,8 +1401,16 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             if (isResto) {
                 sources.push(['Google Places', googlePlacesRestoQuery(root.lat, root.lng, 10000)]);
             }
+            // Wer zuerst antwortet, belegt das Kontingent. Bei allem außer Restaurants sollen das die
+            // bekannten Orte sein: OpenTripMap (nach Bekanntheit sortiert) und Wikipedia (nur Orte mit
+            // eigenem Artikel) kommen zuerst dran, die übrigen Quellen erst danach (höchstens 4 s später).
+            const FIRST = ['OpenTripMap', 'Wikipedia(en)', 'Wikipedia(de)'];
+            const firstDone = isResto ? Promise.resolve() : Promise.race([
+                Promise.allSettled(sources.filter(([n]) => FIRST.includes(n)).map(([, p]) => p)),
+                new Promise(r => setTimeout(r, 4000))]);
             const running = sources.map(([name, p]) =>
-                p.then(list => {
+                p.then(async list => {
+                    if (!FIRST.includes(name)) await firstDone;
                     console.log(`  · ${name}: ${cityKey} · ${cat.t} → ${list.length} Treffer`);
                     return handleList(list);
                 }).catch(e => console.warn(name + ' fehlgeschlagen:', cityKey, cat.t, e.message || e))
@@ -4246,6 +4257,7 @@ async function fetchCommonsImage(title, cityHint) {
 // direkt nach App-Start – mehrere Orte parallel, damit es zügig vorangeht, statt
 // Ort für Ort nacheinander zu warten. Läuft pro App-Sitzung (Tab/Öffnen) einmal
 // an und füllt dabei gezielt nur noch dünn besetzte Ort+Kategorie-Kombinationen auf.
+const TOPUP_KEY = 'tp_acts_topup_v1';
 async function runCrawler() {
     if (sessionStorage.getItem('tp_crawled_session')) return;
     sessionStorage.setItem('tp_crawled_session', '1');
@@ -4258,9 +4270,15 @@ async function runCrawler() {
     const t0 = performance.now();
     console.log(`⏱️ Crawler-Start: ${cities.length} Orte, je bis zu ${CATS.length} Kategorien…`);
 
+    // Einmalig: Orte, deren Sehenswürdigkeiten noch nach „wer zuerst antwortet“ gefüllt wurden,
+    // um die bekanntesten Orte ergänzen (bis zu 5 weitere, bekannte zuerst).
+    let topUp = false;
+    try { topUp = !localStorage.getItem(TOPUP_KEY); } catch (e) {}
+    const count = (city, cat) => acts.filter(a => a.topPlace === city && a.type === cat.t).length;
+    const limitFor = (city, cat) => topUp && cat.t === '🏯 Sehenswürdigkeit' ? count(city, cat) + 5 : 5;
     await mapPool(cities, 3, async city => {
         if (!places.find(p => clean(p.name) === city)) return;
-        const thin = CATS.filter(cat => acts.filter(a => a.topPlace === city && a.type === cat.t).length < 5);
+        const thin = CATS.filter(cat => count(city, cat) < limitFor(city, cat));
         if (!thin.length) return;
         showToast(`🔍 ${city}…`, 4000);
         const tCity = performance.now();
@@ -4269,7 +4287,7 @@ async function runCrawler() {
         await Promise.all(thin.map(async cat => {
             const tCat = performance.now();
             try {
-                const n = await loadCategory(city, cat, true, 5);
+                const n = await loadCategory(city, cat, true, limitFor(city, cat));
                 console.log(`  ⏱️ ${city} · ${cat.t}: ${(performance.now() - tCat).toFixed(0)}ms (${n} neu)`);
             } catch (e) { console.warn('Geo-search failed for', city, cat.t, e.message); }
         }));
@@ -4278,6 +4296,7 @@ async function runCrawler() {
 
     crawlerDone = true;
     localStorage.setItem('tp_crawled', '1');
+    if (topUp && navigator.onLine !== false) { try { localStorage.setItem(TOPUP_KEY, '1'); } catch (e) {} }
     const totalMs = performance.now() - t0;
     console.log(`⏱️ Crawler fertig: ${(totalMs / 1000).toFixed(1)}s für ${cities.length} Orte`);
     showToast(`✅ Alle Aktivitäten geladen! (${(totalMs / 1000).toFixed(1)}s)`);
@@ -5526,7 +5545,7 @@ async function geocodeCity(name, country, region) {
 // Einmalige Korrektur gespeicherter Stationen, die versehentlich auf dem Mittelpunkt einer
 // Präfektur/Region liegen (z. B. Kumamoto → Präfektur statt Stadt). Geändert wird nur, wenn der
 // gespeicherte Punkt genau auf so einem Regionstreffer liegt und es die Stadt gleichen Namens gibt.
-const GEOFIX_KEY = 'tp_geofix_v1';
+const GEOFIX_KEY = 'tp_geofix_v2';
 async function fixRegionStations() {
     if (navigator.onLine === false || !places.length) return;
     let done;
@@ -5542,7 +5561,11 @@ async function fixRegionStations() {
             const list = await res.json();
             const region = list.find(r => REGION_TYPES.includes(r.addresstype || r.type) && distanceKm(p.lat, p.lng, +r.lat, +r.lon) < 2);
             const town = pickSettlement(list);
-            if (region && town && SETTLEMENT_TYPES.includes(town.type) && distanceKm(p.lat, p.lng, town.lat, town.lng) > 3) {
+            const off = town ? distanceKm(p.lat, p.lng, town.lat, town.lng) : 0;
+            // Auch ohne Regionstreffer: liegt die Station weit (> 20 km) neben der gleichnamigen Stadt
+            // und spricht das Hotel nicht dagegen, gehört der Mittelpunkt in die Stadt.
+            const hotelNearTown = p.hotelLat == null || distanceKm(p.hotelLat, p.hotelLng, town?.lat, town?.lng) <= 15;
+            if (town && SETTLEMENT_TYPES.includes(town.type) && ((region && off > 3) || (off > 20 && hotelNearTown))) {
                 p.lat = town.lat; p.lng = town.lng; fixed.push(clean(p.name));
             }
             done.add(key);
@@ -5552,9 +5575,39 @@ async function fixRegionStations() {
     if (fixed.length) {
         saveData();
         showToast(`Standort korrigiert: ${fixed.join(', ')} (lag auf der Region statt auf der Stadt)`, 6000);
+        refreshFarActs(fixed);
     }
 }
+// Aktivitäten, die (z. B. mit einem früher falschen Stationsmittelpunkt) weit außerhalb geladen
+// wurden, wieder entfernen – außer selbst angelegte, Favoriten, eingeplante und solche mit Notiz.
+// Danach füllt der Hintergrund-Lader den Ort neu (bekannte Orte wie die Burg zuerst).
+function pruneFarActs(cities) {
+    const only = cities ? new Set(cities) : null, touched = new Set();
+    acts = acts.filter(a => {
+        if (only && !only.has(a.topPlace)) return true;
+        if (a.manual || a.favorite || a.day || (a.notes || '').trim() || a.lat == null || a.lng == null) return true;
+        const st = stationOf(a.topPlace);
+        if (!st || st.lat == null || st.lng == null) return true;
+        if (distanceKm(st.lat, st.lng, a.lat, a.lng) <= ACT_MAX_KM) return true;
+        touched.add(a.topPlace);
+        return false;
+    });
+    return [...touched];
+}
+function refreshFarActs(cities) {
+    const touched = pruneFarActs(cities);
+    if (!touched.length) return;
+    actsGen++; catsLoading.clear();
+    Object.keys(actsFill).forEach(k => delete actsFill[k]);
+    touched.forEach(c => { delete cityBooted[c]; });
+    console.log('Aktivitäten außerhalb des Orts entfernt, lade neu:', touched.join(', '));
+    persist(); renderActs();
+    crawlerDone = false;
+    try { sessionStorage.removeItem('tp_crawled_session'); } catch (e) {}
+    setTimeout(runCrawler, 400);
+}
 setTimeout(() => { fixRegionStations().catch(e => console.warn('Stations-Standorte prüfen:', e)); }, 8000);
+setTimeout(() => { try { refreshFarActs(); } catch (e) { console.warn('Aktivitäten prüfen:', e); } }, 1500);
 // Ladeindikator während der KI-Abfrage: Spinner im Button, Button/Abbrechen
 // deaktiviert, Antwort-Chips gesperrt (kein Ändern der Antworten mitten in der
 // laufenden Anfrage) und Hinweistext mit eigenem Spinner.
