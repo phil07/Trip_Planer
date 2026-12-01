@@ -1,0 +1,287 @@
+// ─── Weitere Quellen für die Kurzinfos von Aktivitäten (weltweit) ──────────
+// Sammelt zu einer Aktivität alles, was freie Quellen hergeben, als Quelltext für die
+// Zusammenfassung (Puter, sonst Pollinations):
+//   1. Wikidata: das passende Objekt (über Wikipedia-Seite, OpenTripMap-Verweis oder Namenssuche
+//      mit Koordinaten-Abgleich) – liefert Fakten (Welterbe, Denkmalschutz, Art, Baujahr, Website)
+//      und die Artikel in allen Sprachen.
+//   2. Wikipedia: Einleitung auf Deutsch, Englisch und in der Landessprache des Orts.
+//   3. Wikivoyage (de/en): der Reiseführer-Eintrag zum Ort (Listing in der Stadt- bzw. Bezirksseite).
+//   4. OpenStreetMap: Beschreibung, Öffnungszeiten, Eintritt, Website (über die Wikidata-Verknüpfung).
+//   5. Google Places: redaktionelle Kurzbeschreibung – nur mit hinterlegtem Schlüssel, wenige pro Sitzung.
+// Alles ist optional: fällt eine Quelle aus, zählen die übrigen.
+(() => {
+    'use strict';
+    const SRC_VERSION = 1; // erhöhen, wenn neue Quellen dazukommen → alle Aktivitäten werden neu angereichert
+    const NEAR_KM = 3;     // Wikidata-Treffer muss so nah an der Aktivität liegen
+    // Landessprache je Land (Wikidata-ID des Staates → Wikipedia-Sprachkürzel)
+    const COUNTRY_LANG = {
+        Q17: 'ja', Q148: 'zh', Q865: 'zh', Q8646: 'zh', Q884: 'ko', Q423: 'ko', Q869: 'th', Q881: 'vi', Q252: 'id', Q833: 'ms',
+        Q928: 'tl', Q668: 'hi', Q843: 'ur', Q902: 'bn', Q854: 'si', Q837: 'ne', Q711: 'mn', Q424: 'km', Q819: 'lo', Q836: 'my',
+        Q142: 'fr', Q38: 'it', Q29: 'es', Q45: 'pt', Q55: 'nl', Q31: 'nl', Q41: 'el', Q43: 'tr', Q159: 'ru', Q212: 'uk',
+        Q36: 'pl', Q213: 'cs', Q214: 'sk', Q28: 'hu', Q218: 'ro', Q219: 'bg', Q224: 'hr', Q403: 'sr', Q215: 'sl', Q34: 'sv',
+        Q20: 'no', Q35: 'da', Q33: 'fi', Q189: 'is', Q191: 'et', Q211: 'lv', Q37: 'lt', Q27: 'ga', Q801: 'he', Q79: 'ar',
+        Q851: 'ar', Q1028: 'ar', Q948: 'ar', Q878: 'ar', Q810: 'ar', Q794: 'fa', Q155: 'pt', Q96: 'es', Q414: 'es', Q298: 'es',
+        Q739: 'es', Q419: 'es', Q717: 'es', Q241: 'es', Q800: 'es', Q736: 'es', Q750: 'es', Q733: 'es', Q77: 'es', Q786: 'es',
+        Q774: 'es', Q792: 'es', Q783: 'es', Q811: 'es', Q804: 'es', Q1029: 'pt', Q916: 'pt', Q1011: 'pt', Q1027: 'fr', Q1032: 'fr'
+    };
+    const LISTING_TPL = /^(see|do|buy|eat|drink|sleep|listing|go|vcard|marker|poi)$/i;
+
+    const memo = new Map(); // pro Sitzung: Ergebnis je Aktivität
+    let googleCalls = 0;
+    const GOOGLE_CAP = 10;
+
+    const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+        .replace(/\(.*?\)/g, '').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const sameName = (a, b) => { a = norm(a); b = norm(b); return !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 5 && (a.includes(b) || b.includes(a)))); };
+    const clip = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + ' …' : t; };
+    let reached = 0; // erfolgreiche Antworten – ohne eine einzige gilt der Versuch als „offline“
+    async function wiki(host, params) {
+        const q = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+        const d = await fetchWikiJson(`https://${host}/w/api.php?${q}&format=json&formatversion=2`);
+        if (d) reached++;
+        return d;
+    }
+
+    // ── 1. Wikidata ────────────────────────────────────────────────────
+    async function qidFromWikipedia(title) {
+        for (const lang of ['de', 'en']) {
+            try {
+                const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', titles: title, prop: 'pageprops', ppprop: 'wikibase_item', redirects: 1 });
+                const q = d?.query?.pages?.[0]?.pageprops?.wikibase_item;
+                if (q) return q;
+            } catch (e) { /* nächste Sprache */ }
+        }
+        return '';
+    }
+    async function entities(ids, props) {
+        if (!ids.length) return {};
+        const d = await wiki('www.wikidata.org', { action: 'wbgetentities', ids: ids.join('|'), props, languages: 'de|en' });
+        return d?.entities || {};
+    }
+    const claimVals = (e, p) => (e?.claims?.[p] || []).map(c => c?.mainsnak?.datavalue?.value).filter(v => v != null);
+    function coordOf(e) {
+        const v = claimVals(e, 'P625')[0];
+        return v && typeof v.latitude === 'number' ? { lat: v.latitude, lng: v.longitude } : null;
+    }
+    // Namenssuche, dann den Treffer nehmen, der wirklich an dieser Stelle liegt.
+    async function qidBySearch(title, lat, lng) {
+        if (lat == null || lng == null) return '';
+        const ids = new Set();
+        for (const lang of ['en', 'de']) {
+            try {
+                const d = await wiki('www.wikidata.org', { action: 'wbsearchentities', search: title, language: lang, uselang: lang, limit: 7 });
+                (d?.search || []).forEach(x => x?.id && ids.add(x.id));
+            } catch (e) { /* weiter */ }
+            if (ids.size >= 7) break;
+        }
+        if (!ids.size) return '';
+        const ents = await entities([...ids].slice(0, 10), 'claims');
+        let best = '', bestD = Infinity;
+        for (const [id, e] of Object.entries(ents)) {
+            const c = coordOf(e);
+            if (!c) continue;
+            const d = distanceKm(lat, lng, c.lat, c.lng);
+            if (d < bestD) { bestD = d; best = id; }
+        }
+        return bestD <= NEAR_KM ? best : '';
+    }
+    async function labels(ids) {
+        const out = {};
+        if (!ids.length) return out;
+        const ents = await entities(ids.slice(0, 30), 'labels').catch(() => ({}));
+        for (const [id, e] of Object.entries(ents)) out[id] = e?.labels?.de?.value || e?.labels?.en?.value || '';
+        return out;
+    }
+    function year(v) {
+        const m = /^([+-])(\d+)-/.exec(v?.time || '');
+        if (!m) return '';
+        const y = Number(m[2]);
+        return m[1] === '-' ? `${y} v. Chr.` : String(y);
+    }
+    // Fakten als kurze deutsche Zeilen (für den Quelltext und die Kartenzeile)
+    async function factsOf(e) {
+        const heritage = claimVals(e, 'P1435').map(v => v.id).filter(Boolean);
+        const kinds = claimVals(e, 'P31').map(v => v.id).filter(Boolean).slice(0, 3);
+        const lab = await labels([...new Set([...heritage, ...kinds])]);
+        const facts = [];
+        heritage.forEach(id => {
+            const l = id === 'Q9259' ? 'UNESCO-Welterbe' : lab[id];
+            if (l && !facts.includes(l)) facts.push(l);
+        });
+        const kindLabels = kinds.map(id => lab[id]).filter(Boolean);
+        const built = year(claimVals(e, 'P571')[0]) || year(claimVals(e, 'P580')[0]);
+        const site = claimVals(e, 'P856').find(v => typeof v === 'string' && /^https?:\/\//.test(v)) || '';
+        const height = claimVals(e, 'P2048')[0] || claimVals(e, 'P2044')[0];
+        const h = height && height.amount ? Math.round(Math.abs(Number(height.amount))) : 0;
+        return { facts, kinds: kindLabels, built, site, height: h };
+    }
+    function siteLang(e) {
+        const country = claimVals(e, 'P17').map(v => v.id)[0];
+        return COUNTRY_LANG[country] || '';
+    }
+
+    // ── 2. Wikipedia-Einleitungen ───────────────────────────────────────
+    async function extract(lang, title) {
+        try {
+            const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', titles: title, prop: 'extracts|pageimages', exintro: 1, explaintext: 1, exchars: 1200, pithumbsize: 600, redirects: 1 });
+            const p = d?.query?.pages?.[0];
+            if (!p || p.missing) return null;
+            return { text: (p.extract || '').trim(), img: p.thumbnail?.source || null };
+        } catch (e) { return null; }
+    }
+
+    // ── 3. Wikivoyage ─────────────────────────────────────────────────
+    // Vorlagen-Parameter auf oberster Ebene (verschachtelte {{…}} und [[…]] überspringen)
+    function templates(text) {
+        const out = [];
+        for (let i = text.indexOf('{{'); i >= 0; i = text.indexOf('{{', i + 2)) {
+            let depth = 0, j = i;
+            for (; j < text.length - 1; j++) {
+                if (text[j] === '{' && text[j + 1] === '{') { depth++; j++; }
+                else if (text[j] === '}' && text[j + 1] === '}') { depth--; j++; if (!depth) break; }
+            }
+            const body = text.slice(i + 2, j - 1);
+            const parts = []; let cur = '', d = 0;
+            for (let k = 0; k < body.length; k++) {
+                const c = body[k], n = body[k + 1];
+                if ((c === '{' && n === '{') || (c === '[' && n === '[')) { d++; cur += c + n; k++; continue; }
+                if ((c === '}' && n === '}') || (c === ']' && n === ']')) { d--; cur += c + n; k++; continue; }
+                if (c === '|' && d === 0) { parts.push(cur); cur = ''; continue; }
+                cur += c;
+            }
+            parts.push(cur);
+            const name = parts.shift().trim();
+            if (!LISTING_TPL.test(name)) continue;
+            const p = {};
+            parts.forEach(s => { const eq = s.indexOf('='); if (eq > 0) p[s.slice(0, eq).trim().toLowerCase()] = s.slice(eq + 1).trim(); });
+            out.push(p);
+        }
+        return out;
+    }
+    const wikiPlain = t => String(t || '').replace(/\{\{\s*(?:w|wikipedia)\s*\|([^{}|]*)(?:\|([^{}|]*))?\}\}/gi, (m, a, b) => (b || a).trim())
+        .replace(/\{\{[^{}]*\}\}/g, '').replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, '$1')
+        .replace(/\[https?:\/\/\S+\s([^\]]*)\]/g, '$1').replace(/'{2,}/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    const voyageCache = new Map();
+    async function voyage(lang, title, qid, place) {
+        const host = `${lang}.wikivoyage.org`;
+        try {
+            const key = `${lang}|${title}|${place}`;
+            if (voyageCache.has(key)) return voyageCache.get(key);
+            const d = await wiki(host, { action: 'query', list: 'search', srsearch: `"${title}"`, srlimit: 3, srnamespace: 0 });
+            const pages = (d?.query?.search || []).map(x => x.title);
+            if (place && !pages.some(p => sameName(p, place))) pages.push(place);
+            let found = '';
+            for (const page of pages.slice(0, 4)) {
+                const pd = await wiki(host, { action: 'parse', page, prop: 'wikitext', redirects: 1 }).catch(() => null);
+                const text = pd?.parse?.wikitext || '';
+                if (!text) continue;
+                const hit = templates(text).find(p => (qid && p.wikidata === qid)) || templates(text).find(p => sameName(p.name, title) || sameName(p.alt, title));
+                const body = hit && wikiPlain(hit.content || hit.description || hit.beschreibung || '');
+                if (body && body.length > 20) { found = body; break; }
+            }
+            voyageCache.set(key, found);
+            return found;
+        } catch (e) { return ''; }
+    }
+
+    // ── 4. OpenStreetMap (über die Wikidata-Verknüpfung) ──────────────────
+    async function osm(qid, lat, lng) {
+        if (!qid || lat == null) return null;
+        const q = `[out:json][timeout:8];nwr(around:800,${lat},${lng})["wikidata"="${qid}"];out tags 1;`;
+        for (const host of ['overpass-api.de', 'overpass.kumi.systems']) {
+            try {
+                const res = await fetch(`https://${host}/api/interpreter?data=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(9000) });
+                if (!res.ok) continue;
+                const t = (await res.json())?.elements?.[0]?.tags;
+                if (!t) return null;
+                return { desc: t['description:de'] || t['description:en'] || t.description || '', hours: t.opening_hours || '',
+                    fee: t.fee || t.charge || '', site: t.website || t['contact:website'] || '', wheelchair: t.wheelchair || '' };
+            } catch (e) { /* nächster Server */ }
+        }
+        return null;
+    }
+
+    // ── 5. Google Places (redaktionelle Beschreibung) ────────────────────
+    async function google(title, lat, lng) {
+        if (typeof googleKey === 'undefined' || !googleKey || googleCalls >= GOOGLE_CAP || lat == null) return '';
+        if (typeof googleTextSearchQuotaExhausted !== 'undefined' && googleTextSearchQuotaExhausted) return '';
+        googleCalls++;
+        try {
+            await loadGoogleMapsPlaces();
+            const { Place } = await google_().maps.importLibrary('places');
+            const { places } = await Place.searchByText({ textQuery: title, locationBias: { lat, lng }, fields: ['editorialSummary', 'location'], maxResultCount: 1, language: 'de' });
+            const p = places?.[0];
+            if (!p?.editorialSummary) return '';
+            const loc = p.location;
+            if (loc && distanceKm(lat, lng, loc.lat(), loc.lng()) > NEAR_KM) return '';
+            return String(p.editorialSummary);
+        } catch (e) { return ''; }
+    }
+    const google_ = () => window.google;
+
+    // ── Alles zusammen ────────────────────────────────────────────────
+    async function gather(a, opts = {}) {
+        const key = `${a.id}|${a.title}`;
+        if (!opts.fresh && memo.has(key)) return memo.get(key);
+        const run = (async () => {
+            const before = reached;
+            const title = a.title || '';
+            let qid = a.wikidata || '';
+            if (!qid) qid = await qidFromWikipedia(title);
+            if (!qid) qid = await qidBySearch(title, a.lat, a.lng);
+            let ent = null;
+            if (qid) ent = (await entities([qid], 'claims|sitelinks').catch(() => ({})))[qid] || null;
+            const links = ent?.sitelinks || {};
+            const local = ent ? siteLang(ent) : '';
+            const langs = ['de', 'en', local].filter((l, i, arr) => l && arr.indexOf(l) === i);
+            const texts = [];
+            let img = null;
+            const wp = await Promise.all(langs.map(l => {
+                const t = links[`${l}wiki`]?.title || (!qid && l !== local ? title : '');
+                return t ? extract(l, t).then(r => r && { lang: l, ...r }) : null;
+            }));
+            wp.filter(r => r && r.text.length > (/[\u3000-\u9fff\uac00-\ud7af]/.test(r.text) ? 12 : 30)).forEach(r => { texts.push({ src: `Wikipedia (${r.lang})`, text: clip(r.text, 1200) }); img = img || r.img; });
+            const [vDe, vEn, osmTags, gText, facts] = await Promise.all([
+                voyage('de', links.dewikivoyage?.title || title, qid, a.topPlace),
+                voyage('en', links.enwikivoyage?.title || title, qid, a.topPlace),
+                opts.osm === false ? null : osm(qid, a.lat, a.lng),
+                opts.google ? google(title, a.lat, a.lng) : '',
+                ent ? factsOf(ent).catch(() => null) : null
+            ]);
+            if (vDe) texts.unshift({ src: 'Wikivoyage (de)', text: clip(vDe, 600) });
+            if (vEn) texts.unshift({ src: 'Wikivoyage (en)', text: clip(vEn, 600) });
+            if (gText) texts.push({ src: 'Google', text: clip(gText, 300) });
+            if (osmTags?.desc) texts.push({ src: 'OpenStreetMap', text: clip(osmTags.desc, 300) });
+            const factLines = [];
+            if (facts) {
+                if (facts.facts.length) factLines.push(`Schutzstatus: ${facts.facts.join(', ')}`);
+                if (facts.kinds.length) factLines.push(`Art: ${facts.kinds.join(', ')}`);
+                if (facts.built) factLines.push(`Entstanden: ${facts.built}`);
+                if (facts.height) factLines.push(`Höhe: ${facts.height} m`);
+            }
+            if (osmTags?.fee) factLines.push(`Eintritt: ${/^(yes|ja)$/i.test(osmTags.fee) ? 'kostenpflichtig' : /^(no|nein)$/i.test(osmTags.fee) ? 'frei' : osmTags.fee}`);
+            if (osmTags?.wheelchair) factLines.push(`Rollstuhl: ${osmTags.wheelchair === 'yes' ? 'zugänglich' : osmTags.wheelchair === 'limited' ? 'eingeschränkt' : osmTags.wheelchair === 'no' ? 'nicht zugänglich' : osmTags.wheelchair}`);
+            if (reached === before) throw new Error('Quellen nicht erreichbar');
+            return {
+                qid, texts, facts: factLines, badges: facts ? facts.facts.slice(0, 2) : [],
+                site: facts?.site || osmTags?.site || '', hours: osmTags?.hours || '', img,
+                sources: [...new Set(texts.map(t => t.src.replace(/ \(.*\)$/, '')).concat(qid ? ['Wikidata'] : []))]
+            };
+        })();
+        memo.set(key, run);
+        run.catch(() => memo.delete(key));
+        return run;
+    }
+    // Quelltext für die Zusammenfassung: Reiseführer zuerst, dann Lexikon, zuletzt Fakten.
+    function sourceText(info, maxLen = 4000) {
+        const parts = info.texts.map(t => `[${t.src}] ${t.text}`);
+        if (info.facts.length) parts.push(`[Fakten] ${info.facts.join('; ')}`);
+        let out = '';
+        for (const p of parts) { if ((out + '\n' + p).length > maxLen) break; out += (out ? '\n' : '') + p; }
+        return out;
+    }
+    // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
+    const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
+
+    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, SRC_VERSION };
+})();

@@ -1516,7 +1516,7 @@ t('Puter: Kurzinfo verbessern fasst den Wikipedia-Text zusammen; ohne Puter kein
     seed.tp_acts = JSON.stringify([{ id: 7, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Imperial Palace', desc: 'Ein Palast.', lat: 35.685, lng: 139.752 }]);
     await open(seed);
     await page.route(/wikipedia\.org\/w\/api\.php.*prop=extracts/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
-        body: JSON.stringify({ query: { pages: { 1: { extract: 'The Tokyo Imperial Palace is the main residence of the Emperor of Japan. It is a large park-like area with moats and gates. The East Gardens are open to the public.' } } } }) }));
+        body: JSON.stringify({ query: { pages: [{ extract: 'The Tokyo Imperial Palace is the main residence of the Emperor of Japan. It is a large park-like area with moats and gates. The East Gardens are open to the public.' }] } }) }));
     await go('view-activities', 'Aktivitäten');
     assert.equal(await page.locator('.act-desc-improve').count(), 0);
     let prompt = '';
@@ -1532,6 +1532,55 @@ t('Puter: Kurzinfo verbessern fasst den Wikipedia-Text zusammen; ohne Puter kein
     assert.match(prompt, /main residence of the Emperor/);
     assert.match(await page.locator('#activitiesList .act-desc').first().innerText(), /Residenz des japanischen Kaisers/);
     assert.equal(await page.locator('.act-desc-improve').count(), 0, 'Knopf verschwindet nach dem Verbessern');
+    assert.deepEqual(errors, []);
+});
+
+t('Quellen: Wikidata, Wikipedia (de/en/ja), Wikivoyage und OSM ergeben Kurzinfo, Auszeichnung und Quellenangabe', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([
+        { id: 8, topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', title: 'Kinkaku-ji', desc: 'Ein Tempel.', lat: 35.0394, lng: 135.7292 },
+        { id: 9, topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', title: 'Mein Tempel', desc: 'Selbst geschrieben.', lat: 35.03, lng: 135.73, descEdited: true }]);
+    await open(seed);
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    const seen = [];
+    await page.route(/wikipedia\.org|wikidata\.org|wikivoyage\.org|overpass/, r => {
+        const u = decodeURIComponent(r.request().url()); seen.push(u.replace(/\?.*/, '') + ' ' + (u.match(/action=(\w+)/) || [])[1]);
+        if (/wikipedia.*pageprops/.test(u)) return json(r, { query: { pages: [{ title: 'Kinkaku-ji', pageprops: { wikibase_item: 'Q190180' } }] } });
+        if (/wikidata.*props=claims\|sitelinks/.test(u)) return json(r, { entities: { Q190180: {
+            claims: { P17: [{ mainsnak: { datavalue: { value: { id: 'Q17' } } } }], P31: [{ mainsnak: { datavalue: { value: { id: 'Q44539' } } } }],
+                P1435: [{ mainsnak: { datavalue: { value: { id: 'Q9259' } } } }], P571: [{ mainsnak: { datavalue: { value: { time: '+1397-00-00T00:00:00Z' } } } }] },
+            sitelinks: { dewiki: { title: 'Kinkaku-ji' }, enwiki: { title: 'Kinkaku-ji' }, jawiki: { title: '鹿苑寺' } } } } });
+        if (/wikidata.*props=labels/.test(u)) return json(r, { entities: { Q44539: { labels: { de: { value: 'Tempel' } } }, Q9259: { labels: { de: { value: 'UNESCO-Welterbe' } } } } });
+        if (/de\.wikipedia.*extracts/.test(u)) return json(r, { query: { pages: [{ extract: 'Der Kinkaku-ji ist ein buddhistischer Tempel in Kyōto.' }] } });
+        if (/en\.wikipedia.*extracts/.test(u)) return json(r, { query: { pages: [{ extract: 'Kinkaku-ji, the Temple of the Golden Pavilion, is a Zen Buddhist temple whose top two floors are covered in gold leaf.' }] } });
+        if (/ja\.wikipedia.*extracts/.test(u)) return json(r, { query: { pages: [{ extract: '鹿苑寺は京都市北区にある臨済宗相国寺派の寺院。' }] } });
+        if (/en\.wikivoyage.*list=search/.test(u)) return json(r, { query: { search: [{ title: 'Kyoto/North' }] } });
+        if (/en\.wikivoyage.*action=parse/.test(u)) return json(r, { parse: { wikitext: '* {{see | name=Kinkaku-ji | wikidata=Q190180 | content=The famous Golden Pavilion, best photographed across the mirror pond in the morning.}}' } });
+        if (/wikivoyage/.test(u)) return json(r, { query: { search: [] }, parse: { wikitext: '' } });
+        if (/overpass/.test(u)) return json(r, { elements: [{ tags: { fee: 'yes', wheelchair: 'limited', opening_hours: 'Mo-Su 09:00-17:00' } }] });
+        return r.abort();
+    });
+    let prompt = '';
+    await page.route(/text\.pollinations\.ai/, r => { prompt = decodeURIComponent(r.request().url()); r.fulfill({ contentType: 'text/plain', headers: cors,
+        body: 'Der Goldene Pavillon ist ein Zen-Tempel, dessen obere Stockwerke mit Blattgold überzogen sind. Am schönsten spiegelt er sich morgens im Teich.' }); });
+    await page.evaluate(() => enrichActs());
+    await page.waitForFunction(() => acts.find(a => a.id === 8)?.srcV === 1, null, { timeout: 15000 });
+    const a = await page.evaluate(() => acts.find(x => x.id === 8));
+    assert.equal(a.wikidata, 'Q190180');
+    assert.deepEqual(a.badges, ['UNESCO-Welterbe']);
+    assert.match(a.desc, /Blattgold/);
+    assert.deepEqual(a.descSrc, ['Wikivoyage', 'Wikipedia', 'Wikidata']);
+    assert.match(prompt, /Wikivoyage \(en\)\] The famous Golden Pavilion/);
+    assert.match(prompt, /Wikipedia \(ja\)\] 鹿苑寺/);
+    assert.match(prompt, /Entstanden: 1397/);
+    assert.match(prompt, /Eintritt: kostenpflichtig/);
+    // Selbst bearbeitete Kurzinfo bleibt
+    assert.equal(await page.evaluate(() => acts.find(x => x.id === 9).desc), 'Selbst geschrieben.');
+    await go('view-activities', 'Aktivitäten');
+    const card = page.locator('#activitiesList .act-card', { hasText: 'Kinkaku-ji' });
+    assert.equal(await card.locator('.act-badge').innerText(), 'UNESCO-Welterbe');
+    assert.match(await card.locator('.act-src').innerText(), /Quellen: Wikivoyage, Wikipedia, Wikidata/);
     assert.deepEqual(errors, []);
 });
 
