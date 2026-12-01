@@ -1511,6 +1511,30 @@ t('Aktivitäten: Stadtteile, Schulen, Bahnhöfe sind keine Sehenswürdigkeiten; 
     assert.deepEqual(errors, []);
 });
 
+t('Puter: Kurzinfo verbessern fasst den Wikipedia-Text zusammen; ohne Puter kein Knopf', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([{ id: 7, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Imperial Palace', desc: 'Ein Palast.', lat: 35.685, lng: 139.752 }]);
+    await open(seed);
+    await page.route(/wikipedia\.org\/w\/api\.php.*prop=extracts/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ query: { pages: { 1: { extract: 'The Tokyo Imperial Palace is the main residence of the Emperor of Japan. It is a large park-like area with moats and gates. The East Gardens are open to the public.' } } } }) }));
+    await go('view-activities', 'Aktivitäten');
+    assert.equal(await page.locator('.act-desc-improve').count(), 0);
+    let prompt = '';
+    await page.exposeFunction('__puterAsk', t => { prompt = t; });
+    await page.evaluate(() => {
+        puterFrame = {}; puterState.signedIn = true;
+        window.puterChat = async t => { await window.__puterAsk(t); return 'Der Kaiserpalast ist die Residenz des japanischen Kaisers. Wassergräben und Tore umgeben die weitläufige Anlage, die Ostgärten sind frei zugänglich.'; };
+        renderActs();
+    });
+    await page.locator('.act-desc-improve').click();
+    await page.waitForFunction(() => acts[0].descPuter === true);
+    assert.match(prompt, /AUSSCHLIESSLICH Fakten aus dem Quelltext/);
+    assert.match(prompt, /main residence of the Emperor/);
+    assert.match(await page.locator('#activitiesList .act-desc').first().innerText(), /Residenz des japanischen Kaisers/);
+    assert.equal(await page.locator('.act-desc-improve').count(), 0, 'Knopf verschwindet nach dem Verbessern');
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;

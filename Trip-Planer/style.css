@@ -1615,3 +1615,9 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 .settings-switch input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--primary-fill); flex-shrink: 0; }
 .settings-switch span { display: flex; flex-direction: column; gap: 2px; }
 .settings-switch small { font-size: var(--fs-footnote); font-weight: 400; color: var(--muted); line-height: 1.4; }
+
+/* Aktivität: Kurzinfo mit Puter neu schreiben lassen */
+.act-desc-improve { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0 0 10px; padding: 0; border: 0; background: none;
+    color: var(--muted); font: inherit; font-size: var(--fs-footnote); font-weight: 600; cursor: pointer; }
+.act-desc-improve:disabled { opacity: .6; cursor: default; }
+#puter-connect { min-height: 44px; margin: 4px 0 8px; }

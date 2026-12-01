@@ -264,6 +264,12 @@
                 <label class="settings-switch"><input type="checkbox" id="vision-ai-on"><span>Per Bild-KI auswerten<small>Wenn Text-Erkennung und Text-KI Flug, Zug, Mietwagen oder Hotel nicht finden, liest eine Bild-KI das Foto oder die PDF-Seite.</small></span></label>
                 <p class="settings-hint">Das Bild geht dabei unverändert an Puter (wenn du dort angemeldet bist) bzw. an Cloudflare – mit allem, was darauf steht, auch Name, E-Mail und Telefonnummer. Die Angaben prüfst du vor dem Eintragen.</p>
             </section>
+            <section class="settings-card" aria-labelledby="set-puter">
+                <h3 id="set-puter">KI (Puter)</h3>
+                <p class="settings-hint" id="puter-status">Nicht verbunden – Kurzinfos schreibt die freie KI (Pollinations).</p>
+                <button type="button" class="btn-icon" id="puter-connect" onclick="connectPuter()">Mit Puter verbinden</button>
+                <p class="settings-hint">Mit kostenlosem Puter-Konto fasst ein stärkeres Modell die Texte aus Wikipedia und OpenTripMap zu Kurzinfos zusammen – nur aus deren Fakten. Die Anfragen zählen gegen dein Puter-Kontingent.</p>
+            </section>
             <section class="settings-card" aria-labelledby="set-design">
                 <h3 id="set-design">Design</h3>
                 <div class="theme-switcher" id="themeSwitcher" role="group" aria-label="Design">
