@@ -270,6 +270,15 @@
                 <button type="button" class="btn-icon" id="puter-connect" onclick="connectPuter()">Mit Puter verbinden</button>
                 <p class="settings-hint">Mit kostenlosem Puter-Konto fasst ein stärkeres Modell die Texte aus Wikipedia, Wikivoyage, Wikidata, OpenStreetMap und OpenTripMap zu Kurzinfos zusammen – nur aus deren Fakten. Die Anfragen zählen gegen dein Puter-Kontingent.</p>
             </section>
+            <section class="settings-card" aria-labelledby="set-keys">
+                <h3 id="set-keys">Eigene Schlüssel (optional)</h3>
+                <p class="settings-hint">Für mehr Bewertungen und Fotos. Ohne Eintrag nutzt die App ihren eigenen Google-Schlüssel (kleines Kontingent) und freie Quellen. Die Schlüssel bleiben auf diesem Gerät.</p>
+                <div class="form-group"><label for="key-google">Google-Maps-Schlüssel (Places API New)</label><input type="text" id="key-google" autocomplete="off" spellcheck="false" placeholder="AIza…"></div>
+                <div class="form-group"><label for="key-ta">Tripadvisor Content API</label><input type="text" id="key-ta" autocomplete="off" spellcheck="false"></div>
+                <div class="form-group"><label for="key-mapillary">Mapillary-Zugangstoken (Straßenansicht)</label><input type="text" id="key-mapillary" autocomplete="off" spellcheck="false" placeholder="MLY|…"></div>
+                <button type="button" class="btn-icon" id="keys-save" onclick="saveKeySettings()">Speichern</button>
+                <p class="settings-hint">Google: console.cloud.google.com → „Places API (New)“ aktivieren, Schlüssel auf deine App-Adresse beschränken (ca. 1.000 Bewertungen/Monat frei). Tripadvisor: tripadvisor.com/developers (5.000 Abrufe/Monat frei). Mapillary: mapillary.com/developer → „Client Token“.</p>
+            </section>
             <section class="settings-card" aria-labelledby="set-design">
                 <h3 id="set-design">Design</h3>
                 <div class="theme-switcher" id="themeSwitcher" role="group" aria-label="Design">

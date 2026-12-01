@@ -194,11 +194,113 @@
                 if (!res.ok) continue;
                 const t = (await res.json())?.elements?.[0]?.tags;
                 if (!t) return null;
-                return { desc: t['description:de'] || t['description:en'] || t.description || '', hours: t.opening_hours || '',
+                return { desc: t['description:de'] || t['description:en'] || t.description || '', hours: t.opening_hours || '', image: osmImage(t),
                     fee: t.fee || t.charge || '', site: t.website || t['contact:website'] || '', wheelchair: t.wheelchair || '' };
             } catch (e) { /* nächster Server */ }
         }
         return null;
+    }
+
+    // ── Bilder ─────────────────────────────────────────────────────────
+    // Reihenfolge: genau zugeordnet vor „in der Nähe“. Restaurants/Geschäfte nie per Umkreis-
+    // Suche auf Commons (zeigt dort oft das Nachbarhaus), höchstens die Straßenansicht.
+    const filePath = name => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(String(name).replace(/^File:/i, '').trim())}?width=700`;
+    function osmImage(t) {
+        if (!t) return '';
+        if (/^https?:\/\/\S+\.(jpe?g|png|webp)(\?|$)/i.test(t.image || '')) return t.image;
+        if (/^File:/i.test(t.wikimedia_commons || '')) return filePath(t.wikimedia_commons);
+        if (/commons\.wikimedia\.org\/wiki\/File:/i.test(t.image || '')) return filePath(decodeURIComponent(t.image.split('/File:')[1]));
+        return '';
+    }
+    async function overpass(q) {
+        for (const host of ['overpass-api.de', 'overpass.kumi.systems']) {
+            try {
+                const res = await fetch(`https://${host}/api/interpreter?data=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(9000) });
+                if (res.ok) return (await res.json())?.elements || [];
+            } catch (e) { /* nächster Server */ }
+        }
+        return null;
+    }
+    // OSM-Objekt mit gleichem Namen direkt an der Stelle (für Restaurants ohne Wikidata)
+    async function osmByName(title, lat, lng) {
+        if (lat == null) return null;
+        const els = await overpass(`[out:json][timeout:8];nwr(around:80,${lat},${lng})[name];out tags 20;`);
+        return (els || []).map(e => e.tags || {}).find(t => ['name', 'name:en', 'name:de', 'name:ja', 'name:latin', 'int_name'].some(k => sameName(t[k], title))) || null;
+    }
+    async function commonsNear(lat, lng) {
+        try {
+            const d = await wiki('commons.wikimedia.org', { action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lng}`, ggsradius: 80,
+                ggsnamespace: 6, ggslimit: 6, prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 700 });
+            const pages = (d?.query?.pages || []).filter(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || ''));
+            pages.sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
+            return pages[0]?.imageinfo?.[0]?.thumburl || '';
+        } catch (e) { return ''; }
+    }
+    async function mapillary(lat, lng) {
+        const token = keyOf('tp_mapillary_token');
+        if (!token || lat == null) return '';
+        const d = 0.0004; // ca. 40 m
+        try {
+            const res = await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(token)}&fields=id,thumb_1024_url,computed_geometry&bbox=${lng - d},${lat - d},${lng + d},${lat + d}&limit=10`, { signal: AbortSignal.timeout(8000) });
+            if (!res.ok) return '';
+            const list = (await res.json())?.data || [];
+            let best = '', bestD = Infinity;
+            list.forEach(x => {
+                const c = x.computed_geometry?.coordinates;
+                const dist = c ? distanceKm(lat, lng, c[1], c[0]) : 1;
+                if (x.thumb_1024_url && dist < bestD) { bestD = dist; best = x.thumb_1024_url; }
+            });
+            return best;
+        } catch (e) { return ''; }
+    }
+    const keyOf = k => { try { return (localStorage.getItem(k) || '').trim(); } catch (e) { return ''; } };
+    async function wikidataImage(qid) {
+        if (!qid) return '';
+        const e = (await entities([qid], 'claims').catch(() => ({})))[qid];
+        const f = claimVals(e, 'P18')[0];
+        return typeof f === 'string' ? filePath(f) : '';
+    }
+    // Freie Bildquellen der Reihe nach; liefert '' wenn keine etwas hat.
+    async function imageFor(a, { business = false } = {}) {
+        let qid = a.wikidata || '';
+        if (!qid && !business) qid = await qidFromWikipedia(a.title || '').catch(() => '');
+        const fromWd = await wikidataImage(qid);
+        if (fromWd) return { url: fromWd, src: 'Wikidata' };
+        const tags = business ? await osmByName(a.title, a.lat, a.lng)
+            : qid ? (await overpass(`[out:json][timeout:8];nwr(around:800,${a.lat},${a.lng})["wikidata"="${qid}"];out tags 1;`))?.[0]?.tags : null;
+        const fromOsm = osmImage(tags);
+        if (fromOsm) return { url: fromOsm, src: 'OpenStreetMap' };
+        if (!business && a.lat != null) {
+            const near = await commonsNear(a.lat, a.lng);
+            if (near) return { url: near, src: 'Wikimedia Commons' };
+        }
+        return { url: '', src: '' };
+    }
+    async function streetView(a) {
+        const url = await mapillary(a.lat, a.lng);
+        return url ? { url, src: 'Mapillary' } : { url: '', src: '' };
+    }
+
+    // ── Bewertungen (nur mit eigenem Schlüssel) ─────────────────────────
+    // TripAdvisor Content API: Suche am Ort, dann Details mit Bewertung und Anzahl.
+    async function tripadvisor(a) {
+        const key = keyOf('tp_ta_key');
+        if (!key || a.lat == null) return null;
+        const base = 'https://api.content.tripadvisor.com/api/v1/location';
+        try {
+            const cat = a.type === '🍣 Restaurant' ? 'restaurants' : a.type === '🏯 Sehenswürdigkeit' || a.type === '🏔️ Ausflug' ? 'attractions' : '';
+            const s = await fetch(`${base}/search?key=${encodeURIComponent(key)}&searchQuery=${encodeURIComponent(a.title)}&latLong=${a.lat},${a.lng}${cat ? `&category=${cat}` : ''}&language=de`,
+                { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+            if (!s.ok) return null;
+            const hit = ((await s.json())?.data || []).find(x => sameName(x.name, a.title));
+            if (!hit) return null;
+            const d = await fetch(`${base}/${encodeURIComponent(hit.location_id)}/details?key=${encodeURIComponent(key)}&language=de&currency=EUR`,
+                { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+            if (!d.ok) return null;
+            const j = await d.json();
+            const stars = Number(j.rating);
+            return stars > 0 ? { stars: +stars.toFixed(1), count: Number(j.num_reviews) || 0, source: 'Tripadvisor', url: j.web_url || '' } : null;
+        } catch (e) { return null; }
     }
 
     // ── 5. Google Places (redaktionelle Beschreibung) ────────────────────
@@ -264,7 +366,8 @@
             if (reached === before) throw new Error('Quellen nicht erreichbar');
             return {
                 qid, texts, facts: factLines, badges: facts ? facts.facts.slice(0, 2) : [],
-                site: facts?.site || osmTags?.site || '', hours: osmTags?.hours || '', img,
+                site: facts?.site || osmTags?.site || '', hours: osmTags?.hours || '',
+                img: (ent && typeof claimVals(ent, 'P18')[0] === 'string' ? filePath(claimVals(ent, 'P18')[0]) : '') || osmTags?.image || img,
                 sources: [...new Set(texts.map(t => t.src.replace(/ \(.*\)$/, '')).concat(qid ? ['Wikidata'] : []))]
             };
         })();
@@ -283,5 +386,5 @@
     // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
     const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
 
-    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, SRC_VERSION };
+    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, SRC_VERSION };
 })();

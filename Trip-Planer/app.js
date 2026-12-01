@@ -268,7 +268,10 @@ const deobf = parts => atob(parts.join(''));
 // nicht schon das Lesen der Keys das ganze Skript abbrechen.
 const lsGet = key => { try { return localStorage.getItem(key); } catch (e) { return null; } };
 let otmKey = lsGet('tp_otm_key') || deobf(['NWFlMmUzZjIyMWMzOGEyODg0NWYwNWI2', 'ZmU3ZDFiYmU1Zjg4MmJkYjYzOTc4OGZkZWU1YTQ0NTU=']);
-let googleKey = lsGet('tp_google_key') || deobf(['QUl6YVN5RE9qMzdKTWxBNnFlakFUWTc2', 'ZkhIMzRoTG9mTUN3cEhr']);
+const DEFAULT_GOOGLE_KEY = deobf(['QUl6YVN5RE9qMzdKTWxBNnFlakFUWTc2', 'ZkhIMzRoTG9mTUN3cEhr']);
+// Eigener Schlüssel aus den Einstellungen (tp_google_key_user) hat Vorrang vor dem App-Schlüssel.
+const userGoogleKey = () => { try { return (localStorage.getItem('tp_google_key_user') || '').trim(); } catch (e) { return ''; } };
+let googleKey = userGoogleKey() || lsGet('tp_google_key') || DEFAULT_GOOGLE_KEY;
 // Weitere optionale Restaurant-Quellen – noch keine Keys hinterlegt, der Nutzer trägt sie
 // selbst in den Einstellungen ein (localStorage). Ohne Key liefern die Query-Funktionen [].
 let yelpKey = lsGet('tp_yelp_key') || '';
@@ -527,6 +530,12 @@ function loadState() {
     if (acts.length !== beforeGeneric) migrated = true;
     // Alt-Cleanup: automatisch gefundene Aktivitäten weit weg von ihrer Station (z. B.
     // Busan bei Fukuoka) entfernen. Eigene Einträge, Favoriten und eingeplante bleiben.
+    acts.forEach(a => {
+        if (a.manual || a.descEdited) return;
+        const nd = migratePlaceDesc(a.desc, a.topPlace);
+        if (nd && nd !== a.desc) { a.desc = nd; migrated = true; }
+        if (isBusiness(a) && a.titleDe) { a.titleDe = ''; migrated = true; }
+    });
     const beforeSight = acts.length;
     acts = acts.filter(a => a.manual || a.favorite || a.day || (a.notes || '').trim() || !notASight(a.desc, { t: a.type }));
     if (acts.length !== beforeSight) migrated = true;
@@ -826,6 +835,32 @@ async function improveActDesc(id) {
     }
 }
 // Einstellungen → KI: Verbindungsstatus und Anmelden.
+// Einstellungen → Eigene Schlüssel (optional). Ohne Eintrag gilt der App-Schlüssel bzw. die Quelle entfällt.
+const SOURCE_KEYS = [['key-google', 'tp_google_key_user'], ['key-ta', 'tp_ta_key'], ['key-mapillary', 'tp_mapillary_token']];
+function renderKeySettings() {
+    SOURCE_KEYS.forEach(([id, k]) => { const el = document.getElementById(id); if (el) { try { el.value = localStorage.getItem(k) || ''; } catch (e) {} } });
+}
+function saveKeySettings() {
+    let googleChanged = false;
+    SOURCE_KEYS.forEach(([id, k]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const v = el.value.trim();
+        try {
+            if (k === 'tp_google_key_user' && v !== (localStorage.getItem(k) || '')) googleChanged = true;
+            v ? localStorage.setItem(k, v) : localStorage.removeItem(k);
+        } catch (e) {}
+    });
+    if (googleChanged) {
+        googleKey = userGoogleKey() || DEFAULT_GOOGLE_KEY;
+        googleTextSearchQuotaExhausted = false;
+    }
+    // Neuer Schlüssel: Restaurants ohne Bewertung beim nächsten Anzeigen erneut fragen
+    acts.forEach(a => { if (!a.rating?.stars) delete a.ratingTried; });
+    persist();
+    showToast(googleChanged && window.google?.maps ? 'Gespeichert – der Google-Schlüssel gilt nach einem Neustart der App.' : 'Schlüssel gespeichert');
+    renderActs();
+}
 function renderPuterSettings() {
     const st = document.getElementById('puter-status'), btn = document.getElementById('puter-connect');
     if (!st || !btn) return;
@@ -1030,7 +1065,10 @@ async function translateManyToGerman(texts) {
 // Angezeigt wird a.titleDe (deutsch), das Original a.title bleibt für Links, Bildersuche,
 // Abgleich der Quellen und als kleine Zeile unter dem Titel (hilft bei Schildern/Maps).
 // titleDe: undefined = noch nicht übersetzt, '' = Original ist schon verständlich.
-const actTitle = a => (a && (a.titleDe || a.title)) || '';
+// Restaurants und Geschäfte heißen, wie sie heißen – ihr Name wird nicht übersetzt
+// („管乃屋“ wurde sonst zu „Das Haushalt“).
+const isBusiness = a => a && (a.type === '🍣 Restaurant' || a.type === '🛍️ Shopping');
+const actTitle = a => (a && (isBusiness(a) && !a.manual ? a.title : (a.titleDe || a.title))) || '';
 let titleJob = null, titleRenderT = null;
 function translateActTitles() {
     if (titleJob || navigator.onLine === false) return titleJob;
@@ -1038,7 +1076,7 @@ function translateActTitles() {
     titleJob = (async () => {
         let changed = 0;
         for (;;) {
-            const todo = acts.filter(a => a.title && a.titleDe === undefined && !tried.has(a)).slice(0, 50);
+            const todo = acts.filter(a => a.title && a.titleDe === undefined && !tried.has(a) && !isBusiness(a)).slice(0, 50);
             if (!todo.length) break;
             todo.forEach(a => tried.add(a));
             const src = todo.map(a => a.title.replace(/\s+/g, ' ').trim());
@@ -1047,7 +1085,8 @@ function translateActTitles() {
             todo.forEach((a, i) => {
                 const de = out[i];
                 if (de == null) return; // dieser Titel bleibt offen und wird später erneut versucht
-                a.titleDe = de.toLowerCase() !== src[i].toLowerCase() ? de.slice(0, 160) : '';
+                const fixed = /^(the|a|an)\s/i.test(src[i]) ? de : de.replace(/^(der|die|das|den|dem|ein|eine)\s+/i, ''); // kein erfundener Artikel
+                a.titleDe = fixed.toLowerCase() !== src[i].toLowerCase() ? fixed.slice(0, 160) : '';
                 if (a.titleDe) changed++;
             });
         }
@@ -1142,6 +1181,60 @@ function notASight(text, cat) {
     if (!text || (cat && cat.t !== '🏯 Sehenswürdigkeit')) return false;
     return NOT_SIGHT_RE.test(String(text).replace(/\s+/g, ' ').trim());
 }
+// ─── Kurzinfo ohne Quelltext: „Restaurant · Ramen · Chūō-ku, Kumamoto“ ──────
+// Kategorien über ein festes Wörterbuch (Maschinenübersetzung machte aus „catering“ „Das
+// Catering“), Adresse ohne Teile in fremder Schrift, Postleitzahl und Land.
+const CAT_DE = {
+    japanese: 'Japanische Küche', sushi: 'Sushi', ramen: 'Ramen', noodle: 'Nudelgerichte', noodles: 'Nudelgerichte', udon: 'Udon', soba: 'Soba',
+    tempura: 'Tempura', tonkatsu: 'Tonkatsu', yakitori: 'Yakitori', yakiniku: 'Yakiniku', izakaya: 'Izakaya', okonomiyaki: 'Okonomiyaki',
+    takoyaki: 'Takoyaki', curry: 'Curry', gyoza: 'Gyoza', kaiseki: 'Kaiseki', teppanyaki: 'Teppanyaki', shabu_shabu: 'Shabu-Shabu',
+    italian: 'Italienisch', pizza: 'Pizza', chinese: 'Chinesisch', korean: 'Koreanisch', indian: 'Indisch', thai: 'Thailändisch',
+    vietnamese: 'Vietnamesisch', french: 'Französisch', spanish: 'Spanisch', mexican: 'Mexikanisch', american: 'Amerikanisch',
+    german: 'Deutsch', greek: 'Griechisch', turkish: 'Türkisch', asian: 'Asiatisch', international: 'International', regional: 'Regionale Küche',
+    seafood: 'Fisch und Meeresfrüchte', fish: 'Fisch', fish_and_chips: 'Fish & Chips', steak_house: 'Steakhaus', steak: 'Steak', burger: 'Burger',
+    chicken: 'Hähnchen', barbecue: 'Grill', bbq: 'Grill', grill: 'Grill', kebab: 'Kebab', sandwich: 'Sandwiches', vegetarian: 'Vegetarisch',
+    vegan: 'Vegan', dessert: 'Desserts', ice_cream: 'Eis', cake: 'Kuchen', coffee_shop: 'Café', cafe: 'Café', coffee: 'Café', tea: 'Tee',
+    bakery: 'Bäckerei', fast_food: 'Schnellimbiss', food_court: 'Food Court', bar: 'Bar', pub: 'Pub', wine_bar: 'Weinbar', beer: 'Bier',
+    museum: 'Museum', castle: 'Burg', temple: 'Tempel', shrine: 'Schrein', park: 'Park', garden: 'Garten', viewpoint: 'Aussichtspunkt',
+    monument: 'Denkmal', memorial: 'Gedenkstätte', gallery: 'Galerie', zoo: 'Zoo', aquarium: 'Aquarium', theatre: 'Theater', tower: 'Turm',
+    shopping_mall: 'Einkaufszentrum', mall: 'Einkaufszentrum', marketplace: 'Markt', market: 'Markt', department_store: 'Kaufhaus',
+    souvenir: 'Souvenirs', gift: 'Geschenke', clothes: 'Mode', books: 'Bücher', electronics: 'Elektronik'
+};
+const CJK_RE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+function catLabels(cats) {
+    const out = [];
+    (cats || []).forEach(c => {
+        const raw = String(c).toLowerCase().trim().replace(/[\s-]+/g, '_');
+        const k = raw.replace(/_(restaurant|bars?|shops?|food|cuisine)$/, '');
+        const adj = /^([a-zäöü]+)e[s]?_(restaurant|küche)$/.exec(raw); // „japanisches Restaurant“ → „Japanische Küche“
+        const de = CAT_DE[k] || CAT_DE[k.split('.').pop()] || (adj ? `${adj[1].charAt(0).toUpperCase()}${adj[1].slice(1)}e Küche` : '');
+        if (de && !out.includes(de)) out.push(de);
+    });
+    return out.slice(0, 2);
+}
+function cleanAddress(addr, city) {
+    const cityN = String(city || '').toLowerCase();
+    const parts = String(addr || '').split(/\s*,\s*/).map(x => x.trim()).filter(x => x && !CJK_RE.test(x)
+        && !/^\d{3}-?\d{4}$|^\d{4,6}$/.test(x) && !/^(japan|jp|deutschland|germany)$/i.test(x) && x.toLowerCase() !== cityN);
+    const area = parts.filter(x => !/^\d/.test(x)).slice(-1)[0] || '';
+    return [area, city].filter(Boolean).join(', ');
+}
+function placeDesc(label, cats, addr, city) {
+    const where = cleanAddress(addr, city);
+    const kinds = catLabels(cats);
+    if (!kinds.length && !addr) return `${label} in der Region ${city}.`;
+    return [label, ...kinds, where || city].filter(Boolean).join(' · ');
+}
+// Gespeicherte Platzhalter im alten Format „Restaurant (Das Catering) in 管乃屋, …, Kumamoto.“ umschreiben.
+function migratePlaceDesc(desc, city) {
+    const m = /^(Restaurant|Sehenswürdigkeit|Geschäft)(?: \(([^)]*)\))? in (.+?)\.?$/.exec(String(desc || ''));
+    if (!m || /^der Region /.test(m[3])) return null;
+    const cats = (m[2] || '').split(/\s*,\s*/).map(c => c.replace(/^(der|die|das)\s+/i, ''))
+        .filter(c => c && !/^(catering|restaurant|gastronomie|essen|lebensmittel|verpflegung)$/i.test(c) && !CJK_RE.test(c));
+    const known = catLabels(cats);
+    const kinds = known.length ? known : cats.slice(0, 2).map(c => c.charAt(0).toUpperCase() + c.slice(1));
+    return [m[1], ...kinds, cleanAddress(m[3], city) || city].filter(Boolean).join(' · ');
+}
 async function fetchPOIDetails(poi, cityHint, cat) {
     const isResto = cat?.t === '🍣 Restaurant';
     // Bei Restaurants aus echten Metadaten (Adresse/Küchenart von Google/Yelp) eine
@@ -1150,15 +1243,7 @@ async function fetchPOIDetails(poi, cityHint, cat) {
     // Kategorien mitliefern, eine passende Beschreibung daraus bauen statt des generischen
     // Platzhalters – der bleibt nur übrig, wenn wirklich keine Metadaten vorhanden sind.
     const genericLabel = cat?.t === '🛍️ Shopping' ? 'Geschäft' : 'Sehenswürdigkeit';
-    if (poi.categories?.length) {
-        const de = await toGerman(poi.categories.slice(0, 3).join(', '), '');
-        if (de) poi = { ...poi, categories: de.split(/\s*,\s*/).filter(Boolean).slice(0, 3) };
-    }
-    const fallbackDesc = isResto
-        ? `Restaurant${poi.categories?.length ? ` (${poi.categories.slice(0, 3).join(', ')})` : ''} in ${poi.address ? `${poi.address}, ` : ''}${cityHint}.`
-        : (poi.categories?.length || poi.address)
-            ? `${genericLabel}${poi.categories?.length ? ` (${poi.categories.slice(0, 3).join(', ')})` : ''} in ${poi.address ? `${poi.address}, ` : ''}${cityHint}.`
-            : `${genericLabel} in der Region ${cityHint}.`;
+    const fallbackDesc = placeDesc(isResto ? 'Restaurant' : genericLabel, poi.categories, poi.address, cityHint);
     // Restaurants: NIE die namensbasierte Wikipedia/Commons-Bildersuche verwenden – bei
     // generischen/häufigen Lokalnamen (Ketten etc.) liefert die Fuzzy-Suche sonst leicht
     // ein völlig falsches Bild. Nur ein Foto DIESES konkreten Lokals (Google/Yelp) zählt,
@@ -1613,8 +1698,8 @@ function ratingHtmlFor(a) {
     if (a.type !== '🍣 Restaurant') return '';
     const q = encodeURIComponent(`${a.title} ${a.topPlace} ${tripCountry}`);
     if (a.rating?.stars)
-        return `<div class="act-rating">${starsHtml(a.rating.stars)} <b style="color:var(--label)">${Number(a.rating.stars).toFixed(1)}</b>${a.rating.source === 'Google' && a.rating.count ? ` <span style="opacity:.8">(${Number(a.rating.count) || 0})</span>` : ''} <span style="opacity:.75;font-size:11px">Bewertung von ${esc(a.rating.source)}</span></div>`;
-    return `<div class="act-rating act-rating-none"><span>Keine Bewertung</span> · <a target="_blank" rel="noopener" href="https://www.google.de/maps/search/${q}">Auf Google Maps ansehen</a></div>`;
+        return `<div class="act-rating">${starsHtml(a.rating.stars)} <b style="color:var(--label)">${Number(a.rating.stars).toFixed(1)}</b>${a.rating.count && /Google|Tripadvisor/.test(a.rating.source) ? ` <span style="opacity:.8">(${Number(a.rating.count) || 0})</span>` : ''} <span style="opacity:.75;font-size:11px">${a.rating.url ? `<a target="_blank" rel="noopener" href="${esc(a.rating.url)}">Bewertung von ${esc(a.rating.source)}</a>` : `Bewertung von ${esc(a.rating.source)}`}</span></div>`;
+    return `<div class="act-rating act-rating-none"><a target="_blank" rel="noopener" href="https://www.google.de/maps/search/${q}">${ico('star')}<span>Bewertungen auf Google Maps</span></a></div>`;
 }
 // Garantierte Mindestanzahl: wenn echte Quellen unter 5 Treffer liefern, ergänzen
 // wir generische Kategorie-Tipps (ohne Fake-Daten/Bewertungen). Nicht für Restaurants –
@@ -4613,6 +4698,7 @@ function renderActs() {
 
         const slot = div.querySelector('.act-img-slot');
         renderActImage(slot, a);
+        watchRating(div, a);
     });
 
     if (currentFilter !== 'Alle' && currentFilter !== '__favs__') {
@@ -4693,6 +4779,59 @@ async function fetchRestoPhoto(activity) {
     }
 }
 
+// Bild-Fallbacks der Reihe nach, genau zugeordnet vor ungefähr:
+//   Sehenswürdigkeiten/Ausflüge: Wikidata-Bild → OSM-Verweis → Commons-Fotos an der Stelle → Namenssuche → Straßenansicht
+//   Restaurants/Geschäfte:       OSM-Verweis → Google-Foto → Straßenansicht (Mapillary, mit Token)
+async function findActImage(a) {
+    const S = window.actSources, business = isBusiness(a);
+    try {
+        if (S) { const r = await S.imageFor(a, { business }); if (r.url) return r.url; }
+        if (a.type === '🍣 Restaurant') { const g = await fetchRestoPhoto(a); if (g) return g; }
+        else if (!business) { const c = await fetchCommonsImage(a.title, a.topPlace); if (c) return c; }
+        if (S) { const v = await S.streetView(a); if (v.url) return v.url; }
+    } catch (e) { console.warn('Bild suchen:', a.title, e.message || e); }
+    return null;
+}
+// ─── Bewertungen nachladen (sichtbare Restaurants) ─────────────────────────
+// Tripadvisor (eigener Schlüssel) → Google (eigener oder App-Schlüssel). Pro Eintrag höchstens
+// alle 14 Tage erneut versucht; mit App-Schlüssel nur wenige pro Sitzung (kleines Kontingent).
+let ratingObserver = null, googleRatingSession = 0;
+const RATING_RETRY_MS = 14 * 864e5;
+async function googleRatingFor(a) {
+    const cap = userGoogleKey() ? 60 : 8;
+    if (!googleKey || googleTextSearchQuotaExhausted || googleRatingSession >= cap || a.lat == null) return null;
+    googleRatingSession++;
+    try {
+        await loadGoogleMapsPlaces();
+        const { Place } = await google.maps.importLibrary('places');
+        const { places: res } = await Place.searchByText({ textQuery: `${a.title} ${a.topPlace}`, locationBias: { lat: a.lat, lng: a.lng },
+            fields: ['rating', 'userRatingCount', 'location', 'googleMapsURI'], maxResultCount: 1 });
+        const p = res?.[0];
+        if (!p?.rating) return null;
+        if (p.location && distanceKm(a.lat, a.lng, p.location.lat(), p.location.lng()) > 1) return null;
+        return { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google', url: p.googleMapsURI || '' };
+    } catch (e) {
+        if (String(e.message || e).includes('RESOURCE_EXHAUSTED')) googleTextSearchQuotaExhausted = true;
+        return null;
+    }
+}
+async function loadRating(a) {
+    if (a.rating?.stars || (a.ratingTried && Date.now() - a.ratingTried < RATING_RETRY_MS)) return;
+    const r = (await window.actSources?.tripadvisor(a)) || (await googleRatingFor(a));
+    a.ratingTried = Date.now();
+    if (r) { a.rating = r; persist(); clearTimeout(loadRating.t); loadRating.t = setTimeout(() => renderActs(), 400); }
+}
+function watchRating(card, a) {
+    if (a.type !== '🍣 Restaurant' || a.rating?.stars || (a.ratingTried && Date.now() - a.ratingTried < RATING_RETRY_MS)) return;
+    if (!('IntersectionObserver' in window)) return;
+    ratingObserver ??= new IntersectionObserver((entries, obs) => entries.forEach(en => {
+        if (!en.isIntersecting) return;
+        obs.unobserve(en.target);
+        en.target._loadRating?.();
+    }), { rootMargin: '300px 0px' });
+    card._loadRating = () => loadRating(a);
+    ratingObserver.observe(card);
+}
 function renderActImage(container, activity) {
     const img = document.createElement('img');
     img.className = 'act-img';
@@ -4723,7 +4862,7 @@ function renderActImage(container, activity) {
         container.appendChild(img);
     } else {
         showPlaceholder();
-        const fetchFn = () => isResto ? fetchRestoPhoto(activity) : fetchCommonsImage(activity.title, activity.topPlace);
+        const fetchFn = () => findActImage(activity);
         const job = {
             started: false,
             run: () => fetchFn().then(url => {
@@ -5787,6 +5926,7 @@ function refreshFarActs(cities) {
 }
 setTimeout(() => { fixRegionStations().catch(e => console.warn('Stations-Standorte prüfen:', e)); }, 8000);
 setTimeout(() => { try { refreshFarActs(); } catch (e) { console.warn('Aktivitäten prüfen:', e); } }, 1500);
+setTimeout(() => { try { renderKeySettings(); } catch (e) {} }, 0);
 setTimeout(() => { try { enrichActs(); } catch (e) { console.warn('Kurzinfos anreichern:', e); } }, 6000);
 // Ladeindikator während der KI-Abfrage: Spinner im Button, Button/Abbrechen
 // deaktiviert, Antwort-Chips gesperrt (kein Ändern der Antworten mitten in der

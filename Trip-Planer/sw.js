@@ -155,6 +155,8 @@ self.addEventListener('fetch', e => {
                 url.hostname.includes('wikimedia.org') ||
                 url.hostname.includes('wikidata.org') ||
                 url.hostname.includes('wikivoyage.org') ||
+                url.hostname.includes('graph.mapillary.com') ||
+                url.hostname.includes('api.content.tripadvisor.com') ||
                 url.hostname.includes('nominatim.openstreetmap.org') ||
                 url.hostname.includes('router.project-osrm.org') ||
                 url.hostname.includes('routing.openstreetmap.de') ||

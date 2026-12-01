@@ -1626,3 +1626,6 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 .act-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 8px; }
 .act-badge { padding: 2px 8px; border-radius: 999px; background: var(--bg-secondary); color: var(--label); font-size: var(--fs-caption); font-weight: 600; }
 .act-src { margin: 0 0 8px; color: var(--label-tertiary, var(--muted)); font-size: var(--fs-caption); }
+
+.act-rating-none a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+#keys-save { min-height: 44px; margin: 4px 0 8px; }

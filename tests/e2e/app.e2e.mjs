@@ -848,26 +848,29 @@ t('Aktivitäten: weit entfernte Treffer fallen weg, Liste nächste zuerst', asyn
     assert.deepEqual(errors, []);
 });
 
-t('Aktivitäten: Titel auf Deutsch, Original nur intern', async () => {
+t('Aktivitäten: Titel auf Deutsch, Original nur intern; Restaurantnamen bleiben unübersetzt', async () => {
     await open();
+    const asked = [];
     await page.route(/translate\.googleapis\.com/, r => {
         const q = new URL(r.request().url()).searchParams.get('q') || '';
-        const out = q.split('\n').map(l => l === 'Ichiran Ramen' ? 'Ichiran Nudelsuppe' : l).join('\n');
+        asked.push(...q.split('\n'));
+        const out = q.split('\n').map(l => l === 'Fushimi Inari' ? 'Der Fushimi-Inari-Schrein' : l).join('\n');
         r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([[[out, q]]]) });
     });
     await page.evaluate(() => translateActTitles());
-    await page.waitForFunction(() => acts.find(a => a.title === 'Ichiran Ramen')?.titleDe === 'Ichiran Nudelsuppe', null, { timeout: 5000 });
+    await page.waitForFunction(() => acts.find(a => a.title === 'Fushimi Inari')?.titleDe === 'Fushimi-Inari-Schrein', null, { timeout: 5000 });
     assert.equal(await page.evaluate(() => acts.find(a => a.title === 'Senso-ji Tempel').titleDe), '', 'unverändert bleibt das Original');
+    assert.ok(!asked.includes('Ichiran Ramen'), 'Restaurantname wird nicht übersetzt');
     await go('view-activities', 'Aktivitäten');
-    await page.evaluate(() => { setFilter('Tokio'); renderActs(); });
-    const card = page.locator('#activitiesList .act-card', { hasText: 'Ichiran Nudelsuppe' });
-    assert.equal(await card.locator('.act-title').innerText(), 'Ichiran Nudelsuppe');
+    await page.evaluate(() => { setFilter('Kyoto'); renderActs(); });
+    const card = page.locator('#activitiesList .act-card', { hasText: 'Fushimi-Inari-Schrein' });
+    assert.equal(await card.locator('.act-title').innerText(), 'Fushimi-Inari-Schrein');
     assert.equal(await card.locator('.act-orig').count(), 0, 'Originalname wird nicht angezeigt');
-    // Suche findet auch das Original, Bearbeiten zeigt den deutschen Titel und behält das Original
-    await page.evaluate(() => openActivityDialog(acts.find(x => x.title === 'Ichiran Ramen')));
-    assert.equal(await page.inputValue('#a-title'), 'Ichiran Nudelsuppe');
+    // Bearbeiten zeigt den deutschen Titel und behält das Original
+    await page.evaluate(() => openActivityDialog(acts.find(x => x.title === 'Fushimi Inari')));
+    assert.equal(await page.inputValue('#a-title'), 'Fushimi-Inari-Schrein');
     await page.evaluate(() => saveActivityManual());
-    assert.equal(await page.evaluate(() => acts.filter(x => x.title === 'Ichiran Ramen' && x.titleDe === 'Ichiran Nudelsuppe').length), 1, 'Original bleibt beim Speichern ohne Änderung');
+    assert.equal(await page.evaluate(() => acts.filter(x => x.title === 'Fushimi Inari' && x.titleDe === 'Fushimi-Inari-Schrein').length), 1, 'Original bleibt beim Speichern ohne Änderung');
     assert.deepEqual(errors, []);
 });
 
@@ -913,7 +916,7 @@ t('Übersetzung: ohne Google übernimmt Cloudflare, danach MyMemory', async () =
     await page.route(/\/api\/translate$/, async r => {
         const body = JSON.parse(r.request().postData() || '{}');
         cfAsked = body;
-        r.fulfill({ contentType: 'application/json', body: JSON.stringify({ texts: body.texts.map(t => t === 'Ichiran Ramen' ? 'Ichiran Nudeln' : null) }) });
+        r.fulfill({ contentType: 'application/json', body: JSON.stringify({ texts: body.texts.map(t => t === 'Fushimi Inari' ? 'Fushimi-Inari-Schrein' : null) }) });
     });
     await page.route(/api\.mymemory\.translated\.net/, r => {
         const q = new URL(r.request().url()).searchParams.get('q');
@@ -921,7 +924,7 @@ t('Übersetzung: ohne Google übernimmt Cloudflare, danach MyMemory', async () =
             body: JSON.stringify({ responseStatus: 200, responseData: { translatedText: q === 'Senso-ji Tempel' ? 'Sensoji-Tempel' : q } }) });
     });
     await page.evaluate(() => translateActTitles());
-    await page.waitForFunction(() => acts.find(a => a.title === 'Ichiran Ramen')?.titleDe === 'Ichiran Nudeln', null, { timeout: 8000 });
+    await page.waitForFunction(() => acts.find(a => a.title === 'Fushimi Inari')?.titleDe === 'Fushimi-Inari-Schrein', null, { timeout: 8000 });
     await page.waitForFunction(() => acts.find(a => a.title === 'Senso-ji Tempel')?.titleDe === 'Sensoji-Tempel', null, { timeout: 8000 });
     assert.ok(cfAsked.sources.every(s => /^[a-z]{2}$/.test(s)), 'Quellsprache wird mitgeschickt');
     assert.deepEqual(errors, []);
@@ -1581,6 +1584,46 @@ t('Quellen: Wikidata, Wikipedia (de/en/ja), Wikivoyage und OSM ergeben Kurzinfo,
     const card = page.locator('#activitiesList .act-card', { hasText: 'Kinkaku-ji' });
     assert.equal(await card.locator('.act-badge').innerText(), 'UNESCO-Welterbe');
     assert.match(await card.locator('.act-src').innerText(), /Quellen: Wikivoyage, Wikipedia, Wikidata/);
+    assert.deepEqual(errors, []);
+});
+
+t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von Tripadvisor; Sehenswürdigkeit: Wikidata-Bild', async () => {
+    const seed = FIXTURE();
+    seed.tp_ta_key = 'TA-TEST'; seed.tp_mapillary_token = 'MLY|test';
+    seed.tp_acts = JSON.stringify([
+        { id: 21, topPlace: 'Tokio', type: '🍣 Restaurant', title: '管乃屋', titleDe: 'Das Haushalt', lat: 35.68, lng: 139.76,
+          desc: 'Restaurant (Das Catering, japanisches Restaurant) in 管乃屋, 熊本高森線, Chuo Ward, Tokio, 860-8601, Japan, Tokio.' },
+        { id: 22, topPlace: 'Tokio', type: '🍣 Restaurant', title: 'Ramen Bar', desc: 'Restaurant · Ramen · Tokio', lat: 35.70, lng: 139.70 },
+        { id: 23, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Tokyo Tower', desc: 'Turm.', lat: 35.6586, lng: 139.7454, wikidata: 'Q183536' }]);
+    await open(seed);
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    await page.route(/wikidata\.org|overpass|mapillary|tripadvisor|commons\.wikimedia\.org\/w\/api/, r => {
+        const u = decodeURIComponent(r.request().url());
+        if (/wikidata.*Q183536/.test(u)) return json(r, { entities: { Q183536: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Tokyo Tower 2023.jpg' } } }] } } } });
+        if (/overpass/.test(u) && /35\.68,139\.76/.test(u)) return json(r, { elements: [{ tags: { name: '管乃屋', wikimedia_commons: 'File:Kannoya.jpg' } }] });
+        if (/overpass/.test(u)) return json(r, { elements: [] });
+        if (/mapillary/.test(u)) return json(r, { data: [{ id: '1', thumb_1024_url: 'https://img.example/street.jpg', computed_geometry: { coordinates: [139.70, 35.70] } }] });
+        if (/tripadvisor.*\/search/.test(u)) return json(r, { data: [{ location_id: '777', name: /Ramen Bar/.test(u) ? 'Ramen Bar' : 'Other' }] });
+        if (/tripadvisor.*\/777\/details/.test(u)) return json(r, { rating: '4.5', num_reviews: '321', web_url: 'https://www.tripadvisor.com/x' });
+        return json(r, {});
+    });
+    // Migration beim Laden
+    const a = await page.evaluate(() => acts.find(x => x.id === 21));
+    assert.equal(a.desc, 'Restaurant · Japanische Küche · Chuo Ward, Tokio');
+    assert.equal(a.titleDe, '');
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { setFilter('Tokio'); renderActs(); });
+    assert.equal(await page.locator('#activitiesList .act-card', { hasText: 'Japanische Küche' }).locator('.act-title').innerText(), '管乃屋');
+    await page.waitForFunction(() => acts.find(x => x.id === 21).imgUrl && acts.find(x => x.id === 22).imgUrl && acts.find(x => x.id === 23).imgUrl, null, { timeout: 15000 });
+    const imgs = await page.evaluate(() => [21, 22, 23].map(id => acts.find(x => x.id === id).imgUrl));
+    assert.match(imgs[0], /Special:FilePath\/Kannoya\.jpg/);
+    assert.equal(imgs[1], 'https://img.example/street.jpg');
+    assert.match(imgs[2], /Special:FilePath\/Tokyo%20Tower%202023\.jpg/);
+    await page.waitForFunction(() => acts.find(x => x.id === 22).rating?.stars === 4.5, null, { timeout: 15000 });
+    assert.deepEqual(await page.evaluate(() => acts.find(x => x.id === 22).rating), { stars: 4.5, count: 321, source: 'Tripadvisor', url: 'https://www.tripadvisor.com/x' });
+    await page.waitForFunction(() => /Bewertung von Tripadvisor/.test(document.querySelector('#activitiesList')?.innerText || ''));
+    assert.match(await page.locator('#activitiesList .act-card', { hasText: 'Japanische Küche' }).locator('.act-rating').innerText(), /Bewertungen auf Google Maps/);
     assert.deepEqual(errors, []);
 });
 
