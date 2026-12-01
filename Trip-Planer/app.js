@@ -527,6 +527,9 @@ function loadState() {
     if (acts.length !== beforeGeneric) migrated = true;
     // Alt-Cleanup: automatisch gefundene Aktivitäten weit weg von ihrer Station (z. B.
     // Busan bei Fukuoka) entfernen. Eigene Einträge, Favoriten und eingeplante bleiben.
+    const beforeSight = acts.length;
+    acts = acts.filter(a => a.manual || a.favorite || a.day || (a.notes || '').trim() || !notASight(a.desc, { t: a.type }));
+    if (acts.length !== beforeSight) migrated = true;
     const beforeFar = acts.length;
     acts = acts.filter(a => a.manual || a.favorite || a.day || !actTooFar(a));
     if (acts.length !== beforeFar) migrated = true;
@@ -997,6 +1000,17 @@ function fillMissingDescs() {
 
 // Ergänzt Beschreibung, Bild und Kategorie zu einem POI aus fetchPOIs().
 // `cat` liefert kategorie-spezifische deutsche Fallback-Texte (z. B. Restaurants).
+// Wikipedia/OpenTripMap kennen auch Stadtteile, Bahnhöfe, Schulen, Firmen … – das sind keine
+// Sehenswürdigkeiten. Erkannt am ersten Satz des Artikels („X ist ein Stadtteil …“).
+const NOT_SIGHT_RE = new RegExp('^[^.]{0,120}?\\b(?:'
+    + 'is (?:a|an|the) (?:[\\w-]+ ){0,3}(?:district|neighbou?rhood|ward|area|subprefecture|prefecture|municipality|city|town|village|'
+    + 'railway station|train station|metro station|subway station|station|school|high school|university|college|company|corporation|hospital|office building|expressway)\\b'
+    + '|ist (?:ein|eine|der|die|das) (?:[\\wäöüß-]+ ){0,3}(?:Stadtteil|Bezirk|Stadtbezirk|Ortsteil|Viertel|Stadtviertel|Stadt|Gemeinde|Präfektur|'
+    + 'Bahnhof|Haltestelle|Schule|Oberschule|Universität|Hochschule|Unternehmen|Firma|Krankenhaus|Bürogebäude|Autobahn)\\b)', 'i');
+function notASight(text, cat) {
+    if (!text || (cat && cat.t !== '🏯 Sehenswürdigkeit')) return false;
+    return NOT_SIGHT_RE.test(String(text).replace(/\s+/g, ' ').trim());
+}
 async function fetchPOIDetails(poi, cityHint, cat) {
     const isResto = cat?.t === '🍣 Restaurant';
     // Bei Restaurants aus echten Metadaten (Adresse/Küchenart von Google/Yelp) eine
@@ -1032,6 +1046,7 @@ async function fetchPOIDetails(poi, cityHint, cat) {
     }
     if (poi.xid) {
         const det = await fetchOpenTripMapDetails(poi.xid);
+        if (notASight(det.desc, cat)) return { skip: true };
         const detDesc = det.desc && det.desc.length > 20 ? det.desc.trim() : fallbackDesc;
         const detDescDe = isProbablyGerman(detDesc) ? detDesc : await toGerman(detDesc, fallbackDesc);
         const desc = await aiSummarizeGerman(detDescDe);
@@ -1043,7 +1058,14 @@ async function fetchPOIDetails(poi, cityHint, cat) {
     }
     let desc = fallbackDesc, imgUrl = poi.photoUrl || null; // z. B. von Geoapify mitgeliefert, kostenlos.
     try {
-        const wd = await fetchWikiDetails(poi.title, 'de'); // DE zuerst, EN erst als Fallback
+        let wd = await fetchWikiDetails(poi.title, 'de'); // DE zuerst, EN erst als Fallback
+        // Deutscher Artikel nur ein Satz („Kōjimachi ist ein Bezirk in Chiyoda“)? Dann den
+        // englischen nehmen, wenn der mehr erzählt.
+        if ((wd.extract || '').length < 160) {
+            const en = await fetchWikiDetails(poi.title, 'en');
+            if ((en.extract || '').length > (wd.extract || '').length + 60) wd = { extract: en.extract, imgUrl: wd.imgUrl || en.imgUrl };
+        }
+        if (notASight(wd.extract, cat)) return { skip: true };
         if (wd.extract?.length > 20) {
             const raw = wd.extract.trim().replace(/\n/g, ' ');
             const rawDe = isProbablyGerman(raw) ? raw : await toGerman(raw, fallbackDesc);
@@ -1371,6 +1393,12 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             if (!fresh.length) return;
             await mapPool(fresh, 8, async p => {
                 const det = await fetchPOIDetails(p, cityKey, cat);
+                if (det.skip) {
+                    // Kein Sehenswürdigkeits-Treffer: Platz wieder freigeben, spätere Quellen füllen ihn.
+                    const at = picks.indexOf(p); if (at >= 0) picks.splice(at, 1);
+                    console.log(`  · übersprungen (kein Ausflugsziel): ${p.title}`);
+                    return;
+                }
                 const allowGoogle = googleRatingCalls < GOOGLE_RATING_CAP;
                 if (allowGoogle) googleRatingCalls++;
                 const rating = await fetchRating(p, det, cat, allowGoogle);
@@ -4210,7 +4238,7 @@ function nominatimFetch(url, ms = 10000) {
 
 async function fetchWikiDetails(title, lang='de') {
     try {
-        const url = `https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=extracts|pageimages&exintro=1&explaintext=1&exchars=240&pithumbsize=600&format=json`;
+        const url = `https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=extracts|pageimages&exintro=1&explaintext=1&exchars=900&pithumbsize=600&format=json`;
         const d = await fetchWikiJson(url);
         const page = Object.values(d?.query?.pages || {})[0];
         if (page && page.missing === undefined) {
@@ -4396,24 +4424,27 @@ function renderActs() {
     filtered.forEach(a => {
         // Entfernung zum selben Bezugspunkt wie die Sortierung: Standort vor Ort, sonst Hotel, sonst Stationsmitte.
         const dKm = distOf(a), o = origins[a.topPlace];
-        const fromWhat = !o ? '' : o === userLocation ? '' : (stationOf(a.topPlace)?.hotelLat != null ? ' vom Hotel' : ' von der Stadtmitte');
-        const liveDistance = isFinite(dKm) ? formatDistance(dKm) + fromWhat : '';
+        const fromWhat = !o ? '' : o === userLocation ? ' von dir' : (stationOf(a.topPlace)?.hotelLat != null ? ' vom Hotel' : ' vom Zentrum');
+        const liveDistance = isFinite(dKm) ? (dKm < 1 ? `${Math.round(dKm * 1000)} m` : `${dKm.toFixed(dKm < 10 ? 1 : 0).replace('.', ',')} km`) + fromWhat : '';
+        // Kopfzeile kurz halten: Art ohne Emoji, Ort nur in der Gesamtansicht, dann die Entfernung.
+        const typeLabel = String(a.type || '').replace(/^[^\p{L}]+/u, '');
+        const meta = [typeLabel, currentFilter === a.topPlace ? '' : a.topPlace, liveDistance].filter(Boolean).join(' · ');
         const div = document.createElement('div');
         div.className = 'act-card';
         div.innerHTML = `
             <div class="act-img-slot"></div>
             <div class="act-body">
-                <div class="act-type">${escHtml(a.type)} • ${escHtml(a.topPlace)}${liveDistance ? ` • ${escHtml(liveDistance)}` : ''}</div>
+                <div class="act-type">${escHtml(meta)}</div>
                 <h3 class="act-title">${escHtml(actTitle(a))}</h3>
                 <p class="act-desc clamped"${a.desc ? '' : ' hidden'}>${escHtml(a.desc)}</p>
                 ${a.notes ? `<p class="act-notes">${escHtml(a.notes)}</p>` : ''}
                 <button class="act-desc-toggle" style="display:none">Mehr anzeigen</button>
                 ${ratingHtmlFor(a)}
                 <div class="act-btns">
-                    ${(a.lat && a.lng) ? `<button class="btn-icon btn-map-act">${ico('map-trifold')} Karte</button>` : ''}
-                    <button class="btn-icon btn-nav-act" title="Navigation ab aktuellem Standort (Google Maps)">${ico('navigation-arrow')} Navigation</button>
-                    <button class="btn-icon btn-web-act act-btn-round" aria-label="Im Web suchen" title="Im Web suchen">${ico('globe-simple', '🌐')}</button>
-                    <button class="btn-icon btn-taxi-act act-btn-round" onclick="taxiCard.openAct(${Number(a.id)})" aria-label="Taxi-Karte" title="Taxi-Karte">${ico('taxi', '🚕')}</button>
+                    <button class="btn-icon btn-nav-act" title="Navigation ab aktuellem Standort (Google Maps)">${ico('navigation-arrow')}<span>Route</span></button>
+                    ${(a.lat && a.lng) ? `<button class="btn-icon btn-map-act act-btn-round" aria-label="Auf der Karte zeigen" title="Auf der Karte zeigen">${ico('map-trifold')}</button>` : ''}
+                    <button class="btn-icon btn-web-act act-btn-round" aria-label="Im Web suchen" title="Im Web suchen">${ico('globe-simple')}</button>
+                    <button class="btn-icon btn-taxi-act act-btn-round" onclick="taxiCard.openAct(${Number(a.id)})" aria-label="Taxi-Karte" title="Taxi-Karte">${ico('taxi')}</button>
                     <button class="btn-icon btn-favorite-act act-btn-round" aria-pressed="${!!a.favorite}" aria-label="Favorit" title="Favorit">${ico('heart', a.favorite ? '♥' : '♡')}</button>
                 </div>
             </div>

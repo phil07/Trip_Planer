@@ -1315,7 +1315,12 @@ dialog > h3 { font-size: var(--fs-title3); font-weight: 800; letter-spacing: -.0
 .act-img-placeholder { height: 64px; font-size: 28px; }
 .act-btns { flex-wrap: nowrap; gap: 6px; }
 .act-btns .btn-icon { flex: 1 1 0; min-width: 0; padding: 9px 8px; }
-.act-btns .act-btn-round { flex: 0 0 44px; width: 44px; padding: 0; border-radius: 999px; }
+.act-btns .act-btn-round { flex: 0 0 44px; width: 44px; padding: 0; border-radius: 999px; justify-content: center; }
+/* Hauptaktion mit Text, die übrigen als gleich große runde Symbole – passt auf 320 px */
+.act-btns .btn-nav-act { justify-content: center; gap: 6px; background: var(--primary-soft); color: var(--primary-text); overflow: hidden; }
+.act-btns .btn-nav-act span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.act-btns .act-btn-round i { font-size: 20px; }
+.act-body .act-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Tagesplan: Titel über zwei Zeilen, Bedienelemente in eigener Zeile */
 .dayplan-item { flex-wrap: wrap; }
 .dayplan-item-text { flex: 1 1 0; }

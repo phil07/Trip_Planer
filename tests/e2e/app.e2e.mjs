@@ -1490,6 +1490,27 @@ t('Aktivitäten: bekannte Orte zuerst – OpenTripMap nach Bekanntheit, schnelle
     assert.deepEqual(titles.sort(), ['Guide Map', 'Kyoto Imperial Palace']);
 });
 
+t('Aktivitäten: Stadtteile, Schulen, Bahnhöfe sind keine Sehenswürdigkeiten; Karte mit Route-Knopf und kurzer Kopfzeile', async () => {
+    const seed = FIXTURE();
+    const sight = (id, title, desc, extra = {}) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc, lat: 35.68, lng: 139.75, ...extra });
+    seed.tp_acts = JSON.stringify([
+        sight(1, 'Kojimachi', 'Kōjimachi ist ein Bezirk in Chiyoda, Tokio.'),
+        sight(2, 'Kojimachi Gakuen', 'Kojimachi Gakuen is a private girls school in Tokyo.'),
+        sight(3, 'Kaiserpalast', 'Der Kaiserpalast ist die Residenz des japanischen Kaisers.'),
+        sight(4, 'Shibuya', 'Shibuya ist ein Bezirk in Tokio.', { favorite: true })]);
+    await open(seed);
+    assert.deepEqual(await page.evaluate(() => acts.map(a => a.title).sort()), ['Kaiserpalast', 'Shibuya']);
+    await go('view-activities', 'Aktivitäten');
+    const card = page.locator('#activitiesList .act-card', { hasText: 'Kaiserpalast' });
+    assert.match(await card.locator('.act-type').innerText(), /^Sehenswürdigkeit · Tokio · [\d,]+ (m|km) vom Hotel$/);
+    assert.equal((await card.locator('.btn-nav-act').innerText()).trim(), 'Route');
+    assert.equal(await card.locator('.btn-map-act').getAttribute('aria-label'), 'Auf der Karte zeigen');
+    // Buttons bleiben in der Karte (kein Überlauf)
+    const over = await card.evaluate(c => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('.act-btns > *')].some(b => b.getBoundingClientRect().right > r.right + 0.5); });
+    assert.equal(over, false);
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;
