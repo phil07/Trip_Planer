@@ -539,6 +539,14 @@ function loadState() {
     const beforeSight = acts.length;
     acts = acts.filter(a => a.manual || a.favorite || a.day || (a.notes || '').trim() || !notASight(a.desc, { t: a.type }));
     if (acts.length !== beforeSight) migrated = true;
+    // Früher landeten unter „Ausflug“ Parks in der Stadt – die machen Platz für echte Tagesausflüge.
+    const beforeTrip = acts.length;
+    acts = acts.filter(a => {
+        if (a.type !== TRIP_TYPE || a.manual || a.favorite || a.day || (a.notes || '').trim() || a.lat == null) return true;
+        const st = stationOf(a.topPlace);
+        return !st || st.lat == null || distanceKm(st.lat, st.lng, a.lat, a.lng) >= TRIP_MIN_KM;
+    });
+    if (acts.length !== beforeTrip) migrated = true;
     const beforeFar = acts.length;
     acts = acts.filter(a => a.manual || a.favorite || a.day || !actTooFar(a));
     if (acts.length !== beforeFar) migrated = true;
@@ -1260,6 +1268,12 @@ async function fetchPOIDetails(poi, cityHint, cat) {
         }
         return { desc: fallbackDesc, imgUrl, type: cat.t };
     }
+    if (cat?.t === TRIP_TYPE && poi.desc && poi.desc.length > 30) {
+        // Tagesausflug: Einleitung aus Wikivoyage/Wikipedia liegt schon vor
+        const raw = poi.desc.replace(/\n+/g, ' ').trim();
+        const de = isProbablyGerman(raw) ? raw : await toGerman(raw, raw);
+        return { desc: await aiSummarizeGerman(de), imgUrl: poi.photoUrl || null, type: TRIP_TYPE };
+    }
     if (poi.xid) {
         const det = await fetchOpenTripMapDetails(poi.xid);
         if (notASight(det.desc, cat)) return { skip: true };
@@ -1557,7 +1571,10 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             const fresh = [];
             for (const p of list) {
                 if (!p.title || p.lat == null) continue;
-                if (root.lat != null && distanceKm(root.lat, root.lng, p.lat, p.lng) > ACT_MAX_KM) continue;
+                if (root.lat != null) {
+                    const km = distanceKm(root.lat, root.lng, p.lat, p.lng);
+                    if (km > actMaxKm(cat.t) || (cat.t === TRIP_TYPE && km < TRIP_MIN_KM)) continue;
+                }
                 const k = normTitle(p.title);
                 const dupe = picks.find(q => titlesMatch(normTitle(q.title), k));
                 if (dupe) {
@@ -1633,7 +1650,9 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             // Alle Quellen SOFORT parallel starten (nicht mehr primär/fallback gestaffelt) –
             // jede hängt ihre eigene Verarbeitung per .then an, läuft also unabhängig von
             // den anderen durch, sobald sie fertig ist.
-            const sources = [
+            const sources = cat.t === TRIP_TYPE ? [
+                ['Tagesausflüge', window.actSources ? window.actSources.dayTrips(cityKey, root.lat, root.lng, tripCountry) : Promise.resolve([])]
+            ] : [
                 ['OpenTripMap', otmCatQuery(root.lat, root.lng, 10000, cat)],
                 ['Wikipedia(en)', wikiCatQuery('en', root.lat, root.lng, cat)],
                 ['Wikipedia(de)', wikiCatQuery('de', root.lat, root.lng, cat)],
@@ -1649,7 +1668,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             // Wer zuerst antwortet, belegt das Kontingent. Bei allem außer Restaurants sollen das die
             // bekannten Orte sein: OpenTripMap (nach Bekanntheit sortiert) und Wikipedia (nur Orte mit
             // eigenem Artikel) kommen zuerst dran, die übrigen Quellen erst danach (höchstens 4 s später).
-            const FIRST = ['OpenTripMap', 'Wikipedia(en)', 'Wikipedia(de)'];
+            const FIRST = ['OpenTripMap', 'Wikipedia(en)', 'Wikipedia(de)', 'Tagesausflüge'];
             const firstDone = isResto ? Promise.resolve() : Promise.race([
                 Promise.allSettled(sources.filter(([n]) => FIRST.includes(n)).map(([, p]) => p)),
                 new Promise(r => setTimeout(r, 4000))]);
@@ -1775,11 +1794,18 @@ function distanceKm(fromLat, fromLng, toLat, toLng) {
 // nicht jede hält sich daran (Mapbox sortiert nur nach Nähe) – so landeten z. B. Orte in
 // Busan (Südkorea, ~200 km) bei Fukuoka. Alles jenseits dieser Grenze wird verworfen.
 const ACT_MAX_KM = 15;
+// Ausflüge sind Tagesausflüge in die Umgebung: mindestens 12, höchstens 200 km entfernt.
+const TRIP_TYPE = '🏔️ Ausflug', TRIP_MIN_KM = 12, TRIP_MAX_KM = 200;
+function fmtTripTime(min) {
+    const m = Math.max(15, Math.round(min / 15) * 15), h = Math.floor(m / 60), r = m % 60;
+    return h ? `${h} Std.${r ? ` ${r} Min.` : ''}` : `${r} Min.`;
+}
+const actMaxKm = type => type === TRIP_TYPE ? TRIP_MAX_KM : ACT_MAX_KM;
 const stationOf = city => places.find(p => clean(p.name) === city);
 function actTooFar(a) {
     const st = stationOf(a.topPlace);
     if (!st || st.lat == null || st.lng == null || a.lat == null || a.lng == null) return false;
-    return distanceKm(st.lat, st.lng, a.lat, a.lng) > ACT_MAX_KM;
+    return distanceKm(st.lat, st.lng, a.lat, a.lng) > actMaxKm(a.type);
 }
 // Bezugspunkt für die Sortierung: der eigene Standort, wenn man gerade an der Station ist,
 // sonst das Hotel der Station, sonst die Stationsmitte.
@@ -4644,8 +4670,10 @@ function renderActs() {
         const fromWhat = !o ? '' : o === userLocation ? ' von dir' : (stationOf(a.topPlace)?.hotelLat != null ? ' vom Hotel' : ' vom Zentrum');
         const liveDistance = isFinite(dKm) ? (dKm < 1 ? `${Math.round(dKm * 1000)} m` : `${dKm.toFixed(dKm < 10 ? 1 : 0).replace('.', ',')} km`) + fromWhat : '';
         // Kopfzeile kurz halten: Art ohne Emoji, Ort nur in der Gesamtansicht, dann die Entfernung.
-        const typeLabel = String(a.type || '').replace(/^[^\p{L}]+/u, '');
-        const meta = [typeLabel, currentFilter === a.topPlace ? '' : a.topPlace, liveDistance].filter(Boolean).join(' · ');
+        const typeLabel = a.type === TRIP_TYPE ? 'Tagesausflug' : String(a.type || '').replace(/^[^\p{L}]+/u, '');
+        // Tagesausflug: grobe Anfahrt mit Auto/Bahn dazu (Luftlinie × 1,3 bei ca. 55 km/h)
+        const tripTime = a.type === TRIP_TYPE && isFinite(dKm) && dKm >= TRIP_MIN_KM ? `ca. ${fmtTripTime(dKm * 1.3 / 55 * 60)} Anfahrt` : '';
+        const meta = [typeLabel, currentFilter === a.topPlace ? '' : a.topPlace, liveDistance, tripTime].filter(Boolean).join(' · ');
         const div = document.createElement('div');
         div.className = 'act-card';
         div.innerHTML = `
@@ -5906,7 +5934,7 @@ function pruneFarActs(cities) {
         if (a.manual || a.favorite || a.day || (a.notes || '').trim() || a.lat == null || a.lng == null) return true;
         const st = stationOf(a.topPlace);
         if (!st || st.lat == null || st.lng == null) return true;
-        if (distanceKm(st.lat, st.lng, a.lat, a.lng) <= ACT_MAX_KM) return true;
+        if (distanceKm(st.lat, st.lng, a.lat, a.lng) <= actMaxKm(a.type)) return true;
         touched.add(a.topPlace);
         return false;
     });

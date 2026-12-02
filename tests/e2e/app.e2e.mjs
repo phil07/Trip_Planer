@@ -1627,6 +1627,35 @@ t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von T
     assert.deepEqual(errors, []);
 });
 
+t('Ausflug: Tagesausflüge aus Wikivoyage „Go next“ und KI, 12–200 km; Parks in der Stadt fliegen raus', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([
+        { id: 31, topPlace: 'Kyoto', type: '🏔️ Ausflug', title: 'Kamogawa Park', desc: 'Park.', lat: 35.02, lng: 135.77 },
+        { id: 32, topPlace: 'Kyoto', type: '🏔️ Ausflug', title: 'Mein Park', desc: 'Park.', lat: 35.02, lng: 135.77, favorite: true }]);
+    await open(seed);
+    assert.deepEqual(await page.evaluate(() => acts.filter(a => a.type === '🏔️ Ausflug').map(a => a.title)), ['Mein Park']);
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    await page.route(/wikivoyage\.org|wikipedia\.org|pollinations/, r => {
+        const u = decodeURIComponent(r.request().url());
+        if (/pollinations/.test(u)) return json(r, { choices: [{ message: { content: JSON.stringify({ d: [{ name: 'Nara', en: 'Nara, Nara' }, { name: 'Phantasia', en: 'Phantasia Town' }] }) } }] });
+        if (/en\.wikivoyage.*action=parse/.test(u)) return json(r, { parse: { wikitext: '== Go next ==\n* [[Arashiyama]] – bamboo\n* [[Amanohashidate]] – sandbar\n* [[Gion]] – district in town' } });
+        if (/en\.wikivoyage.*prop=coordinates/.test(u)) return json(r, { query: { pages: [
+            { title: 'Arashiyama', coordinates: [{ lat: 35.0094, lon: 135.6668 }], extract: 'Arashiyama is a district on the western outskirts of Kyoto.' },
+            { title: 'Amanohashidate', coordinates: [{ lat: 35.5697, lon: 135.1913 }], extract: 'Amanohashidate is a sandbar, one of the three most scenic views of Japan, popular as a day trip.' },
+            { title: 'Gion', coordinates: [{ lat: 35.0037, lon: 135.7788 }], extract: 'Gion is the geisha district.' }] } });
+        if (/en\.wikipedia.*prop=coordinates/.test(u)) return json(r, { query: { normalized: [], pages: [
+            { title: 'Nara, Nara', coordinates: [{ lat: 34.6851, lon: 135.8048 }], extract: 'Nara is the capital city of Nara Prefecture, known for its temples and deer.' }, { title: 'Phantasia Town', missing: true }] } });
+        return json(r, {});
+    });
+    const titles = await page.evaluate(async () => { await loadCategory('Kyoto', CATS.find(c => c.t === '🏔️ Ausflug'), true, 5); return acts.filter(a => a.topPlace === 'Kyoto' && a.type === '🏔️ Ausflug').map(a => a.title).sort(); });
+    assert.deepEqual(titles, ['Amanohashidate', 'Mein Park', 'Nara']);
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { setFilter('Kyoto'); renderActs(); });
+    assert.match(await page.locator('#activitiesList .act-card', { hasText: 'Nara' }).locator('.act-type').innerText(), /^Tagesausflug · 3\d km vom Hotel · ca\. 45 Min\. Anfahrt$/);
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;

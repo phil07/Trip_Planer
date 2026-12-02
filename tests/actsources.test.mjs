@@ -27,3 +27,19 @@ test('Quelltext: Reiseführer und Lexikon mit Herkunft, Fakten am Ende, Länge b
     assert.equal(S.richEnough(info, 'kurz'), true);
     assert.equal(S.richEnough({ texts: [{ src: 'Wikipedia (de)', text: 'Kurz.' }], facts: [] }, 'Kurz.'), false);
 });
+
+test('Tagesausflüge: Ziele aus „Go next“/„Ausflüge“ lesen, nur erstes Ziel je Zeile, andere Abschnitte nicht', () => {
+    const en = `== See ==
+* [[Kumamoto Castle]] is great
+== Go next ==
+* [[Aso]] – active volcano, see also [[Kyushu]]
+* [[Kurokawa Onsen|Kurokawa]] – hot spring village
+* {{go | name=Amakusa | content=islands}}
+=== By train ===
+* [[Kagoshima]]
+== Stay safe ==
+* [[Police]]`;
+    assert.deepEqual([...S.sectionLinks(en)], ['Aso', 'Kurokawa Onsen', 'Amakusa', 'Kagoshima']);
+    const de = `== Ausflüge ==\n* [[Takachiho]]: Schlucht\n== Literatur ==\n* [[Buch]]`;
+    assert.deepEqual([...S.sectionLinks(de)], ['Takachiho']);
+});
