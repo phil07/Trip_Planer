@@ -1676,7 +1676,9 @@ t('Ausflug: unter dem Ziel stehen die Sehenswürdigkeiten vor Ort (Wikivoyage), 
     await page.evaluate(() => { setFilter('Kyoto'); currentTypeFilter = '🏔️ Ausflug'; renderActs(); });
     const card = page.locator('#activitiesList .act-card', { hasText: 'Nara' });
     await card.locator('.act-ideas').waitFor({ timeout: 10000 });
-    assert.equal(await card.locator('.act-ideas h4').innerText(), 'Das gibt es in Nara');
+    assert.equal(await card.locator('.act-ideas').evaluate(d => d.open), false, 'zugeklappt');
+    assert.match(await card.locator('.act-ideas > summary').innerText(), /Das gibt es in Nara\s*2/);
+    await card.locator('.act-ideas > summary').click();
     assert.deepEqual(await card.locator('.act-idea b').allInnerTexts(), ['Todai-ji', 'Nara Park']);
     assert.match(await card.locator('.act-idea').first().innerText(), /Riesige Holzhalle/);
     assert.match(await card.locator('.act-idea-nav').first().getAttribute('href'), /destination=34\.689,135\.8398/);
@@ -1693,7 +1695,10 @@ t('Ausflug: einzelne Ziele vor Ort favorisieren und wieder entfernen', async () 
     await go('view-activities', 'Aktivitäten');
     await page.evaluate(() => { setFilter('Kyoto'); renderActs(); });
     const trip = () => page.locator('#activitiesList .act-card', { hasText: 'Das gibt es in Nara' });
+    await trip().locator('.act-ideas > summary').click();
     await trip().locator('.act-idea-fav').first().click();
+    assert.equal(await trip().locator('.act-ideas').evaluate(d => d.open), true, 'bleibt nach dem Neuzeichnen aufgeklappt');
+    assert.match(await trip().locator('.act-ideas > summary').innerText(), /♥ 1/);
     const fav = await page.evaluate(() => acts.find(a => a.tripOf === 51));
     assert.equal(fav.title, 'Todai-ji');
     assert.equal(fav.favorite, true);

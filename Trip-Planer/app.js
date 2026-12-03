@@ -4715,6 +4715,10 @@ function renderActs() {
             }
         });
         div.querySelector('.act-desc-improve')?.addEventListener('click', () => improveActDesc(a.id));
+        div.querySelector('.act-ideas-slot')?.addEventListener('toggle', e => {
+            const d = e.target.closest?.('.act-ideas');
+            if (d) d.open ? ideasOpen.add(d.dataset.id) : ideasOpen.delete(d.dataset.id);
+        }, true);
         div.querySelector('.act-ideas-slot')?.addEventListener('click', e => {
             const b = e.target.closest('.act-idea-fav');
             if (b) toggleIdeaFavorite(b.dataset.trip, Number(b.dataset.i));
@@ -4859,7 +4863,7 @@ async function loadRating(a) {
 // Unter einem Tagesausflug (z. B. „Aso“) stehen die Sehenswürdigkeiten und Aktivitäten vor Ort.
 // Geladen, sobald die Karte sichtbar wird; ohne Treffer frühestens nach 7 Tagen erneut.
 const IDEAS_RETRY_MS = 7 * 864e5;
-const ideasLoading = new Set();
+const ideasLoading = new Set(), ideasOpen = new Set();
 const needsIdeas = a => a.type === TRIP_TYPE && !Array.isArray(a.ideas) && !(a.ideasTried && Date.now() - a.ideasTried < IDEAS_RETRY_MS) && !ideasLoading.has(a.id);
 async function loadIdeas(a) {
     if (!needsIdeas(a) || !window.actSources || navigator.onLine === false) return;
@@ -4893,13 +4897,13 @@ function ideasHtml(a) {
                 aria-label="${escHtml(x.n)} als Favorit" title="Favorit">${ico('heart', ideaAct(a, x)?.favorite ? '♥' : '♡')}</button>
         </li>`;
     };
-    const first = list.slice(0, 4).map(item).join(''), rest = list.slice(4);
-    return `<div class="act-ideas">
-        <h4>Das gibt es in ${escHtml(actTitle(a))}</h4>
-        <ul>${first}</ul>
-        ${rest.length ? `<details><summary>${rest.length} weitere</summary><ul>${rest.map((x, i) => item(x, i + 4)).join('')}</ul></details>` : ''}
+    // Aufklappbar; der Zustand übersteht das Neuzeichnen der Liste (z. B. nach dem Favorisieren).
+    const favs = list.filter(x => ideaAct(a, x)?.favorite).length;
+    return `<details class="act-ideas" data-id="${escHtml(String(a.id))}"${ideasOpen.has(String(a.id)) ? ' open' : ''}>
+        <summary><span>Das gibt es in ${escHtml(actTitle(a))}</span><span class="act-ideas-count">${list.length}${favs ? ` · ♥ ${favs}` : ''}</span>${ico('caret-down')}</summary>
+        <ul>${list.map(item).join('')}</ul>
         <p class="act-src">Quellen: ${escHtml([...new Set(list.map(x => x.src).filter(Boolean))].join(', ') || 'Wikivoyage')}</p>
-    </div>`;
+    </details>`;
 }
 // Einzelne Ziele eines Ausflugs als Favorit: Sie werden zur eigenen Aktivität der Station
 // (Sehenswürdigkeit, „Teil von Aso“) und erscheinen damit unter Favoriten und im Tagesplan.

@@ -1632,7 +1632,15 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 
 /* Tagesausflug: was es am Ziel gibt */
 .act-ideas { margin: 4px 0 12px; padding: 12px 12px 4px; border-radius: var(--radius-sm); background: var(--bg-secondary); }
-.act-ideas h4 { margin: 0 0 6px; font-size: var(--fs-subhead); font-weight: 700; color: var(--label); }
+.act-ideas { padding-top: 0; padding-bottom: 0; }
+.act-ideas > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; list-style: none;
+    font-size: var(--fs-subhead); font-weight: 700; color: var(--label); }
+.act-ideas > summary::-webkit-details-marker { display: none; }
+.act-ideas > summary > span:first-child { flex: 1 1 auto; min-width: 0; }
+.act-ideas-count { color: var(--muted); font-weight: 600; font-size: var(--fs-footnote); }
+.act-ideas > summary i { transition: transform .2s; }
+.act-ideas[open] > summary i { transform: rotate(180deg); }
+.act-ideas[open] { padding-bottom: 4px; }
 .act-ideas ul { list-style: none; margin: 0; padding: 0; }
 .act-idea { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
 .act-ideas ul > .act-idea:first-child { border-top: 0; }
