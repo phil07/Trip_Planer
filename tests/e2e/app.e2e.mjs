@@ -1656,6 +1656,35 @@ t('Ausflug: Tagesausflüge aus Wikivoyage „Go next“ und KI, 12–200 km; Par
     assert.deepEqual(errors, []);
 });
 
+t('Ausflug: unter dem Ziel stehen die Sehenswürdigkeiten vor Ort (Wikivoyage), mit Route', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([{ id: 41, topPlace: 'Kyoto', type: '🏔️ Ausflug', title: 'Nara', desc: 'Alte Kaiserstadt.', lat: 34.6851, lng: 135.8048, voyage: { lang: 'en', title: 'Nara' } }]);
+    await open(seed);
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    await page.route(/wikivoyage\.org|wikipedia\.org|translate\.googleapis/, r => {
+        const u = decodeURIComponent(r.request().url());
+        if (/translate\.googleapis/.test(u)) {
+            const q = new URL(r.request().url()).searchParams.get('q') || '';
+            const out = q.split('\n').map(l => l.startsWith('Giant') ? 'Riesige Holzhalle mit dem Großen Buddha.' : l.startsWith('Park') ? 'Park mit zahmen Hirschen.' : l).join('\n');
+            return json(r, [[[out, q]]]);
+        }
+        if (/en\.wikivoyage.*action=parse/.test(u)) return json(r, { parse: { wikitext: '== See ==\n* {{see | name=Todai-ji | lat=34.689 | long=135.8398 | content=Giant wooden hall with the Great Buddha.}}\n* {{see | name=Nara Park | content=Park with tame deer.}}\n== Eat ==\n* {{eat | name=Kakinoha Sushi | content=Sushi.}}' } });
+        return json(r, { query: { geosearch: [], pages: [] } });
+    });
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { setFilter('Kyoto'); currentTypeFilter = '🏔️ Ausflug'; renderActs(); });
+    const card = page.locator('#activitiesList .act-card', { hasText: 'Nara' });
+    await card.locator('.act-ideas').waitFor({ timeout: 10000 });
+    assert.equal(await card.locator('.act-ideas h4').innerText(), 'Das gibt es in Nara');
+    assert.deepEqual(await card.locator('.act-idea b').allInnerTexts(), ['Todai-ji', 'Nara Park']);
+    assert.match(await card.locator('.act-idea').first().innerText(), /Riesige Holzhalle/);
+    assert.match(await card.locator('.act-idea-nav').first().getAttribute('href'), /destination=34\.689,135\.8398/);
+    assert.match(await card.locator('.act-idea-nav').nth(1).getAttribute('href'), /destination=Nara%20Park%2C%20Nara/);
+    assert.equal(await page.evaluate(() => acts[0].ideas.length), 2, 'gespeichert');
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;

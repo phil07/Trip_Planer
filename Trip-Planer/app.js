@@ -1638,6 +1638,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                 if (stale() || acts.some(a => a.topPlace === cityKey && a.title === p.title)) return;
                 acts.push({ id: Date.now() + Math.random(), topPlace: cityKey, type: cat.t, title: p.title, desc: det.desc, imgUrl: det.imgUrl, lat: p.lat, lng: p.lng, rating,
                     ...(det.otmDetail?.wikidata ? { wikidata: det.otmDetail.wikidata } : {}),
+                    ...(p.voyage ? { voyage: p.voyage } : {}),
                     hours: window.openingHours?.fromOsm(p.openingHours) || null });
                 added++;
                 // Damit sich zu lange/kurze Beschreibungen direkt im Logs-Tab überprüfen lassen
@@ -4684,6 +4685,7 @@ function renderActs() {
                 ${Array.isArray(a.badges) && a.badges.length ? `<div class="act-badges">${a.badges.slice(0, 2).map(b => `<span class="act-badge">${escHtml(String(b))}</span>`).join('')}</div>` : ''}
                 <p class="act-desc clamped"${a.desc ? '' : ' hidden'}>${escHtml(a.desc)}</p>
                 ${a.notes ? `<p class="act-notes">${escHtml(a.notes)}</p>` : ''}
+                <div class="act-ideas-slot" data-id="${escHtml(String(a.id))}">${ideasHtml(a)}</div>
                 ${Array.isArray(a.descSrc) && a.descSrc.length && a.desc ? `<p class="act-src">Quellen: ${escHtml(a.descSrc.slice(0, 5).join(', '))}</p>` : ''}
                 <button class="act-desc-toggle" style="display:none">Mehr anzeigen</button>
                 ${puterReady() && !a.manual && !a.descPuter && a.type !== '🍣 Restaurant' ? `<button type="button" class="act-desc-improve" data-id="${escHtml(String(a.id))}">${ico('sparkle')}<span>Kurzinfo mit Puter verbessern</span></button>` : ''}
@@ -4849,7 +4851,65 @@ async function loadRating(a) {
     a.ratingTried = Date.now();
     if (r) { a.rating = r; persist(); clearTimeout(loadRating.t); loadRating.t = setTimeout(() => renderActs(), 400); }
 }
+// ─── Ausflug: was es am Ziel gibt ─────────────────────────────────────────
+// Unter einem Tagesausflug (z. B. „Aso“) stehen die Sehenswürdigkeiten und Aktivitäten vor Ort.
+// Geladen, sobald die Karte sichtbar wird; ohne Treffer frühestens nach 7 Tagen erneut.
+const IDEAS_RETRY_MS = 7 * 864e5;
+const ideasLoading = new Set();
+const needsIdeas = a => a.type === TRIP_TYPE && !Array.isArray(a.ideas) && !(a.ideasTried && Date.now() - a.ideasTried < IDEAS_RETRY_MS) && !ideasLoading.has(a.id);
+async function loadIdeas(a) {
+    if (!needsIdeas(a) || !window.actSources || navigator.onLine === false) return;
+    ideasLoading.add(a.id);
+    renderIdeasInto(a);
+    try {
+        const ideas = await window.actSources.tripIdeas(a);
+        // Beschreibungen auf Deutsch (Namen bleiben, wie sie vor Ort heißen)
+        const idx = ideas.map((x, i) => x.d && !isProbablyGerman(x.d) ? i : -1).filter(i => i >= 0);
+        if (idx.length) {
+            const out = await translateManyToGerman(idx.map(i => ideas[i].d)).catch(() => []);
+            idx.forEach((i, k) => { if (out?.[k]) ideas[i].d = out[k]; });
+        }
+        a.ideasTried = Date.now();
+        if (ideas.length) a.ideas = ideas;
+        persist();
+    } catch (e) { console.warn('Ausflugsziele laden:', a.title, e.message || e); }
+    finally { ideasLoading.delete(a.id); renderIdeasInto(a); }
+}
+function ideasHtml(a) {
+    if (a.type !== TRIP_TYPE) return '';
+    if (ideasLoading.has(a.id)) return `<p class="act-ideas-wait">Suche, was es in ${escHtml(actTitle(a))} zu sehen gibt …</p>`;
+    const list = Array.isArray(a.ideas) ? a.ideas : [];
+    if (!list.length) return '';
+    const item = (x, i) => {
+        const nav = navUrl(x.lat, x.lng, `${x.n}, ${a.title}`);
+        return `<li class="act-idea">
+            <div class="act-idea-text"><b>${escHtml(x.n)}</b>${x.d ? `<span>${escHtml(x.d)}</span>` : ''}</div>
+            <a class="act-idea-nav" href="${escHtml(nav)}" target="_blank" rel="noopener" aria-label="Route zu ${escHtml(x.n)}" title="Route (Google Maps)">${ico('navigation-arrow')}</a>
+        </li>`;
+    };
+    const first = list.slice(0, 4).map(item).join(''), rest = list.slice(4);
+    return `<div class="act-ideas">
+        <h4>Das gibt es in ${escHtml(actTitle(a))}</h4>
+        <ul>${first}</ul>
+        ${rest.length ? `<details><summary>${rest.length} weitere</summary><ul>${rest.map((x, i) => item(x, i + 4)).join('')}</ul></details>` : ''}
+        <p class="act-src">Quellen: ${escHtml([...new Set(list.map(x => x.src).filter(Boolean))].join(', ') || 'Wikivoyage')}</p>
+    </div>`;
+}
+function renderIdeasInto(a) {
+    const slot = document.querySelector(`.act-ideas-slot[data-id="${CSS.escape(String(a.id))}"]`);
+    if (slot) slot.innerHTML = ideasHtml(a);
+}
 function watchRating(card, a) {
+    if (needsIdeas(a) && 'IntersectionObserver' in window) {
+        ratingObserver ??= new IntersectionObserver((entries, obs) => entries.forEach(en => {
+            if (!en.isIntersecting) return;
+            obs.unobserve(en.target);
+            en.target._loadRating?.();
+        }), { rootMargin: '300px 0px' });
+        card._loadRating = () => loadIdeas(a);
+        ratingObserver.observe(card);
+        return;
+    }
     if (a.type !== '🍣 Restaurant' || a.rating?.stars || (a.ratingTried && Date.now() - a.ratingTried < RATING_RETRY_MS)) return;
     if (!('IntersectionObserver' in window)) return;
     ratingObserver ??= new IntersectionObserver((entries, obs) => entries.forEach(en => {

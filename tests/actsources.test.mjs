@@ -43,3 +43,23 @@ test('Tagesausflüge: Ziele aus „Go next“/„Ausflüge“ lesen, nur erstes 
     const de = `== Ausflüge ==\n* [[Takachiho]]: Schlucht\n== Literatur ==\n* [[Buch]]`;
     assert.deepEqual([...S.sectionLinks(de)], ['Takachiho']);
 });
+
+test('Ausflugsziel: nur „See“/„Do“-Einträge, keine Lokale/Unterkünfte, mit Koordinaten und Text', () => {
+    ctx.distanceKm = (a, b, c, d) => Math.hypot(a - c, b - d) * 111;
+    const wt = `== See ==
+* {{see | name=Nakadake Crater | lat=32.884 | long=131.104 | content=The active crater of [[Mount Aso]]. }}
+* {{see | name=Far Away Thing | lat=34.0 | long=135.0 | content=x }}
+== Do ==
+* {{do | name=Kusasenri | content=Grassy meadow with horses.}}
+* {{listing | type=see | name=Aso Shrine | content=One of the oldest shrines.}}
+* {{listing | type=eat | name=Some Diner | content=Food.}}
+== Eat ==
+* {{eat | name=Akaushi Don | content=Beef bowl.}}
+== Sleep ==
+* {{vCard | type=hotel | name=Aso Hotel }}`;
+    const list = S.voyageIdeas(wt, { lat: 32.88, lng: 131.1 });
+    assert.deepEqual([...list.map(x => x.n)], ['Nakadake Crater', 'Kusasenri', 'Aso Shrine']);
+    assert.equal(list[0].d, 'The active crater of Mount Aso.');
+    assert.equal(list[0].lat, 32.884);
+    assert.equal(list[1].lat, null);
+});

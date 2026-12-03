@@ -154,6 +154,7 @@
             if (!LISTING_TPL.test(name)) continue;
             const p = {};
             parts.forEach(s => { const eq = s.indexOf('='); if (eq > 0) p[s.slice(0, eq).trim().toLowerCase()] = s.slice(eq + 1).trim(); });
+            p._tpl = name.toLowerCase();
             out.push(p);
         }
         return out;
@@ -364,21 +365,68 @@
     async function dayTrips(city, lat, lng, country) {
         const [vEn, vDe, ai] = await Promise.all([voyageCandidates('en', city), voyageCandidates('de', city), aiCandidates(city, country)]);
         const found = [];
-        const take = (p, from) => {
+        const take = (p, from, voyage) => {
             const km = distanceKm(lat, lng, p.lat, p.lng);
             if (km < TRIP_MIN_KM || km > TRIP_MAX_KM) return;
             // „Nara, Nara“ → „Nara“, „Aso (city)“ → „Aso“
             const title = p.title.replace(/\s*\((?:[^)]*prefecture|[^)]*präfektur|town|city|stadt|village)\)$/i, '').replace(/^(.+?),\s*\1$/, '$1');
             if (found.some(f => sameName(f.title, title))) return;
-            found.push({ title, lat: p.lat, lng: p.lng, desc: p.text, photoUrl: p.img, source: from, km });
+            found.push({ title, lat: p.lat, lng: p.lng, desc: p.text, photoUrl: p.img, source: from, km, voyage: voyage ? { lang: voyage, title: p.title } : null });
         };
-        (await pagesInfo('en.wikivoyage.org', vEn.map(c => c.name))).forEach(p => take(p, 'Wikivoyage'));
-        (await pagesInfo('de.wikivoyage.org', vDe.map(c => c.name))).forEach(p => take(p, 'Wikivoyage'));
+        (await pagesInfo('en.wikivoyage.org', vEn.map(c => c.name))).forEach(p => take(p, 'Wikivoyage', 'en'));
+        (await pagesInfo('de.wikivoyage.org', vDe.map(c => c.name))).forEach(p => take(p, 'Wikivoyage', 'de'));
         // KI-Vorschläge nur, wenn Wikipedia den Ort mit Koordinaten kennt
         const aiEn = ai.map(c => c.en || c.name);
         (await pagesInfo('en.wikipedia.org', aiEn)).forEach(p => take(p, 'KI + Wikipedia'));
         // nahe vor fern: Ziele um 30–80 km sind die typischen Tagesausflüge
         return found.sort((x, y) => Math.abs(x.km - 50) - Math.abs(y.km - 50));
+    }
+
+    // ── Was es am Ausflugsziel gibt ────────────────────────────────────
+    // Zu einem Tagesausflug (z. B. Aso) die Sehenswürdigkeiten und Aktivitäten vor Ort:
+    // zuerst die „See“/„Do“-Einträge der Wikivoyage-Seite des Ziels, ergänzt um Wikipedia-
+    // Artikel im Umkreis von 12 km. Restaurants, Unterkünfte usw. bleiben draußen.
+    const IDEA_TPL = /^(see|do|listing|vcard|marker|poi)$/;
+    const NO_IDEA_TYPE = /^(eat|drink|sleep|buy|go|restaurant|cafe|bar|pub|hotel|hostel|guesthouse|ryokan|camping|shop|supermarket|bank|atm|pharmacy|hospital|police|station|airport|bus|taxi|parking|post|tourist_information|tourist information)$/i;
+    function voyageIdeas(wikitext, around) {
+        return templates(wikitext).filter(p => IDEA_TPL.test(p._tpl) && !NO_IDEA_TYPE.test(p.type || '') && (p._tpl !== 'listing' || /^(see|do)$/i.test(p.type || '')))
+            .map(p => {
+                const lat = parseFloat(p.lat), lng = parseFloat(p.long ?? p.lon ?? p.lng);
+                return { n: wikiPlain(p.name || ''), d: clip(wikiPlain(p.content || p.description || p.beschreibung || ''), 260),
+                    lat: Number.isFinite(lat) ? lat : null, lng: Number.isFinite(lng) ? lng : null };
+            })
+            .filter(x => x.n && x.n.length < 90 && (x.lat == null || !around || distanceKm(around.lat, around.lng, x.lat, x.lng) <= 30));
+    }
+    async function tripIdeas(a, max = 8) {
+        const ideas = [];
+        const add = x => { if (!ideas.some(i => sameName(i.n, x.n)) && !sameName(x.n, a.title)) ideas.push(x); };
+        const around = a.lat != null ? { lat: a.lat, lng: a.lng } : null;
+        const pages = a.voyage ? [a.voyage] : [{ lang: 'en', title: a.title }, { lang: 'de', title: a.title }];
+        for (const pg of pages) {
+            if (ideas.length >= max) break;
+            try {
+                const d = await wiki(`${pg.lang}.wikivoyage.org`, { action: 'parse', page: pg.title, prop: 'wikitext', redirects: 1 });
+                voyageIdeas(d?.parse?.wikitext || '', around).forEach(x => add({ ...x, src: 'Wikivoyage' }));
+            } catch (e) { /* nächste Quelle */ }
+        }
+        if (ideas.length < 4 && around) {
+            try {
+                const g = await wiki('en.wikipedia.org', { action: 'query', list: 'geosearch', gscoord: `${around.lat}|${around.lng}`, gsradius: 10000, gslimit: 40 });
+                const near = (g?.query?.geosearch || []).filter(x => !/[\u3040-\u9fff]/.test(x.title)
+                    && (typeof categorize !== 'function' || !/Restaurant|Shopping/.test(categorize(x.title))));
+                const titles = near.slice(0, 20).map(x => x.title);
+                const info = titles.length ? await wiki('en.wikipedia.org', { action: 'query', titles: titles.join('|'), prop: 'extracts', exintro: 1, explaintext: 1, exsentences: 2, exlimit: 20 }) : null;
+                const byTitle = {};
+                (info?.query?.pages || []).forEach(p => { byTitle[p.title] = (p.extract || '').trim(); });
+                near.forEach(x => {
+                    const d = byTitle[x.title] || '';
+                    if (typeof notASight === 'function' && notASight(d, { t: '🏯 Sehenswürdigkeit' })) return;
+                    if (/\b(railway station|school|hospital|district|ward|village|town|city)\b/i.test(d.slice(0, 120)) && !/\b(temple|shrine|castle|museum|park|falls|lake|mount|volcano|crater|gorge|onsen|hot spring)\b/i.test(d)) return;
+                    add({ n: x.title, d: clip(d, 260), lat: x.lat, lng: x.lon, src: 'Wikipedia' });
+                });
+            } catch (e) { /* ohne Wikipedia */ }
+        }
+        return ideas.slice(0, max);
     }
 
     // ── 5. Google Places (redaktionelle Beschreibung) ────────────────────
@@ -464,5 +512,5 @@
     // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
     const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
 
-    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, dayTrips, sectionLinks, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
+    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, dayTrips, sectionLinks, tripIdeas, voyageIdeas, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
 })();
