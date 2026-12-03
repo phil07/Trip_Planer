@@ -1764,6 +1764,16 @@ t('Web-Update: Fortschritt mit verbleibender Zeit, danach „bereit“ und Anwen
     assert.deepEqual(errors, []);
 });
 
+t('Start: Oberfläche erst nach dem ersten Aufbau sichtbar (kein sichtbares Zurechtrücken)', async () => {
+    await open();
+    await page.waitForFunction(() => document.documentElement.classList.contains('booted'), null, { timeout: 3000 });
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('booting')), false);
+    await page.waitForFunction(() => getComputedStyle(document.body).opacity === '1', null, { timeout: 2000 });
+    // Hintergrund passt schon vorher zum Design
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(238, 240, 243)');
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;

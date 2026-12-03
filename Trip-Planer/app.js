@@ -6266,6 +6266,7 @@ document.addEventListener('DOMContentLoaded', () => {
     updateUndoImportBtn();
     deriveTripCountryFromPlaces();
     restoreLastView();
+    window.__appReveal?.(); // erster Stand gezeichnet → einblenden (siehe index.html)
     if (isFirstRun) setTimeout(() => { showToast('👋 Willkommen! Leg zuerst deine Reise an.'); openSettings(); }, 400);
     setTimeout(runCrawler, 300);
     setTimeout(translateActTitles, 2500);

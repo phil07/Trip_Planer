@@ -14,6 +14,24 @@
             if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             document.documentElement.setAttribute('data-theme', t);
         })();
+        // Start ohne sichtbaren Aufbau: Die Oberfläche bleibt unsichtbar (Hintergrund in Designfarbe),
+        // bis die App den ersten Stand gezeichnet hat und die Schrift geladen ist – dann kurz einblenden.
+        // Sicherheitsnetz: spätestens nach 2,5 s wird sie in jedem Fall gezeigt.
+        (function(){
+            var root = document.documentElement, shown = false;
+            root.classList.add('booting');
+            function show(){
+                if (shown) return; shown = true;
+                requestAnimationFrame(function(){ requestAnimationFrame(function(){
+                    root.classList.add('booted'); root.classList.remove('booting');
+                }); });
+            }
+            window.__appReveal = function(){
+                var fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+                Promise.race([fonts, new Promise(function(r){ setTimeout(r, 900); })]).then(show, show);
+            };
+            setTimeout(show, 2500);
+        })();
         (function(){
             function setVh(){
                 var h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
@@ -25,6 +43,13 @@
             if (window.visualViewport) window.visualViewport.addEventListener('resize', setVh);
         })();
     </script>
+    <style>
+        html[data-theme="light"] { background: #EEF0F3; }
+        html[data-theme="dark"] { background: #0B0C0F; }
+        html.booting body { opacity: 0; }
+        html.booted body { transition: opacity .2s ease-out; }
+        @media (prefers-reduced-motion: reduce) { html.booted body { transition: none; } }
+    </style>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
