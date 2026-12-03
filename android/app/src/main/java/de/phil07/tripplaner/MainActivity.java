@@ -17,7 +17,15 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         int bg = night ? 0xFF0B0C0F : 0xFFEEF0F3;
         getWindow().getDecorView().setBackgroundColor(bg);
-        if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().setBackgroundColor(bg);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            android.webkit.WebView wv = getBridge().getWebView();
+            wv.setBackgroundColor(bg);
+            // Puter-Anmeldung: neues Fenster in der App (siehe PopupChromeClient); die Puter-Brücke läuft
+            // im iframe auf eigener Adresse und braucht dafür Cookies „von Dritten“.
+            wv.getSettings().setSupportMultipleWindows(true);
+            wv.setWebChromeClient(new PopupChromeClient(getBridge()));
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
+        }
     }
 
     // Pflicht für das Google-Login-Plugin, damit Scopes (Drive-Zugriff) angefragt werden dürfen.

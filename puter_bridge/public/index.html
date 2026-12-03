@@ -19,8 +19,8 @@
 </style>
 </head>
 <body>
-<p>Puter ist eine zusätzliche, kostenlose KI-Quelle für Routenvorschläge. Sie verlangt ein eigenes Puter-Konto.</p>
-<p class="muted">Die Anmeldung läuft abgeschottet von der Reise-App: Puter sieht nur den Text der Routen-Anfrage, nicht deine gespeicherten Reisedaten.</p>
+<p>Puter ist eine zusätzliche, kostenlose KI-Quelle für Routenvorschläge, Kurzinfos zu Aktivitäten und das Lesen von Buchungen. Sie verlangt ein eigenes Puter-Konto.</p>
+<p class="muted">Die Anmeldung läuft abgeschottet von der Reise-App: Puter sieht nur den Text der jeweiligen Anfrage, nicht deine gespeicherten Reisedaten.</p>
 <button type="button" id="login" disabled>Bei Puter anmelden</button>
 <div class="muted" id="status" role="status">Lade Puter …</div>
 <script>
@@ -30,7 +30,8 @@
 //   Brücke → App: { type: 'ready', signedIn, sdk } | { type: 'auth', signedIn } | { type: 'reply', id, ok, text | error }
 (function () {
   'use strict';
-  var APP_ORIGINS = ['https://japan.iphilipp07-869.workers.dev'];
+  // Web-App und Android-App (Capacitor liefert die Oberfläche dort unter https://localhost aus)
+  var APP_ORIGINS = ['https://japan.iphilipp07-869.workers.dev', 'https://localhost'];
   var MAX_PROMPT = 20000, MAX_REPLY = 20000, MAX_IMAGE = 4 * 1024 * 1024;
   if (/(^|[#&])theme=dark\b/.test(location.hash)) document.documentElement.setAttribute('data-theme', 'dark');
   var btn = document.getElementById('login'), status = document.getElementById('status');
