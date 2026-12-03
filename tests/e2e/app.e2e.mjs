@@ -1774,6 +1774,42 @@ t('Start: Oberfläche erst nach dem ersten Aufbau sichtbar (kein sichtbares Zure
     assert.deepEqual(errors, []);
 });
 
+t('Einstellungen: eigene Schlüssel testen – gültig, ungültig, API nicht aktiviert', async () => {
+    await open();
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    await page.route(/places\.googleapis\.com/, r => {
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+        const k = r.request().headers()['x-goog-api-key'];
+        if (k === 'GOOD') return r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ places: [{ displayName: { text: 'Tokyo Tower' }, rating: 4.4, userRatingCount: 9876 }] }) });
+        return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ error: { message: 'Places API (New) has not been used in project 123 before or it is disabled.' } }) });
+    });
+    await page.route(/api\.content\.tripadvisor\.com/, r => r.fulfill({ status: 401, contentType: 'application/json', headers: cors, body: JSON.stringify({ message: 'Invalid key' }) }));
+    await page.route(/graph\.mapillary\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ data: [{ id: '1' }] }) }));
+    await go('view-settings', 'Einstellungen');
+    const result = id => page.locator(`#${id}-result`);
+    await page.fill('#key-google', 'GOOD');
+    await page.locator('#key-google').locator('xpath=..').locator('.key-test').click();
+    await page.waitForFunction(() => /Funktioniert/.test(document.getElementById('key-google-result').textContent));
+    assert.match(await result('key-google').innerText(), /✓ Funktioniert – „Tokyo Tower“, 4,4 ★ \(9876 Bewertungen\)/);
+    await page.fill('#key-google', 'BAD');
+    await page.locator('#key-google').locator('xpath=..').locator('.key-test').click();
+    await page.waitForFunction(() => /✗/.test(document.getElementById('key-google-result').textContent));
+    assert.match(await result('key-google').innerText(), /nicht aktiviert/);
+    await page.fill('#key-ta', 'X');
+    await page.locator('#key-ta').locator('xpath=..').locator('.key-test').click();
+    await page.waitForFunction(() => /✗/.test(document.getElementById('key-ta-result').textContent));
+    assert.match(await result('key-ta').innerText(), /Abgelehnt \(401\).*Invalid key/);
+    await page.fill('#key-mapillary', 'MLY|x');
+    await page.locator('#key-mapillary').locator('xpath=..').locator('.key-test').click();
+    await page.waitForFunction(() => /✓/.test(document.getElementById('key-mapillary-result').textContent));
+    // Leeres Feld: Hinweis statt Test; nichts wurde gespeichert
+    await page.fill('#key-ta', '');
+    await page.locator('#key-ta').locator('xpath=..').locator('.key-test').click();
+    assert.match(await result('key-ta').innerText(), /Ohne Schlüssel/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('tp_google_key_user')), null);
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;

@@ -848,6 +848,61 @@ const SOURCE_KEYS = [['key-google', 'tp_google_key_user'], ['key-ta', 'tp_ta_key
 function renderKeySettings() {
     SOURCE_KEYS.forEach(([id, k]) => { const el = document.getElementById(id); if (el) { try { el.value = localStorage.getItem(k) || ''; } catch (e) {} } });
 }
+// „Testen“: prüft den eingetragenen (noch nicht gespeicherten) Schlüssel mit einer echten Abfrage
+// am Beispiel Tokyo Tower und zeigt das Ergebnis direkt unter dem Feld.
+const KEY_TEST = {
+    google: { field: 'key-google', empty: 'Ohne eigenen Schlüssel nutzt die App ihren eigenen.',
+        async run(key) {
+            const res = await fetchWithTimeout('https://places.googleapis.com/v1/places:searchText', 10000, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.rating,places.userRatingCount' },
+                body: JSON.stringify({ textQuery: 'Tokyo Tower', languageCode: 'de', maxResultCount: 1 }) });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(googleKeyError(res.status, d?.error?.message || ''));
+            const p = d.places?.[0];
+            return p ? `Funktioniert – „${p.displayName?.text || 'Tokyo Tower'}“${p.rating ? `, ${String(p.rating).replace('.', ',')} ★ (${p.userRatingCount || 0} Bewertungen)` : ''}` : 'Funktioniert (kein Treffer im Test, Schlüssel aber gültig)';
+        } },
+    ta: { field: 'key-ta', empty: 'Ohne Schlüssel entfallen Tripadvisor-Bewertungen.',
+        async run(key) {
+            const res = await fetchWithTimeout(`https://api.content.tripadvisor.com/api/v1/location/search?key=${encodeURIComponent(key)}&searchQuery=Tokyo%20Tower&language=de`, 10000, { headers: { accept: 'application/json' } });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `Abgelehnt (${res.status}) – Schlüssel ungültig oder für diese Adresse nicht freigegeben${d?.message ? `: ${d.message}` : ''}` : `Fehler ${res.status}${d?.message ? `: ${d.message}` : ''}`);
+            const hit = d.data?.[0];
+            return hit ? `Funktioniert – „${hit.name}“ gefunden` : 'Funktioniert (kein Treffer im Test, Schlüssel aber gültig)';
+        } },
+    mapillary: { field: 'key-mapillary', empty: 'Ohne Token entfällt die Straßenansicht.',
+        async run(key) {
+            const res = await fetchWithTimeout(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(key)}&fields=id&bbox=139.744,35.657,139.747,35.660&limit=1`, 10000);
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `Abgelehnt (${res.status}) – Token ungültig${d?.error?.message ? `: ${d.error.message}` : ''}` : `Fehler ${res.status}`);
+            return `Funktioniert – ${d.data?.length ? 'Straßenansicht gefunden' : 'Token gültig'}`;
+        } }
+};
+function googleKeyError(status, msg) {
+    if (/not been used|disabled|SERVICE_DISABLED/i.test(msg)) return 'Places API (New) ist für diesen Schlüssel nicht aktiviert (Google Cloud → APIs aktivieren).';
+    if (/referer|referrer|android|restricted|blocked/i.test(msg)) return 'Schlüssel ist für diese App-Adresse nicht freigegeben (Schlüssel-Einschränkungen prüfen).';
+    if (/invalid|not valid/i.test(msg) || status === 400) return 'Schlüssel ungültig.';
+    if (/billing/i.test(msg)) return 'Für das Google-Projekt ist keine Abrechnung eingerichtet.';
+    return `Abgelehnt (${status})${msg ? `: ${msg.slice(0, 140)}` : ''}`;
+}
+async function testSourceKey(kind) {
+    const t = KEY_TEST[kind];
+    const input = document.getElementById(t.field), out = document.getElementById(t.field + '-result');
+    const btn = input?.parentElement?.querySelector('.key-test');
+    const key = (input?.value || '').trim();
+    out.hidden = false; out.className = 'key-result';
+    if (!key) { out.textContent = t.empty; return; }
+    if (navigator.onLine === false) { out.textContent = 'Offline – Test nicht möglich.'; out.classList.add('is-err'); return; }
+    out.textContent = 'Teste …';
+    if (btn) btn.disabled = true;
+    try {
+        out.textContent = '✓ ' + await t.run(key);
+        out.classList.add('is-ok');
+    } catch (e) {
+        const m = String(e?.message || e);
+        out.textContent = '✗ ' + (/Failed to fetch|NetworkError|Load failed|abort/i.test(m) ? 'Keine Antwort – Netz prüfen oder der Dienst lässt Abfragen aus der App nicht zu.' : m);
+        out.classList.add('is-err');
+    } finally { if (btn) btn.disabled = false; }
+}
 function saveKeySettings() {
     let googleChanged = false;
     SOURCE_KEYS.forEach(([id, k]) => {
