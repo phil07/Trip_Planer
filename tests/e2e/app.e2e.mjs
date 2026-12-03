@@ -1685,6 +1685,36 @@ t('Ausflug: unter dem Ziel stehen die Sehenswürdigkeiten vor Ort (Wikivoyage), 
     assert.deepEqual(errors, []);
 });
 
+t('Ausflug: einzelne Ziele vor Ort favorisieren und wieder entfernen', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([{ id: 51, topPlace: 'Kyoto', type: '🏔️ Ausflug', title: 'Nara', desc: 'Alte Kaiserstadt.', lat: 34.6851, lng: 135.8048, ideasTried: Date.now(),
+        ideas: [{ n: 'Todai-ji', d: 'Großer Buddha.', lat: 34.689, lng: 135.8398, src: 'Wikivoyage' }, { n: 'Nara Park', d: 'Hirsche.', lat: null, lng: null, src: 'Wikivoyage' }] }]);
+    await open(seed);
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { setFilter('Kyoto'); renderActs(); });
+    const trip = () => page.locator('#activitiesList .act-card', { hasText: 'Das gibt es in Nara' });
+    await trip().locator('.act-idea-fav').first().click();
+    const fav = await page.evaluate(() => acts.find(a => a.tripOf === 51));
+    assert.equal(fav.title, 'Todai-ji');
+    assert.equal(fav.favorite, true);
+    assert.equal(fav.topPlace, 'Kyoto');
+    assert.equal(fav.lat, 34.689);
+    assert.equal(await trip().locator('.act-idea-fav').first().getAttribute('aria-pressed'), 'true');
+    assert.equal(await trip().locator('.act-idea-fav').nth(1).getAttribute('aria-pressed'), 'false');
+    // erscheint als eigene Karte mit Hinweis auf den Ausflug
+    assert.match(await page.locator('#activitiesList .act-card', { hasText: 'Sehenswürdigkeit · Ausflug Nara' }).locator('.act-title').innerText(), /Todai-ji/);
+    // entfavorisieren entfernt den Eintrag wieder
+    await trip().locator('.act-idea-fav').first().click();
+    assert.equal(await page.evaluate(() => acts.some(a => a.tripOf === 51)), false);
+    assert.equal(await trip().locator('.act-idea-fav').first().getAttribute('aria-pressed'), 'false');
+    // eingeplant: bleibt erhalten, nur kein Favorit mehr
+    await trip().locator('.act-idea-fav').nth(1).click();
+    await page.evaluate(() => { acts.find(a => a.tripOf === 51).day = '2030-01-01'; });
+    await trip().locator('.act-idea-fav').nth(1).click();
+    assert.deepEqual(await page.evaluate(() => acts.filter(a => a.tripOf === 51).map(a => [a.title, a.favorite])), [['Nara Park', false]]);
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;

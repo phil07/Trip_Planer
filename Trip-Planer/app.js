@@ -4674,7 +4674,7 @@ function renderActs() {
         const typeLabel = a.type === TRIP_TYPE ? 'Tagesausflug' : String(a.type || '').replace(/^[^\p{L}]+/u, '');
         // Tagesausflug: grobe Anfahrt mit Auto/Bahn dazu (Luftlinie × 1,3 bei ca. 55 km/h)
         const tripTime = a.type === TRIP_TYPE && isFinite(dKm) && dKm >= TRIP_MIN_KM ? `ca. ${fmtTripTime(dKm * 1.3 / 55 * 60)} Anfahrt` : '';
-        const meta = [typeLabel, currentFilter === a.topPlace ? '' : a.topPlace, liveDistance, tripTime].filter(Boolean).join(' · ');
+        const meta = [typeLabel, a.tripTitle ? `Ausflug ${a.tripTitle}` : '', currentFilter === a.topPlace ? '' : a.topPlace, liveDistance, tripTime].filter(Boolean).join(' · ');
         const div = document.createElement('div');
         div.className = 'act-card';
         div.innerHTML = `
@@ -4715,6 +4715,10 @@ function renderActs() {
             }
         });
         div.querySelector('.act-desc-improve')?.addEventListener('click', () => improveActDesc(a.id));
+        div.querySelector('.act-ideas-slot')?.addEventListener('click', e => {
+            const b = e.target.closest('.act-idea-fav');
+            if (b) toggleIdeaFavorite(b.dataset.trip, Number(b.dataset.i));
+        });
         div.querySelector('.act-del').addEventListener('click', () => delAct(a.id));
         div.querySelector('.act-edit').addEventListener('click', () => openEditActivity(a.id));
         div.querySelector('.btn-web-act').addEventListener('click', () => window.open(googleSearchDe(`${a.title} ${a.topPlace} ${tripCountry}`), '_blank'));
@@ -4885,6 +4889,8 @@ function ideasHtml(a) {
         return `<li class="act-idea">
             <div class="act-idea-text"><b>${escHtml(x.n)}</b>${x.d ? `<span>${escHtml(x.d)}</span>` : ''}</div>
             <a class="act-idea-nav" href="${escHtml(nav)}" target="_blank" rel="noopener" aria-label="Route zu ${escHtml(x.n)}" title="Route (Google Maps)">${ico('navigation-arrow')}</a>
+            <button type="button" class="act-idea-fav" data-trip="${escHtml(String(a.id))}" data-i="${i}" aria-pressed="${!!ideaAct(a, x)?.favorite}"
+                aria-label="${escHtml(x.n)} als Favorit" title="Favorit">${ico('heart', ideaAct(a, x)?.favorite ? '♥' : '♡')}</button>
         </li>`;
     };
     const first = list.slice(0, 4).map(item).join(''), rest = list.slice(4);
@@ -4894,6 +4900,31 @@ function ideasHtml(a) {
         ${rest.length ? `<details><summary>${rest.length} weitere</summary><ul>${rest.map((x, i) => item(x, i + 4)).join('')}</ul></details>` : ''}
         <p class="act-src">Quellen: ${escHtml([...new Set(list.map(x => x.src).filter(Boolean))].join(', ') || 'Wikivoyage')}</p>
     </div>`;
+}
+// Einzelne Ziele eines Ausflugs als Favorit: Sie werden zur eigenen Aktivität der Station
+// (Sehenswürdigkeit, „Teil von Aso“) und erscheinen damit unter Favoriten und im Tagesplan.
+// Entfavorisieren entfernt sie wieder, solange sie nicht eingeplant oder mit Notiz versehen sind.
+function ideaAct(trip, x) { return acts.find(o => o.tripOf === trip.id && sameIdea(o.title, x.n)); }
+function sameIdea(p, q) { return String(p || '').trim().toLowerCase() === String(q || '').trim().toLowerCase(); }
+function toggleIdeaFavorite(tripId, i) {
+    const trip = acts.find(a => String(a.id) === String(tripId));
+    const x = trip?.ideas?.[i];
+    if (!x) return;
+    haptic();
+    const own = ideaAct(trip, x);
+    if (own && own.favorite) {
+        if (own.day || (own.notes || '').trim()) own.favorite = false;
+        else acts.splice(acts.indexOf(own), 1);
+        showToast(`${x.n} aus Favoriten entfernt`);
+    } else if (own) {
+        own.favorite = true;
+        showToast(`♥ ${x.n} als Favorit gespeichert`);
+    } else {
+        acts.push({ id: Date.now() + Math.random(), topPlace: trip.topPlace, type: '🏯 Sehenswürdigkeit', title: x.n, titleDe: '',
+            desc: x.d || '', lat: x.lat ?? trip.lat, lng: x.lng ?? trip.lng, imgUrl: null, favorite: true, tripOf: trip.id, tripTitle: actTitle(trip) });
+        showToast(`♥ ${x.n} als Favorit gespeichert`);
+    }
+    persist(); renderActs(); drawMap();
 }
 function renderIdeasInto(a) {
     const slot = document.querySelector(`.act-ideas-slot[data-id="${CSS.escape(String(a.id))}"]`);
