@@ -736,16 +736,63 @@
     document.body.appendChild(t);
   }
   // Lädt die APK in der App herunter und startet die Installation über den Android-Dialog.
-  async function installApkUpdate(version, url) {
-    if (!(window.Capacitor && window.Capacitor.nativePromise)) { window.open(url, '_blank'); return; }
-    showResultToast('Lade ' + version + ' herunter …', 'ok');
-    try {
-      await window.Capacitor.nativePromise('ApkInstaller', 'download', { url: url });
-      showResultToast('Installation gestartet – bestätige sie im Android-Dialog', 'ok');
-    } catch (e) {
-      showResultToast('Update fehlgeschlagen: ' + String(e && e.message || e).slice(0, 120), 'err');
+  // Fortschrittsbalken für den Update-Download. Ohne Größenangabe (bzw. bei einer älteren App ohne
+  // Fortschrittsmeldungen) läuft der Balken unbestimmt hin und her.
+  function updateProgressBox(version) {
+    var box = document.getElementById('updateProgress');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'updateProgress';
+      box.className = 'update-progress';
+      box.setAttribute('role', 'status');
+      box.innerHTML = '<div class="update-progress-head"><b></b><span class="update-progress-pct"></span></div>'
+        + '<div class="update-progress-bar is-indeterminate" role="progressbar" aria-label="Download-Fortschritt" aria-valuemin="0" aria-valuemax="100"><div></div></div>'
+        + '<small class="update-progress-size"></small>';
+      document.body.appendChild(box);
+    }
+    box.querySelector('b').textContent = 'Lade Version ' + version + ' herunter …';
+    return box;
+  }
+  function mb(n) { return (n / 1048576).toFixed(1).replace('.', ',') + ' MB'; }
+  function setUpdateProgress(box, loaded, total) {
+    var bar = box.querySelector('.update-progress-bar'), fill = bar.firstChild;
+    if (total > 0) {
+      var pct = Math.min(100, Math.round(loaded / total * 100));
+      bar.classList.remove('is-indeterminate');
+      fill.style.width = pct + '%';
+      bar.setAttribute('aria-valuenow', String(pct));
+      box.querySelector('.update-progress-pct').textContent = pct + ' %';
+      box.querySelector('.update-progress-size').textContent = mb(loaded) + ' von ' + mb(total);
+    } else {
+      box.querySelector('.update-progress-size').textContent = mb(loaded);
     }
   }
+  function apkPlugin() {
+    var C = window.Capacitor;
+    try { if (C && C.registerPlugin) return C.registerPlugin('ApkInstaller'); } catch (e) {}
+    return C && C.Plugins && C.Plugins.ApkInstaller || null;
+  }
+  async function installApkUpdate(version, url) {
+    if (!(window.Capacitor && window.Capacitor.nativePromise)) { window.open(url, '_blank'); return; }
+    var box = updateProgressBox(version), handle = null;
+    try {
+      var plugin = apkPlugin();
+      if (plugin && plugin.addListener) handle = await plugin.addListener('downloadProgress', function (d) { setUpdateProgress(box, +d.loaded || 0, +d.total || 0); });
+    } catch (e) { /* ohne Fortschritt: Balken bleibt unbestimmt */ }
+    try {
+      await window.Capacitor.nativePromise('ApkInstaller', 'download', { url: url });
+      setUpdateProgress(box, 1, 1);
+      box.querySelector('b').textContent = 'Download fertig';
+      setTimeout(function () { box.remove(); }, 1200);
+      showResultToast('Installation gestartet – bestätige sie im Android-Dialog', 'ok');
+    } catch (e) {
+      box.remove();
+      showResultToast('Update fehlgeschlagen: ' + String(e && e.message || e).slice(0, 120), 'err');
+    } finally {
+      try { handle && handle.remove && handle.remove(); } catch (e) {}
+    }
+  }
+  window.__updateProgress = { box: updateProgressBox, set: setUpdateProgress }; // für Tests
   async function checkApkUpdateNow(btn) {
     if (btn) { btn.disabled = true; btn.textContent = '…'; }
     try {

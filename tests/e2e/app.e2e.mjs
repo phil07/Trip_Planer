@@ -1720,6 +1720,32 @@ t('Ausflug: einzelne Ziele vor Ort favorisieren und wieder entfernen', async () 
     assert.deepEqual(errors, []);
 });
 
+t('Android-Update: Download zeigt Fortschrittsbalken mit Prozent und MB, verschwindet danach', async () => {
+    await open();
+    await page.evaluate(() => {
+        let cb = null, done = null;
+        window.__finish = () => done();
+        window.__emit = (l, t) => cb({ loaded: l, total: t });
+        window.Capacitor = { isNativePlatform: () => true,
+            registerPlugin: () => ({ addListener: async (ev, f) => { cb = f; return { remove() { cb = null; } }; } }),
+            nativePromise: () => new Promise(r => { done = r; }) };
+        installApkUpdate('v999', 'https://example.org/app.apk');
+    });
+    const box = page.locator('#updateProgress');
+    await box.waitFor();
+    assert.match(await box.innerText(), /Lade Version v999 herunter/);
+    assert.equal(await box.locator('.update-progress-bar').evaluate(b => b.classList.contains('is-indeterminate')), true, 'ohne Angaben unbestimmt');
+    await page.waitForFunction(() => typeof window.__emit === 'function');
+    await page.evaluate(() => window.__emit(5 * 1048576, 20 * 1048576));
+    assert.match(await box.innerText(), /25 %/);
+    assert.match(await box.innerText(), /5,0 MB von 20,0 MB/);
+    assert.equal(await box.locator('.update-progress-bar').getAttribute('aria-valuenow'), '25');
+    await page.evaluate(() => window.__finish());
+    await page.waitForFunction(() => /Download fertig/.test(document.getElementById('updateProgress')?.innerText || ''));
+    await box.waitFor({ state: 'detached', timeout: 3000 });
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;

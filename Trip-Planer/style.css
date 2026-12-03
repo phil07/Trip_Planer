@@ -1656,3 +1656,16 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 .act-idea-fav { flex: 0 0 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 999px;
     background: var(--bg-elevated); color: var(--label); cursor: pointer; font-size: 18px; }
 .act-idea-fav[aria-pressed="true"] { color: var(--primary-text); background: var(--primary-soft); }
+
+/* Update-Download (Android-App): Fortschrittsbalken */
+.update-progress { position: fixed; left: 16px; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 3000;
+    max-width: 480px; margin: 0 auto; padding: 14px 16px 12px; border-radius: var(--radius-md); background: var(--bg-elevated);
+    color: var(--label); box-shadow: 0 0 0 1px var(--border), 0 8px 24px rgba(0,0,0,.25); }
+.update-progress-head { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-subhead); margin-bottom: 10px; }
+.update-progress-pct { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; }
+.update-progress-bar { position: relative; height: 8px; border-radius: 999px; background: var(--bg-secondary); overflow: hidden; }
+.update-progress-bar > div { height: 100%; width: 0; border-radius: inherit; background: var(--primary-fill); transition: width .2s linear; }
+.update-progress-bar.is-indeterminate > div { width: 35%; animation: update-indet 1.2s ease-in-out infinite; }
+@keyframes update-indet { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .update-progress-bar.is-indeterminate > div { animation: none; width: 100%; opacity: .4; } }
+.update-progress-size { display: block; margin-top: 6px; color: var(--muted); font-size: var(--fs-footnote); font-variant-numeric: tabular-nums; }
