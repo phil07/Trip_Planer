@@ -1669,3 +1669,7 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 @keyframes update-indet { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 @media (prefers-reduced-motion: reduce) { .update-progress-bar.is-indeterminate > div { animation: none; width: 100%; opacity: .4; } }
 .update-progress-size { display: block; margin-top: 6px; color: var(--muted); font-size: var(--fs-footnote); font-variant-numeric: tabular-nums; }
+
+.update-progress-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
+.update-progress-foot .update-progress-size { margin-top: 0; flex: 1 1 auto; min-width: 0; }
+.update-progress-later { flex: 0 0 auto; min-height: 36px; padding: 0 10px; border: 0; background: none; color: var(--primary-text); font: inherit; font-weight: 600; font-size: var(--fs-footnote); cursor: pointer; }

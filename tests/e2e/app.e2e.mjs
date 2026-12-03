@@ -1746,6 +1746,24 @@ t('Android-Update: Download zeigt Fortschrittsbalken mit Prozent und MB, verschw
     assert.deepEqual(errors, []);
 });
 
+t('Web-Update: Fortschritt mit verbleibender Zeit, danach „bereit“ und Anwenden-Zeit', async () => {
+    await open();
+    await page.evaluate(() => { window.__webUpdate.start(); window.__webUpdate.update({ done: 0, total: 70, startedAt: Date.now() - 1000 }); });
+    const box = page.locator('#webUpdateProgress');
+    await box.waitFor();
+    await page.evaluate(() => window.__webUpdate.update({ done: 35, total: 70, startedAt: Date.now() - 20000 }));
+    assert.match(await box.innerText(), /50 %/);
+    assert.match(await box.innerText(), /Noch ca\. 20 Sek\. · 35 von 70 Dateien/);
+    await page.evaluate(() => window.__webUpdate.ready());
+    assert.match(await box.innerText(), /Update bereit/);
+    await page.evaluate(() => window.__webUpdate.apply());
+    await page.waitForFunction(() => /Neustart in/.test(document.getElementById('webUpdateProgress')?.innerText || ''));
+    // „Später“ schließt den Balken
+    await box.locator('.update-progress-later').click();
+    await box.waitFor({ state: 'detached' });
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;

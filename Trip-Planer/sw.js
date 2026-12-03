@@ -21,12 +21,33 @@ const TILE_CACHE_MAX = 300;
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 // ─── INSTALL ──────────────────────────────────────────────────────────────────
+// Vorladen Datei für Datei (6 gleichzeitig). Jede fertige Datei meldet den Stand an die offenen
+// Seiten, damit dort ein Fortschrittsbalken mit verbleibender Zeit laufen kann.
+async function notifyClients(msg) {
+  const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }).catch(() => []);
+  list.forEach(c => c.postMessage(msg));
+}
+async function precacheWithProgress(cache) {
+  const requests = PRECACHE.map(u => new Request(u, { cache: 'reload' }));
+  const total = requests.length, started = Date.now();
+  let done = 0, failed = 0, next = 0;
+  notifyClients({ type: 'precache-progress', done: 0, total, startedAt: started });
+  async function worker() {
+    while (next < requests.length) {
+      const req = requests[next++];
+      try { await cache.add(req); } catch (err) { failed++; console.warn('SW precache:', req.url, err); }
+      done++;
+      notifyClients({ type: 'precache-progress', done, total, failed, startedAt: started });
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker));
+  notifyClients({ type: 'precache-done', done, total, failed });
+  if (failed) console.warn('SW precache: ' + failed + ' Datei(en) fehlen, Installation läuft weiter');
+}
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c =>
-      c.addAll(PRECACHE.map(u => new Request(u, { cache: 'reload' })))
-        .catch(err => console.warn('SW precache failed (install continues):', err))
-    )
+    caches.open(CACHE).then(c => precacheWithProgress(c))
+      .catch(err => console.warn('SW precache failed (install continues):', err))
   );
   // Kein auto-skipWaiting – Nutzer tippt Update-Toast → SKIP_WAITING
 });
