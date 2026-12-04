@@ -87,6 +87,8 @@ async function open(seed = FIXTURE(), { dark = false } = {}) {
         return r.abort();
     });
     await page.addInitScript(s => {
+        // Läuft auch in eingebetteten Fenstern (z. B. Puter-iframe ohne Speicherzugriff) → dort nichts tun.
+        try { if (window.top !== window) return; localStorage.getItem('__seeded'); } catch (e) { return; }
         if (localStorage.getItem('__seeded')) return;
         localStorage.setItem('__seeded', '1');
         Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v));
@@ -1568,7 +1570,7 @@ t('Quellen: Wikidata, Wikipedia (de/en/ja), Wikivoyage und OSM ergeben Kurzinfo,
     await page.route(/text\.pollinations\.ai/, r => { prompt = decodeURIComponent(r.request().url()); r.fulfill({ contentType: 'text/plain', headers: cors,
         body: 'Der Goldene Pavillon ist ein Zen-Tempel, dessen obere Stockwerke mit Blattgold überzogen sind. Am schönsten spiegelt er sich morgens im Teich.' }); });
     await page.evaluate(() => enrichActs());
-    await page.waitForFunction(() => acts.find(a => a.id === 8)?.srcV === 1, null, { timeout: 15000 });
+    await page.waitForFunction(() => acts.find(a => a.id === 8)?.srcV === window.actSources.SRC_VERSION, null, { timeout: 15000 });
     const a = await page.evaluate(() => acts.find(x => x.id === 8));
     assert.equal(a.wikidata, 'Q190180');
     assert.deepEqual(a.badges, ['UNESCO-Welterbe']);
@@ -1844,6 +1846,22 @@ t('Sehenswürdigkeiten: Wikivoyage-Stadtseite liefert „See“-Einträge, ohne 
         return acts.filter(a => a.topPlace === 'Kyoto' && a.type === '🏯 Sehenswürdigkeit').map(a => a.title).sort();
     });
     assert.deepEqual(titles, ['Kinkaku-ji', 'Kiyomizu-dera']);
+    assert.deepEqual(errors, []);
+});
+
+t('Sehenswürdigkeiten: Platzhalter-Kurzinfo wird erkannt; Wikipedia-Drosselung (429) wird abgewartet', async () => {
+    await open();
+    assert.equal(await page.evaluate(() => needsDesc({ id: 99, title: 'X', desc: 'Sehenswürdigkeit · Museum · Chuo Ward, Kyoto' })), true);
+    assert.equal(await page.evaluate(() => needsDesc({ id: 98, title: 'X', desc: 'Der Goldene Pavillon ist ein Zen-Tempel mit Blattgold.' })), false);
+    let calls = 0;
+    await page.route(/en\.wikipedia\.org\/w\/api\.php/, r => {
+        calls++;
+        if (calls === 1) return r.fulfill({ status: 429, headers: { 'access-control-allow-origin': '*', 'retry-after': '1' }, body: '' });
+        r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: 1 }) });
+    });
+    const d = await page.evaluate(() => fetchWikiJson('https://en.wikipedia.org/w/api.php?action=query&format=json'));
+    assert.deepEqual(d, { ok: 1 });
+    assert.equal(calls, 2);
     assert.deepEqual(errors, []);
 });
 

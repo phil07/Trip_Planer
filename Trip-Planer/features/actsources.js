@@ -11,7 +11,9 @@
 // Alles ist optional: fällt eine Quelle aus, zählen die übrigen.
 (() => {
     'use strict';
-    const SRC_VERSION = 1; // erhöhen, wenn neue Quellen dazukommen → alle Aktivitäten werden neu angereichert
+    // Erhöhen, wenn neue Quellen dazukommen → alle Aktivitäten werden neu angereichert.
+    // 2: erneut, nachdem gedrosselte Anfragen (429) früher als „nichts gefunden“ galten.
+    const SRC_VERSION = 2;
     const NEAR_KM = 3;     // Wikidata-Treffer muss so nah an der Aktivität liegen
     // Landessprache je Land (Wikidata-ID des Staates → Wikipedia-Sprachkürzel)
     const COUNTRY_LANG = {

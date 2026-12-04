@@ -975,6 +975,19 @@ async function summarizeSources(info, name, place) {
 // daraus neu schreiben. Eigene und selbst bearbeitete Einträge bleiben unberührt.
 let enrichJob = null;
 const enrichTried = new Set();
+// Karten, die gerade sichtbar sind, zuerst anreichern (Zeitpunkt des letzten Sichtbarwerdens).
+const actSeenAt = new Map();
+let seenObserver = null;
+function watchSeen(card, a) {
+    if (!('IntersectionObserver' in window)) return;
+    seenObserver ??= new IntersectionObserver(entries => entries.forEach(en => {
+        if (!en.isIntersecting || !en.target._act) return;
+        actSeenAt.set(en.target._act.id, Date.now());
+        if (needsEnrich(en.target._act) || needsDesc(en.target._act)) { enrichActs(); fillMissingDescs(); }
+    }), { rootMargin: '200px 0px' });
+    card._act = a;
+    seenObserver.observe(card);
+}
 function needsEnrich(a) {
     const S = window.actSources;
     return S && !a.manual && !a.descEdited && a.type !== '🍣 Restaurant' && (a.srcV || 0) < S.SRC_VERSION && !enrichTried.has(a.id);
@@ -988,7 +1001,8 @@ function enrichActs() {
             if (!todo.length) break;
             // Zuerst der gerade geöffnete Ort, dann die Reihenfolge der Reise
             const order = places.map(p => clean(p.name));
-            todo.sort((x, y) => (y.topPlace === currentFilter) - (x.topPlace === currentFilter) || order.indexOf(x.topPlace) - order.indexOf(y.topPlace));
+            todo.sort((x, y) => (actSeenAt.get(y.id) || 0) - (actSeenAt.get(x.id) || 0)
+                || (y.topPlace === currentFilter) - (x.topPlace === currentFilter) || order.indexOf(x.topPlace) - order.indexOf(y.topPlace));
             const a = todo[0];
             enrichTried.add(a.id);
             try {
@@ -1167,7 +1181,7 @@ function translateActTitles() {
 // Platzhalter liefern ("Sehenswürdigkeit in der Region …", "… – Tipp für …"), schreibt
 // eine KI 1–2 Sätze: dieselben freien Anbieter wie der Routenplaner (Pollinations-Modelle
 // im Rennen, Puter nur wenn dort schon angemeldet – hier wird nie ein Login geöffnet).
-const GENERIC_DESC_RE = /^(Sehenswürdigkeit|Geschäft|Restaurant)( \([^)]*\))? in |– Tipp für /;
+const GENERIC_DESC_RE = /^(Sehenswürdigkeit|Geschäft|Restaurant)( \([^)]*\))? in |^(Sehenswürdigkeit|Geschäft|Restaurant|Ausflug) · |– Tipp für /;
 const descTried = new Set(); // pro Sitzung: jede Aktivität höchstens einmal anfragen
 // Auch fremdsprachige Beschreibungen (z. B. japanischer Wikipedia-Text, wenn die Übersetzung
 // scheiterte) gehen an die KI: sie bekommt den Text als Hinweis und schreibt ihn deutsch.
@@ -1201,7 +1215,8 @@ function fillMissingDescs() {
     if (descJob || navigator.onLine === false) return descJob;
     descJob = (async () => {
         for (;;) {
-            const todo = acts.filter(needsDesc).slice(0, 12);
+            // Sichtbare Karten zuerst
+            const todo = acts.filter(needsDesc).sort((x, y) => (actSeenAt.get(y.id) || 0) - (actSeenAt.get(x.id) || 0)).slice(0, 12);
             if (!todo.length) break;
             todo.forEach(a => descTried.add(a.id));
             const list = todo.map((a, i) => ({ i, name: actTitle(a), original: a.title, art: a.type.replace(/^\S+\s/, ''), ort: a.topPlace,
@@ -4524,10 +4539,29 @@ function fetchWithTimeout(url, ms = 8000, options = {}) {
     const timer = setTimeout(() => ctrl.abort(new Error('timeout')), ms);
     return fetch(url, { ...options, signal: ctrl.signal }).catch(e => logFetchFail(url, e)).finally(() => clearTimeout(timer));
 }
+// Wikipedia/Wikidata/Wikivoyage/Commons drosseln bei vielen gleichzeitigen Anfragen (HTTP 429).
+// Deshalb höchstens 4 gleichzeitig und bei 429/503 bis zu zweimal mit Pause erneut.
+let wikiActive = 0;
+const wikiWaiting = [];
+function wikiSlot() {
+    if (wikiActive < 4) { wikiActive++; return Promise.resolve(); }
+    return new Promise(r => wikiWaiting.push(r));
+}
+function wikiFree() { const next = wikiWaiting.shift(); if (next) next(); else wikiActive--; }
 async function fetchWikiJson(url) {
-    const res = await fetch(url + '&origin=*', { signal: AbortSignal.timeout(5000) }).catch(e => logFetchFail(url, e));
-    if (!res.ok) logFetchFail(url, new Error('http ' + res.status));
-    return res.json();
+    await wikiSlot();
+    try {
+        for (let attempt = 0; ; attempt++) {
+            const res = await fetch(url + '&origin=*', { signal: AbortSignal.timeout(8000) }).catch(e => logFetchFail(url, e));
+            if ((res.status === 429 || res.status === 503) && attempt < 2) {
+                const wait = Number(res.headers.get('retry-after')) * 1000 || 1500 * (attempt + 1);
+                await new Promise(r => setTimeout(r, Math.min(wait, 8000)));
+                continue;
+            }
+            if (!res.ok) logFetchFail(url, new Error('http ' + res.status));
+            return await res.json();
+        }
+    } finally { wikiFree(); }
 }
 // Nominatim erlaubt max. 1 Request/Sekunde – serielle Warteschlange mit ≥1,1 s Abstand.
 let nomQueueTail = Promise.resolve();
@@ -4573,11 +4607,12 @@ async function wikiThumbSearch(lang, q) {
 // Lieber gar kein Bild (→ Kategorie-Platzhalter in der UI) als ein falsches.
 async function fetchCommonsImage(title, cityHint) {
     const q = title.replace(/\(.*?\)/g, '').trim();
-    const [commons, wikiDe] = await Promise.all([
+    const [commons, wikiDe, wikiEn] = await Promise.all([
         commonsFileSearch(cityHint ? `${q} ${cityHint}` : q).catch(() => null),
-        wikiThumbSearch('de', q).catch(() => null)
+        wikiThumbSearch('de', q).catch(() => null),
+        wikiThumbSearch('en', q).catch(() => null)
     ]);
-    return commons || wikiDe || null;
+    return wikiDe || wikiEn || commons || null; // Artikelbild ist genauer zugeordnet als die Commons-Volltextsuche
 }
 
 // ─── CRAWLER ──────────────────────────────────────────────────────────────
@@ -4796,6 +4831,7 @@ function renderActs() {
         const slot = div.querySelector('.act-img-slot');
         renderActImage(slot, a);
         watchRating(div, a);
+        watchSeen(div, a);
     });
 
     if (currentFilter !== 'Alle' && currentFilter !== '__favs__') {
