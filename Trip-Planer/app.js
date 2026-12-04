@@ -591,7 +591,9 @@ function loadState() {
 // rückwirkend per aiSummarizeGerman() zusammengefasst.
 function migrateDescs() {
     for (const a of acts) {
-        if (!a.desc || a.desc.length <= 15) continue;
+        if (!a.desc || a.desc.length <= 15 || a.manual || a.descEdited) continue;
+        // Kurzform „Restaurant · Ramen · Chuo Ward, Kumamoto“ enthält Ortsnamen – nie wörtlich übersetzen.
+        if (PLACE_DESC_RE.test(a.desc)) continue;
         const current = a.desc;
         if (!isProbablyGerman(current)) {
             toGerman(current, current).then(async g => {
@@ -604,19 +606,8 @@ function migrateDescs() {
             });
         }
     }
-    // Gespeicherte Beschreibungen wie "Restaurant (ramen, japanese) in …": Küchenart/Kategorie
-    // aus den Quellen war englisch. Gedrosselt im Hintergrund übersetzen (Ergebnis wird gecacht).
-    const catRe = /^(Restaurant|Sehenswürdigkeit|Geschäft) \(([^)]+)\)/;
-    const needCat = acts.filter(a => catRe.test(a.desc || ''));
-    if (needCat.length && navigator.onLine !== false) setTimeout(() => {
-        let changed = 0;
-        mapPool(needCat, 3, async a => {
-            const m = (a.desc || '').match(catRe);
-            if (!m) return;
-            const de = await toGerman(m[2], m[2]);
-            if (de && de !== m[2] && a.desc.startsWith(m[0])) { a.desc = `${m[1]} (${de})` + a.desc.slice(m[0].length); changed++; }
-        }).then(() => { if (changed) { persist(); renderActs(); } });
-    }, 4000);
+    // (Früher wurden hier Küchen-Kategorien maschinell übersetzt – daher kam „Das Catering“.
+    // Das alte Format wird jetzt beim Laden über ein Wörterbuch umgeschrieben, siehe migratePlaceDesc.)
 }
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────
@@ -1187,13 +1178,16 @@ function translateActTitles() {
 // Platzhalter liefern ("Sehenswürdigkeit in der Region …", "… – Tipp für …"), schreibt
 // eine KI 1–2 Sätze: dieselben freien Anbieter wie der Routenplaner (Pollinations-Modelle
 // im Rennen, Puter nur wenn dort schon angemeldet – hier wird nie ein Login geöffnet).
-const GENERIC_DESC_RE = /^(Sehenswürdigkeit|Geschäft|Restaurant)( \([^)]*\))? in |^(Sehenswürdigkeit|Geschäft|Restaurant|Ausflug) · |– Tipp für /;
+// Platzhalter, für die die KI eine Beschreibung schreiben darf. Restaurants und Geschäfte behalten
+// ihre Kurzform („Restaurant · Ramen · Viertel, Ort“) – über ein einzelnes Lokal weiß die KI zu wenig.
+const GENERIC_DESC_RE = /^(Sehenswürdigkeit|Geschäft|Restaurant)( \([^)]*\))? in |^(Sehenswürdigkeit|Ausflug) · |– Tipp für /;
+const PLACE_DESC_RE = /^(Sehenswürdigkeit|Geschäft|Restaurant|Ausflug) · /;
 const descTried = new Set(); // pro Sitzung: jede Aktivität höchstens einmal anfragen
 // Auch fremdsprachige Beschreibungen (z. B. japanischer Wikipedia-Text, wenn die Übersetzung
 // scheiterte) gehen an die KI: sie bekommt den Text als Hinweis und schreibt ihn deutsch.
 // descDe markiert KI-Texte, damit kurze deutsche Sätze nicht bei jedem Start erneut anfragen.
-const needsDesc = a => !a.manual && a.title && !a.descDe && !descTried.has(a.id)
-    && (!a.desc || a.desc.length < 25 || GENERIC_DESC_RE.test(a.desc) || !isProbablyGerman(a.desc));
+const needsDesc = a => !a.manual && !a.descEdited && a.title && !a.descDe && !descTried.has(a.id)
+    && (isBusiness(a) ? !a.desc : (!a.desc || a.desc.length < 25 || GENERIC_DESC_RE.test(a.desc) || (!isProbablyGerman(a.desc) && !PLACE_DESC_RE.test(a.desc))));
 async function aiTextRace(system, prompt) {
     const viaPollinations = async model => {
         const res = await fetchWithTimeout('https://text.pollinations.ai/', 25000, {

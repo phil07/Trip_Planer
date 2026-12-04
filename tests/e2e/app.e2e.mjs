@@ -892,7 +892,7 @@ t('Aktivitäten: fehlende Beschreibungen schreibt die KI', async () => {
     await page.waitForFunction(() => acts.find(a => a.title === 'Fushimi Inari')?.desc.includes('bekannter Ort'), null, { timeout: 5000 });
     assert.equal(asked.find(x => x.original === 'Fushimi Inari').hinweis, ja, 'fremdsprachiger Text geht als Quelle an die KI');
     assert.equal(await page.evaluate(() => acts.find(a => a.title === 'Fushimi Inari').descDe), true);
-    assert.ok(asked.length >= 3, 'alle Einträge mit Platzhalter wurden angefragt');
+    assert.deepEqual(asked.map(x => x.original).sort(), ['Fushimi Inari', 'Senso-ji Tempel'], 'Sehenswürdigkeiten ja, das Restaurant mit Kurzinfo nicht');
     assert.deepEqual(errors, []);
 });
 
@@ -1863,6 +1863,22 @@ t('Sehenswürdigkeiten: Platzhalter-Kurzinfo wird erkannt; Wikipedia-Drosselung 
     const d = await page.evaluate(() => fetchWikiJson('https://en.wikipedia.org/w/api.php?action=query&format=json'));
     assert.deepEqual(d, { ok: 1 });
     assert.equal(calls, 2);
+    assert.deepEqual(errors, []);
+});
+
+t('Restaurants/Geschäfte: Kurzform wird weder übersetzt noch von der KI überschrieben', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([
+        { id: 61, topPlace: 'Tokio', type: '🍣 Restaurant', title: 'Menya Musashi', desc: 'Restaurant · Ramen · Shinjuku, Tokio', lat: 35.69, lng: 139.70 },
+        { id: 62, topPlace: 'Tokio', type: '🛍️ Shopping', title: 'Don Quijote', desc: 'Geschäft · Souvenirs · Shibuya, Tokio', lat: 35.66, lng: 139.70 },
+        { id: 63, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Tokyo Tower', desc: 'Sehenswürdigkeit · Turm · Minato, Tokio', lat: 35.6586, lng: 139.7454 }]);
+    let translated = [];
+    await open(seed);
+    await page.route(/translate\.googleapis\.com|\/api\/translate$|mymemory/, r => { translated.push(r.request().url()); r.abort(); });
+    await page.waitForTimeout(800);
+    assert.deepEqual(await page.evaluate(() => acts.map(a => [a.id, needsDesc(a)])), [[61, false], [62, false], [63, true]]);
+    assert.deepEqual(await page.evaluate(() => acts.map(a => a.desc)), ['Restaurant · Ramen · Shinjuku, Tokio', 'Geschäft · Souvenirs · Shibuya, Tokio', 'Sehenswürdigkeit · Turm · Minato, Tokio']);
+    assert.equal(translated.length, 0, 'nichts maschinell übersetzt');
     assert.deepEqual(errors, []);
 });
 
