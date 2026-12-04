@@ -530,6 +530,14 @@ function loadState() {
     if (acts.length !== beforeGeneric) migrated = true;
     // Alt-Cleanup: automatisch gefundene Aktivitäten weit weg von ihrer Station (z. B.
     // Busan bei Fukuoka) entfernen. Eigene Einträge, Favoriten und eingeplante bleiben.
+    // Einmalig: maschinell übersetzte Titel verwerfen – der deutsche Name kommt jetzt aus Wikidata
+    // (bis dahin steht der Originalname da). Eigene Einträge behalten ihren Titel.
+    try {
+        if (!localStorage.getItem('tp_titlefix_v1')) {
+            acts.forEach(a => { if (!a.manual && a.titleDe) { delete a.titleDe; migrated = true; } });
+            localStorage.setItem('tp_titlefix_v1', '1');
+        }
+    } catch (e) {}
     acts.forEach(a => {
         if (a.manual || a.descEdited) return;
         const nd = migratePlaceDesc(a.desc, a.topPlace);
@@ -1009,6 +1017,10 @@ function enrichActs() {
                 const info = await window.actSources.gather(a);
                 if (!acts.includes(a)) continue;
                 if (info.qid) a.wikidata = info.qid;
+                if (!a.manual && !isBusiness(a)) {
+                    const de = info.nameDe || '';
+                    a.titleDe = de && de.toLowerCase() !== a.title.toLowerCase() ? de : '';
+                }
                 if (info.badges.length) a.badges = info.badges;
                 if (!a.imgUrl && info.img) a.imgUrl = info.img;
                 if (!a.hours && info.hours) a.hours = window.openingHours?.fromOsm(info.hours) || a.hours || null;
@@ -1147,32 +1159,26 @@ async function translateManyToGerman(texts) {
 const isBusiness = a => a && (a.type === '🍣 Restaurant' || a.type === '🛍️ Shopping');
 const actTitle = a => (a && (isBusiness(a) && !a.manual ? a.title : (a.titleDe || a.title))) || '';
 let titleJob = null, titleRenderT = null;
+// Deutsche Titel kommen aus Wikidata bzw. der deutschen Wikipedia (z. B. „Kumamoto Castle“ →
+// „Burg Kumamoto“). Gibt es dort keinen deutschen Namen, bleibt der Originalname – Maschinen-
+// übersetzungen von Eigennamen waren zu oft falsch („Park Dome von Kumamoto“, „Das Haushalt“).
+// Orte ohne Wikidata-ID bekommen ihren deutschen Namen beim Anreichern (enrichActs).
 function translateActTitles() {
-    if (titleJob || navigator.onLine === false) return titleJob;
-    const tried = new Set();
+    if (titleJob || navigator.onLine === false || !window.actSources?.germanNames) return titleJob;
     titleJob = (async () => {
+        const todo = acts.filter(a => a.titleDe === undefined && a.wikidata && !a.manual && !isBusiness(a));
+        if (!todo.length) return;
+        const names = await window.actSources.germanNames([...new Set(todo.map(a => a.wikidata))]);
+        if (!names) return; // nicht erreichbar: beim nächsten Mal erneut
         let changed = 0;
-        for (;;) {
-            const todo = acts.filter(a => a.title && a.titleDe === undefined && !tried.has(a) && !isBusiness(a)).slice(0, 50);
-            if (!todo.length) break;
-            todo.forEach(a => tried.add(a));
-            const src = todo.map(a => a.title.replace(/\s+/g, ' ').trim());
-            const out = await translateManyToGerman(src);
-            if (out.every(x => x == null)) break; // alle Anbieter gescheitert: beim nächsten Start erneut
-            todo.forEach((a, i) => {
-                const de = out[i];
-                if (de == null) return; // dieser Titel bleibt offen und wird später erneut versucht
-                const fixed = /^(the|a|an)\s/i.test(src[i]) ? de : de.replace(/^(der|die|das|den|dem|ein|eine)\s+/i, ''); // kein erfundener Artikel
-                a.titleDe = fixed.toLowerCase() !== src[i].toLowerCase() ? fixed.slice(0, 160) : '';
-                if (a.titleDe) changed++;
-            });
-        }
-        if (changed) {
-            persist();
-            clearTimeout(titleRenderT);
-            titleRenderT = setTimeout(() => { renderActs(); }, 300);
-        }
-    })().finally(() => { titleJob = null; });
+        todo.forEach(a => {
+            const de = names[a.wikidata] || '';
+            a.titleDe = de && de.toLowerCase() !== a.title.toLowerCase() ? de : '';
+            if (a.titleDe) changed++;
+        });
+        persist();
+        if (changed) { clearTimeout(titleRenderT); titleRenderT = setTimeout(() => { renderActs(); }, 300); }
+    })().catch(e => console.warn('Deutsche Titel:', e.message || e)).finally(() => { titleJob = null; });
     return titleJob;
 }
 

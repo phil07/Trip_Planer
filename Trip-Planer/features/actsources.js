@@ -13,7 +13,8 @@
     'use strict';
     // Erhöhen, wenn neue Quellen dazukommen → alle Aktivitäten werden neu angereichert.
     // 2: erneut, nachdem gedrosselte Anfragen (429) früher als „nichts gefunden“ galten.
-    const SRC_VERSION = 2;
+    // 3: dazu deutscher Name aus Wikidata statt Maschinenübersetzung.
+    const SRC_VERSION = 3;
     const NEAR_KM = 3;     // Wikidata-Treffer muss so nah an der Aktivität liegen
     // Landessprache je Land (Wikidata-ID des Staates → Wikipedia-Sprachkürzel)
     const COUNTRY_LANG = {
@@ -120,6 +121,23 @@
     function siteLang(e) {
         const country = claimVals(e, 'P17').map(v => v.id)[0];
         return COUNTRY_LANG[country] || '';
+    }
+
+    // Deutscher Name eines Orts: Titel des deutschen Wikipedia-Artikels, sonst deutsche Wikidata-
+    // Bezeichnung – nie eine wörtliche Maschinenübersetzung („Park Dome von Kumamoto“).
+    function germanName(e) {
+        const t = (e?.sitelinks?.dewiki?.title || e?.labels?.de?.value || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+        return t.length > 1 && t.length < 120 ? t : '';
+    }
+    // Für viele Orte auf einmal (z. B. alle mit bekannter Wikidata-ID): { Q…: 'Name' }
+    async function germanNames(qids) {
+        const out = {};
+        for (let i = 0; i < qids.length; i += 50) {
+            const ents = await entities(qids.slice(i, i + 50), 'sitelinks|labels').catch(() => null);
+            if (!ents) return null;
+            for (const [id, e] of Object.entries(ents)) out[id] = germanName(e);
+        }
+        return out;
     }
 
     // ── 2. Wikipedia-Einleitungen ───────────────────────────────────────
@@ -482,7 +500,7 @@
             if (!qid) qid = await qidFromWikipedia(title);
             if (!qid) qid = await qidBySearch(title, a.lat, a.lng);
             let ent = null;
-            if (qid) ent = (await entities([qid], 'claims|sitelinks').catch(() => ({})))[qid] || null;
+            if (qid) ent = (await entities([qid], 'claims|sitelinks|labels').catch(() => ({})))[qid] || null;
             const links = ent?.sitelinks || {};
             const local = ent ? siteLang(ent) : '';
             const langs = ['de', 'en', local].filter((l, i, arr) => l && arr.indexOf(l) === i);
@@ -515,7 +533,7 @@
             if (osmTags?.wheelchair) factLines.push(`Rollstuhl: ${osmTags.wheelchair === 'yes' ? 'zugänglich' : osmTags.wheelchair === 'limited' ? 'eingeschränkt' : osmTags.wheelchair === 'no' ? 'nicht zugänglich' : osmTags.wheelchair}`);
             if (reached === before) throw new Error('Quellen nicht erreichbar');
             return {
-                qid, texts, facts: factLines, badges: facts ? facts.facts.slice(0, 2) : [],
+                qid, texts, nameDe: ent ? germanName(ent) : '', facts: factLines, badges: facts ? facts.facts.slice(0, 2) : [],
                 site: facts?.site || osmTags?.site || '', hours: osmTags?.hours || '',
                 img: (ent && typeof claimVals(ent, 'P18')[0] === 'string' ? filePath(claimVals(ent, 'P18')[0]) : '') || osmTags?.image || img,
                 sources: [...new Set(texts.map(t => t.src.replace(/ \(.*\)$/, '')).concat(qid ? ['Wikidata'] : []))]
@@ -536,5 +554,5 @@
     // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
     const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
 
-    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
+    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
 })();

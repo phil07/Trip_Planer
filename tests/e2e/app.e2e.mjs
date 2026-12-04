@@ -850,29 +850,31 @@ t('Aktivitäten: weit entfernte Treffer fallen weg, Liste nächste zuerst', asyn
     assert.deepEqual(errors, []);
 });
 
-t('Aktivitäten: Titel auf Deutsch, Original nur intern; Restaurantnamen bleiben unübersetzt', async () => {
-    await open();
-    const asked = [];
-    await page.route(/translate\.googleapis\.com/, r => {
-        const q = new URL(r.request().url()).searchParams.get('q') || '';
-        asked.push(...q.split('\n'));
-        const out = q.split('\n').map(l => l === 'Fushimi Inari' ? 'Der Fushimi-Inari-Schrein' : l).join('\n');
-        r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([[[out, q]]]) });
-    });
+t('Aktivitäten: deutscher Titel aus Wikidata/deutscher Wikipedia, sonst Originalname – keine Maschinenübersetzung', async () => {
+    const seed = FIXTURE();
+    const ac = JSON.parse(seed.tp_acts);
+    ac.find(x => x.title === 'Fushimi Inari').wikidata = 'Q1150917';
+    ac.find(x => x.title === 'Senso-ji Tempel').titleDe = 'Der Tempel des Sensō';  // alte Maschinenübersetzung
+    seed.tp_acts = JSON.stringify(ac);
+    await open(seed);
+    let translated = 0;
+    await page.route(/translate\.googleapis\.com|\/api\/translate$|mymemory/, r => { translated++; r.abort(); });
+    await page.route(/wikidata\.org/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ entities: { Q1150917: { sitelinks: { dewiki: { title: 'Fushimi Inari-Taisha' } }, labels: { de: { value: 'Fushimi-Inari-Schrein' } } } } }) }));
+    assert.equal(await page.evaluate(() => acts.find(a => a.title === 'Senso-ji Tempel').titleDe), undefined, 'alte Übersetzung verworfen');
     await page.evaluate(() => translateActTitles());
-    await page.waitForFunction(() => acts.find(a => a.title === 'Fushimi Inari')?.titleDe === 'Fushimi-Inari-Schrein', null, { timeout: 5000 });
-    assert.equal(await page.evaluate(() => acts.find(a => a.title === 'Senso-ji Tempel').titleDe), '', 'unverändert bleibt das Original');
-    assert.ok(!asked.includes('Ichiran Ramen'), 'Restaurantname wird nicht übersetzt');
+    await page.waitForFunction(() => acts.find(a => a.title === 'Fushimi Inari')?.titleDe === 'Fushimi Inari-Taisha', null, { timeout: 5000 });
+    assert.equal(translated, 0, 'keine Maschinenübersetzung für Titel');
     await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { setFilter('Tokio'); renderActs(); });
+    assert.equal(await page.locator('#activitiesList .act-card', { hasText: 'Senso-ji' }).locator('.act-title').innerText(), 'Senso-ji Tempel');
     await page.evaluate(() => { setFilter('Kyoto'); renderActs(); });
-    const card = page.locator('#activitiesList .act-card', { hasText: 'Fushimi-Inari-Schrein' });
-    assert.equal(await card.locator('.act-title').innerText(), 'Fushimi-Inari-Schrein');
-    assert.equal(await card.locator('.act-orig').count(), 0, 'Originalname wird nicht angezeigt');
+    assert.equal(await page.locator('#activitiesList .act-card', { hasText: 'Fushimi' }).locator('.act-title').innerText(), 'Fushimi Inari-Taisha');
     // Bearbeiten zeigt den deutschen Titel und behält das Original
     await page.evaluate(() => openActivityDialog(acts.find(x => x.title === 'Fushimi Inari')));
-    assert.equal(await page.inputValue('#a-title'), 'Fushimi-Inari-Schrein');
+    assert.equal(await page.inputValue('#a-title'), 'Fushimi Inari-Taisha');
     await page.evaluate(() => saveActivityManual());
-    assert.equal(await page.evaluate(() => acts.filter(x => x.title === 'Fushimi Inari' && x.titleDe === 'Fushimi-Inari-Schrein').length), 1, 'Original bleibt beim Speichern ohne Änderung');
+    assert.equal(await page.evaluate(() => acts.filter(x => x.title === 'Fushimi Inari' && x.titleDe === 'Fushimi Inari-Taisha').length), 1, 'Original bleibt beim Speichern ohne Änderung');
     assert.deepEqual(errors, []);
 });
 
@@ -925,9 +927,8 @@ t('Übersetzung: ohne Google übernimmt Cloudflare, danach MyMemory', async () =
         r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
             body: JSON.stringify({ responseStatus: 200, responseData: { translatedText: q === 'Senso-ji Tempel' ? 'Sensoji-Tempel' : q } }) });
     });
-    await page.evaluate(() => translateActTitles());
-    await page.waitForFunction(() => acts.find(a => a.title === 'Fushimi Inari')?.titleDe === 'Fushimi-Inari-Schrein', null, { timeout: 8000 });
-    await page.waitForFunction(() => acts.find(a => a.title === 'Senso-ji Tempel')?.titleDe === 'Sensoji-Tempel', null, { timeout: 8000 });
+    const out = await page.evaluate(() => translateManyToGerman(['Fushimi Inari', 'Senso-ji Tempel']));
+    assert.deepEqual(out, ['Fushimi-Inari-Schrein', 'Sensoji-Tempel']);
     assert.ok(cfAsked.sources.every(s => /^[a-z]{2}$/.test(s)), 'Quellsprache wird mitgeschickt');
     assert.deepEqual(errors, []);
 });
@@ -1613,7 +1614,7 @@ t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von T
     // Migration beim Laden
     const a = await page.evaluate(() => acts.find(x => x.id === 21));
     assert.equal(a.desc, 'Restaurant · Japanische Küche · Chuo Ward, Tokio');
-    assert.equal(a.titleDe, '');
+    assert.ok(!a.titleDe, 'keine Übersetzung des Restaurantnamens');
     await go('view-activities', 'Aktivitäten');
     await page.evaluate(() => { setFilter('Tokio'); renderActs(); });
     assert.equal(await page.locator('#activitiesList .act-card', { hasText: 'Japanische Küche' }).locator('.act-title').innerText(), '管乃屋');
