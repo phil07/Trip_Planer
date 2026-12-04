@@ -626,7 +626,12 @@
         else if (t.dataset.attScan) window.bookingRead?.scanRef(t.dataset.attScan, t.dataset.attDoc);
         else openAdd({ ref: t.dataset.attAdd, cat: t.dataset.attCat, title: t.dataset.attTitle });
     });
-    window.documentsFeature = { render, openAdd: () => openAdd(), attach: openAdd, byRef, open: openDoc, sync: syncApi, remove: id => del(id) };
+    // Für Prüfungen, die alle Anhänge kennen müssen: true, sobald geladen (false bei Ladefehler).
+    async function whenLoaded() {
+        if (state === 'idle') await load(); else if (loadP) await loadP;
+        return state === 'ready';
+    }
+    window.documentsFeature = { render, openAdd: () => openAdd(), attach: openAdd, byRef, whenLoaded, open: openDoc, sync: syncApi, remove: id => del(id) };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();

@@ -429,6 +429,28 @@
         return ideas.slice(0, max);
     }
 
+    // ── Sehenswürdigkeiten der Station aus Wikivoyage („See“/„Do“) ─────────
+    // Kuratierte Reiseführer-Liste der Stadt. Einträge ohne Koordinaten bekommen sie aus Wikipedia;
+    // ohne Koordinaten fallen sie weg (die App braucht den Ort für Karte, Entfernung und Route).
+    async function citySights(city, lat, lng, maxKm = 15) {
+        const around = { lat, lng }, out = [];
+        const add = x => { if (x.lat != null && distanceKm(lat, lng, x.lat, x.lng) <= maxKm && !out.some(o => sameName(o.title, x.title))) out.push(x); };
+        for (const lang of ['en', 'de']) {
+            let list = [];
+            try {
+                const d = await wiki(`${lang}.wikivoyage.org`, { action: 'parse', page: city, prop: 'wikitext', redirects: 1 });
+                list = voyageIdeas(d?.parse?.wikitext || '', around);
+            } catch (e) { continue; }
+            const noGeo = list.filter(x => x.lat == null).map(x => x.n).slice(0, 20);
+            const geo = noGeo.length ? await pagesInfo(`${lang}.wikipedia.org`, noGeo) : [];
+            list.forEach(x => {
+                const g = x.lat == null ? geo.find(p => sameName(p.asked, x.n) || sameName(p.title, x.n)) : null;
+                add({ title: x.n, lat: x.lat ?? g?.lat ?? null, lng: x.lng ?? g?.lng ?? null, desc: x.d || g?.text || '', photoUrl: g?.img || null, source: 'Wikivoyage' });
+            });
+        }
+        return out;
+    }
+
     // ── 5. Google Places (redaktionelle Beschreibung) ────────────────────
     async function google(title, lat, lng) {
         if (typeof googleKey === 'undefined' || !googleKey || googleCalls >= GOOGLE_CAP || lat == null) return '';
@@ -512,5 +534,5 @@
     // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
     const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
 
-    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, dayTrips, sectionLinks, tripIdeas, voyageIdeas, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
+    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
 })();

@@ -1323,11 +1323,11 @@ async function fetchPOIDetails(poi, cityHint, cat) {
         }
         return { desc: fallbackDesc, imgUrl, type: cat.t };
     }
-    if (cat?.t === TRIP_TYPE && poi.desc && poi.desc.length > 30) {
+    if ((cat?.t === TRIP_TYPE || poi.source === 'Wikivoyage') && poi.desc && poi.desc.length > 30) {
         // Tagesausflug: Einleitung aus Wikivoyage/Wikipedia liegt schon vor
         const raw = poi.desc.replace(/\n+/g, ' ').trim();
         const de = isProbablyGerman(raw) ? raw : await toGerman(raw, raw);
-        return { desc: await aiSummarizeGerman(de), imgUrl: poi.photoUrl || null, type: TRIP_TYPE };
+        return { desc: await aiSummarizeGerman(de), imgUrl: poi.photoUrl || null, type: cat.t };
     }
     if (poi.xid) {
         const det = await fetchOpenTripMapDetails(poi.xid);
@@ -1387,7 +1387,7 @@ async function mapPool(arr, n, fn) {
 async function otmCatQuery(lat, lng, radius, cat) {
     if (!otmKey) return [];
     const isResto = cat.t === '🍣 Restaurant';
-    const list = await fetchOpenTripMapPOIs(lat, lng, radius, 40);
+    const list = await fetchOpenTripMapPOIs(lat, lng, radius, cat.t === '🏯 Sehenswürdigkeit' ? 100 : 40);
     // Restaurants behalten auch rein japanische Namen (wie bei Overpass) – sonst fallen
     // gerade in Japan die meisten lokalen Lokale ohne englischen Namen unnötig raus.
     // Bekannte Orte zuerst (rate 7 = Kulturerbe/sehr bekannt, z. B. Kumamoto Castle): die ersten
@@ -1523,7 +1523,7 @@ async function geoapifyCatQuery(lat, lng, radius, cat) {
 }
 async function wikiCatQuery(lang, lat, lng, cat) {
     if (cat.t === '🍣 Restaurant' && lang === 'en') return []; // Restaurants kommen aus OSM/OTM, nicht aus Wikipedia
-    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=10000&gslimit=80&format=json`;
+    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=10000&gslimit=150&format=json`;
     return ((await fetchWikiJson(url))?.query?.geosearch || [])
         .filter(p => isLatinTitle(p.title) && categorize(p.title) === cat.t)
         .map(p => ({ title: p.title, lat: p.lat, lng: p.lon }));
@@ -1585,7 +1585,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
         let added = 0;
         catsLoading.add(fid);
         const isResto = cat.t === '🍣 Restaurant';
-        const cap = limit ?? (isResto ? 30 : 14);
+        const cap = limit ?? (isResto ? 30 : cat.t === '🏯 Sehenswürdigkeit' ? 30 : 14);
         // Bereits vorhandene Treffer für GENAU diesen Ort+diese Kategorie – zählt mit gegen
         // das Cap. Sonst könnten zwei getrennte Aufrufe (z. B. Hintergrund-Crawler beim
         // App-Start + erneutes Öffnen desselben Ortes) je bis zu `cap` NEUE Treffer
@@ -1710,6 +1710,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                 ['Tagesausflüge', window.actSources ? window.actSources.dayTrips(cityKey, root.lat, root.lng, tripCountry) : Promise.resolve([])]
             ] : [
                 ['OpenTripMap', otmCatQuery(root.lat, root.lng, 10000, cat)],
+                ...(cat.t === '🏯 Sehenswürdigkeit' && window.actSources ? [['Wikivoyage', window.actSources.citySights(cityKey, root.lat, root.lng, ACT_MAX_KM)]] : []),
                 ['Wikipedia(en)', wikiCatQuery('en', root.lat, root.lng, cat)],
                 ['Wikipedia(de)', wikiCatQuery('de', root.lat, root.lng, cat)],
                 // Yelp/Mapbox/Geoapify decken jetzt ALLE Kategorien ab (nicht mehr
@@ -1724,7 +1725,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             // Wer zuerst antwortet, belegt das Kontingent. Bei allem außer Restaurants sollen das die
             // bekannten Orte sein: OpenTripMap (nach Bekanntheit sortiert) und Wikipedia (nur Orte mit
             // eigenem Artikel) kommen zuerst dran, die übrigen Quellen erst danach (höchstens 4 s später).
-            const FIRST = ['OpenTripMap', 'Wikipedia(en)', 'Wikipedia(de)', 'Tagesausflüge'];
+            const FIRST = ['OpenTripMap', 'Wikivoyage', 'Wikipedia(en)', 'Wikipedia(de)', 'Tagesausflüge'];
             const firstDone = isResto ? Promise.resolve() : Promise.race([
                 Promise.allSettled(sources.filter(([n]) => FIRST.includes(n)).map(([, p]) => p)),
                 new Promise(r => setTimeout(r, 4000))]);
@@ -3718,6 +3719,7 @@ async function saveHotel(placeId, newHotel) {
     const p0 = places.find(p => p.id === placeId);
     if (!p0) return;
     p0.hotel = newHotel;
+    p0.hotelByUser = !!newHotel; // selbst eingetragen bzw. aus einer Buchung übernommen
     if (!newHotel) { p0.hotelLat = null; p0.hotelLng = null; saveData(); showToast('Unterkunft entfernt.'); return; }
     showToast(`🔍 Suche Geodaten für "${newHotel}"…`, 5000);
     const geo = await lookupHotelGeo(newHotel, clean(p0.name));
@@ -4178,7 +4180,7 @@ function renderPlaces() {
                             <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel)||'Unterkunft eintragen'}</span>${markerHint}</span></span>${ico('pencil-simple', '✏️')}
                         </button>
                         <div class="hotel-input-wrap${hotelOpen ? ' open' : ''}" id="${editId}">
-                            <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="Unterkunft eingeben…" aria-label="Unterkunft">
+                            <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="${escHtml(p.stayHint ? `z. B. ${p.stayHint}` : 'Unterkunft eingeben…')}" aria-label="Unterkunft">
                             <button class="hotel-save-btn" onclick="saveHotelFromInput(${pid})">OK</button>
                         </div>
                         ${p.hotel ? `<div class="st-links">
@@ -4584,7 +4586,9 @@ async function fetchCommonsImage(title, cityHint) {
 // direkt nach App-Start – mehrere Orte parallel, damit es zügig vorangeht, statt
 // Ort für Ort nacheinander zu warten. Läuft pro App-Sitzung (Tab/Öffnen) einmal
 // an und füllt dabei gezielt nur noch dünn besetzte Ort+Kategorie-Kombinationen auf.
-const TOPUP_KEY = 'tp_acts_topup_v1';
+const TOPUP_KEY = 'tp_acts_topup_v2';
+// Erste Ladung pro Station: Sehenswürdigkeiten 12, sonst 5 (Rest beim Scrollen bzw. „Weitere laden“).
+const firstLimit = cat => cat.t === '🏯 Sehenswürdigkeit' ? 12 : 5;
 async function runCrawler() {
     if (sessionStorage.getItem('tp_crawled_session')) return;
     sessionStorage.setItem('tp_crawled_session', '1');
@@ -4598,11 +4602,11 @@ async function runCrawler() {
     console.log(`⏱️ Crawler-Start: ${cities.length} Orte, je bis zu ${CATS.length} Kategorien…`);
 
     // Einmalig: Orte, deren Sehenswürdigkeiten noch nach „wer zuerst antwortet“ gefüllt wurden,
-    // um die bekanntesten Orte ergänzen (bis zu 5 weitere, bekannte zuerst).
+    // um weitere, bekannte Orte ergänzen (bis zu 8 weitere, u. a. aus der Wikivoyage-Stadtseite).
     let topUp = false;
     try { topUp = !localStorage.getItem(TOPUP_KEY); } catch (e) {}
     const count = (city, cat) => acts.filter(a => a.topPlace === city && a.type === cat.t).length;
-    const limitFor = (city, cat) => topUp && cat.t === '🏯 Sehenswürdigkeit' ? count(city, cat) + 5 : 5;
+    const limitFor = (city, cat) => topUp && cat.t === '🏯 Sehenswürdigkeit' ? Math.max(firstLimit(cat), count(city, cat) + 8) : firstLimit(cat);
     await mapPool(cities, 3, async city => {
         if (!places.find(p => clean(p.name) === city)) return;
         const thin = CATS.filter(cat => count(city, cat) < limitFor(city, cat));
@@ -4685,7 +4689,7 @@ function renderActs() {
         cityBooted[currentFilter] = true;
         // Erstes Laden bewusst klein (5 pro Kategorie) – schnell nutzbar, Rest kommt
         // per "Weitere Aktivitäten laden" / automatisch beim Scrollen.
-        CATS.forEach(cat => loadCategory(currentFilter, cat, true, 5).catch(e => {
+        CATS.forEach(cat => loadCategory(currentFilter, cat, true, firstLimit(cat)).catch(e => {
             if (!navigator.onLine || bgLoadWarned) return; // offline: nicht pro Kategorie loggen
             bgLoadWarned = true;
             console.warn('Background category load failed:', cat.t || cat, e?.message || e);
@@ -6105,6 +6109,22 @@ function refreshFarActs(cities) {
 setTimeout(() => { fixRegionStations().catch(e => console.warn('Stations-Standorte prüfen:', e)); }, 8000);
 setTimeout(() => { try { refreshFarActs(); } catch (e) { console.warn('Aktivitäten prüfen:', e); } }, 1500);
 setTimeout(() => { try { renderKeySettings(); } catch (e) {} }, 0);
+// Einmalig: Hotels, die der KI-Routenplaner früher als Vorschlag eingetragen hat (ohne Standort,
+// ohne Beleg, nicht selbst eingegeben), werden zum Hinweis im Eingabefeld statt zum Hotel.
+const STAYFIX_KEY = 'tp_stayfix_v1';
+setTimeout(async () => {
+    try {
+        if (localStorage.getItem(STAYFIX_KEY) || !window.documentsFeature?.whenLoaded) return;
+        if (!(await window.documentsFeature.whenLoaded())) return; // Anhänge unbekannt → nächstes Mal
+        let n = 0;
+        places.forEach(p => {
+            if (!p.hotel || p.hotelByUser || p.hotelLat != null || p.checkout || attachCount(`hotel:${Number(p.id)}`)) return;
+            p.stayHint = p.hotel; p.hotel = ''; n++;
+        });
+        localStorage.setItem(STAYFIX_KEY, '1');
+        if (n) { saveData(); console.log(`${n} vorgeschlagene Unterkünfte aus den Stationen entfernt (nur noch als Hinweis).`); }
+    } catch (e) { console.warn('Unterkünfte prüfen:', e); }
+}, 3000);
 setTimeout(() => { try { enrichActs(); } catch (e) { console.warn('Kurzinfos anreichern:', e); } }, 6000);
 // Ladeindikator während der KI-Abfrage: Spinner im Button, Button/Abbrechen
 // deaktiviert, Antwort-Chips gesperrt (kein Ändern der Antworten mitten in der
@@ -6239,7 +6259,8 @@ async function submitRouteWizard() {
     places = finalStops.map((s, i) => s.old ? { ...s.old, nights: clampNights(s.nights),
         transport: i > 0 && prevName(s.old) === finalStops[i - 1].name.toLowerCase() ? s.old.transport : 'Ausstehend' } : {
         id: Date.now() + i, name: s.name, lat: s.lat, lng: s.lng, nights: clampNights(s.nights),
-        hotel: s.stay || '', hotelLat: null, hotelLng: null,
+        // Kein Hotel eintragen: der KI-Vorschlag ist nur ein Hinweis im Eingabefeld (stayHint).
+        hotel: '', hotelLat: null, hotelLng: null, ...(s.stay ? { stayHint: s.stay } : {}),
         transport: 'Ausstehend'
     });
     haptic();

@@ -1810,6 +1810,43 @@ t('Einstellungen: eigene Schlüssel testen – gültig, ungültig, API nicht akt
     assert.deepEqual(errors, []);
 });
 
+t('Stationen: KI-Unterkunftsvorschlag ist kein Hotel; alte Vorschläge ohne Beleg werden zum Hinweis', async () => {
+    const seed = FIXTURE();
+    const pl = JSON.parse(seed.tp_places);
+    pl[2].hotel = 'Business-Hotel nahe Bahnhof'; pl[2].hotelLat = null; pl[2].hotelLng = null;   // früherer KI-Vorschlag
+    pl[1].hotel = 'Mein Ryokan'; pl[1].hotelLat = null; pl[1].hotelLng = null; pl[1].hotelByUser = true; // selbst eingetragen
+    seed.tp_places = JSON.stringify(pl);
+    await open(seed);
+    await page.waitForFunction(() => localStorage.getItem('tp_stayfix_v1') === '1', null, { timeout: 8000 });
+    const st = await page.evaluate(() => places.map(p => [p.name, p.hotel, p.stayHint || '']));
+    assert.deepEqual(st, [['Tokio', 'Hotel Gracery', ''], ['Kyoto', 'Mein Ryokan', ''], ['Osaka', '', 'Business-Hotel nahe Bahnhof']]);
+    await go('view-places', 'Stationen');
+    assert.equal(await page.getAttribute(`#hi-3`, 'placeholder'), 'z. B. Business-Hotel nahe Bahnhof');
+    // Eintragen markiert als eigenes Hotel
+    await page.evaluate(() => saveHotel(3, 'Cross Hotel'));
+    assert.equal(await page.evaluate(() => places[2].hotelByUser), true);
+    assert.deepEqual(errors, []);
+});
+
+t('Sehenswürdigkeiten: Wikivoyage-Stadtseite liefert „See“-Einträge, ohne Koordinaten über Wikipedia', async () => {
+    await open();
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    await page.route(/wikivoyage\.org|wikipedia\.org/, r => {
+        const u = decodeURIComponent(r.request().url());
+        if (/en\.wikivoyage.*action=parse/.test(u)) return json(r, { parse: { wikitext: '== See ==\n* {{see | name=Kinkaku-ji | lat=35.0394 | long=135.7292 | content=The Golden Pavilion.}}\n* {{see | name=Kiyomizu-dera | content=Wooden stage temple.}}\n== Eat ==\n* {{eat | name=Noodle Shop | lat=35.01 | long=135.76}}' } });
+        if (/en\.wikipedia.*prop=coordinates/.test(u)) return json(r, { query: { pages: [{ title: 'Kiyomizu-dera', coordinates: [{ lat: 34.9949, lon: 135.785 }], extract: 'Kiyomizu-dera is a Buddhist temple.' }] } });
+        return json(r, { query: { geosearch: [], pages: [] }, parse: { wikitext: '' } });
+    });
+    const titles = await page.evaluate(async () => {
+        acts = acts.filter(a => a.topPlace !== 'Kyoto');
+        await loadCategory('Kyoto', CATS[0], true, 12);
+        return acts.filter(a => a.topPlace === 'Kyoto' && a.type === '🏯 Sehenswürdigkeit').map(a => a.title).sort();
+    });
+    assert.deepEqual(titles, ['Kinkaku-ji', 'Kiyomizu-dera']);
+    assert.deepEqual(errors, []);
+});
+
 t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Schätzung', async () => {
     await open();
     let asked = 0;
