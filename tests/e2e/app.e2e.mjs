@@ -1611,6 +1611,10 @@ t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von T
         if (/tripadvisor.*\/777\/details/.test(u)) return json(r, { rating: '4.5', num_reviews: '321', web_url: 'https://www.tripadvisor.com/x' });
         return json(r, {});
     });
+    // Bilder werden erst gespeichert, wenn sie wirklich laden: kleines PNG ausliefern, Wikimedia nur in Standardbreite
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const imgAsked = [];
+    await page.route(/img\.example|Special:FilePath/, r => { imgAsked.push(r.request().url()); return r.fulfill({ contentType: 'image/png', headers: cors, body: png }); });
     // Migration beim Laden
     const a = await page.evaluate(() => acts.find(x => x.id === 21));
     assert.equal(a.desc, 'Restaurant · Japanische Küche · Chuo Ward, Tokio');
@@ -1623,6 +1627,7 @@ t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von T
     assert.match(imgs[0], /Special:FilePath\/Kannoya\.jpg/);
     assert.equal(imgs[1], 'https://img.example/street.jpg');
     assert.match(imgs[2], /Special:FilePath\/Tokyo%20Tower%202023\.jpg/);
+    assert.ok(imgAsked.filter(u => /Special:FilePath/.test(u)).every(u => /width=960/.test(u)), 'nur Standardbreite: ' + imgAsked.join(' '));
     await page.waitForFunction(() => acts.find(x => x.id === 22).rating?.stars === 4.5, null, { timeout: 15000 });
     assert.deepEqual(await page.evaluate(() => acts.find(x => x.id === 22).rating), { stars: 4.5, count: 321, source: 'Tripadvisor', url: 'https://www.tripadvisor.com/x' });
     await page.waitForFunction(() => /Bewertung von Tripadvisor/.test(document.querySelector('#activitiesList')?.innerText || ''));

@@ -157,7 +157,7 @@
     // ── 2. Wikipedia-Einleitungen ───────────────────────────────────────
     async function extract(lang, title) {
         try {
-            const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', titles: title, prop: 'extracts|pageimages', exintro: 1, explaintext: 1, exchars: 1200, pithumbsize: 600, redirects: 1 });
+            const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', titles: title, prop: 'extracts|pageimages', exintro: 1, explaintext: 1, exchars: 1200, pithumbsize: 960, redirects: 1 });
             const p = d?.query?.pages?.[0];
             if (!p || p.missing) return null;
             return { text: (p.extract || '').trim(), img: p.thumbnail?.source || null };
@@ -241,7 +241,7 @@
     // Suche auf Commons (zeigt dort oft das Nachbarhaus), höchstens die Straßenansicht.
     // Keine Fotos des Orts: Flaggen, Wappen, Karten, Logos, Grafiken
     const NOT_PHOTO = /(flag[_ ]of|flagge|coat[_ ]of[_ ]arms|wappen|emblem|seal[_ ]of|locator|location[_ ]map|relief[_ ]map|[_ (-]maps?[._ )-]|karte|logo|icon|\.svg)/i;
-    const filePath = name => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(String(name).replace(/^File:/i, '').trim())}?width=700`;
+    const filePath = name => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(String(name).replace(/^File:/i, '').trim())}?width=960`;
     function osmImage(t) {
         if (!t) return '';
         if (/^https?:\/\/\S+\.(jpe?g|png|webp)(\?|$)/i.test(t.image || '')) return t.image;
@@ -272,7 +272,7 @@
     async function commonsNear(lat, lng, names = []) {
         try {
             const d = await wiki('commons.wikimedia.org', { action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lng}`, ggsradius: 120,
-                ggsnamespace: 6, ggslimit: 30, prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 700 });
+                ggsnamespace: 6, ggslimit: 30, prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 960 });
             // Nur Fotos, deren Dateiname den Ort nennt: das nächstgelegene Foto zeigte sonst oft
             // etwas ganz anderes (z. B. eine Brücke beim Kunstmuseum).
             const pages = (d?.query?.pages || []).filter(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || '') && !NOT_PHOTO.test(p.title) && fileFits(p.title, names));
@@ -285,7 +285,7 @@
         if (lat == null || !title) return null;
         try {
             const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lng}`, ggsradius: 400, ggslimit: 20,
-                prop: 'pageimages|pageprops', piprop: 'thumbnail', pithumbsize: 700, ppprop: 'wikibase_item' });
+                prop: 'pageimages|pageprops', piprop: 'thumbnail', pithumbsize: 960, ppprop: 'wikibase_item' });
             const base = t => String(t || '').replace(/\s*[(（][^)）]*[)）]\s*$/, '').trim();
             const page = (d?.query?.pages || []).find(p => sameName(base(p.title), title));
             if (!page) return null;
@@ -418,7 +418,7 @@
         if (!titles.length) return [];
         try {
             const d = await wiki(host, { action: 'query', titles: titles.slice(0, 20).join('|'), prop: 'coordinates|extracts|pageimages',
-                exintro: 1, explaintext: 1, exchars: 700, exlimit: 20, pithumbsize: 700, redirects: 1 });
+                exintro: 1, explaintext: 1, exchars: 700, exlimit: 20, pithumbsize: 960, redirects: 1 });
             const redir = {};
             (d?.query?.redirects || []).forEach(r => { redir[r.to] = r.from; });
             (d?.query?.normalized || []).forEach(r => { redir[r.to] = redir[r.to] || r.from; });

@@ -4075,7 +4075,7 @@ async function showOnMap(lat, lng, title, desc, actId) {
         if (!url) return;
         img.onload = () => { img.hidden = false; };
         img.onerror = () => { img.hidden = true; };
-        img.src = url;
+        img.src = wmThumb(url);
     }
 
     if (actData && actData.imgUrl) {
@@ -4083,7 +4083,8 @@ async function showOnMap(lat, lng, title, desc, actId) {
     } else {
         (async () => {
             try {
-                const url = await fetchCommonsImage(title, actData?.topPlace);
+                // Eigene Aktivität: dieselben genauen Quellen wie auf der Karte
+                const url = actData ? await findActImage(actData) : (isLatinTitle(title) ? await fetchCommonsImage(title, '') : null);
                 if (url) {
                     setImg(url);
                     if (actData) { actData.imgUrl = url; persist(); }
@@ -4587,7 +4588,7 @@ function nominatimFetch(url, ms = 10000) {
 
 async function fetchWikiDetails(title, lang='de') {
     try {
-        const url = `https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=extracts|pageimages&exintro=1&explaintext=1&exchars=900&pithumbsize=600&format=json`;
+        const url = `https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=extracts|pageimages&exintro=1&explaintext=1&exchars=900&pithumbsize=960&format=json`;
         const d = await fetchWikiJson(url);
         const page = Object.values(d?.query?.pages || {})[0];
         if (page && page.missing === undefined) {
@@ -4613,7 +4614,7 @@ const imgFileName = url => { try { return decodeURIComponent(String(url).split('
 const goodImgUrl = url => !!url && !BAD_IMG_RE.test(imgFileName(url)) && !BAD_IMG_RE.test(String(url).split('?')[0].split('/').slice(-2).join('/'));
 async function commonsFileSearch(q, wanted = q) {
     try {
-        const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=600&format=json&formatversion=2`;
+        const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=960&format=json&formatversion=2`;
         const d = await fetchWikiJson(url);
         const pages = (d?.query?.pages || []).sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
         const page = pages.find(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || '') && !BAD_IMG_RE.test(p.title) && nameFits(p.title.replace(/^File:/i, '').replace(/\.\w+$/, ''), wanted));
@@ -4622,7 +4623,7 @@ async function commonsFileSearch(q, wanted = q) {
 }
 async function wikiThumbSearch(lang, q) {
     try {
-        const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=5&prop=pageimages&pithumbsize=600&redirects=1&format=json&formatversion=2`;
+        const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=5&prop=pageimages&pithumbsize=960&redirects=1&format=json&formatversion=2`;
         const d = await fetchWikiJson(url);
         const pages = (d?.query?.pages || []).sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
         const page = pages.find(p => nameFits(p.title, q) && nameFits(q, p.title));
@@ -5082,6 +5083,22 @@ function watchRating(card, a) {
     card._loadRating = () => loadRating(a);
     ratingObserver.observe(card);
 }
+// Wikimedia liefert Vorschaubilder nur noch in festen Breiten (120, 250, 330, 500, 960, 1280 …);
+// andere Breiten (früher 600/700 px) werden abgewiesen und erscheinen als kaputtes Bild.
+// Thumbnail-URLs: auf die nächstkleinere Stufe (das Original ist mindestens so breit);
+// Special:FilePath: 960 (ist das Original kleiner, kommt das Original).
+const WM_STEPS = [120, 250, 330, 500, 960, 1280];
+function wmThumb(url) {
+    if (typeof url !== 'string') return url;
+    if (/^https:\/\/upload\.wikimedia\.org\/.+\/thumb\//.test(url)) {
+        return url.replace(/\/(\d+)px-([^/]+)$/, (m, n, rest) => {
+            const step = WM_STEPS.filter(x => x <= Number(n)).pop() || WM_STEPS[0];
+            return `/${step}px-${rest}`;
+        });
+    }
+    if (/\/wiki\/Special:FilePath\//.test(url)) return url.replace(/([?&]width=)\d+/, '$1960');
+    return url;
+}
 function renderActImage(container, activity) {
     const img = document.createElement('img');
     img.className = 'act-img';
@@ -5095,18 +5112,22 @@ function renderActImage(container, activity) {
 
     const isResto = activity.type === '🍣 Restaurant';
     if (activity.imgUrl) {
-        img.src = activity.imgUrl;
-        img.onerror = async () => {
-            // Restaurants: bei defektem direktem Foto lieber Platzhalter als eine
-            // namensbasierte Commons-Suche, die leicht ein falsches Lokal-Bild träfe.
-            if (isResto) { showPlaceholder(); return; }
-            const commonsUrl = await fetchCommonsImage(activity.title, activity.topPlace);
-            if (commonsUrl && commonsUrl !== activity.imgUrl) {
-                img.onerror = showPlaceholder;
-                img.src = commonsUrl;
-            } else {
-                showPlaceholder();
-            }
+        img.src = wmThumb(activity.imgUrl);
+        img.onerror = () => {
+            // Sofort Platzhalter statt kaputtem Bild; Ersatz nur über die genauen Quellen und nur,
+            // wenn er wirklich lädt. Restaurants: kein Ersatz (träfe leicht ein anderes Lokal).
+            showPlaceholder();
+            if (navigator.onLine === false) return; // offline: Bild behalten, später erneut
+            const broken = activity.imgUrl;
+            activity.imgUrl = null;
+            persist();
+            if (isResto) return;
+            findActImage(activity).then(url => {
+                if (!url || url === broken || activity.imgUrl) return;
+                const t = new Image();
+                t.onload = () => { activity.imgUrl = url; persist(); container.innerHTML = ''; t.className = 'act-img'; t.alt = activity.title || ''; container.appendChild(t); };
+                t.src = wmThumb(url);
+            });
         };
         container.innerHTML = '';
         container.appendChild(img);
@@ -5117,12 +5138,11 @@ function renderActImage(container, activity) {
             started: false,
             run: () => fetchFn().then(url => {
                 if (url) {
-                    activity.imgUrl = url;
-                    persist();
+                    // Erst merken, wenn das Bild wirklich lädt – sonst bliebe ein kaputtes Bild gespeichert
                     const testImg = new Image();
-                    testImg.onload = () => { container.innerHTML = ''; testImg.className = 'act-img'; testImg.alt = activity.title||''; container.appendChild(testImg); };
+                    testImg.onload = () => { activity.imgUrl = url; persist(); container.innerHTML = ''; testImg.className = 'act-img'; testImg.alt = activity.title||''; container.appendChild(testImg); };
                     testImg.onerror = () => {};
-                    testImg.src = url;
+                    testImg.src = wmThumb(url);
                 }
             })
         };
@@ -5171,7 +5191,7 @@ function dayEntryHtml(e, inDay, entries, i) {
     const canDown = i < entries.length - 1 && entries[i + 1].done === e.done;
     const thumb = a
         ? (a.imgUrl
-            ? `<img src="${escHtml(a.imgUrl)}" class="dayplan-thumb" alt="">`
+            ? `<img src="${escHtml(wmThumb(a.imgUrl))}" class="dayplan-thumb" alt="" onerror="this.remove()">`
             : `<div class="dayplan-thumb dayplan-thumb-ph">${escHtml((a.type||'🏯').split(' ')[0])}</div>`)
         : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
     const sub = a ? `${escHtml(a.type||'')}${a.day ? ` · ${escHtml(a.topPlace)}` : ''}` : escHtml(e.city);
