@@ -29,6 +29,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Abhängigkeiten zwischenspeichern: weniger Abrufe bei Maven Central (dort gibt es zeitweise 429)
+          cache: gradle
 
       # Der Runner hat das Android SDK schon installiert (ANDROID_HOME); nur die Lizenzen müssen akzeptiert werden.
       - name: Android-Lizenzen akzeptieren
@@ -74,7 +76,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           VERSION_NAME: ${{ steps.ver.outputs.tag }}
           VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew assembleRelease
+        # Ein zweiter Versuch nach einer Minute, falls ein Paket-Server kurz überlastet ist
+        run: ./gradlew assembleRelease || { echo "::warning::Erster Build-Versuch fehlgeschlagen, neuer Versuch in 60 s"; sleep 60; ./gradlew assembleRelease; }
 
       - name: Release mit APK anlegen
         if: steps.ver.outputs.new == 'true'
