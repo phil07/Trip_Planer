@@ -239,6 +239,8 @@
     // ── Bilder ─────────────────────────────────────────────────────────
     // Reihenfolge: genau zugeordnet vor „in der Nähe“. Restaurants/Geschäfte nie per Umkreis-
     // Suche auf Commons (zeigt dort oft das Nachbarhaus), höchstens die Straßenansicht.
+    // Keine Fotos des Orts: Flaggen, Wappen, Karten, Logos, Grafiken
+    const NOT_PHOTO = /(flag[_ ]of|flagge|coat[_ ]of[_ ]arms|wappen|emblem|seal[_ ]of|locator|location[_ ]map|relief[_ ]map|[_ (-]maps?[._ )-]|karte|logo|icon|\.svg)/i;
     const filePath = name => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(String(name).replace(/^File:/i, '').trim())}?width=700`;
     function osmImage(t) {
         if (!t) return '';
@@ -262,11 +264,18 @@
         const els = await overpass(`[out:json][timeout:8];nwr(around:80,${lat},${lng})[name];out tags 20;`);
         return (els || []).map(e => e.tags || {}).find(t => ['name', 'name:en', 'name:de', 'name:ja', 'name:latin', 'int_name'].some(k => sameName(t[k], title))) || null;
     }
-    async function commonsNear(lat, lng) {
+    // Alle markanten Wörter eines der Namen kommen im Dateinamen vor (nicht nur „in der Nähe“)
+    function fileFits(file, names) {
+        const f = ' ' + norm(String(file).replace(/^File:/i, '').replace(/\.\w+$/, '').replace(/_/g, ' ')) + ' ';
+        return names.some(n => { const w = norm(n).split(' ').filter(x => x.length >= 3 || (x.length >= 2 && /[^\x00-\x7f]/.test(x))); return w.length > 0 && w.every(x => f.includes(' ' + x + ' ')); });
+    }
+    async function commonsNear(lat, lng, names = []) {
         try {
             const d = await wiki('commons.wikimedia.org', { action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lng}`, ggsradius: 120,
-                ggsnamespace: 6, ggslimit: 6, prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 700 });
-            const pages = (d?.query?.pages || []).filter(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || ''));
+                ggsnamespace: 6, ggslimit: 30, prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 700 });
+            // Nur Fotos, deren Dateiname den Ort nennt: das nächstgelegene Foto zeigte sonst oft
+            // etwas ganz anderes (z. B. eine Brücke beim Kunstmuseum).
+            const pages = (d?.query?.pages || []).filter(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || '') && !NOT_PHOTO.test(p.title) && fileFits(p.title, names));
             pages.sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
             return pages[0]?.imageinfo?.[0]?.thumburl || '';
         } catch (e) { return ''; }
@@ -280,7 +289,8 @@
             const base = t => String(t || '').replace(/\s*[(（][^)）]*[)）]\s*$/, '').trim();
             const page = (d?.query?.pages || []).find(p => sameName(base(p.title), title));
             if (!page) return null;
-            return { url: page.thumbnail?.source || '', qid: page.pageprops?.wikibase_item || '' };
+            const src = page.thumbnail?.source || '';
+            return { url: NOT_PHOTO.test(decodeURIComponent(src.split('/').pop() || '')) ? '' : src, qid: page.pageprops?.wikibase_item || '' };
         } catch (e) { return null; }
     }
     async function mapillary(lat, lng) {
@@ -305,7 +315,7 @@
         if (!qid) return '';
         const e = (await entities([qid], 'claims').catch(() => ({})))[qid];
         const f = claimVals(e, 'P18')[0];
-        return typeof f === 'string' ? filePath(f) : '';
+        return typeof f === 'string' && !NOT_PHOTO.test(f) ? filePath(f) : '';
     }
     // Freie Bildquellen der Reihe nach; liefert '' wenn keine etwas hat.
     async function imageFor(a, { business = false } = {}) {
@@ -327,7 +337,7 @@
         const fromOsm = osmImage(tags);
         if (fromOsm) return { url: fromOsm, src: 'OpenStreetMap', ...found };
         if (!business && a.lat != null) {
-            const near = await commonsNear(a.lat, a.lng);
+            const near = await commonsNear(a.lat, a.lng, [a.title, a.titleDe].filter(Boolean));
             if (near) return { url: near, src: 'Wikimedia Commons', ...found };
         }
         return { url: '', src: '', ...found };
@@ -589,5 +599,5 @@
     // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
     const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
 
-    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, scriptLangs, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
+    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, scriptLangs, fileFits, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
 })();

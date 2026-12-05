@@ -532,6 +532,16 @@ function loadState() {
     // Busan bei Fukuoka) entfernen. Eigene Einträge, Favoriten und eingeplante bleiben.
     // Einmalig: maschinell übersetzte Titel verwerfen – der deutsche Name kommt jetzt aus Wikidata
     // (bis dahin steht der Originalname da). Eigene Einträge behalten ihren Titel.
+    // Einmalig: falsche Aktivitätsbilder verwerfen (Flaggen, Wappen, Karten, Logos; Fotos aus der
+    // unscharfen Suche); die Karte sucht danach mit den genauen Quellen neu.
+    try {
+        if (!localStorage.getItem('tp_imgfix_v1')) {
+            // Sehenswürdigkeiten/Ausflüge: alle automatisch gefundenen Bilder einmal neu bestimmen –
+            // ein Teil stammte aus der unscharfen Namens- bzw. Umkreissuche und zeigte etwas anderes.
+            acts.forEach(a => { if (!a.manual && a.imgUrl && (!goodImgUrl(a.imgUrl) || !isBusiness(a))) { a.imgUrl = null; migrated = true; } });
+            localStorage.setItem('tp_imgfix_v1', '1');
+        }
+    } catch (e) {}
     try {
         if (!localStorage.getItem('tp_titlefix_v1')) {
             acts.forEach(a => { if (!a.manual && a.titleDe) { delete a.titleDe; migrated = true; } });
@@ -1657,7 +1667,9 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                     const hadPhoto = !!dupe.photoUrl, hadRating = !!(dupe.googleRating || dupe.yelpRating);
                     dupe.googleRating = dupe.googleRating || p.googleRating;
                     dupe.yelpRating = dupe.yelpRating || p.yelpRating;
-                    dupe.photoUrl = dupe.photoUrl || p.photoUrl;
+                    // Foto nur bei gleichem Namen übernehmen: „Miyazaki“ steckt auch in „Miyazaki Prefectural
+                    // Art Museum“, das Foto gehörte dann zu einem ganz anderen Ort.
+                    if (normTitle(dupe.title) === k) dupe.photoUrl = dupe.photoUrl || p.photoUrl;
                     dupe.address = dupe.address || p.address;
                     dupe.wikidata = dupe.wikidata || p.wikidata;
                     dupe.openingHours = dupe.openingHours || p.openingHours;
@@ -4586,35 +4598,47 @@ async function fetchWikiDetails(title, lang='de') {
     return { extract: '', imgUrl: null };
 }
 
-async function commonsFileSearch(q) {
+// Namensbasierte Bildsuche, aber streng: nur ein Treffer, dessen Artikel- bzw. Dateiname wirklich
+// zum gesuchten Namen passt, und nie Flaggen, Wappen, Karten oder Logos. Vorher fand „Eda-jinja“
+// per Volltextsuche den Artikel über die Stadt Jinja (Uganda) und zeigte deren Flagge.
+const BAD_IMG_RE = /(flag[_ ]of|flagge|coat[_ ]of[_ ]arms|wappen|emblem|seal[_ ]of|locator|location[_ ]map|relief[_ ]map|[_ (-]maps?[._ )-]|karte|logo|icon|\.svg)/i;
+const imgNorm = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\(.*?\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// Alle markanten Wörter des gesuchten Namens kommen im gefundenen Namen vor
+function nameFits(found, wanted) {
+    const f = ' ' + imgNorm(found) + ' ', words = imgNorm(wanted).split(' ').filter(w => w.length >= 3);
+    return words.length > 0 && words.every(w => f.includes(' ' + w + ' ') || f.includes(' ' + w) && w.length >= 5);
+}
+const imgFileName = url => { try { return decodeURIComponent(String(url).split('/').filter(Boolean).pop() || ''); } catch (e) { return ''; } };
+const goodImgUrl = url => !!url && !BAD_IMG_RE.test(imgFileName(url)) && !BAD_IMG_RE.test(String(url).split('?')[0].split('/').slice(-2).join('/'));
+async function commonsFileSearch(q, wanted = q) {
     try {
-        const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=1&prop=imageinfo&iiprop=url&iiurlwidth=600&format=json`;
+        const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=600&format=json&formatversion=2`;
         const d = await fetchWikiJson(url);
-        const page = Object.values(d?.query?.pages || {})[0];
-        return page?.imageinfo?.[0]?.thumburl || page?.imageinfo?.[0]?.url || null;
+        const pages = (d?.query?.pages || []).sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
+        const page = pages.find(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || '') && !BAD_IMG_RE.test(p.title) && nameFits(p.title.replace(/^File:/i, '').replace(/\.\w+$/, ''), wanted));
+        return page?.imageinfo?.[0]?.thumburl || null;
     } catch(e) { return null; }
 }
 async function wikiThumbSearch(lang, q) {
     try {
-        const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=1&prop=pageimages&pithumbsize=600&format=json`;
+        const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=5&prop=pageimages&pithumbsize=600&redirects=1&format=json&formatversion=2`;
         const d = await fetchWikiJson(url);
-        const page = Object.values(d?.query?.pages || {})[0];
-        return page?.thumbnail?.source || null;
+        const pages = (d?.query?.pages || []).sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
+        const page = pages.find(p => nameFits(p.title, q) && nameFits(q, p.title));
+        const src = page?.thumbnail?.source;
+        return goodImgUrl(src) ? src : null;
     } catch(e) { return null; }
 }
-// Läuft die 2 aussichtsreichsten Bildquellen PARALLEL statt nacheinander ab (schneller,
-// da bei Nichttreffern nicht mehr bis zu 4 sequenzielle Requests abgewartet werden) und
-// nimmt den ersten Treffer. WICHTIG: kein Fallback auf ein generisches Stadt-Foto – das
-// zeigte bisher bei Nichttreffern ein Bild, das gar nichts mit der Aktivität zu tun hatte.
-// Lieber gar kein Bild (→ Kategorie-Platzhalter in der UI) als ein falsches.
+// Kein Fallback auf ein generisches Stadt-Foto: lieber Platzhalter als ein falsches Bild.
 async function fetchCommonsImage(title, cityHint) {
     const q = title.replace(/\(.*?\)/g, '').trim();
     const [commons, wikiDe, wikiEn] = await Promise.all([
-        commonsFileSearch(cityHint ? `${q} ${cityHint}` : q).catch(() => null),
+        commonsFileSearch(cityHint ? `${q} ${cityHint}` : q, q).catch(() => null),
         wikiThumbSearch('de', q).catch(() => null),
         wikiThumbSearch('en', q).catch(() => null)
     ]);
-    return wikiDe || wikiEn || commons || null; // Artikelbild ist genauer zugeordnet als die Commons-Volltextsuche
+    return wikiDe || wikiEn || commons || null; // Artikelbild ist genauer zugeordnet als die Commons-Suche
 }
 
 // ─── CRAWLER ──────────────────────────────────────────────────────────────

@@ -83,3 +83,20 @@ test('Bild für japanischen Namen: Artikel in der Landessprache an genau dieser 
     assert.deepEqual([...S.scriptLangs('Kumamoto Castle')], []);
     assert.deepEqual([...S.scriptLangs('본정교')], ['ko']);
 });
+
+test('Fotos aus der Umgebung nur, wenn der Dateiname den Ort nennt; keine Flaggen/Karten', async () => {
+    assert.equal(S.fileFits('File:Miyazaki Prefectural Art Museum 2010.jpg', ['Miyazaki Prefectural Art Museum']), true);
+    assert.equal(S.fileFits('File:Tachibana bridge Miyazaki.jpg', ['Miyazaki Prefectural Art Museum']), false);
+    assert.equal(S.fileFits('File:橘橋_宮崎市.jpg', ['橘橋']), true);
+    ctx.fetchWikiJson = async url => {
+        if (url.includes('commons.wikimedia.org') && url.includes('geosearch')) return { query: { pages: [
+            { index: 1, title: 'File:Tachibana bridge Miyazaki.jpg', imageinfo: [{ mime: 'image/jpeg', thumburl: 'https://x/bridge.jpg' }] },
+            { index: 2, title: 'File:Miyazaki Prefectural Art Museum map.png', imageinfo: [{ mime: 'image/png', thumburl: 'https://x/map.png' }] },
+            { index: 3, title: 'File:Miyazaki Prefectural Art Museum front.jpg', imageinfo: [{ mime: 'image/jpeg', thumburl: 'https://x/museum.jpg' }] }] } };
+        if (url.includes('wbsearchentities')) return { search: [] };
+        return {};
+    };
+    ctx.fetch = async () => ({ ok: false, json: async () => ({}) });
+    const r = await S.imageFor({ title: 'Miyazaki Prefectural Art Museum', lat: 31.917, lng: 131.416 });
+    assert.equal(r.url, 'https://x/museum.jpg');
+});
