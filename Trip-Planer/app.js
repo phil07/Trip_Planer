@@ -1530,7 +1530,8 @@ async function geoapifyCatQuery(lat, lng, radius, cat) {
             categories: (f.properties.categories || []).filter(c => !c.includes(GEOAPIFY_CAT[cat.t].split(',')[0])).map(c => c.split('.').pop()),
             // Manche Geoapify-Treffer haben ein verknüpftes Bild (aus Wikimedia/Wikidata-Daten
             // des jeweiligen OSM-Objekts) – kostet keinen Extra-Request, einfach mitnehmen.
-            photoUrl: f.properties.wiki_and_media?.image || null,
+            photoUrl: f.properties.wiki_and_media?.image || window.actSources?.osmImage(f.properties.datasource?.raw) || null,
+            wikidata: /^Q\d+$/.test(f.properties.wiki_and_media?.wikidata || '') ? f.properties.wiki_and_media.wikidata : '',
             // OSM-opening_hours-Tag steckt ohnehin in der Antwort – kostenlos mitnehmen.
             openingHours: typeof f.properties.opening_hours === 'string' ? f.properties.opening_hours.slice(0, 500) : null
         }));
@@ -1658,6 +1659,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                     dupe.yelpRating = dupe.yelpRating || p.yelpRating;
                     dupe.photoUrl = dupe.photoUrl || p.photoUrl;
                     dupe.address = dupe.address || p.address;
+                    dupe.wikidata = dupe.wikidata || p.wikidata;
                     dupe.openingHours = dupe.openingHours || p.openingHours;
                     if (!dupe.categories?.length && p.categories?.length) dupe.categories = p.categories;
                     // Falls für diesen Treffer bereits ein Karten-Eintrag existiert (Details
@@ -1707,7 +1709,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                 const rating = await fetchRating(p, det, cat, allowGoogle);
                 if (stale() || acts.some(a => a.topPlace === cityKey && a.title === p.title)) return;
                 acts.push({ id: Date.now() + Math.random(), topPlace: cityKey, type: cat.t, title: p.title, desc: det.desc, imgUrl: det.imgUrl, lat: p.lat, lng: p.lng, rating,
-                    ...(det.otmDetail?.wikidata ? { wikidata: det.otmDetail.wikidata } : {}),
+                    ...(det.otmDetail?.wikidata || p.wikidata ? { wikidata: det.otmDetail?.wikidata || p.wikidata } : {}),
                     ...(p.voyage ? { voyage: p.voyage } : {}),
                     hours: window.openingHours?.fromOsm(p.openingHours) || null });
                 added++;
@@ -4918,9 +4920,15 @@ async function fetchRestoPhoto(activity) {
 async function findActImage(a) {
     const S = window.actSources, business = isBusiness(a);
     try {
-        if (S) { const r = await S.imageFor(a, { business }); if (r.url) return r.url; }
+        if (S) {
+            const r = await S.imageFor(a, { business });
+            // Unterwegs gefundene Wikidata-ID merken: liefert später Beschreibung und deutschen Namen
+            if (r.qid && !a.wikidata && !a.manual) { a.wikidata = r.qid; a.titleDe = undefined; persist(); translateActTitles(); }
+            if (r.url) return r.url;
+        }
         if (a.type === '🍣 Restaurant') { const g = await fetchRestoPhoto(a); if (g) return g; }
-        else if (!business) { const c = await fetchCommonsImage(a.title, a.topPlace); if (c) return c; }
+        // Namenssuche nur bei lateinischen Namen: 橘橋 o. Ä. träfe auf de/en irgendeinen Artikel
+        else if (!business && !S?.scriptLangs(a.title).length) { const c = await fetchCommonsImage(a.title, a.topPlace); if (c) return c; }
         if (S) { const v = await S.streetView(a); if (v.url) return v.url; }
     } catch (e) { console.warn('Bild suchen:', a.title, e.message || e); }
     return null;

@@ -46,6 +46,19 @@
     }
 
     // ── 1. Wikidata ────────────────────────────────────────────────────
+    // Sprachen, in denen ein Name in fremder Schrift wahrscheinlich steht (橘橋 → ja)
+    function scriptLangs(t) {
+        t = String(t || '');
+        if (/[\u3040-\u30ff]/.test(t)) return ['ja'];
+        if (/[\uac00-\ud7af]/.test(t)) return ['ko'];
+        if (/[\u4e00-\u9fff]/.test(t)) return ['ja', 'zh'];
+        if (/[\u0e00-\u0e7f]/.test(t)) return ['th'];
+        if (/[\u0400-\u04ff]/.test(t)) return ['ru'];
+        if (/[\u0590-\u05ff]/.test(t)) return ['he'];
+        if (/[\u0600-\u06ff]/.test(t)) return ['ar'];
+        if (/[\u0370-\u03ff]/.test(t)) return ['el'];
+        return [];
+    }
     async function qidFromWikipedia(title) {
         for (const lang of ['de', 'en']) {
             try {
@@ -70,7 +83,8 @@
     async function qidBySearch(title, lat, lng) {
         if (lat == null || lng == null) return '';
         const ids = new Set();
-        for (const lang of ['en', 'de']) {
+        const own = scriptLangs(title);
+        for (const lang of own.length ? own : ['en', 'de']) {
             try {
                 const d = await wiki('www.wikidata.org', { action: 'wbsearchentities', search: title, language: lang, uselang: lang, limit: 7 });
                 (d?.search || []).forEach(x => x?.id && ids.add(x.id));
@@ -250,12 +264,24 @@
     }
     async function commonsNear(lat, lng) {
         try {
-            const d = await wiki('commons.wikimedia.org', { action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lng}`, ggsradius: 80,
+            const d = await wiki('commons.wikimedia.org', { action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lng}`, ggsradius: 120,
                 ggsnamespace: 6, ggslimit: 6, prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 700 });
             const pages = (d?.query?.pages || []).filter(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || ''));
             pages.sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
             return pages[0]?.imageinfo?.[0]?.thumburl || '';
         } catch (e) { return ''; }
+    }
+    // Artikel in der Landessprache, der genau an dieser Stelle liegt und so heißt (橘橋 (宮崎市))
+    async function wikiNear(lang, title, lat, lng) {
+        if (lat == null || !title) return null;
+        try {
+            const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lng}`, ggsradius: 400, ggslimit: 20,
+                prop: 'pageimages|pageprops', piprop: 'thumbnail', pithumbsize: 700, ppprop: 'wikibase_item' });
+            const base = t => String(t || '').replace(/\s*[(（][^)）]*[)）]\s*$/, '').trim();
+            const page = (d?.query?.pages || []).find(p => sameName(base(p.title), title));
+            if (!page) return null;
+            return { url: page.thumbnail?.source || '', qid: page.pageprops?.wikibase_item || '' };
+        } catch (e) { return null; }
     }
     async function mapillary(lat, lng) {
         const token = keyOf('tp_mapillary_token');
@@ -284,18 +310,27 @@
     // Freie Bildquellen der Reihe nach; liefert '' wenn keine etwas hat.
     async function imageFor(a, { business = false } = {}) {
         let qid = a.wikidata || '';
-        if (!qid && !business) qid = await qidFromWikipedia(a.title || '').catch(() => '');
+        // Namen in fremder Schrift (橘橋) gibt es oft mehrfach im Land: nur mit Ortsabgleich
+        if (!qid && !business && !scriptLangs(a.title).length) qid = await qidFromWikipedia(a.title || '').catch(() => '');
+        if (!qid && !business) qid = await qidBySearch(a.title || '', a.lat, a.lng).catch(() => '');
+        let local = null;
+        if (!qid && !business) for (const lang of scriptLangs(a.title)) {
+            local = await wikiNear(lang, a.title, a.lat, a.lng);
+            if (local) { qid = local.qid; break; }
+        }
+        const found = qid && qid !== a.wikidata ? { qid } : {};
+        if (local?.url) return { url: local.url, src: 'Wikipedia', ...found };
         const fromWd = await wikidataImage(qid);
-        if (fromWd) return { url: fromWd, src: 'Wikidata' };
+        if (fromWd) return { url: fromWd, src: 'Wikidata', ...found };
         const tags = business ? await osmByName(a.title, a.lat, a.lng)
             : qid ? (await overpass(`[out:json][timeout:8];nwr(around:800,${a.lat},${a.lng})["wikidata"="${qid}"];out tags 1;`))?.[0]?.tags : null;
         const fromOsm = osmImage(tags);
-        if (fromOsm) return { url: fromOsm, src: 'OpenStreetMap' };
+        if (fromOsm) return { url: fromOsm, src: 'OpenStreetMap', ...found };
         if (!business && a.lat != null) {
             const near = await commonsNear(a.lat, a.lng);
-            if (near) return { url: near, src: 'Wikimedia Commons' };
+            if (near) return { url: near, src: 'Wikimedia Commons', ...found };
         }
-        return { url: '', src: '' };
+        return { url: '', src: '', ...found };
     }
     async function streetView(a) {
         const url = await mapillary(a.lat, a.lng);
@@ -497,7 +532,7 @@
             const before = reached;
             const title = a.title || '';
             let qid = a.wikidata || '';
-            if (!qid) qid = await qidFromWikipedia(title);
+            if (!qid && !scriptLangs(title).length) qid = await qidFromWikipedia(title);
             if (!qid) qid = await qidBySearch(title, a.lat, a.lng);
             let ent = null;
             if (qid) ent = (await entities([qid], 'claims|sitelinks|labels').catch(() => ({})))[qid] || null;
@@ -554,5 +589,5 @@
     // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
     const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
 
-    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
+    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, scriptLangs, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
 })();

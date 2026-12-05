@@ -63,3 +63,23 @@ test('Ausflugsziel: nur „See“/„Do“-Einträge, keine Lokale/Unterkünfte,
     assert.equal(list[0].lat, 32.884);
     assert.equal(list[1].lat, null);
 });
+
+test('Bild für japanischen Namen: Artikel in der Landessprache an genau dieser Stelle, keine de/en-Namenssuche', async () => {
+    const asked = [];
+    ctx.distanceKm = (a, b, c, d) => Math.hypot(a - c, b - d) * 111;
+    ctx.fetchWikiJson = async url => {
+        asked.push(url);
+        if (url.includes('wbsearchentities')) return { search: [] };
+        if (url.startsWith('https://ja.wikipedia.org') && url.includes('geosearch')) return { query: { pages: [
+            { title: '宮崎県庁', thumbnail: { source: 'https://x/kencho.jpg' }, pageprops: { wikibase_item: 'Q1' } },
+            { title: '橘橋 (宮崎市)', thumbnail: { source: 'https://x/tachibana.jpg' }, pageprops: { wikibase_item: 'Q11546245' } }] } };
+        return {};
+    };
+    const r = await S.imageFor({ title: '橘橋', lat: 31.905, lng: 131.424 });
+    assert.equal(r.url, 'https://x/tachibana.jpg');
+    assert.equal(r.qid, 'Q11546245');
+    assert.ok(asked.some(u => u.includes('language=ja')), 'Wikidata-Suche auf Japanisch');
+    assert.ok(!asked.some(u => /\/\/(de|en)\.wikipedia\.org/.test(u)), 'keine unscharfe de/en-Titelsuche');
+    assert.deepEqual([...S.scriptLangs('Kumamoto Castle')], []);
+    assert.deepEqual([...S.scriptLangs('본정교')], ['ko']);
+});
