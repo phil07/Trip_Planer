@@ -202,3 +202,39 @@ test('Hotel: Check-out-Uhrzeit aus der Bestätigung', () => {
     assert.equal(co('Abreise bis 10.30 Uhr'), '10:30');
     assert.equal(co('Check-in ab 15:00'), '');
 });
+
+test('E-Ticket einer japanischen Fluglinie (IATA-Format: 07DEC2026, 1755, Kürzel 6J)', () => {
+    const text = ` eチケットお客様控
+ ELECTRONIC TICKET ITINERARY/RECEIPT
+ 旅程表
+ITINERARY
+ 便名
+DATE
+ TIME
+ 座席
+SEAT
+DEPARTURE   DEPARTURE
+ 06DEC2026 1   3
+ MUSTER/MAX MR
+2050000000000
+ABC123
+JAPAN - 6J KMI WEB REVENUE
+30NOV2026
+ 1   MIYAZAKI
+6J110
+H(Y) 07DEC2026 MON   1755   OK
+13B
+2PC   07DEC/07DEC
+ NAGOYA (CHUBU)   1   SOLASEED 07DEC2026   1905 MON
+FARE CALCULATION
+KMI 6J NGO20600JPY20600END`;
+    const r = ctx.window.bookingRead.extractTransit(text);
+    assert.equal(r.train, '6J 110');
+    assert.equal(r.dep, '17:55');
+    assert.equal(r.arr, '19:05');
+    assert.equal(r.date, '2026-12-07');
+    assert.equal(r.seat, '13B');
+    assert.equal(r.from, 'KMI');
+    assert.equal(r.to, 'NGO');
+    assert.equal(ctx.window.bookingRead.mergeTransit(r, null, null, null).value.from, 'Miyazaki (KMI)');
+});

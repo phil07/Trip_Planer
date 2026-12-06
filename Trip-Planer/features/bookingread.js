@@ -11,6 +11,11 @@
     'use strict';
     const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
     const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    // Zeichentabellen und Standardschriften: ohne sie liefern PDFs mit nicht eingebetteten
+    // (v. a. japanischen) Schriften keinen Text und eine leere Seite – z. B. E-Tickets der
+    // japanischen Fluglinien. cdnjs führt diese Dateien nicht, daher jsDelivr (gleiche Version).
+    const PDFJS_ASSETS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+    const pdfSource = data => ({ data, cMapUrl: PDFJS_ASSETS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PDFJS_ASSETS + 'standard_fonts/' });
     const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
     const MAX_LEN = 80;
     // Konkrete Unterkunftsarten für freie Zeilen. Allgemeine Wörter wie „Unterkunft“ oder „Accommodation“
@@ -79,7 +84,9 @@
         NRT: 'Tokyo Narita', HND: 'Tokyo Haneda', KIX: 'Osaka Kansai', ITM: 'Osaka Itami', UKB: 'Kobe', NGO: 'Nagoya Chubu',
         NKM: 'Nagoya Komaki', FUK: 'Fukuoka', CTS: 'Sapporo New Chitose', OKD: 'Sapporo Okadama', OKA: 'Okinawa Naha',
         HIJ: 'Hiroshima', KOJ: 'Kagoshima', KMJ: 'Kumamoto', SDJ: 'Sendai', KMQ: 'Komatsu', TAK: 'Takamatsu', MYJ: 'Matsuyama',
-        NGS: 'Nagasaki', OIT: 'Oita', KKJ: 'Kitakyushu', HKD: 'Hakodate', ISG: 'Ishigaki', AOJ: 'Aomori', AXT: 'Akita',
+        NGS: 'Nagasaki', OIT: 'Oita', KMI: 'Miyazaki', TOY: 'Toyama', IZO: 'Izumo', YGJ: 'Yonago', KCZ: 'Kochi', TKS: 'Tokushima',
+        UBJ: 'Yamaguchi Ube', OKJ: 'Okayama', OBO: 'Obihiro', KUH: 'Kushiro', MMB: 'Memanbetsu', AKJ: 'Asahikawa', KIJ: 'Niigata',
+        FSZ: 'Shizuoka', MMY: 'Miyako', ASJ: 'Amami', KKJ: 'Kitakyushu', HKD: 'Hakodate', ISG: 'Ishigaki', AOJ: 'Aomori', AXT: 'Akita',
         FRA: 'Frankfurt am Main', HHN: 'Frankfurt-Hahn', MUC: 'München', BER: 'Berlin Brandenburg', DUS: 'Düsseldorf',
         HAM: 'Hamburg', STR: 'Stuttgart', CGN: 'Köln/Bonn', NUE: 'Nürnberg', HAJ: 'Hannover', LEJ: 'Leipzig/Halle',
         DRS: 'Dresden', BRE: 'Bremen', FMM: 'Memmingen', NRN: 'Weeze', DTM: 'Dortmund', FKB: 'Karlsruhe/Baden-Baden',
@@ -194,10 +201,43 @@
         return { kind: 'rental', train: shortCar || 'Mietwagen', dep, arr: '', from: from.slice(0, 60), terminal: '', gate: '',
             seat: resNo ? `Nr. ${resNo}`.slice(0, 40) : '', note };
     }
+    // ─── E-Ticket / Reiseplan der Fluglinie (IATA-Format) ─────────────────────
+    // "1 MIYAZAKI" / "6J110" / "H(Y) 07DEC2026 MON 1755 OK" / "13B" / "NAGOYA (CHUBU) 1 SOLASEED 07DEC2026 1905 MON":
+    // Datum als 07DEC2026, Zeiten ohne Doppelpunkt, Fluglinien-Kürzel auch mit Ziffer (6J, 7G).
+    const MONTHS = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+    const ET_SEG_RE = /\b(\d{1,2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d{4}|\d{2})\b.*?\b([01]\d|2[0-3])([0-5]\d)\b/;
+    const ET_FLIGHT_RE = /^(?:[A-Z]\d|\d[A-Z]|[A-Z]{2})\s?\d{1,4}$/;
+    const cityCase = t => t.toLowerCase().replace(/(^|[\s(\/-])\p{L}/gu, c => c.toUpperCase());
+    function extractEticket(lines) {
+        if (!lines.some(l => /\b(e-?ticket|electronic ticket|itinerary|reiseplan)\b/i.test(l))) return null;
+        const fi = lines.findIndex(l => ET_FLIGHT_RE.test(l));
+        if (fi < 0) return null;
+        const fm = /^([A-Z0-9]{2})\s?(\d{1,4})$/.exec(lines[fi]);
+        const segs = [];
+        for (let i = Math.max(0, fi - 2); i < Math.min(lines.length, fi + 8) && segs.length < 2; i++) {
+            const m = ET_SEG_RE.exec(lines[i]);
+            if (m) segs.push({ i, m });
+        }
+        if (!segs.length) return null;
+        const d = segs[0].m, year = d[3].length === 2 ? '20' + d[3] : d[3];
+        const date = `${year}-${String(MONTHS[d[2]]).padStart(2, '0')}-${d[1].padStart(2, '0')}`;
+        const dep = `${d[4]}:${d[5]}`, arr = segs[1] ? `${segs[1].m[4]}:${segs[1].m[5]}` : '';
+        // Städte: Zeile vor der Flugnummer bzw. Anfang der Ankunftszeile; Kürzel aus der Preisberechnung ("KMI 6J NGO")
+        const CITY = /^(?:\d\s+)?([A-Z][A-Z .()\/-]{2,40}?)(?=\s+\d|\s*$)/;
+        let from = (CITY.exec(lines[fi - 1] || '') || [])[1] || '';
+        let to = segs[1] ? (CITY.exec(lines[segs[1].i]) || [])[1] || '' : '';
+        const codes = lines.map(l => new RegExp(`\\b([A-Z]{3}) ${fm[1]} ([A-Z]{3})`).exec(l)).find(Boolean);
+        if (codes && AIRPORTS[codes[1]]) from = codes[1]; else from = from ? cityCase(from.trim()) : '';
+        if (codes && AIRPORTS[codes[2]]) to = codes[2]; else to = to ? cityCase(to.trim()) : '';
+        const seatLine = lines.slice(fi + 1, segs[1] ? segs[1].i : fi + 5).find(l => /^\d{1,2}[A-K]$/.test(l));
+        return { train: `${fm[1]} ${fm[2]}`, dep, arr, from, to, date, terminal: '', gate: '', seat: seatLine || '', note: '' };
+    }
     function extractTransit(text) {
         const lines = String(text || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
         const rental = extractRental(lines);
         if (rental) return rental;
+        const ticket = extractEticket(lines);
+        if (ticket) return ticket;
         lines.push(...tableLines(lines));
         let train = '';
         for (const l of lines) {
@@ -457,7 +497,7 @@
     }
     async function pdfRead(blob, wantCodes) {
         const lib = await loadPdfJs();
-        const pdf = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+        const pdf = await lib.getDocument(pdfSource(new Uint8Array(await blob.arrayBuffer()))).promise;
         let text = '';
         for (let p = 1; p <= Math.min(pdf.numPages, 3); p++) {
             const content = await (await pdf.getPage(p)).getTextContent();
@@ -843,6 +883,6 @@
     if (typeof document !== 'undefined' && document.getElementById) {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindVisionSwitch); else bindVisionSwitch();
     }
-    window.bookingRead = { extractHotelName, extractTransit, labelLinesFromWords, suggest, scanRef, loadPdfJs, parseBCBP, redact, mergeTransit, airportLabel, extractCheckout, visionEnabled, setVisionEnabled, visionFields, prepareForOcr, decodeBarcodes,
+    window.bookingRead = { extractHotelName, extractTransit, pdfSource, labelLinesFromWords, suggest, scanRef, loadPdfJs, parseBCBP, redact, mergeTransit, airportLabel, extractCheckout, visionEnabled, setVisionEnabled, visionFields, prepareForOcr, decodeBarcodes,
         applyTransit: (ref, text, codeInfo, quiet, canvas) => applyTransit(ref, text, codeInfo, msg => (typeof showResultToast === 'function' ? showResultToast(msg, 'ok') : showToast(msg)), quiet, canvas) };
 })();

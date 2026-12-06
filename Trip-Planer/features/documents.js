@@ -364,7 +364,7 @@
     async function renderPdf(d, box, run) {
         if (!window.bookingRead?.loadPdfJs) throw new Error('pdf.js fehlt');
         const lib = await window.bookingRead.loadPdfJs();
-        const pdf = await lib.getDocument({ data: new Uint8Array(await d.blob.arrayBuffer()) }).promise;
+        const pdf = await lib.getDocument(window.bookingRead.pdfSource(new Uint8Array(await d.blob.arrayBuffer()))).promise;
         if (run !== pdfRun) return;
         box.replaceChildren();
         const width = Math.min(box.clientWidth || window.innerWidth, 1000);
