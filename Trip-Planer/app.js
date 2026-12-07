@@ -943,35 +943,71 @@ function renderPuterSettings() {
 }
 async function connectPuter() {
     const dlg = document.getElementById('modal-puter');
-    try { await puterBridgeReady(); } catch (e) { showToast('Puter ist gerade nicht erreichbar.', 4000); return; }
-    if (puterState.signedIn) { renderPuterSettings(); return; }
     if (!dlg) return;
+    // Dialog sofort zeigen (die Brücke darin meldet „Lade Puter …“) – vorher wartete der Knopf
+    // bis zu 10 s ohne sichtbare Reaktion. Ein früherer Fehlschlag wird hier neu versucht.
+    if (puterState.signedIn && puterFrame) { renderPuterSettings(); return; }
+    dlg.showModal();
+    try { await puterBridgeReady(true); }
+    catch (e) { if (dlg.open) dlg.close(); showToast('Puter ist gerade nicht erreichbar.', 4000); return; }
+    if (puterState.signedIn) { if (dlg.open) dlg.close(); renderPuterSettings(); showToast('Mit Puter verbunden'); renderActs(); return; }
+    if (!dlg.open) return;
     await new Promise(resolve => {
         const done = () => { puterAuthWaiter = null; dlg.removeEventListener('close', done); if (dlg.open) dlg.close(); resolve(); };
         puterAuthWaiter = done;
         dlg.addEventListener('close', done);
-        dlg.showModal();
     });
     renderPuterSettings();
     if (puterState.signedIn) { showToast('Mit Puter verbunden'); renderActs(); }
+}
+// ─── Eigene KI (Cloudflare Workers AI über den App-Worker) ───────────────────
+// Kostenlos und ohne Anmeldung (Tageskontingent des eigenen Cloudflare-Kontos). In der Android-App
+// liegt die Oberfläche unter https://localhost, daher dort die volle Adresse des Workers.
+const AI_API = (window.Capacitor?.isNativePlatform?.() ? 'https://japan.iphilipp07-869.workers.dev' : '') + '/api/summarize';
+let workerAiDownUntil = 0;
+async function workerAi(body, ms = 25000) {
+    if (Date.now() < workerAiDownUntil) throw new Error('Worker-KI: kurz pausiert');
+    const res = await fetchWithTimeout(AI_API, ms, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) {
+        // Nicht vorhanden (z. B. lokaler Test-Server) oder Kontingent erschöpft: eine Weile nicht mehr fragen
+        if (res.status === 404 || res.status === 405 || res.status === 501 || res.status === 503) workerAiDownUntil = Date.now() + 10 * 60000;
+        throw new Error('Worker-KI: HTTP ' + res.status);
+    }
+    const text = (await res.json())?.text;
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Worker-KI: leere Antwort');
+    return text;
+}
+async function workerSummary(text, name, place) {
+    const out = trimSentenceLen(trimToSentence((await workerAi({ name, place, text: String(text).slice(0, 3000) })).trim(), DESC_SUMMARY_LEN), DESC_MAX_SENTENCE_LEN);
+    if (out && out.length > 15 && !AI_NOTICE_RE.test(out) && !badTranslation(out)) return out;
+    throw new Error('Worker-KI: unplausible Antwort');
+}
+// Pollinations: frei nur noch Modell „openai“ und höchstens 1 Antwort je 45 s pro Gerät –
+// nur noch letzte Notlösung; innerhalb der Sperrzeit gar nicht erst fragen.
+const POLL_GAP_MS = 46000;
+let pollLast = 0;
+function pollinationsTurn() {
+    if (Date.now() - pollLast < POLL_GAP_MS) throw new Error('Pollinations: Wartezeit (1 Antwort je 45 s)');
+    pollLast = Date.now();
 }
 async function pollinationsSummary(text) {
     const prompt = `Fasse den folgenden Text auf Deutsch in maximal ${DESC_MAX_SENTENCES} kurzen, klaren Sätzen zusammen (insgesamt nicht mehr als ${DESC_SUMMARY_LEN} Zeichen). `
         + 'Verwende nur Fakten aus dem Text, auch wenn er teils in anderen Sprachen ist. '
         + `Gib NUR die Zusammenfassung aus, ohne Einleitung, Anführungszeichen oder Kommentar:\n\n${String(text).slice(0, 1500)}`;
     const out = await queueAiSumRequest(async () => {
-        // "openai"-Modell liefert mittlerweile HTTP 402 (Payment Required) ohne
-        // Pollinations-Token – "mistral" ist weiterhin frei ohne Anmeldung nutzbar.
-        const res = await fetchWithTimeout(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=mistral&private=true`, 8000);
+        pollinationsTurn();
+        const res = await fetchWithTimeout(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai&private=true`, 15000);
         if (!res.ok) throw new Error('Pollinations: ' + res.status);
         return trimSentenceLen(trimToSentence((await res.text()).trim(), DESC_SUMMARY_LEN), DESC_MAX_SENTENCE_LEN);
     });
     if (out && out.length > 15 && out.length < DESC_SUMMARY_LEN * 1.2 && !AI_NOTICE_RE.test(out) && !badTranslation(out)) return out;
     throw new Error('Pollinations: leere/unplausible Antwort');
 }
-// Kurzinfo aus gesammelten Quellen: Puter, wenn verbunden, sonst Pollinations (kürzerer Auszug).
+// Kurzinfo aus gesammelten Quellen: eigene Worker-KI, dann Puter (wenn verbunden), zuletzt Pollinations.
 async function summarizeSources(info, name, place) {
     const S = window.actSources;
+    try { return await workerSummary(S.sourceText(info, 3000), name, place); }
+    catch (e) { console.warn('Worker-KI-Zusammenfassung:', e.message || e); }
     if (puterReady()) {
         try { return await puterSummary(S.sourceText(info, 4000), name, place); }
         catch (e) { console.warn('Puter-Zusammenfassung fehlgeschlagen:', e.message || e); }
@@ -1200,6 +1236,7 @@ const needsDesc = a => !a.manual && !a.descEdited && a.title && !a.descDe && !de
     && (isBusiness(a) ? !a.desc : (!a.desc || a.desc.length < 25 || GENERIC_DESC_RE.test(a.desc) || (!isProbablyGerman(a.desc) && !PLACE_DESC_RE.test(a.desc))));
 async function aiTextRace(system, prompt) {
     const viaPollinations = async model => {
+        pollinationsTurn();
         const res = await fetchWithTimeout('https://text.pollinations.ai/', 25000, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ model, private: true, jsonMode: true,
@@ -1217,8 +1254,11 @@ async function aiTextRace(system, prompt) {
         await puterBridgeReady();
         return puterChat(`${system}\n\n${prompt}`, 25000);
     };
-    return raceFirstValid([() => viaPollinations('mistral'), () => viaPollinations('llama'), () => viaPollinations('deepseek'), viaPuter]
-        .map(f => () => f().then(raw => { const d = extractJsonObject(raw); if (!Array.isArray(d?.d)) throw new Error('KI: kein Listenformat'); return d.d; })));
+    // Eigene Worker-KI zuerst; Puter und Pollinations nur, wenn sie ausfällt
+    const viaWorker = () => workerAi({ system, prompt });
+    const fallback = () => raceFirstValid([viaPuter, () => viaPollinations('openai')].map(f => () => f().then(parse)));
+    const parse = raw => { const d = extractJsonObject(raw); if (!Array.isArray(d?.d)) throw new Error('KI: kein Listenformat'); return d.d; };
+    return viaWorker().then(parse).catch(e => { console.warn(e.message || e); return fallback(); });
 }
 let descJob = null, descRenderT = null;
 function fillMissingDescs() {
@@ -5971,6 +6011,7 @@ function parseAiStopsResponse(raw, targetStops) {
 // einmal der bewährte GET-Weg als Rückfall – nicht bei Timeout oder Unsinns-Antwort,
 // da wäre GET genauso betroffen.
 async function pollinationsStopsProvider(model, system, prompt, targetStops) {
+    pollinationsTurn();
     try {
         const res = await fetchWithTimeout('https://text.pollinations.ai/', 20000, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -6000,7 +6041,7 @@ async function pollinationsStopsProvider(model, system, prompt, targetStops) {
 // nur per postMessage mit Herkunftsprüfung, und nur der Text der Routen-Anfrage.
 // Ist die Brücke nicht erreichbar, fällt Puter im Rennen einfach still raus.
 const PUTER_BRIDGE_ORIGIN = 'https://japan-ki.iphilipp07-869.workers.dev';
-let puterFrame = null, puterReadyPromise = null, puterState = { sdk: false, signedIn: false };
+let puterBridgeFailed = false, puterFrame = null, puterReadyPromise = null, puterState = { sdk: false, signedIn: false };
 let puterMsgId = 0;
 const puterPending = new Map();
 let puterAuthWaiter = null;
@@ -6028,8 +6069,11 @@ setTimeout(() => {
     try { on = localStorage.getItem(PUTER_ON_KEY) === '1'; } catch (e) {}
     if (on && navigator.onLine !== false) puterBridgeReady().then(() => { if (puterState.signedIn) renderActs(); }).catch(() => {});
 }, 4000);
-function puterBridgeReady() {
+function puterBridgeReady(retry = false) {
+    // retry: nur auf Knopfdruck – sonst bleibt ein Fehlschlag für diese Sitzung gemerkt
+    if (retry && puterReadyPromise && puterBridgeFailed) { puterFrame?.remove(); puterFrame = null; puterReadyPromise = null; }
     if (puterReadyPromise) return puterReadyPromise;
+    puterBridgeFailed = false;
     puterReadyPromise = new Promise((resolve, reject) => {
         const host = document.getElementById('puterFrameHost');
         if (!host) { reject(new Error('Puter: kein Container')); return; }
@@ -6048,7 +6092,7 @@ function puterBridgeReady() {
         host.appendChild(puterFrame);
     });
     // Fehlschlag merken (kein erneuter 10-s-Versuch bei jeder Routenerstellung dieser Sitzung).
-    puterReadyPromise.catch(() => {});
+    puterReadyPromise.catch(() => { puterBridgeFailed = true; });
     return puterReadyPromise;
 }
 // Bild + Frage an Puter (Bestätigung auslesen, nur wenn in den Einstellungen eingeschaltet).
@@ -6143,9 +6187,8 @@ async function aiSuggestStops(country, totalNights, wishes, maxStops, current) {
     const targetStops = maxStops;
 
     const stops = await raceFirstValid([
-        () => pollinationsStopsProvider('mistral', system, prompt, targetStops),
-        () => pollinationsStopsProvider('llama', system, prompt, targetStops),
-        () => pollinationsStopsProvider('deepseek', system, prompt, targetStops),
+        () => workerAi({ system, prompt }, 30000).then(raw => parseAiStopsResponse(raw, targetStops)),
+        () => pollinationsStopsProvider('openai', system, prompt, targetStops),
         () => puterStopsProvider(system, prompt, targetStops)
     ]);
     // Doppelte Orte raus, auf Zielanzahl kürzen; Nächte erst nach dem Geocoding normalisieren.

@@ -1943,3 +1943,18 @@ t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an 
     assert.deepEqual(await probe(), before);
     assert.deepEqual(errors, []);
 });
+
+t('KI-Beschreibungen kommen von der eigenen Worker-KI, Pollinations wird nicht gefragt', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([{ id: 901, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Testtempel', desc: '', lat: 35.7, lng: 139.8 }]);
+    await open(seed);
+    let poll = 0, body = null;
+    await page.route(/pollinations/, r => { poll++; r.abort(); });
+    await page.route(/\/api\/summarize$/, r => { body = JSON.parse(r.request().postData()); r.fulfill({ contentType: 'application/json',
+        body: JSON.stringify({ text: JSON.stringify({ d: [{ i: 0, t: 'Ein ruhiger Tempel mit schönem Garten, gut für eine kurze Pause.' }] }) }) }); });
+    await page.evaluate(() => fillMissingDescs());
+    await page.waitForFunction(() => acts.find(a => a.id === 901).desc.startsWith('Ein ruhiger Tempel'), null, { timeout: 10000 });
+    assert.match(body.system, /Reiseführer-Texte/);
+    assert.equal(poll, 0);
+    assert.deepEqual(errors, []);
+});
