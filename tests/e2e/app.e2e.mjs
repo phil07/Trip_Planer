@@ -1913,3 +1913,33 @@ t('Etappe: Mietwagen mit echter Straßenroute (OSRM), gemerkt; ohne Antwort Sch�
     assert.equal(asked, 1);
     assert.deepEqual(errors, []);
 });
+
+t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an derselben Stelle', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ id: 500 + i, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit',
+        title: `Ort ${i}`, desc: 'Text.', lat: 35.68 + i * 0.001, lng: 139.76, imgTried: Date.now() })));
+    await open(seed);
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { setFilter('Tokio'); });
+    const probe = () => page.evaluate(() => {
+        const top = document.getElementById('activitiesList').getBoundingClientRect().top;
+        const c = [...document.querySelectorAll('#activitiesList .act-card[data-act-id]')].find(x => x.getBoundingClientRect().top > top + 50);
+        return c && { id: c.dataset.actId, top: Math.round(c.getBoundingClientRect().top) };
+    });
+    await page.evaluate(() => { const c = document.querySelectorAll('#activitiesList .act-card')[12]; c.scrollIntoView({ block: 'start' }); });
+    const before = await probe();
+    assert.ok(before);
+    // Neuaufbau (z. B. nach deutschem Namen oder Bewertung)
+    await page.evaluate(() => renderActs());
+    assert.deepEqual(await probe(), before);
+    // Bild ersetzt den Platzhalter einer Karte oberhalb: sichtbare Karte bleibt stehen
+    await page.evaluate(() => {
+        const list = document.getElementById('activitiesList'), top = list.getBoundingClientRect().top;
+        const cards = [...list.querySelectorAll('.act-card')];
+        const above = cards[cards.findIndex(c => c.getBoundingClientRect().top >= top - 1) - 1];
+        const img = document.createElement('img'); img.className = 'act-img'; img.style.height = '160px';
+        keepScrollAnchor(() => above.querySelector('.act-img-slot').replaceChildren(img));
+    });
+    assert.deepEqual(await probe(), before);
+    assert.deepEqual(errors, []);
+});

@@ -1679,3 +1679,7 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 .key-result { margin: 6px 0 0; font-size: var(--fs-footnote); color: var(--muted); overflow-wrap: anywhere; }
 .key-result.is-ok { color: var(--ok-fill); }
 .key-result.is-err { color: var(--primary-text); }
+
+/* Die App hält die Position beim Neuaufbau der Aktivitäten selbst (keepScrollAnchor) –
+   die Browser-eigene Verankerung würde sonst zusätzlich verschieben. */
+#activitiesList, #activitiesList * { overflow-anchor: none; }

@@ -38,9 +38,10 @@
     const sameName = (a, b) => { a = norm(a); b = norm(b); return !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 5 && (a.includes(b) || b.includes(a)))); };
     const clip = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + ' …' : t; };
     let reached = 0; // erfolgreiche Antworten – ohne eine einzige gilt der Versuch als „offline“
-    async function wiki(host, params) {
+    // hi: Bildsuche für sichtbare Karten – darf vor der Hintergrund-Anreicherung drankommen
+    async function wiki(host, params, hi = false) {
         const q = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-        const d = await fetchWikiJson(`https://${host}/w/api.php?${q}&format=json&formatversion=2`);
+        const d = await fetchWikiJson(`https://${host}/w/api.php?${q}&format=json&formatversion=2`, hi);
         if (d) reached++;
         return d;
     }
@@ -59,19 +60,19 @@
         if (/[\u0370-\u03ff]/.test(t)) return ['el'];
         return [];
     }
-    async function qidFromWikipedia(title) {
+    async function qidFromWikipedia(title, hi = false) {
         for (const lang of ['de', 'en']) {
             try {
-                const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', titles: title, prop: 'pageprops', ppprop: 'wikibase_item', redirects: 1 });
+                const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', titles: title, prop: 'pageprops', ppprop: 'wikibase_item', redirects: 1 }, hi);
                 const q = d?.query?.pages?.[0]?.pageprops?.wikibase_item;
                 if (q) return q;
             } catch (e) { /* nächste Sprache */ }
         }
         return '';
     }
-    async function entities(ids, props) {
+    async function entities(ids, props, hi = false) {
         if (!ids.length) return {};
-        const d = await wiki('www.wikidata.org', { action: 'wbgetentities', ids: ids.join('|'), props, languages: 'de|en' });
+        const d = await wiki('www.wikidata.org', { action: 'wbgetentities', ids: ids.join('|'), props, languages: 'de|en' }, hi);
         return d?.entities || {};
     }
     const claimVals = (e, p) => (e?.claims?.[p] || []).map(c => c?.mainsnak?.datavalue?.value).filter(v => v != null);
@@ -80,19 +81,19 @@
         return v && typeof v.latitude === 'number' ? { lat: v.latitude, lng: v.longitude } : null;
     }
     // Namenssuche, dann den Treffer nehmen, der wirklich an dieser Stelle liegt.
-    async function qidBySearch(title, lat, lng) {
+    async function qidBySearch(title, lat, lng, hi = false) {
         if (lat == null || lng == null) return '';
         const ids = new Set();
         const own = scriptLangs(title);
         for (const lang of own.length ? own : ['en', 'de']) {
             try {
-                const d = await wiki('www.wikidata.org', { action: 'wbsearchentities', search: title, language: lang, uselang: lang, limit: 7 });
+                const d = await wiki('www.wikidata.org', { action: 'wbsearchentities', search: title, language: lang, uselang: lang, limit: 7 }, hi);
                 (d?.search || []).forEach(x => x?.id && ids.add(x.id));
             } catch (e) { /* weiter */ }
             if (ids.size >= 7) break;
         }
         if (!ids.size) return '';
-        const ents = await entities([...ids].slice(0, 10), 'claims');
+        const ents = await entities([...ids].slice(0, 10), 'claims', hi);
         let best = '', bestD = Infinity;
         for (const [id, e] of Object.entries(ents)) {
             const c = coordOf(e);
@@ -269,10 +270,10 @@
         const f = ' ' + norm(String(file).replace(/^File:/i, '').replace(/\.\w+$/, '').replace(/_/g, ' ')) + ' ';
         return names.some(n => { const w = norm(n).split(' ').filter(x => x.length >= 3 || (x.length >= 2 && /[^\x00-\x7f]/.test(x))); return w.length > 0 && w.every(x => f.includes(' ' + x + ' ')); });
     }
-    async function commonsNear(lat, lng, names = []) {
+    async function commonsNear(lat, lng, names = [], hi = false) {
         try {
             const d = await wiki('commons.wikimedia.org', { action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lng}`, ggsradius: 120,
-                ggsnamespace: 6, ggslimit: 30, prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 960 });
+                ggsnamespace: 6, ggslimit: 30, prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 960 }, hi);
             // Nur Fotos, deren Dateiname den Ort nennt: das nächstgelegene Foto zeigte sonst oft
             // etwas ganz anderes (z. B. eine Brücke beim Kunstmuseum).
             const pages = (d?.query?.pages || []).filter(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || '') && !NOT_PHOTO.test(p.title) && fileFits(p.title, names));
@@ -281,11 +282,11 @@
         } catch (e) { return ''; }
     }
     // Artikel in der Landessprache, der genau an dieser Stelle liegt und so heißt (橘橋 (宮崎市))
-    async function wikiNear(lang, title, lat, lng) {
+    async function wikiNear(lang, title, lat, lng, hi = false) {
         if (lat == null || !title) return null;
         try {
             const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lng}`, ggsradius: 400, ggslimit: 20,
-                prop: 'pageimages|pageprops', piprop: 'thumbnail', pithumbsize: 960, ppprop: 'wikibase_item' });
+                prop: 'pageimages|pageprops', piprop: 'thumbnail', pithumbsize: 960, ppprop: 'wikibase_item' }, hi);
             const base = t => String(t || '').replace(/\s*[(（][^)）]*[)）]\s*$/, '').trim();
             const page = (d?.query?.pages || []).find(p => sameName(base(p.title), title));
             if (!page) return null;
@@ -311,9 +312,9 @@
         } catch (e) { return ''; }
     }
     const keyOf = k => { try { return (localStorage.getItem(k) || '').trim(); } catch (e) { return ''; } };
-    async function wikidataImage(qid) {
+    async function wikidataImage(qid, hi = false) {
         if (!qid) return '';
-        const e = (await entities([qid], 'claims').catch(() => ({})))[qid];
+        const e = (await entities([qid], 'claims', hi).catch(() => ({})))[qid];
         const f = claimVals(e, 'P18')[0];
         return typeof f === 'string' && !NOT_PHOTO.test(f) ? filePath(f) : '';
     }
@@ -321,25 +322,26 @@
     async function imageFor(a, { business = false } = {}) {
         let qid = a.wikidata || '';
         // Namen in fremder Schrift (橘橋) gibt es oft mehrfach im Land: nur mit Ortsabgleich
-        if (!qid && !business && !scriptLangs(a.title).length) qid = await qidFromWikipedia(a.title || '').catch(() => '');
-        if (!qid && !business) qid = await qidBySearch(a.title || '', a.lat, a.lng).catch(() => '');
+        if (!qid && !business && !scriptLangs(a.title).length) qid = await qidFromWikipedia(a.title || '', true).catch(() => '');
+        if (!qid && !business) qid = await qidBySearch(a.title || '', a.lat, a.lng, true).catch(() => '');
         let local = null;
         if (!qid && !business) for (const lang of scriptLangs(a.title)) {
-            local = await wikiNear(lang, a.title, a.lat, a.lng);
+            local = await wikiNear(lang, a.title, a.lat, a.lng, true);
             if (local) { qid = local.qid; break; }
         }
         const found = qid && qid !== a.wikidata ? { qid } : {};
         if (local?.url) return { url: local.url, src: 'Wikipedia', ...found };
-        const fromWd = await wikidataImage(qid);
+        const fromWd = await wikidataImage(qid, true);
         if (fromWd) return { url: fromWd, src: 'Wikidata', ...found };
-        const tags = business ? await osmByName(a.title, a.lat, a.lng)
-            : qid ? (await overpass(`[out:json][timeout:8];nwr(around:800,${a.lat},${a.lng})["wikidata"="${qid}"];out tags 1;`))?.[0]?.tags : null;
+        // OpenStreetMap (langsam) und Commons-Fotos am Ort gleichzeitig fragen; OSM-Verweis geht vor
+        const [tags, near] = await Promise.all([
+            business ? osmByName(a.title, a.lat, a.lng)
+                : qid ? overpass(`[out:json][timeout:8];nwr(around:800,${a.lat},${a.lng})["wikidata"="${qid}"];out tags 1;`).then(e => e?.[0]?.tags) : null,
+            !business && a.lat != null ? commonsNear(a.lat, a.lng, [a.title, a.titleDe].filter(Boolean), true) : ''
+        ]);
         const fromOsm = osmImage(tags);
         if (fromOsm) return { url: fromOsm, src: 'OpenStreetMap', ...found };
-        if (!business && a.lat != null) {
-            const near = await commonsNear(a.lat, a.lng, [a.title, a.titleDe].filter(Boolean));
-            if (near) return { url: near, src: 'Wikimedia Commons', ...found };
-        }
+        if (near) return { url: near, src: 'Wikimedia Commons', ...found };
         return { url: '', src: '', ...found };
     }
     async function streetView(a) {

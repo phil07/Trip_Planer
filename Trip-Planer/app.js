@@ -4558,13 +4558,20 @@ function fetchWithTimeout(url, ms = 8000, options = {}) {
 // Deshalb höchstens 4 gleichzeitig und bei 429/503 bis zu zweimal mit Pause erneut.
 let wikiActive = 0;
 const wikiWaiting = [];
-function wikiSlot() {
-    if (wikiActive < 4) { wikiActive++; return Promise.resolve(); }
-    return new Promise(r => wikiWaiting.push(r));
+// Bildsuche für sichtbare Karten (hi) kommt vor der Hintergrund-Anreicherung dran und darf
+// zwei Plätze mehr belegen – sonst wartet jedes Bild hinter Dutzenden Beschreibungs-Abfragen.
+const WIKI_MAX = 4, WIKI_MAX_HI = 6;
+const wikiWaitingHi = [];
+function wikiSlot(hi) {
+    if (wikiActive < (hi ? WIKI_MAX_HI : WIKI_MAX)) { wikiActive++; return Promise.resolve(); }
+    return new Promise(r => (hi ? wikiWaitingHi : wikiWaiting).push(r));
 }
-function wikiFree() { const next = wikiWaiting.shift(); if (next) next(); else wikiActive--; }
-async function fetchWikiJson(url) {
-    await wikiSlot();
+function wikiFree() {
+    const next = wikiWaitingHi.shift() || (wikiActive <= WIKI_MAX ? wikiWaiting.shift() : null);
+    if (next) next(); else wikiActive--;
+}
+async function fetchWikiJson(url, hi = false) {
+    await wikiSlot(hi);
     try {
         for (let attempt = 0; ; attempt++) {
             const res = await fetch(url + '&origin=*', { signal: AbortSignal.timeout(8000) }).catch(e => logFetchFail(url, e));
@@ -4615,7 +4622,7 @@ const goodImgUrl = url => !!url && !BAD_IMG_RE.test(imgFileName(url)) && !BAD_IM
 async function commonsFileSearch(q, wanted = q) {
     try {
         const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=960&format=json&formatversion=2`;
-        const d = await fetchWikiJson(url);
+        const d = await fetchWikiJson(url, true);
         const pages = (d?.query?.pages || []).sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
         const page = pages.find(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || '') && !BAD_IMG_RE.test(p.title) && nameFits(p.title.replace(/^File:/i, '').replace(/\.\w+$/, ''), wanted));
         return page?.imageinfo?.[0]?.thumburl || null;
@@ -4624,7 +4631,7 @@ async function commonsFileSearch(q, wanted = q) {
 async function wikiThumbSearch(lang, q) {
     try {
         const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=5&prop=pageimages&pithumbsize=960&redirects=1&format=json&formatversion=2`;
-        const d = await fetchWikiJson(url);
+        const d = await fetchWikiJson(url, true);
         const pages = (d?.query?.pages || []).sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
         const page = pages.find(p => nameFits(p.title, q) && nameFits(q, p.title));
         const src = page?.thumbnail?.source;
@@ -4697,7 +4704,39 @@ async function runCrawler() {
 }
 
 // ─── ACTIVITIES ───────────────────────────────────────────────────────────
+// Sichtbare Position halten, wenn sich oberhalb etwas in der Höhe ändert (Bild ersetzt Platzhalter)
+// oder die Liste neu aufgebaut wird: die oberste sichtbare Karte bleibt an derselben Stelle.
+function scrollParentOf(el) {
+    // Die Aktivitätenliste scrollt selbst (.scroll-content); sonst ein Vorfahre oder die Seite
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+        const o = getComputedStyle(n).overflowY;
+        if (o === 'auto' || o === 'scroll') return n;
+    }
+    return document.scrollingElement || document.documentElement;
+}
+function keepScrollAnchor(change) {
+    const list = document.getElementById('activitiesList');
+    const scroller = list && scrollParentOf(list);
+    const viewTop = !scroller || scroller === document.scrollingElement || scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top;
+    const cards = list ? [...list.querySelectorAll('.act-card[data-act-id]')] : [];
+    // Erste Karte, deren Oberkante im Bild ist – ändert sich eine Karte darüber, bleibt diese stehen
+    const anchor = cards.find(c => c.getBoundingClientRect().top >= viewTop - 1) || cards.find(c => c.getBoundingClientRect().bottom > viewTop);
+    const id = anchor?.dataset.actId, top = anchor?.getBoundingClientRect().top;
+    const before = scroller?.scrollTop || 0;
+    try { change(); } finally {
+        const again = id && list.querySelector(`.act-card[data-act-id="${CSS.escape(id)}"]`);
+        if (again && scroller) {
+            // Beim Neuaufbau fällt die Liste kurz zusammen (scrollTop springt auf 0): vom alten Stand aus rechnen
+            scroller.scrollTop = before;
+            const delta = again.getBoundingClientRect().top - top;
+            if (Math.abs(delta) > 1) scroller.scrollTop = before + delta;
+        }
+    }
+}
 function renderActs() {
+    keepScrollAnchor(renderActsNow);
+}
+function renderActsNow() {
     renderHome(); renderDayPlan();
     const fBar = document.getElementById('activityFilters');
     if (!fBar) { console.warn('renderActs: #activityFilters nicht gefunden'); return; }
@@ -4798,6 +4837,7 @@ function renderActs() {
         const meta = [typeLabel, a.tripTitle ? `Ausflug ${a.tripTitle}` : '', currentFilter === a.topPlace ? '' : a.topPlace, liveDistance, tripTime].filter(Boolean).join(' · ');
         const div = document.createElement('div');
         div.className = 'act-card';
+        div.dataset.actId = String(a.id);
         div.innerHTML = `
             <div class="act-img-slot"></div>
             <div class="act-body">
@@ -4900,7 +4940,8 @@ function getActImgObserver() {
 // begrenzt nur, wie viele SICHTBARE Karten gleichzeitig laden (Konkurrenz-Limit), damit
 // nicht z. B. 20 gleichzeitig sichtbare Karten alle parallel Requests feuern.
 let imgQueueRunning = 0;
-const IMG_QUEUE_CONCURRENCY = 3;
+const IMG_QUEUE_CONCURRENCY = 6;
+const IMG_RETRY_MS = 3 * 864e5;
 const imgHighQueue = [];
 function pumpImageQueue() {
     while (imgQueueRunning < IMG_QUEUE_CONCURRENCY && imgHighQueue.length) {
@@ -5125,7 +5166,7 @@ function renderActImage(container, activity) {
             findActImage(activity).then(url => {
                 if (!url || url === broken || activity.imgUrl) return;
                 const t = new Image();
-                t.onload = () => { activity.imgUrl = url; persist(); container.innerHTML = ''; t.className = 'act-img'; t.alt = activity.title || ''; container.appendChild(t); };
+                t.onload = () => { activity.imgUrl = url; persist(); t.className = 'act-img'; t.alt = activity.title || ''; keepScrollAnchor(() => container.replaceChildren(t)); };
                 t.src = wmThumb(url);
             });
         };
@@ -5133,14 +5174,17 @@ function renderActImage(container, activity) {
         container.appendChild(img);
     } else {
         showPlaceholder();
+        // Ohne Treffer erst nach 3 Tagen wieder suchen – sonst sucht jede Karte bei jedem Anzeigen neu
+        if (activity.imgTried && Date.now() - activity.imgTried < IMG_RETRY_MS) return;
         const fetchFn = () => findActImage(activity);
         const job = {
             started: false,
             run: () => fetchFn().then(url => {
+                if (!url && navigator.onLine !== false) { activity.imgTried = Date.now(); persist(); }
                 if (url) {
                     // Erst merken, wenn das Bild wirklich lädt – sonst bliebe ein kaputtes Bild gespeichert
                     const testImg = new Image();
-                    testImg.onload = () => { activity.imgUrl = url; persist(); container.innerHTML = ''; testImg.className = 'act-img'; testImg.alt = activity.title||''; container.appendChild(testImg); };
+                    testImg.onload = () => { activity.imgUrl = url; persist(); testImg.className = 'act-img'; testImg.alt = activity.title||''; keepScrollAnchor(() => container.replaceChildren(testImg)); };
                     testImg.onerror = () => {};
                     testImg.src = wmThumb(url);
                 }
