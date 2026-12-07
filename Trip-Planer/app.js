@@ -555,7 +555,7 @@ function loadState() {
         if (isBusiness(a) && a.titleDe) { a.titleDe = ''; migrated = true; }
     });
     const beforeSight = acts.length;
-    acts = acts.filter(a => a.manual || a.favorite || a.day || (a.notes || '').trim() || !notASight(a.desc, { t: a.type }));
+    acts = acts.filter(a => protectedAct(a) || (!notASight(a.desc, { t: a.type }) && !nonSightByName(a)));
     if (acts.length !== beforeSight) migrated = true;
     // Früher landeten unter „Ausflug“ Parks in der Stadt – die machen Platz für echte Tagesausflüge.
     const beforeTrip = acts.length;
@@ -1059,6 +1059,14 @@ function enrichActs() {
                     a.titleDe = de && de.toLowerCase() !== a.title.toLowerCase() ? de : '';
                 }
                 if (info.badges.length) a.badges = info.badges;
+                // Wikidata sagt „Universität“, „Bahnhof“ … und kein Denkmalschutz: keine Sehenswürdigkeit
+                if (a.type === '🏯 Sehenswürdigkeit' && !protectedAct(a) && !famousAnyway(a)
+                    && ((info.kinds || []).some(k => NOT_SIGHT_KIND_RE.test(k)) || NOT_SIGHT_TITLE_RE.test(`${a.title} ${info.nameDe || ''}`))) {
+                    acts = acts.filter(x => x !== a);
+                    console.log(`  · entfernt (keine Sehenswürdigkeit): ${a.title}`);
+                    changed++;
+                    continue;
+                }
                 if (!a.imgUrl && info.img) a.imgUrl = info.img;
                 if (!a.hours && info.hours) a.hours = window.openingHours?.fromOsm(info.hours) || a.hours || null;
                 if (info.site) a.site = info.site;
@@ -1305,6 +1313,13 @@ const NOT_SIGHT_RE = new RegExp('^[^.]{0,120}?\\b(?:'
     + 'railway station|train station|metro station|subway station|station|school|high school|university|college|company|corporation|hospital|office building|expressway)\\b'
     + '|ist (?:ein|eine|der|die|das) (?:[\\wäöüß-]+ ){0,3}(?:Stadtteil|Bezirk|Stadtbezirk|Ortsteil|Viertel|Stadtviertel|Stadt|Gemeinde|Präfektur|'
     + 'Bahnhof|Haltestelle|Schule|Oberschule|Universität|Hochschule|Unternehmen|Firma|Krankenhaus|Bürogebäude|Autobahn)\\b)', 'i');
+// Am Namen erkennbar: Hochschulen, Schulen, Bahnhöfe, Krankenhäuser. Ausnahme: denkmalgeschützt
+// (Wikidata-Schutzstatus, z. B. Bahnhof Tokio) oder vom Reiseführer Wikivoyage als Sehenswürdigkeit geführt.
+const NOT_SIGHT_TITLE_RE = /\b(?:universit(?:y|ät|é|à)|college|hochschule|fachhochschule|high school|school|schule|gymnasium|gakuen|gakuin|daigaku|campus|hospital|krankenhaus|klinik|clinic|station|bahnhof|hauptbahnhof|haltestelle|bus terminal|busbahnhof|eki)\b|大学|学園|学院|学校|高校|中学|小学|駅|病院|キャンパス/i;
+const NOT_SIGHT_KIND_RE = /universität|hochschule|college|schule|bildungseinrichtung|bahnhof|haltestelle|krankenhaus|campus|university|school|railway station|train station|metro station|hospital/i;
+const protectedAct = a => a.manual || a.favorite || a.day || (a.notes || '').trim();
+const famousAnyway = a => (Array.isArray(a.badges) && a.badges.length > 0) || !!a.voyage;
+const nonSightByName = a => a.type === '🏯 Sehenswürdigkeit' && NOT_SIGHT_TITLE_RE.test(`${a.title} ${a.titleDe || ''}`) && !famousAnyway(a);
 function notASight(text, cat) {
     if (!text || (cat && cat.t !== '🏯 Sehenswürdigkeit')) return false;
     return NOT_SIGHT_RE.test(String(text).replace(/\s+/g, ' ').trim());
@@ -1459,7 +1474,7 @@ async function otmCatQuery(lat, lng, radius, cat) {
     // Treffer belegen das Kontingent pro Kategorie.
     return (list || []).filter(p => p.kinds && catKinds[cat.t].test(p.kinds) && (isResto || isLatinTitle(p.name)))
         .sort((a, b) => (b.rate || 0) - (a.rate || 0))
-        .map(p => ({ title: p.name, lat: p.point.lat, lng: p.point.lon, xid: p.xid, kinds: p.kinds }));
+        .map(p => ({ title: p.name, lat: p.point.lat, lng: p.point.lon, xid: p.xid, kinds: p.kinds, rate: p.rate || 0 }));
 }
 // ─── Weitere Restaurant-Quellen (alle optional, nur aktiv wenn Key hinterlegt) ──
 // WICHTIG: Google Places lässt sich NICHT per direktem fetch() gegen die REST-Web-
@@ -1728,6 +1743,9 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                     continue;
                 }
                 if (seen.has(k)) continue;
+                // Universität, Schule, Bahnhof … nur, wenn Wikivoyage sie als Sehenswürdigkeit führt
+                // oder OpenTripMap sie als bekannt einstuft; Denkmalschutz prüft die Anreicherung.
+                if (cat.t === '🏯 Sehenswürdigkeit' && !p.voyage && !(p.rate >= 3) && NOT_SIGHT_TITLE_RE.test(p.title)) continue;
                 if (existingCount + picks.length >= cap) {
                     // Cap erreicht: Overpass/OTM/etc. antworten meist zuerst und belegen das
                     // Kontingent mit Treffern OHNE Foto/Bewertung, bevor Google/Yelp fertig

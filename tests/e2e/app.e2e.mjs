@@ -1977,3 +1977,22 @@ t('KI-Beschreibungen kommen von der eigenen Worker-KI, Pollinations wird nicht g
     assert.equal(poll, 0);
     assert.deepEqual(errors, []);
 });
+
+t('Sehenswürdigkeiten: Universitäten und Bahnhöfe fliegen raus – außer denkmalgeschützt, im Reiseführer oder eigene', async () => {
+    const seed = FIXTURE();
+    const s = (id, title, extra = {}) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: 'Text.', lat: 35.68, lng: 139.76, ...extra });
+    seed.tp_acts = JSON.stringify([
+        s(1, 'Nagoya University'), s(2, '名古屋駅'), s(3, 'Tokyo Station', { badges: ['Wichtiges Kulturgut Japans'] }),
+        s(4, 'Kyoto Station', { voyage: 'en' }), s(5, 'Shinjuku Station', { favorite: true }), s(6, 'Burg Edo'),
+        { ...s(7, 'Ueno Station'), type: '🍣 Restaurant' }]);
+    await open(seed);
+    assert.deepEqual(await page.evaluate(() => acts.map(a => a.id).sort((x, y) => x - y)), [3, 4, 5, 6, 7]);
+    // Anreicherung: Wikidata-Art „Universität“ ohne Schutzstatus entfernt den Eintrag
+    await page.evaluate(() => {
+        acts.push({ id: 8, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Sophia', desc: 'Text.', lat: 35.68, lng: 139.76 });
+        window.actSources.gather = async () => ({ qid: 'Q1', texts: [], facts: [], badges: [], kinds: ['private Universität'], nameDe: 'Sophia-Universität', sources: [] });
+        enrichActs();
+    });
+    await page.waitForFunction(() => !acts.some(a => a.id === 8), null, { timeout: 10000 });
+    assert.deepEqual(errors, []);
+});

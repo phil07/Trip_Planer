@@ -580,7 +580,7 @@
             if (osmTags?.wheelchair) factLines.push(`Rollstuhl: ${osmTags.wheelchair === 'yes' ? 'zugänglich' : osmTags.wheelchair === 'limited' ? 'eingeschränkt' : osmTags.wheelchair === 'no' ? 'nicht zugänglich' : osmTags.wheelchair}`);
             if (reached === before) throw new Error('Quellen nicht erreichbar');
             return {
-                qid, texts, nameDe: ent ? germanName(ent) : '', facts: factLines, badges: facts ? facts.facts.slice(0, 2) : [],
+                qid, texts, nameDe: ent ? germanName(ent) : '', facts: factLines, badges: facts ? facts.facts.slice(0, 2) : [], kinds: facts ? facts.kinds : [],
                 site: facts?.site || osmTags?.site || '', hours: osmTags?.hours || '',
                 img: (ent && typeof claimVals(ent, 'P18')[0] === 'string' ? filePath(claimVals(ent, 'P18')[0]) : '') || osmTags?.image || img,
                 sources: [...new Set(texts.map(t => t.src.replace(/ \(.*\)$/, '')).concat(qid ? ['Wikidata'] : []))]
