@@ -4754,24 +4754,36 @@ function scrollParentOf(el) {
     }
     return document.scrollingElement || document.documentElement;
 }
-function keepScrollAnchor(change) {
+// Merkt sich die oberste sichtbare Karte (beim Scrollen) und hält sie an ihrer Stelle, wenn sich
+// darüber etwas ändert: Neuaufbau der Liste, Bild statt Platzhalter, „Mehr anzeigen“, nachgeladene
+// Ideen oder Bewertungen (ResizeObserver auf jeder Karte). Die Browser-Verankerung ist dafür aus.
+let actAnchor = null;
+const actScroller = () => { const l = document.getElementById('activitiesList'); return l && scrollParentOf(l); };
+const actViewTop = sc => !sc || sc === document.scrollingElement || sc === document.documentElement ? 0 : sc.getBoundingClientRect().top;
+function captureActAnchor() {
     const list = document.getElementById('activitiesList');
-    const scroller = list && scrollParentOf(list);
-    const viewTop = !scroller || scroller === document.scrollingElement || scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top;
-    const cards = list ? [...list.querySelectorAll('.act-card[data-act-id]')] : [];
-    // Erste Karte, deren Oberkante im Bild ist – ändert sich eine Karte darüber, bleibt diese stehen
-    const anchor = cards.find(c => c.getBoundingClientRect().top >= viewTop - 1) || cards.find(c => c.getBoundingClientRect().bottom > viewTop);
-    const id = anchor?.dataset.actId, top = anchor?.getBoundingClientRect().top;
-    const before = scroller?.scrollTop || 0;
-    try { change(); } finally {
-        const again = id && list.querySelector(`.act-card[data-act-id="${CSS.escape(id)}"]`);
-        if (again && scroller) {
-            // Beim Neuaufbau fällt die Liste kurz zusammen (scrollTop springt auf 0): vom alten Stand aus rechnen
-            scroller.scrollTop = before;
-            const delta = again.getBoundingClientRect().top - top;
-            if (Math.abs(delta) > 1) scroller.scrollTop = before + delta;
-        }
-    }
+    if (!list || !list.offsetParent) { actAnchor = null; return; }
+    const viewTop = actViewTop(actScroller());
+    const cards = list.querySelectorAll('.act-card[data-act-id]');
+    let anchor = null;
+    for (const c of cards) { const r = c.getBoundingClientRect(); if (r.top >= viewTop - 1) { anchor = c; break; } if (!anchor && r.bottom > viewTop) anchor = c; }
+    actAnchor = anchor ? { id: anchor.dataset.actId, top: anchor.getBoundingClientRect().top } : null;
+}
+function restoreActAnchor(scrollBefore) {
+    const list = document.getElementById('activitiesList'), sc = actScroller();
+    if (!actAnchor || !list || !sc) return;
+    const el = list.querySelector(`.act-card[data-act-id="${CSS.escape(actAnchor.id)}"]`);
+    if (!el) return;
+    if (scrollBefore != null) sc.scrollTop = scrollBefore; // Neuaufbau: Liste fiel kurz zusammen (scrollTop auf 0)
+    const delta = el.getBoundingClientRect().top - actAnchor.top;
+    if (Math.abs(delta) > 1) sc.scrollTop += delta;
+    actAnchor.top = el.getBoundingClientRect().top;
+}
+const actResizeObs = 'ResizeObserver' in window ? new ResizeObserver(() => restoreActAnchor()) : null;
+function keepScrollAnchor(change) {
+    captureActAnchor();
+    const before = actScroller()?.scrollTop || 0;
+    try { change(); } finally { restoreActAnchor(before); }
 }
 function renderActs() {
     keepScrollAnchor(renderActsNow);
@@ -4796,6 +4808,7 @@ function renderActsNow() {
 
     const list = document.getElementById('activitiesList');
     if (!list) { console.warn('renderActs: #activitiesList nicht gefunden'); return; }
+    actResizeObs?.disconnect();
     list.replaceChildren();
     let filtered = currentFilter === 'Alle' ? acts
         : currentFilter === '__favs__' ? acts.filter(a => a.favorite)
@@ -4878,6 +4891,7 @@ function renderActsNow() {
         const div = document.createElement('div');
         div.className = 'act-card';
         div.dataset.actId = String(a.id);
+        actResizeObs?.observe(div);
         div.innerHTML = `
             <div class="act-img-slot"></div>
             <div class="act-body">
@@ -6468,6 +6482,7 @@ function setupActivityInfiniteScroll() {
     const list = document.getElementById('activitiesList');
     let scrollTimer;
     list.addEventListener('scroll', () => {
+        captureActAnchor();
         clearTimeout(scrollTimer);
         scrollTimer = setTimeout(() => {
             // Wirklich erst AM Ende der Liste laden (nicht schon vorzeitig kurz davor).

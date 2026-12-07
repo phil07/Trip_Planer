@@ -1941,6 +1941,25 @@ t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an 
         keepScrollAnchor(() => above.querySelector('.act-img-slot').replaceChildren(img));
     });
     assert.deepEqual(await probe(), before);
+    // Am Listenende: weitere Aktivitäten kommen dazu und werden nach Entfernung oberhalb einsortiert
+    await page.evaluate(() => { const l = document.getElementById('activitiesList'); l.scrollTop = l.scrollHeight; });
+    const atEnd = await probe();
+    await page.evaluate(() => {
+        for (let i = 0; i < 5; i++) acts.push({ id: 700 + i, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: `Neu ${i}`, desc: 'Neu.', lat: 35.6801 + i * 0.0001, lng: 139.76, imgTried: Date.now() });
+        renderActs();
+    });
+    assert.deepEqual(await probe(), atEnd, 'neue Einträge oberhalb verschieben die Ansicht nicht');
+    // Später wächst eine Karte oberhalb (z. B. „Mehr anzeigen“ oder nachgeladene Ideen) – ohne Zutun der Liste
+    await page.waitForTimeout(150);
+    const mid = await probe();
+    await page.evaluate(() => {
+        const list = document.getElementById('activitiesList'), top = list.getBoundingClientRect().top;
+        const cards = [...list.querySelectorAll('.act-card')];
+        const above = cards[cards.findIndex(c => c.getBoundingClientRect().top >= top - 1) - 1];
+        above.querySelector('.act-body').insertAdjacentHTML('beforeend', '<div style="height:90px">Ideen</div>');
+    });
+    await page.waitForTimeout(150);
+    assert.deepEqual(await probe(), mid, 'Karte darüber wächst: sichtbare Karte bleibt stehen');
     assert.deepEqual(errors, []);
 });
 
