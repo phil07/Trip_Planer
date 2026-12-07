@@ -54,7 +54,6 @@
     function todoEvents() {
         const out = [];
         const items = window.todos?.load?.() || [];
-        const today = localISO(new Date()), tomorrow = shiftDay(today, 1);
         for (const t of items) {
             if (t.done || !t.due) continue;
             const deadline = validHHMM(t.dueTime) ? at(t.due, t.dueTime) : endOfDay(t.due);
@@ -64,10 +63,17 @@
                 const seven = new Date(fd); if (h >= 22) seven.setDate(seven.getDate() + 1); seven.setHours(7, 0, 0, 0);
                 if (seven.getTime() < deadline) from = seven.getTime();
             }
-            const when = t.due === today ? 'heute' : t.due === tomorrow ? 'morgen' : fmtDate(t.due);
+            // „heute“/„morgen“ vom Zeitpunkt der Erinnerung aus (sie kann Stunden nach dem Planen kommen)
+            const remDay = localISO(new Date(from));
+            const when = t.due === remDay ? 'heute' : t.due === shiftDay(remDay, 1) ? 'morgen' : fmtDate(t.due);
+            const hasTime = validHHMM(t.dueTime);
             out.push({ key: `todo|${t.id}|${t.due}|${t.dueTime || ''}`, kind: 'todo', icon: 'check-square',
-                text: `ToDo fällig ${when}${validHHMM(t.dueTime) ? ` um ${t.dueTime}` : ''}: ${t.t}`,
+                text: `ToDo fällig ${when}${hasTime ? ` um ${t.dueTime}` : ''}: ${t.t}`,
                 showFrom: from, showTo: deadline, notifyFrom: from, notifyTo: deadline });
+            // Mit Uhrzeit: zweite Erinnerung genau zur Fälligkeit; danach bleibt der Hinweis als „überfällig“ stehen
+            if (hasTime) out.push({ key: `todonow|${t.id}|${t.due}|${t.dueTime}`, kind: 'todo', icon: 'alarm',
+                text: `ToDo jetzt fällig: ${t.t}`,
+                showFrom: deadline, showTo: deadline + 7 * 864e5, notifyFrom: deadline, notifyTo: deadline + 12 * 36e5 });
         }
         return out;
     }
@@ -159,7 +165,8 @@
                 await window.Capacitor.nativePromise('LocalNotifications', 'cancel', { notifications: ids });
                 const notifications = events.map((e, i) => ({
                     id: i + 1, title: 'Trip Planer – Erinnerung', body: e.text,
-                    schedule: { at: new Date(Math.max(e.notifyFrom, now + 5000)).toISOString() }
+                    // allowWhileIdle: auch im Energiesparmodus (Doze) pünktlich, nicht erst beim nächsten Aufwachen
+                    schedule: { at: new Date(Math.max(e.notifyFrom, now + 5000)).toISOString(), allowWhileIdle: true }
                 }));
                 if (notifications.length) await window.Capacitor.nativePromise('LocalNotifications', 'schedule', { notifications });
                 events.forEach((e, i) => { st.sent[e.key] = new Date(notifications[i].schedule.at).getTime(); });
@@ -294,7 +301,7 @@
             ${sw('rem-eve-on', s.eveOn, 'Vorabend eines Stationswechsels', 'Auch am Abend vor Reisebeginn')}
             <div class="form-group rem-eve-time"><label for="rem-eve">Uhrzeit am Vorabend</label><input type="time" id="rem-eve" step="60" value="${esc(s.eve)}" ${s.eveOn ? '' : 'disabled'}></div>
             ${sw('rem-day-on', s.dayOn, 'Check-out am Abreisetag', 'Morgens, spätestens 30 Minuten vor dem Check-out')}
-            ${sw('rem-todo-on', s.todoOn, 'Fällige ToDos', 'Wenn die Fälligkeit weniger als 24 Stunden entfernt ist')}
+            ${sw('rem-todo-on', s.todoOn, 'Fällige ToDos', '24 Stunden vorher (ohne Uhrzeit: morgens am Tag) und mit Uhrzeit nochmals zur Fälligkeit')}
             <p class="settings-hint" id="rem-bg-text"></p>
             <details class="rem-checkouts"${rows.length ? '' : ' hidden'}>
                 <summary>${ico('caret-down', '▾')}<span>Check-out-Zeiten pro Station</span></summary>

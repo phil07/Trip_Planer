@@ -1078,19 +1078,24 @@ t('ToDos: Erinnerung weniger als 24 Stunden vor Fälligkeit, nur solange offen',
             { id: 'soon', t: 'Visum prüfen', due: iso(in2h), dueTime: hm(in2h), done: false },
             { id: 'later', t: 'JR Pass', due: iso(in3d), done: false },
             { id: 'nodue', t: 'Ohne Datum', due: '', done: false },
-            { id: 'done', t: 'Erledigt', due: iso(in2h), dueTime: hm(in2h), done: true }] }));
+            { id: 'done', t: 'Erledigt', due: iso(in2h), dueTime: hm(in2h), done: true },
+            { id: 'past', t: 'Fähre buchen', due: iso(new Date(Date.now() - 3600e3)), dueTime: hm(new Date(Date.now() - 3600e3)), done: false }] }));
         const evs = window.reminders.buildEvents().filter(e => e.kind === 'todo');
         const t = Date.now();
+        const nowEv = evs.find(e => e.key.startsWith('todonow|soon'));
         return { keys: evs.map(e => e.key.split('|')[1]), active: evs.filter(e => t >= e.notifyFrom && t <= e.notifyTo).map(e => e.text),
-            laterFrom: evs.find(e => e.key.includes('later'))?.notifyFrom - t };
+            laterFrom: evs.find(e => e.key.includes('later'))?.notifyFrom - t, nowIn: nowEv && nowEv.notifyFrom - t };
     });
-    assert.deepEqual(r.keys.sort(), ['later', 'soon']);
-    assert.equal(r.active.length, 1);
-    assert.match(r.active[0], /^ToDo fällig (heute|morgen) um \d{2}:\d{2}: Visum prüfen$/);
+    // mit Uhrzeit zwei Erinnerungen (vorher und zur Fälligkeit), ohne Uhrzeit eine
+    assert.deepEqual(r.keys.sort(), ['later', 'past', 'past', 'soon', 'soon']);
+    assert.deepEqual(r.active.sort(), ['ToDo jetzt fällig: Fähre buchen', r.active.find(x => /Visum/.test(x))].sort());
+    assert.match(r.active.find(x => /Visum/.test(x)), /^ToDo fällig (heute|morgen) um \d{2}:\d{2}: Visum prüfen$/);
+    assert.ok(r.nowIn > 1.9 * 3600e3 && r.nowIn <= 2 * 3600e3, 'zweite Erinnerung genau zur Fälligkeit');
     assert.ok(r.laterFrom > 24 * 3600e3, 'späteres ToDo erinnert erst später');
     // Banner auf der Startseite, Antippen öffnet die ToDos
     await page.evaluate(() => { switchView('view-home', 'Start'); window.reminders.render(); });
-    const banner = page.locator('#homeReminder .rem-banner[data-todo]');
+    assert.equal(await page.locator('#homeReminder .rem-banner[data-todo]', { hasText: 'jetzt fällig: Fähre buchen' }).count(), 1, 'überfällig bleibt als Hinweis');
+    const banner = page.locator('#homeReminder .rem-banner[data-todo]', { hasText: 'Visum prüfen' });
     assert.match(await banner.innerText(), /Visum prüfen/);
     await banner.locator('.rem-text').click();
     assert.ok(await page.locator('#view-todos.active').count());
