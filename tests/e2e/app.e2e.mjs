@@ -2040,3 +2040,52 @@ t('Aktivitäten: Kopfbereich klappt beim Herunterscrollen ein und beim Hochscrol
     assert.equal(await hidden(), false, 'Filterwechsel zeigt den Kopf wieder');
     assert.deepEqual(errors, []);
 });
+
+t('UX-Regeln: Favorit pulsiert, Dialog wächst aus dem Tipp, Tab-Wechsel nur kurz, Menü schnell', async () => {
+    await open();
+    await go('view-activities', 'Aktivitäten');
+    const fav = page.locator('#activitiesList [data-act-id="12"] .btn-favorite-act');
+    await fav.click();
+    assert.ok(await page.locator('#activitiesList [data-act-id="12"] .btn-favorite-act').evaluate(e => e.classList.contains('ui-pulse')), 'Puls nach Favorit');
+    // Dialog: Ursprung = Tippstelle
+    const box = await page.locator('#activitiesList [data-act-id="12"] .act-edit').boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const dlg = page.locator('dialog[open]').first();
+    await dlg.waitFor();
+    assert.ok(await dlg.evaluate(d => d.classList.contains('from-tap') && /px .*px/.test(d.style.transformOrigin)), 'Dialog wächst aus Tippstelle');
+    await page.keyboard.press('Escape');
+    // Tab-Leiste: kurzer Überblender statt Slide, Einblend-Staffel nur beim ersten Besuch
+    await go('view-home', 'Start');
+    await page.waitForTimeout(1300); // erstes Einblenden abgeschlossen
+    await page.click('#bottomNav .bn-item[data-view="view-places"]');
+    assert.ok(await page.locator('#view-places').evaluate(v => v.classList.contains('nav-quick') && !v.classList.contains('nav-forward')));
+    await page.click('#bottomNav .bn-item[data-view="view-home"]');
+    await page.waitForTimeout(50);
+    assert.equal(await page.locator('#view-home .reveal').count(), 0, 'kein erneutes Einblenden');
+    // Menü: alle Punkte binnen 400 ms an ihrem Platz
+    await page.click('#menuBtn');
+    await page.waitForTimeout(420);
+    const offs = await page.locator('#drawer button.menu-item').evaluateAll(els => els.map(e => getComputedStyle(e).transform));
+    assert.ok(offs.every(tf => tf === 'none' || /matrix\(1, 0, 0, 1, 0, 0(\.\d+)?\)/.test(tf) || Math.abs(+tf.split(',')[5]?.replace(')', '') || 0) < 1.5), JSON.stringify(offs));
+    assert.deepEqual(errors, []);
+});
+
+t('UX-Regeln: Tagesplan-Häkchen hat 44-px-Trefferfläche, Packliste federt am oberen Rand', async () => {
+    await open();
+    await go('view-dayplan', 'Tagesplan');
+    const hit = await page.locator('#dayPlanList .plan-check-hit').first().boundingBox();
+    assert.ok(hit.width >= 42 && hit.height >= 42, JSON.stringify(hit));
+    await page.locator('#dayPlanList .plan-check-hit').first().click();
+    assert.ok(await page.locator('#dayPlanList .plan-check').first().isChecked());
+    await go('view-home', 'Start');
+    await page.evaluate(() => openPackSheet());
+    await page.waitForTimeout(450);
+    const sh = await page.locator('#packSheet').boundingBox();
+    await page.mouse.move(sh.x + sh.width / 2, sh.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(sh.x + sh.width / 2, sh.y - 300, { steps: 5 });
+    const ty = await page.locator('#packSheet').evaluate(e => e.style.transform);
+    await page.mouse.up();
+    const v = parseFloat(ty.match(/-?[\d.]+/)[0]);
+    assert.ok(v < 0 && v > -19, ty);
+});

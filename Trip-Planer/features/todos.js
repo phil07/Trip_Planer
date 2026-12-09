@@ -108,6 +108,7 @@
         if (!it) return render();
         it.done = on; it.doneAt = on ? Date.now() : 0;
         save(items); haptic(on ? 15 : 8); render();
+        if (on) window.uiPulse?.(document.querySelector(`[data-todo-toggle="${CSS.escape(id)}"]`)?.closest('.todo-check'));
     }
     function remove(id) {
         const items = load(), idx = items.findIndex(x => x.id === id);

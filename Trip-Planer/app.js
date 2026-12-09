@@ -1954,6 +1954,32 @@ function displayName(n, i) {
 // Phosphor-Light-Icon (dekorativ, aria-hidden). fb = Ersatzzeichen, falls das Icon-CSS offline fehlt.
 const ico = (name, fb) => `<i class="ph-light ph-${name}"${fb ? ` data-fb="${fb}"` : ''} aria-hidden="true"></i>`;
 function haptic(ms=10) { try { navigator.vibrate?.(ms); } catch(e) {} }
+// Erfolg spürbar machen: kurzer Puls (inkl. Icon-Morph) auf dem bestätigten Element.
+function uiPulse(el) {
+    if (!el) return;
+    el.classList.remove('ui-pulse'); void el.offsetWidth; el.classList.add('ui-pulse');
+    setTimeout(() => el.classList.remove('ui-pulse'), 600);
+}
+window.uiPulse = uiPulse;
+// Dialoge wachsen aus der Stelle, die man angetippt hat, statt mittig aufzuploppen.
+(() => {
+    if (typeof HTMLDialogElement === 'undefined') return;
+    let last = null;
+    document.addEventListener('pointerdown', e => { last = { x: e.clientX, y: e.clientY, t: Date.now() }; }, { capture: true, passive: true });
+    const show = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function () {
+        const r = show.apply(this, arguments);
+        const fresh = last && Date.now() - last.t < 1500;
+        this.classList.toggle('from-tap', !!fresh);
+        if (fresh) {
+            const b = this.getBoundingClientRect();
+            const x = Math.max(0, Math.min(b.width, last.x - b.left)), y = Math.max(0, Math.min(b.height, last.y - b.top));
+            this.style.transformOrigin = `${Math.round(x)}px ${Math.round(y)}px`;
+        } else this.style.transformOrigin = '';
+        last = null;
+        return r;
+    };
+})();
 
 let toastT;
 function showToast(msg, ms=3000) {
@@ -3305,7 +3331,9 @@ document.getElementById('packAddForm')?.addEventListener('submit', e => {
     function onPointerMove(e) {
         if (!dragging) return;
         const dy = e.clientY - startY;
-        if (dy > 0) document.getElementById('packSheet').style.transform = `translateY(${dy}px)`;
+        // Über den oberen Rand hinaus: Gummiband-Widerstand statt hartem Stopp
+        const y = dy > 0 ? dy : -18 * (1 - Math.exp(dy / 60));
+        document.getElementById('packSheet').style.transform = `translateY(${y.toFixed(1)}px)`;
     }
     function onPointerUp(e) {
         if (!dragging) return;
@@ -3881,6 +3909,7 @@ function setMenuOpen(open) {
     const drawer = document.getElementById('drawer'), btn = document.getElementById('menuBtn');
     const wasOpen = app.classList.contains('menu-open');
     app.classList.toggle('menu-open', open);
+    if (!open && wasOpen) setTimeout(() => app.classList.add('menu-seen'), 400);
     if (!drawer) return;
     drawer.inert = !open;
     if (open) { drawer.setAttribute('role', 'dialog'); drawer.setAttribute('aria-modal', 'true'); }
@@ -3899,8 +3928,12 @@ document.addEventListener('keydown', e => {
 // Sanftes Einblenden (Deckkraft + 8 px Bewegung) der Karten einer View, sobald sie sichtbar werden.
 // Nur beim View-Wechsel – Re-Renders (z. B. Nächte ±) erscheinen ohne Animation.
 let revealIO = null;
+const revealedViews = new Set();
 function revealView(view) {
     if (!view || !('IntersectionObserver' in window) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    // Je öfter man eine Ansicht sieht, desto weniger soll sie animieren: Einblend-Staffel nur beim ersten Besuch.
+    if (revealedViews.has(view.id)) return;
+    revealedViews.add(view.id);
     revealIO ??= new IntersectionObserver(entries => entries.forEach(en => {
         if (!en.isIntersecting) return;
         const el = en.target; revealIO.unobserve(el);
@@ -3923,10 +3956,13 @@ function switchView(id, title, fromPop) {
     haptic();
     if (id === 'view-activities') window.showActsTop?.();
     document.getElementById('pageTitle').innerText = title || `Stationen (${places.length})`;
-    document.querySelectorAll('.view').forEach(v => { v.classList.remove('active', 'nav-forward', 'nav-back'); });
+    document.querySelectorAll('.view').forEach(v => { v.classList.remove('active', 'nav-forward', 'nav-back', 'nav-quick'); });
     const next = document.getElementById(id);
     // Vor = Ziel liegt weiter unten im Menü (Slide von rechts), zurück = von links
-    if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+    // Wechsel innerhalb der Tab-Leiste (meistgenutzt) nur kurz überblenden, sonst Slide
+    const tabs = ['view-home', 'view-map', 'view-places', 'view-dayplan'];
+    if (cur && tabs.includes(cur.id) && tabs.includes(id) && cur.id !== id) next.classList.add('nav-quick');
+    else if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
         next.classList.add(nextIdx > prevIdx ? 'nav-forward' : 'nav-back');
     }
     next.classList.add('active');
@@ -4994,8 +5030,16 @@ function renderActsNow() {
             if (descEl.scrollHeight > descEl.clientHeight + 1) {
                 toggleEl.style.display = 'inline-block';
                 toggleEl.addEventListener('click', () => {
+                    // Text wächst sichtbar auf/zu, statt hart umzuspringen
+                    const from = descEl.getBoundingClientRect().height;
                     const expanded = descEl.classList.toggle('clamped') === false;
                     toggleEl.textContent = expanded ? 'Weniger anzeigen' : 'Mehr anzeigen';
+                    const to = descEl.getBoundingClientRect().height;
+                    if (descEl.animate && Math.abs(to - from) > 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                        descEl.classList.add('animating');
+                        descEl.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 240, easing: 'cubic-bezier(.32,.72,0,1)' })
+                            .finished.catch(() => {}).then(() => descEl.classList.remove('animating'));
+                    }
                 });
             }
         });
@@ -5365,7 +5409,7 @@ function dayEntryHtml(e, inDay, entries, i) {
     const sub = a ? `${escHtml(a.type||'')}${a.day ? ` · ${escHtml(a.topPlace)}` : ''}` : escHtml(e.city);
     return `
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
-            ${inDay ? `<input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} onchange="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} erledigt">` : ''}
+            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} onchange="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} erledigt"></label>` : ''}
             ${thumb}
             <div class="dayplan-item-text">
                 <div class="dayplan-item-title">${safeTitle}</div>
@@ -5486,7 +5530,9 @@ function toggleDayDone(kind, id, done) {
     haptic();
     if (kind === 'act') item.dayDone = !!done; else item.done = !!done;
     persist(); renderDayPlan();
-    document.querySelector(`#dayPlanList .plan-check[data-kind="${kind}"][data-id="${id}"]`)?.focus({ preventScroll: true });
+    const cb = document.querySelector(`#dayPlanList .plan-check[data-kind="${kind}"][data-id="${id}"]`);
+    cb?.focus({ preventScroll: true });
+    if (done) uiPulse(cb);
 }
 function moveDayEntry(kind, id, d) {
     const item = findDayEntry(kind, id);
@@ -5800,6 +5846,7 @@ function toggleFavorite(id) {
     haptic();
     activity.favorite = !activity.favorite;
     persist(); renderActs(); drawMap();
+    uiPulse(document.querySelector(`#activitiesList [data-act-id="${CSS.escape(String(id))}"] .btn-favorite-act`));
     showToast(activity.favorite ? `♥ ${activity.title} als Favorit gespeichert` : `${activity.title} aus Favoriten entfernt`);
 }
 function delAct(id) {

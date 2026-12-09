@@ -1695,3 +1695,43 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 @media (prefers-reduced-motion: reduce) {
     #view-activities > .search-bar, #activityFilters, #typeFilters { transition: none; }
 }
+
+/* ═══ UX-Regeln (Bewegung & Bedienbarkeit) ═══ */
+/* Antwort < 400 ms + häufig genutzt = wenig Bewegung: Menü schneller, ab dem zweiten Öffnen ohne Staffelung */
+body button.menu-item { transition: transform .34s var(--ease-out) var(--d, 0s), opacity .24s var(--ease-out) var(--d, 0s), background .3s var(--ease-out), color .3s; }
+.menu-list > :nth-child(n+2) { --d: .02s; } .menu-list > :nth-child(n+4) { --d: .04s; }
+.menu-list > :nth-child(n+6) { --d: .06s; } .menu-list > :nth-child(n+10) { --d: .08s; }
+.app-container.menu-seen .menu-list > * { --d: 0s; }
+.app-container.menu-seen button.menu-item { transform: translateY(8px); }
+.app-container.menu-seen.menu-open button.menu-item { transform: none; }
+/* Tab-Leiste (meistgenutzt): kurzer Überblender statt Slide */
+.view.active.nav-quick { animation: view-quick .16s ease-out; }
+@keyframes view-quick { from { opacity: .4; } to { opacity: 1; } }
+
+/* Erfolg spürbar machen: kurzer Puls statt nur Text */
+@keyframes ui-pulse { 0% { transform: scale(1); } 35% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes ui-ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary-text) 40%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
+.ui-pulse { animation: ui-pulse .36s var(--ease-spring), ui-ring .55s ease-out; }
+/* Icon-Wechsel als Morph (Blur-Überblendung) statt harter Tausch */
+@keyframes ico-morph { from { opacity: 0; filter: blur(4px); transform: scale(.6); } to { opacity: 1; filter: none; transform: none; } }
+.ui-pulse > i, .ico-morph { animation: ico-morph .28s var(--ease-out); }
+
+/* Auftritt mit Maske (Wischen) statt reinem Einblenden */
+@keyframes mask-wipe { from { clip-path: inset(0 50% 0 50% round 12px); } to { clip-path: inset(0 0 0 0 round 12px); } }
+#toast.show { animation: mask-wipe .3s var(--ease-out); }
+
+/* Dialog wächst aus dem angetippten Element (Auge verliert es nicht) */
+@keyframes modal-grow { from { opacity: 0; transform: scale(.4); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+dialog[open].from-tap { animation: modal-grow .3s var(--ease-out); }
+/* Fokus inszenieren: Rest abdunkeln und leicht weichzeichnen */
+dialog::backdrop { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+
+/* Fitts: Mindest-Trefferfläche 44 px auch für Chips, Navi-Knopf, Textlinks */
+.chip, .dayplan-nav, .act-desc-toggle, .plan-check-hit { position: relative; }
+.chip::after, .dayplan-nav::after, .act-desc-toggle::after {
+    content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: max(100%, 44px); height: max(100%, 44px);
+}
+.plan-check-hit { display: inline-flex; align-items: center; justify-content: center; margin: -11px -9px -11px -11px; padding: 11px 9px 11px 11px; cursor: pointer; }
+.em-note a { display: inline-block; padding: 12px 2px; margin: -12px 0; }
+.act-desc.animating { overflow: hidden; }
