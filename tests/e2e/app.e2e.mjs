@@ -1924,9 +1924,10 @@ t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an 
     const probe = () => page.evaluate(() => {
         const top = document.getElementById('activitiesList').getBoundingClientRect().top;
         const c = [...document.querySelectorAll('#activitiesList .act-card[data-act-id]')].find(x => x.getBoundingClientRect().top > top + 50);
-        return c && { id: c.dataset.actId, top: Math.round(c.getBoundingClientRect().top) };
+        return c && { id: c.dataset.actId, top: Math.round(c.getBoundingClientRect().top - top) }; // relativ zur Liste (Kopf klappt ein)
     });
     await page.evaluate(() => { const c = document.querySelectorAll('#activitiesList .act-card')[12]; c.scrollIntoView({ block: 'start' }); });
+    await page.waitForTimeout(450); // Kopfbereich klappt ein
     const before = await probe();
     assert.ok(before);
     // Neuaufbau (z. B. nach deutschem Namen oder Bewertung)
@@ -1943,9 +1944,12 @@ t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an 
     assert.deepEqual(await probe(), before);
     // Am Listenende: weitere Aktivitäten kommen dazu und werden nach Entfernung oberhalb einsortiert
     await page.evaluate(() => { const l = document.getElementById('activitiesList'); l.scrollTop = l.scrollHeight; });
+    await page.waitForTimeout(450);
     const atEnd = await probe();
     await page.evaluate(() => {
-        for (let i = 0; i < 5; i++) acts.push({ id: 700 + i, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: `Neu ${i}`, desc: 'Neu.', lat: 35.6801 + i * 0.0001, lng: 139.76, imgTried: Date.now() });
+        // gleiche Stelle wie die erste (nächstgelegene) Karte → werden ganz oben einsortiert
+        const first = acts.find(a => String(a.id) === document.querySelector('#activitiesList .act-card').dataset.actId);
+        for (let i = 0; i < 5; i++) acts.push({ id: 700 + i, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: `Neu ${i}`, desc: 'Neu.', lat: first.lat, lng: first.lng, imgTried: Date.now() });
         renderActs();
     });
     assert.deepEqual(await probe(), atEnd, 'neue Einträge oberhalb verschieben die Ansicht nicht');
@@ -1994,5 +1998,45 @@ t('Sehenswürdigkeiten: Universitäten und Bahnhöfe fliegen raus – außer den
         enrichActs();
     });
     await page.waitForFunction(() => !acts.some(a => a.id === 8), null, { timeout: 10000 });
+    assert.deepEqual(errors, []);
+});
+
+t('Aktivitäten: doppelte Einträge werden zusammengeführt (Favorit und Tagesplan bleiben)', async () => {
+    const seed = FIXTURE();
+    const s = (id, title, extra = {}) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: 'Text.', lat: 35.6852, lng: 139.7528, ...extra });
+    seed.tp_acts = JSON.stringify([
+        s(1, 'Imperial Palace', { wikidata: 'Q1' }), s(2, '皇居', { wikidata: 'Q1', favorite: true }),
+        s(3, 'Senso-ji', { lat: 35.7148, lng: 139.7967, day: '2026-11-20' }), s(4, 'Sensō-ji', { lat: 35.7149, lng: 139.7966, imgUrl: 'https://x/a.jpg' }),
+        s(5, 'Hachiman Shrine', { lat: 35.60, lng: 139.70 }), s(6, 'Hachiman Shrine', { lat: 35.65, lng: 139.70 }),
+        s(7, 'Tokyo Tower', { wikidata: 'Q2' }), s(8, 'Tokyo Skytree', { wikidata: 'Q3' })]);
+    seed.tp_imgfix_v1 = '1';
+    await open(seed);
+    const list = await page.evaluate(() => acts.map(a => ({ id: a.id, fav: !!a.favorite, day: a.day, img: a.imgUrl })).sort((x, y) => x.id - y.id));
+    assert.deepEqual(list.map(a => a.id), [2, 3, 5, 6, 7, 8], 'gleiche Wikidata-ID bzw. gleicher Name am selben Ort → einer; gleichnamige weit auseinander bleiben');
+    const senso = list.find(a => a.id === 3);
+    assert.equal(senso.day, '2026-11-20'); assert.equal(senso.img, 'https://x/a.jpg');
+    assert.equal(list.find(a => a.id === 2).fav, true);
+    assert.deepEqual(errors, []);
+});
+
+t('Aktivitäten: Kopfbereich klappt beim Herunterscrollen ein und beim Hochscrollen wieder aus', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ id: 800 + i, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit',
+        title: `Platz ${i}`, desc: 'Text.', lat: 35.68 + i * 0.002, lng: 139.76, imgTried: Date.now() })));
+    await open(seed);
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => setFilter('Tokio'));
+    const hidden = () => page.evaluate(() => document.getElementById('view-activities').classList.contains('acts-top-hidden'));
+    const scrollTo = y => page.evaluate(v => { document.getElementById('activitiesList').scrollTop = v; }, y);
+    assert.equal(await hidden(), false);
+    await scrollTo(200); await page.waitForTimeout(450); await scrollTo(600); await page.waitForTimeout(450);
+    assert.equal(await hidden(), true);
+    assert.equal(await page.locator('#typeFilters').evaluate(e => e.getBoundingClientRect().height), 0);
+    await scrollTo(450); await page.waitForTimeout(450);
+    assert.equal(await hidden(), false);
+    await scrollTo(900); await page.waitForTimeout(450);
+    assert.equal(await hidden(), true);
+    await page.evaluate(() => setFilter('Tokio'));
+    assert.equal(await hidden(), false, 'Filterwechsel zeigt den Kopf wieder');
     assert.deepEqual(errors, []);
 });

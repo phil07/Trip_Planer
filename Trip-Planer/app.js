@@ -557,6 +557,7 @@ function loadState() {
     const beforeSight = acts.length;
     acts = acts.filter(a => protectedAct(a) || (!notASight(a.desc, { t: a.type }) && !nonSightByName(a)));
     if (acts.length !== beforeSight) migrated = true;
+    if (dedupeActs()) migrated = true;
     // Früher landeten unter „Ausflug“ Parks in der Stadt – die machen Platz für echte Tagesausflüge.
     const beforeTrip = acts.length;
     acts = acts.filter(a => {
@@ -1082,7 +1083,7 @@ function enrichActs() {
             if (changed && !renderT) renderT = setTimeout(() => { renderT = 0; persist(); renderActs(); }, 1500);
             await new Promise(r => setTimeout(r, 300));
         }
-        if (changed) { clearTimeout(renderT); persist(); renderActs(); }
+        if (changed) { clearTimeout(renderT); dedupeActs(); persist(); renderActs(); }
     })().finally(() => { enrichJob = null; });
     return enrichJob;
 }
@@ -1203,6 +1204,55 @@ async function translateManyToGerman(texts) {
 // („管乃屋“ wurde sonst zu „Das Haushalt“).
 const isBusiness = a => a && (a.type === '🍣 Restaurant' || a.type === '🛍️ Shopping');
 const actTitle = a => (a && (isBusiness(a) && !a.manual ? a.title : (a.titleDe || a.title))) || '';
+// ─── Doppelte Aktivitäten zusammenführen ──────────────────────────────────
+// Verschiedene Quellen liefern denselben Ort unter anderem Namen („Nagoya Castle“, „名古屋城“,
+// „Burg Nagoya“). Gleich sind Einträge eines Orts mit derselben Wikidata-ID, mit gleichem Namen
+// in der Nähe oder fast an derselben Stelle mit sich deckendem Namen. Der bessere bleibt;
+// Favorit, Tagesplan, Notizen, Bild und Wikidata des anderen gehen auf ihn über.
+const dupNorm = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)/g, '')
+    .replace(/\b(the|der|die|das)\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+function sameActs(x, y) {
+    if (x.topPlace !== y.topPlace || (x.manual && y.manual)) return false;
+    if (x.wikidata && y.wikidata) return x.wikidata === y.wikidata;
+    const d = x.lat != null && y.lat != null ? distanceKm(x.lat, x.lng, y.lat, y.lng) : null;
+    const names = a => [a.title, a.titleDe].map(dupNorm).filter(n => n.length >= 2);
+    const nx = names(x), ny = names(y);
+    const equal = nx.some(n => ny.includes(n));
+    const maxKm = isBusiness(x) || isBusiness(y) ? 0.15 : 0.4; // gleichnamige Schreine o. Ä. gibt es oft mehrfach
+    if (equal && (d == null || d <= maxKm)) return true;
+    const overlap = nx.some(a => ny.some(b => Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a))));
+    return overlap && d != null && d <= 0.08;
+}
+const actScore = a => (a.manual ? 1e6 : 0) + (a.favorite ? 1e5 : 0) + (a.day ? 1e4 : 0) + ((a.notes || '').trim() ? 1e3 : 0)
+    + (a.wikidata ? 300 : 0) + (a.imgUrl ? 200 : 0) + (a.titleDe ? 50 : 0) + Math.min((a.desc || '').length, 400) / 4;
+function dedupeActs() {
+    const drop = new Set();
+    const byPlace = {};
+    acts.forEach(a => (byPlace[a.topPlace] ||= []).push(a));
+    for (const list of Object.values(byPlace)) {
+        for (let i = 0; i < list.length; i++) {
+            const x = list[i];
+            if (drop.has(x)) continue;
+            for (let j = i + 1; j < list.length; j++) {
+                const y = list[j];
+                if (drop.has(y) || !sameActs(x, y)) continue;
+                const [keep, lose] = actScore(y) > actScore(x) ? [y, x] : [x, y];
+                keep.favorite = keep.favorite || lose.favorite;
+                if (!keep.day && lose.day) { keep.day = lose.day; keep.dayOrder = lose.dayOrder; keep.time = keep.time || lose.time; }
+                if ((lose.notes || '').trim() && !(keep.notes || '').includes(lose.notes.trim())) keep.notes = [keep.notes, lose.notes].filter(n => (n || '').trim()).join('\n');
+                for (const k of ['wikidata', 'imgUrl', 'voyage', 'site', 'hours', 'rating']) if (!keep[k] && lose[k]) keep[k] = lose[k];
+                if (!keep.badges?.length && lose.badges?.length) keep.badges = lose.badges;
+                drop.add(lose);
+                acts.forEach(c => { if (c.tripOf === lose.id) c.tripOf = keep.id; }); // Ideen eines Ausflugs
+                if (lose === x) break;
+            }
+        }
+    }
+    if (!drop.size) return 0;
+    acts = acts.filter(a => !drop.has(a));
+    console.log(`Doppelte Aktivitäten zusammengeführt: ${drop.size}`);
+    return drop.size;
+}
 let titleJob = null, titleRenderT = null;
 // Deutsche Titel kommen aus Wikidata bzw. der deutschen Wikipedia (z. B. „Kumamoto Castle“ →
 // „Burg Kumamoto“). Gibt es dort keinen deutschen Namen, bleibt der Originalname – Maschinen-
@@ -1222,7 +1272,7 @@ function translateActTitles() {
             if (a.titleDe) changed++;
         });
         persist();
-        if (changed) { clearTimeout(titleRenderT); titleRenderT = setTimeout(() => { renderActs(); }, 300); }
+        if (changed) { clearTimeout(titleRenderT); titleRenderT = setTimeout(() => { if (dedupeActs()) persist(); renderActs(); }, 300); }
     })().catch(e => console.warn('Deutsche Titel:', e.message || e)).finally(() => { titleJob = null; });
     return titleJob;
 }
@@ -1686,7 +1736,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
         const scheduleRender = () => {
             if (renderQueued) return;
             renderQueued = true;
-            setTimeout(() => { renderQueued = false; persist(); renderActs(); translateActTitles(); fillMissingDescs(); enrichActs(); }, 700);
+            setTimeout(() => { renderQueued = false; dedupeActs(); persist(); renderActs(); translateActTitles(); fillMissingDescs(); enrichActs(); }, 700);
         };
         // Verarbeitet die Antwort EINER Quelle: dedupliziert, reichert neue Treffer an
         // (Beschreibung/Bild/Rating) und zeigt sie sofort an – unabhängig davon, ob andere
@@ -3871,6 +3921,7 @@ function switchView(id, title, fromPop) {
     const prevIdx = cur ? VIEW_ORDER.indexOf(cur.id) : -1;
     const nextIdx = VIEW_ORDER.indexOf(id);
     haptic();
+    if (id === 'view-activities') window.showActsTop?.();
     document.getElementById('pageTitle').innerText = title || `Stationen (${places.length})`;
     document.querySelectorAll('.view').forEach(v => { v.classList.remove('active', 'nav-forward', 'nav-back'); });
     const next = document.getElementById(id);
@@ -4785,7 +4836,7 @@ function captureActAnchor() {
     const cards = list.querySelectorAll('.act-card[data-act-id]');
     let anchor = null;
     for (const c of cards) { const r = c.getBoundingClientRect(); if (r.top >= viewTop - 1) { anchor = c; break; } if (!anchor && r.bottom > viewTop) anchor = c; }
-    actAnchor = anchor ? { id: anchor.dataset.actId, top: anchor.getBoundingClientRect().top } : null;
+    actAnchor = anchor ? { id: anchor.dataset.actId, top: anchor.getBoundingClientRect().top - viewTop } : null;
 }
 function restoreActAnchor(scrollBefore) {
     const list = document.getElementById('activitiesList'), sc = actScroller();
@@ -4793,9 +4844,10 @@ function restoreActAnchor(scrollBefore) {
     const el = list.querySelector(`.act-card[data-act-id="${CSS.escape(actAnchor.id)}"]`);
     if (!el) return;
     if (scrollBefore != null) sc.scrollTop = scrollBefore; // Neuaufbau: Liste fiel kurz zusammen (scrollTop auf 0)
-    const delta = el.getBoundingClientRect().top - actAnchor.top;
+    const viewTop = actViewTop(sc);
+    const delta = el.getBoundingClientRect().top - viewTop - actAnchor.top;
     if (Math.abs(delta) > 1) sc.scrollTop += delta;
-    actAnchor.top = el.getBoundingClientRect().top;
+    actAnchor.top = el.getBoundingClientRect().top - viewTop;
 }
 const actResizeObs = 'ResizeObserver' in window ? new ResizeObserver(() => restoreActAnchor()) : null;
 function keepScrollAnchor(change) {
@@ -5740,8 +5792,8 @@ async function refreshActivities() {
 
 let actSearch = '', actSearchTimer = null;
 function setActSearch(v) { actSearch = String(v || ''); clearTimeout(actSearchTimer); actSearchTimer = setTimeout(renderActs, 150); }
-function setFilter(c) { currentFilter = c; renderActs(); }
-function setTypeFilter(t) { currentTypeFilter = t; renderActs(); }
+function setFilter(c) { currentFilter = c; window.showActsTop?.(); renderActs(); }
+function setTypeFilter(t) { currentTypeFilter = t; window.showActsTop?.(); renderActs(); }
 function toggleFavorite(id) {
     const activity = acts.find(a => a.id === id);
     if (!activity) return;
@@ -6499,8 +6551,26 @@ function savePlace() {
 function setupActivityInfiniteScroll() {
     const list = document.getElementById('activitiesList');
     let scrollTimer;
+    // Kopfbereich (Suche, Stationen, Arten) beim Herunterscrollen einklappen, beim Hochscrollen zeigen.
+    // Nach jedem Umschalten kurz ruhen: die Liste ändert dabei ihre Höhe und meldet selbst Scrolls.
+    const view = document.getElementById('view-activities');
+    let lastTop = 0, quietUntil = 0;
+    const setTopHidden = hide => {
+        if (view.classList.contains('acts-top-hidden') === hide) return;
+        view.classList.toggle('acts-top-hidden', hide);
+        quietUntil = Date.now() + 350;
+    };
+    window.showActsTop = () => { setTopHidden(false); lastTop = list.scrollTop; };
     list.addEventListener('scroll', () => {
         captureActAnchor();
+        const st = list.scrollTop, dy = st - lastTop;
+        if (Date.now() >= quietUntil) {
+            const atEnd = st + list.clientHeight >= list.scrollHeight - 2;
+            if (st < 40) setTopHidden(false);
+            else if (dy > 8) setTopHidden(true);
+            else if (dy < -8 && !atEnd) setTopHidden(false);
+        }
+        if (Math.abs(dy) > 8 || st < 40) lastTop = st;
         clearTimeout(scrollTimer);
         scrollTimer = setTimeout(() => {
             // Wirklich erst AM Ende der Liste laden (nicht schon vorzeitig kurz davor).
