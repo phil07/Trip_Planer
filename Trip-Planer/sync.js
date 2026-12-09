@@ -152,6 +152,35 @@ function loadNativeLogin() {
     document.head.appendChild(s);
   });
 }
+// Token ohne Nutzer-Aktion besorgen (Hintergrund-Sync). Android: stille Erneuerung über das
+// bereits freigegebene Konto. Browser: Google erlaubt das nur nach einem Tippen → Fehler mit Hinweis.
+class NeedsLogin extends Error {}
+let silentFails = 0;
+async function silentToken() {
+  if (!window.Capacitor?.isNativePlatform?.()) throw new NeedsLogin('Google-Anmeldung abgelaufen – bitte „Jetzt synchronisieren“ antippen');
+  await loadNativeLogin();
+  if (!window.tpNativeLogin.silentToken) throw new NeedsLogin('Anmeldung abgelaufen');
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('stille Anmeldung: keine Antwort')), 25000));
+  try {
+    const token = await Promise.race([window.tpNativeLogin.silentToken(SCOPE, TP_SYNC_CLIENT_ID), timeout]);
+    // Gültigkeit unbekannt (evtl. schon älter) → kurz merken; ein 401 erneuert sowieso.
+    setToken(token, 1800); silentFails = 0;
+    return token;
+  } catch (e) {
+    silentFails++;
+    throw new NeedsLogin('Google-Anmeldung abgelaufen – bitte „Jetzt synchronisieren“ antippen');
+  }
+}
+// interactive: vom Nutzer angestoßen (darf Kontoauswahl/Popup zeigen)
+let interactiveDepth = 0;
+async function obtainToken() {
+  if (window.Capacitor?.isNativePlatform?.()) {
+    try { return await silentToken(); } catch (e) { if (!interactiveDepth) throw e; }
+    return requestToken();
+  }
+  if (!interactiveDepth) return silentToken();
+  return requestToken();
+}
 async function requestToken() {
   if (window.Capacitor?.isNativePlatform?.()) {
     const say = msg => notify(msg, 'ok');
@@ -187,14 +216,14 @@ async function requestToken() {
 // Drive Wrapper
 async function drive(url, opts = {}) {
   let token = getToken();
-  if (!token) token = await requestToken();
+  if (!token) token = await obtainToken();
   const r = await fetch(url, Object.assign({}, opts, {
     headers: Object.assign({ 'Authorization': 'Bearer ' + token }, opts.headers)
   }));
   if (r.status === 401) {
     // Token ungültig
     localStorage.removeItem(TOKEN_KEY);
-    token = await requestToken();
+    token = await obtainToken();
     const r2 = await fetch(url, Object.assign({}, opts, {
       headers: Object.assign({ 'Authorization': 'Bearer ' + token }, opts.headers)
     }));
@@ -310,7 +339,25 @@ async function pushLocal(tripId, fileId, local) {
 }
 
 // Sync der aktiven Reise
-async function syncNow({ interactive = false } = {}) {
+// Läufe nacheinander (manuell + automatisch), sonst könnten zwei gleichzeitig eine Datei anlegen
+let syncChain = Promise.resolve();
+function syncNow(opts = {}) {
+  const run = syncChain.then(() => syncNowLocked(opts));
+  syncChain = run.catch(() => {});
+  return run;
+}
+async function syncNowLocked(opts = {}) {
+  if (opts.interactive) interactiveDepth++;
+  try {
+    const r = await syncNowInner(opts);
+    setMeta({ authExpired: false, lastError: '' });
+    return r;
+  } catch (e) {
+    setMeta(e instanceof NeedsLogin ? { authExpired: true } : { lastError: String(e.message || e).slice(0, 160) });
+    throw e;
+  } finally { if (opts.interactive) interactiveDepth--; }
+}
+async function syncNowInner({ interactive = false } = {}) {
   if (!TP_SYNC_CLIENT_ID) throw new Error('Client-ID nicht gesetzt');
 
   const tripId = activeTripId();
@@ -547,23 +594,51 @@ async function syncDocsNow() {
 function syncStatusText() {
   const meta = getMeta();
   if (!meta.enabled) return 'Sync deaktiviert';
+  if (meta.authExpired) return 'Anmeldung abgelaufen – „Jetzt synchronisieren“ antippen, dann läuft der automatische Abgleich weiter';
   if (!meta.lastSync) return 'Noch nicht synchronisiert';
   return 'Zuletzt: ' + new Date(meta.lastSync).toLocaleString('de-DE') + (meta.docsInfo ? ' · ' + meta.docsInfo : '');
 }
 
-let docsTimer = null;
+let docsTimer = null, changeTimer = null, autoBusy = false, autoStarted = false, lastAuto = 0;
+// Automatischer Abgleich: beim Start, beim Zurückkehren in die App, nach Änderungen, wieder online
+// und alle 90 s. Läuft nie parallel; ohne Netz oder mit abgelaufener Browser-Anmeldung wird still übersprungen.
+async function autoSync(reason) {
+  const m = getMeta();
+  if (!m.enabled || autoBusy || navigator.onLine === false) return;
+  if (document.visibilityState === 'hidden' && reason !== 'change') return;
+  // Browser: Ohne Tippen kann Google kein neues Token geben → erst nach „Jetzt synchronisieren“ weiter
+  if (m.authExpired && !getToken() && !window.Capacitor?.isNativePlatform?.()) return;
+  // Android: nach wiederholt gescheiterter stiller Anmeldung seltener versuchen
+  if (silentFails >= 3 && Date.now() - lastAuto < 10 * 60000) return;
+  autoBusy = true; lastAuto = Date.now();
+  try {
+    await syncNow();
+    const n = await importRemoteTrips();
+    if (n && typeof window.tripsOpenRender === 'function') window.tripsOpenRender();
+    await syncDocs();
+  } catch (e) {
+    console.warn('Auto-Sync (' + reason + '):', e && e.message);
+  } finally {
+    autoBusy = false;
+    try { window.updateSyncUI?.(); } catch (e) {}
+  }
+}
+function startAuto() {
+  if (autoStarted) return;
+  autoStarted = true;
+  setInterval(() => autoSync('interval'), 90000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync('resume'); });
+  window.addEventListener('online', () => autoSync('online'));
+  try { window.Capacitor?.Plugins?.App?.addListener?.('resume', () => autoSync('resume')); } catch (e) {}
+  setTimeout(() => autoSync('start'), 3000);
+}
 // Öffentliche API
 window.TripPlannerSync = {
-  init: async () => {
-    // Sync auf Änderungen planen
-    setInterval(() => {
-      if (getMeta().enabled) syncNow().then(() => importRemoteTrips()).then(n => {
-        if (n && typeof window.tripsOpenRender === 'function') window.tripsOpenRender();
-        return syncDocs();
-      }).catch(() => {});
-    }, 90000);
-  },
+  init: startAuto,
+  // Lokale Änderung: nach kurzer Ruhe automatisch hochladen
+  changed: () => { if (getMeta().enabled) { clearTimeout(changeTimer); changeTimer = setTimeout(() => autoSync('change'), 5000); } },
   connect: async () => {
+    interactiveDepth++;
     try {
       if (!getToken()) await requestToken();
       setMeta({ enabled: true });
@@ -573,9 +648,11 @@ window.TripPlannerSync = {
       syncDocs().catch(() => {});
       notify(n ? 'Mit Google Drive verbunden, ' + n + ' Reise(n) übernommen' : 'Mit Google Drive verbunden', 'ok');
       if (n && typeof window.tripsOpenRender === 'function') window.tripsOpenRender();
+      setMeta({ authExpired: false });
+      startAuto();
     } catch (e) {
       notify('Verbindung fehlgeschlagen: ' + e.message, 'err');
-    }
+    } finally { interactiveDepth--; }
   },
   disconnect: () => {
     setMeta({ enabled: false });
@@ -595,4 +672,7 @@ window.TripPlannerSync = {
   statusText: syncStatusText,
   isEnabled: () => !!getMeta().enabled
 };
+// Automatischen Abgleich starten, sobald die Seite steht (nur wenn Sync verbunden ist)
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => getMeta().enabled && startAuto());
+else if (getMeta().enabled) startAuto();
 })();

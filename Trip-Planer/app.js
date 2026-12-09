@@ -3368,7 +3368,13 @@ function safeSetItem(key, value) {
     // Ein anderes Fenster hat die Reisedaten geändert: dieser (veraltete) Stand
     // darf sie nicht mehr überschreiben – die Seite lädt gleich neu.
     if (otherWindowChanged && EXPORT_KEYS.includes(key)) return true;
-    try { localStorage.setItem(key, value); return true; } catch (e) {
+    try {
+        let changed = false;
+        try { changed = EXPORT_KEYS.includes(key) && localStorage.getItem(key) !== String(value); } catch (e2) { /* EXPORT_KEYS noch nicht initialisiert */ }
+        localStorage.setItem(key, value);
+        if (changed) window.TripPlannerSync?.changed?.(); // Cloud-Abgleich kurz nach der Änderung
+        return true;
+    } catch (e) {
         console.error(`Speichern von ${key} fehlgeschlagen (Storage voll/blockiert?):`, e.name || e);
         if (clearAiCaches()) { try { localStorage.setItem(key, value); return true; } catch (e2) {} }
         if (Date.now() - storageWarnedAt > 30000) {

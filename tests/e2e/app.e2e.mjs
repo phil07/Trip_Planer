@@ -2089,3 +2089,27 @@ t('UX-Regeln: Tagesplan-Häkchen hat 44-px-Trefferfläche, Packliste federt am o
     const v = parseFloat(ty.match(/-?[\d.]+/)[0]);
     assert.ok(v < 0 && v > -19, ty);
 });
+
+t('Cloud: synchronisiert automatisch (Start + nach Änderung), abgelaufene Anmeldung trennt nicht', async () => {
+    const drive = fakeDrive();
+    const seed = Object.assign(FIXTURE(), { tp_sync_meta: JSON.stringify({ enabled: true }),
+        tp_sync_token: JSON.stringify({ token: 't', exp: Date.now() + 3600e3 }) });
+    await open(seed);
+    await page.route(/^https:\/\/www\.googleapis\.com\//, r => drive.handle(r));
+    const tripFile = () => [...drive.files.values()].find(f => f.name === 'trip-planer-sync.json');
+    // Start: ohne Tippen hochgeladen
+    await page.waitForFunction(() => !!JSON.parse(localStorage.getItem('tp_sync_meta')).lastSync, null, { timeout: 8000 });
+    assert.ok(tripFile(), 'Datei beim Start angelegt');
+    // Änderung: kurz danach automatisch hochgeladen
+    await page.evaluate(() => { places[0].hotel = 'Neues Hotel Shinjuku'; persist(); });
+    await page.waitForFunction(() => true, null, { timeout: 100 });
+    for (let i = 0; i < 40 && !/Neues Hotel Shinjuku/.test(tripFile().body.toString()); i++) await page.waitForTimeout(250);
+    assert.match(tripFile().body.toString(), /Neues Hotel Shinjuku/);
+    // Token abgelaufen (Browser): kein Popup, Sync bleibt verbunden, Status sagt, was zu tun ist
+    await page.evaluate(() => localStorage.setItem('tp_sync_token', JSON.stringify({ token: 'alt', exp: Date.now() - 1 })));
+    await page.evaluate(() => TripPlannerSync.syncNow().catch(e => e.message));
+    assert.equal(await page.evaluate(() => TripPlannerSync.isEnabled()), true);
+    assert.match(await page.evaluate(() => TripPlannerSync.statusText()), /Anmeldung abgelaufen/);
+    assert.equal(await page.evaluate(() => !!document.querySelector('script[src*="accounts.google.com"]')), false, 'kein Google-Popup ohne Tippen');
+    assert.deepEqual(errors, []);
+});
