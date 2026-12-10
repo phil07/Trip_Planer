@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const ctx = { window: {}, AbortSignal, console };
+const ctx = { window: {}, AbortSignal, console, setTimeout, clearTimeout };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(new URL('../Trip-Planer/features/actsources.js', import.meta.url), 'utf8'), ctx);
 const S = ctx.window.actSources;
@@ -99,4 +99,27 @@ test('Fotos aus der Umgebung nur, wenn der Dateiname den Ort nennt; keine Flagge
     ctx.fetch = async () => ({ ok: false, json: async () => ({}) });
     const r = await S.imageFor({ title: 'Miyazaki Prefectural Art Museum', lat: 31.917, lng: 131.416 });
     assert.equal(r.url, 'https://x/museum.jpg');
+});
+
+test('Bilder kombiniert: Anfragen mehrerer Karten gebündelt, Wikidata-Treffer wartet nicht auf langsame Quellen', async () => {
+    const asked = [];
+    ctx.fetch = () => new Promise(() => {}); // Overpass hängt
+    ctx.fetchWikiJson = async url => {
+        asked.push(url);
+        const u = decodeURIComponent(url);
+        if (u.includes('geosearch')) return new Promise(() => {}); // Commons in der Nähe hängt
+        if (u.includes('wbgetentities')) {
+            const ids = /ids=([^&]+)/.exec(u)[1].split('|');
+            return { entities: Object.fromEntries(ids.map(id => [id, { claims: { P18: [{ mainsnak: { datavalue: { value: id + ' photo.jpg' } } }] } }])) };
+        }
+        if (u.includes('commons.wikimedia.org') && u.includes('imageinfo')) {
+            const titles = /titles=([^&]+)/.exec(u)[1].split('|');
+            return { query: { pages: titles.map(t => ({ title: t, imageinfo: [{ mime: 'image/jpeg', thumburl: 'https://x/' + t.slice(5) }] })) } };
+        }
+        return {};
+    };
+    const rs = await Promise.all(['Q1', 'Q2', 'Q3'].map(q => S.imageFor({ title: 'Ort ' + q, wikidata: q, lat: 35, lng: 139 })));
+    assert.deepEqual(rs.map(r => r.url), ['https://x/Q1 photo.jpg', 'https://x/Q2 photo.jpg', 'https://x/Q3 photo.jpg']);
+    assert.equal(asked.filter(u => u.includes('wbgetentities')).length, 1, 'eine Sammelanfrage für drei Karten');
+    assert.equal(asked.filter(u => u.includes('imageinfo') && !u.includes('geosearch')).length, 1);
 });

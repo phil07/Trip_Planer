@@ -5111,7 +5111,7 @@ function getActImgObserver() {
 // begrenzt nur, wie viele SICHTBARE Karten gleichzeitig laden (Konkurrenz-Limit), damit
 // nicht z. B. 20 gleichzeitig sichtbare Karten alle parallel Requests feuern.
 let imgQueueRunning = 0;
-const IMG_QUEUE_CONCURRENCY = 6;
+const IMG_QUEUE_CONCURRENCY = 10; // Bildsuchen mehrerer Karten werden gebündelt (actsources.js) – mehr gleichzeitig = größere Bündel
 const IMG_RETRY_MS = 3 * 864e5;
 const imgHighQueue = [];
 function pumpImageQueue() {

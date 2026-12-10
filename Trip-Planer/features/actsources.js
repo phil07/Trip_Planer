@@ -312,37 +312,122 @@
         } catch (e) { return ''; }
     }
     const keyOf = k => { try { return (localStorage.getItem(k) || '').trim(); } catch (e) { return ''; } };
-    async function wikidataImage(qid, hi = false) {
-        if (!qid) return '';
-        const e = (await entities([qid], 'claims', hi).catch(() => ({})))[qid];
-        const f = claimVals(e, 'P18')[0];
-        return typeof f === 'string' && !NOT_PHOTO.test(f) ? filePath(f) : '';
-    }
-    // Freie Bildquellen der Reihe nach; liefert '' wenn keine etwas hat.
-    async function imageFor(a, { business = false } = {}) {
-        let qid = a.wikidata || '';
-        // Namen in fremder Schrift (橘橋) gibt es oft mehrfach im Land: nur mit Ortsabgleich
-        if (!qid && !business && !scriptLangs(a.title).length) qid = await qidFromWikipedia(a.title || '', true).catch(() => '');
-        if (!qid && !business) qid = await qidBySearch(a.title || '', a.lat, a.lng, true).catch(() => '');
-        let local = null;
-        if (!qid && !business) for (const lang of scriptLangs(a.title)) {
-            local = await wikiNear(lang, a.title, a.lat, a.lng, true);
-            if (local) { qid = local.qid; break; }
+    // ── Sammelanfragen ──────────────────────────────────────────────
+    // Viele Karten fragen fast gleichzeitig nach Bildern. Statt pro Karte einzeln zu fragen,
+    // werden Anfragen ~40 ms gesammelt und gebündelt gestellt (Wikimedia erlaubt bis zu 50
+    // Titel/IDs pro Anfrage) – weniger Anfragen, weniger Warten in der Drossel.
+    function batcher(fetchMany, max = 50, wait = 40) {
+        let queue = new Map(), timer = null;
+        async function flush() {
+            timer = null;
+            const batch = queue; queue = new Map();
+            const keys = [...batch.keys()];
+            for (let i = 0; i < keys.length; i += max) {
+                const part = keys.slice(i, i + max);
+                let res = {};
+                try { res = (await fetchMany(part)) || {}; } catch (e) { /* einzeln leer */ }
+                part.forEach(k => batch.get(k).forEach(r => r(res[k] ?? null)));
+            }
         }
-        const found = qid && qid !== a.wikidata ? { qid } : {};
-        if (local?.url) return { url: local.url, src: 'Wikipedia', ...found };
-        const fromWd = await wikidataImage(qid, true);
-        if (fromWd) return { url: fromWd, src: 'Wikidata', ...found };
-        // OpenStreetMap (langsam) und Commons-Fotos am Ort gleichzeitig fragen; OSM-Verweis geht vor
-        const [tags, near] = await Promise.all([
-            business ? osmByName(a.title, a.lat, a.lng)
-                : qid ? overpass(`[out:json][timeout:8];nwr(around:800,${a.lat},${a.lng})["wikidata"="${qid}"];out tags 1;`).then(e => e?.[0]?.tags) : null,
-            !business && a.lat != null ? commonsNear(a.lat, a.lng, [a.title, a.titleDe].filter(Boolean), true) : ''
+        return key => new Promise(r => {
+            if (!key) return r(null);
+            if (!queue.has(key)) queue.set(key, []);
+            queue.get(key).push(r);
+            if (queue.size >= max) { if (timer) clearTimeout(timer); flush(); }
+            else if (!timer) timer = setTimeout(flush, wait);
+        });
+    }
+    // Angefragter Titel → Seite (über „normalized“ und „redirects“ der Antwort)
+    function resolveTitles(q, wanted) {
+        const norm = {}, redir = {};
+        (q?.normalized || []).forEach(x => { norm[x.from] = x.to; });
+        (q?.redirects || []).forEach(x => { redir[x.from] = x.to; });
+        const pages = {};
+        (q?.pages || []).forEach(pg => { if (!pg.missing && !pg.invalid) pages[pg.title] = pg; });
+        const out = {};
+        wanted.forEach(t => { let x = norm[t] || t; x = redir[x] || x; if (pages[x]) out[t] = pages[x]; });
+        return out;
+    }
+    // Wikipedia-Artikel gleichen Namens: Wikidata-ID + Artikelbild, je Sprache gebündelt
+    const wpPageBatch = {};
+    const wpPage = (lang, title) => (wpPageBatch[lang] ??= batcher(async titles => {
+        const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', titles: titles.join('|'), prop: 'pageimages|pageprops',
+            piprop: 'thumbnail', pithumbsize: 960, pilimit: 50, ppprop: 'wikibase_item', redirects: 1 }, true);
+        const pages = resolveTitles(d?.query, titles), out = {};
+        for (const [t, pg] of Object.entries(pages)) {
+            const src = pg.thumbnail?.source || '';
+            out[t] = { qid: pg.pageprops?.wikibase_item || '', url: src && !NOT_PHOTO.test(decodeURIComponent(src.split('/').pop() || '')) ? src : '' };
+        }
+        return out;
+    }))(title);
+    // Wikidata-Bild (P18) für viele IDs auf einmal; nur „claims“ ist groß → höchstens 20 je Anfrage
+    const wdFile = batcher(async ids => {
+        const ents = await entities(ids, 'claims', true);
+        const out = {};
+        for (const id of ids) { const f = claimVals(ents[id], 'P18')[0]; out[id] = typeof f === 'string' && !NOT_PHOTO.test(f) ? f : ''; }
+        return out;
+    }, 20);
+    // Commons-Datei → direktes Vorschaubild (spart den Umweg über Special:FilePath)
+    const commonsThumb = batcher(async files => {
+        const titles = files.map(f => 'File:' + String(f).replace(/^File:/i, ''));
+        const d = await wiki('commons.wikimedia.org', { action: 'query', titles: titles.join('|'), prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 960 }, true);
+        const pages = resolveTitles(d?.query, titles), out = {};
+        files.forEach((f, i) => { const ii = pages[titles[i]]?.imageinfo?.[0]; if (ii && /image\/(jpeg|png|webp)/.test(ii.mime || '')) out[f] = ii.thumburl || ii.url || ''; });
+        return out;
+    });
+    async function wikidataImage(qid) {
+        const f = await wdFile(qid);
+        if (!f) return '';
+        return (await commonsThumb(f)) || filePath(f);
+    }
+    const soft = (p, ms, fallback = null) => Promise.race([Promise.resolve(p).catch(() => fallback), new Promise(r => setTimeout(() => r(fallback), ms))]);
+    // Erstes Ergebnis in Prioritäts-Reihenfolge: alle laufen schon parallel, gewartet wird nur auf die
+    // höher priorisierten – ein Treffer der ersten Quelle ist also sofort da.
+    async function firstInOrder(list) {
+        for (const [src, p] of list) { const url = await Promise.resolve(p).catch(() => ''); if (url) return { url, src }; }
+        return null;
+    }
+
+    // Freie Bildquellen kombiniert: alle unabhängigen Quellen starten gleichzeitig, genau
+    // zugeordnete Treffer gehen vor „in der Nähe“. Liefert url '' wenn keine etwas hat.
+    async function imageFor(a, { business = false } = {}) {
+        const own = scriptLangs(a.title), latin = !own.length;
+        const names = [a.title, a.titleDe].filter(Boolean);
+        // Sofort parallel: Artikel gleichen Namens (de/en, nur lateinische Namen, gebündelt), Artikel in
+        // der Landessprache genau an der Stelle, OSM-Objekt gleichen Namens (Lokale).
+        const wp = !business && latin ? ['de', 'en'].map(l => wpPage(l, a.title || '').catch(() => null)) : [];
+        const localP = !business && !a.wikidata && own.length
+            ? Promise.all(own.map(l => wikiNear(l, a.title, a.lat, a.lng, true))).then(r => r.find(Boolean) || null) : Promise.resolve(null);
+        const osmNameP = business ? osmByName(a.title, a.lat, a.lng).then(osmImage).catch(() => '') : null;
+        // Wikidata-ID: bekannt → Artikel gleichen Namens → Wikidata-Suche mit Ortsabgleich → Artikel vor Ort
+        const qidP = (async () => {
+            if (a.wikidata || business) return a.wikidata || '';
+            // Wikidata-Suche nur, wenn der (gebündelte, schnelle) Artikel-Abgleich nichts ergab
+            const [de, en] = await Promise.all(wp);
+            const fromWp = de?.qid || en?.qid;
+            if (fromWp) return fromWp;
+            return (await qidBySearch(a.title || '', a.lat, a.lng, true).catch(() => '')) || (await localP)?.qid || '';
+        })();
+        const wdP = qidP.then(q => q ? wikidataImage(q) : '').catch(() => '');
+        // Artikelbild nur, wenn der Artikel zur gefundenen Wikidata-ID gehört
+        const wpImgP = Promise.all([qidP, ...wp]).then(([q, de, en]) => [de, en].find(x => x?.url && (!q || x.qid === q))?.url || '');
+        // OSM (Overpass) ist oft langsam und erlaubt nur wenige Anfragen gleichzeitig: bei Lokalen sofort
+        // (dort die genaueste Quelle), sonst erst, wenn Wikidata/Wikipedia kein Bild haben; höchstens 2,5 s.
+        const lazy = fn => ({ then: (ok, err) => fn().then(ok, err) });
+        const osmP = business ? soft(osmNameP, 2500, '')
+            : lazy(() => soft(qidP.then(q => q && a.lat != null ? overpass(`[out:json][timeout:8];nwr(around:800,${a.lat},${a.lng})["wikidata"="${q}"];out tags 1;`).then(e => osmImage(e?.[0]?.tags)) : ''), 2500, ''));
+        const hit = await firstInOrder([
+            ['Wikipedia', localP.then(l => l?.url || '')],
+            ['Wikidata', wdP],
+            ['Wikipedia', wpImgP],
+            ['OpenStreetMap', osmP],
+            // Fotos „in der Nähe“ erst, wenn nichts genau Zugeordnetes da ist: Diese Umkreissuche lässt sich
+            // nicht bündeln und würde sonst die Plätze der Drossel vor den genauen Abfragen belegen.
+            ['Wikimedia Commons', lazy(() => !business && a.lat != null ? commonsNear(a.lat, a.lng, names, true) : Promise.resolve(''))]
         ]);
-        const fromOsm = osmImage(tags);
-        if (fromOsm) return { url: fromOsm, src: 'OpenStreetMap', ...found };
-        if (near) return { url: near, src: 'Wikimedia Commons', ...found };
-        return { url: '', src: '', ...found };
+        const qid = await qidP.catch(() => '');
+        const found = qid && qid !== a.wikidata ? { qid } : {};
+        return hit ? { ...hit, ...found } : { url: '', src: '', ...found };
     }
     async function streetView(a) {
         const url = await mapillary(a.lat, a.lng);
