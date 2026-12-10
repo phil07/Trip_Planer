@@ -3641,6 +3641,23 @@ document.addEventListener('DOMContentLoaded', () => {
 const EXPORT_KEYS = ['tp_places', 'tp_acts', 'tp_plan', 'tp_return_booking', 'tp_budget', 'tp_journal', 'tp_pack',
     'tp_start', 'tp_tripname', 'tp_tripcountry', 'tp_tripcountry_manual', 'tp_return', 'tp_arrival', 'tp_theme', 'tp_fx_ccy',
     'tp_emergency', 'tp_todos'];
+window.TP_EXPORT_KEYS = EXPORT_KEYS; // sync.js übernimmt die Liste (früher eigene Kopie ohne tp_todos)
+// Rettung: Ein Cloud-Abgleich bis v347 hat die ToDos gelöscht (sync.js kannte tp_todos nicht). Die
+// automatische Sicherung vor dem Abgleich enthält sie noch → beim Start zurückholen, wenn die Liste leer ist.
+const todoItems = raw => { try { const v = JSON.parse(raw || 'null'); return Array.isArray(v?.items) ? v.items : []; } catch (e) { return []; } };
+(function rescueTodos() {
+    try {
+        if (todoItems(localStorage.getItem('tp_todos')).length) return;
+        const b = JSON.parse(localStorage.getItem('tp_backup_before_import') || 'null');
+        const raw = b?.data?.tp_todos;
+        if (!todoItems(raw).length) return;
+        // nur, wenn die Sicherung zur selben Reise gehört
+        if (b.data.tp_tripname && localStorage.getItem('tp_tripname') && b.data.tp_tripname !== localStorage.getItem('tp_tripname')) return;
+        localStorage.setItem('tp_todos', raw);
+        window.__todosRescued = todoItems(raw).length;
+        console.log(`🛟 ${window.__todosRescued} ToDos aus der Sicherung vor dem Cloud-Abgleich wiederhergestellt`);
+    } catch (e) {}
+})();
 // Browser-Tab und installierte App teilen sich den Speicher. Ändert das andere
 // Fenster Reisedaten, lädt dieses neu (sofort oder sobald es wieder sichtbar
 // wird), statt die Änderung später mit seinem alten Stand zu überschreiben.
@@ -3793,6 +3810,12 @@ function snapshotTripData() {
 }
 // Legt den bisherigen Stand als Sicherung ab (genau eine; „Import rückgängig" stellt sie wieder her).
 function savePreImportBackup(current, label) {
+    // ToDos aus der vorigen Sicherung behalten, wenn der jetzige Stand keine hat (sonst ginge die
+    // einzige Kopie verloren, wenn mehrere Abgleiche nacheinander laufen).
+    try {
+        const prev = JSON.parse(localStorage.getItem('tp_backup_before_import') || 'null');
+        if (!todoItems(current.tp_todos).length && todoItems(prev?.data?.tp_todos).length) current = { ...current, tp_todos: prev.data.tp_todos };
+    } catch (e) {}
     const json = JSON.stringify({ app: 'trip-planer', version: APP_VERSION, exportedAt: new Date().toISOString(), label, data: current });
     try { localStorage.setItem('tp_backup_before_import', json); return true; } catch (e) {
         clearAiCaches();
@@ -6718,6 +6741,7 @@ document.addEventListener('DOMContentLoaded', () => {
     deriveTripCountryFromPlaces();
     restoreLastView();
     window.__appReveal?.(); // erster Stand gezeichnet → einblenden (siehe index.html)
+    if (window.__todosRescued) setTimeout(() => showToast(`${window.__todosRescued} ToDos wiederhergestellt`, 5000), 900);
     if (isFirstRun) setTimeout(() => { showToast('👋 Willkommen! Leg zuerst deine Reise an.'); openSettings(); }, 400);
     setTimeout(runCrawler, 300);
     setTimeout(pruneObscureSights, 1500);

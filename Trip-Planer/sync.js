@@ -55,11 +55,15 @@ const getToken = () => {
 const setToken = (token, expiresIn) => write(TOKEN_KEY, { token, exp: Date.now() + (expiresIn * 1000) - 5000 });
 
 // Reisedaten-Schlüssel aus app.js – hier dupliziert, damit sync.js standalone ist
-const EXPORT_KEYS = [
+// WICHTIG: muss alle Schlüssel aus app.js enthalten – fehlte einer (wie früher tp_todos), wurde er
+// nie hochgeladen und beim Übernehmen aus der Cloud gelöscht. Deshalb wird die Liste aus app.js
+// übernommen (window.TP_EXPORT_KEYS) und nur ergänzt.
+const EXPORT_KEYS_BASE = [
   'tp_places','tp_acts','tp_plan','tp_return_booking','tp_budget','tp_journal','tp_pack',
   'tp_start','tp_tripname','tp_tripcountry','tp_tripcountry_manual','tp_return','tp_arrival',
-  'tp_theme','tp_fx_ccy','tp_emergency','tp_daily_budget'
+  'tp_theme','tp_fx_ccy','tp_emergency','tp_daily_budget','tp_todos'
 ];
+const exportKeys = () => [...new Set([...EXPORT_KEYS_BASE, ...(window.TP_EXPORT_KEYS || [])])];
 
 // App-Version aus app.js lesen (global)
 const APP_VERSION = window.APP_VERSION || 'unknown';
@@ -75,7 +79,7 @@ function tripIdFromFileName(name) {
 // Payload zusammenbauen (Daten der aktiven Reise)
 function buildPayload() {
   const data = {};
-  EXPORT_KEYS.forEach(k => {
+  exportKeys().forEach(k => {
     const v = localStorage.getItem(k);
     if (v !== null) data[k] = v;
   });
@@ -105,6 +109,9 @@ function applyPayload(payload) {
   const data = validateBackup(payload);
   if (!data) return false;
   const current = snapshotTripData();
+  // Nie lokale Daten verwerfen, die im Cloud-Stand gar nicht vorkommen (z. B. ein Stand von einem
+  // Gerät mit älterer App-Version ohne ToDos): diese Schlüssel bleiben wie sie sind.
+  Object.keys(current).forEach(k => { if (!(k in data)) data[k] = current[k]; });
   // Bisherigen Stand sichern („Letzten Import rückgängig machen“), sofern er Stationen enthält
   let hadPlaces = false;
   try { hadPlaces = (JSON.parse(current.tp_places || '[]') || []).length > 0; } catch (e) {}

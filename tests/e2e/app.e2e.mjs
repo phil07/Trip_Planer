@@ -2162,3 +2162,31 @@ t('Aktivitäten: nur bekannte Sehenswürdigkeiten – kleine Schreine ohne engli
     assert.deepEqual(added, ['Yasaka Shrine']);
     assert.deepEqual(errors, []);
 });
+
+t('Cloud: ToDos werden mit synchronisiert und beim Übernehmen eines Stands ohne ToDos nie gelöscht', async () => {
+    const drive = fakeDrive();
+    const todos = JSON.stringify({ v: 1, items: [{ id: 'x1', t: 'JR Pass abholen', done: false }, { id: 'x2', t: 'Onsen reservieren', done: false }] });
+    await openWithDrive(drive, Object.assign(FIXTURE(), { tp_todos: todos }));
+    assert.equal((await page.evaluate(() => TripPlannerSync.syncNow())).action, 'created');
+    const file = [...drive.files.values()].find(f => f.name === 'trip-planer-sync.json');
+    assert.match(file.body.toString(), /JR Pass abholen/, 'ToDos landen in der Cloud');
+    // Anderes Gerät mit älterer Version lädt einen Stand OHNE ToDos hoch
+    const remote = JSON.parse(file.body.toString());
+    delete remote.data.tp_todos;
+    remote.data.tp_tripname = 'Japan im Winter';
+    file.body = Buffer.from(JSON.stringify(remote)); file.modifiedTime = new Date(Date.now() + 60000).toISOString();
+    await page.evaluate(() => TripPlannerSync.syncNow().catch(() => {}));
+    await page.waitForFunction(() => localStorage.getItem('tp_tripname') === 'Japan im Winter');
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('tp_todos'))).items.length, 2, 'ToDos bleiben erhalten');
+});
+
+t('Rettung: von einem früheren Cloud-Abgleich gelöschte ToDos kommen aus der Sicherung zurück', async () => {
+    const seed = FIXTURE();
+    const todos = JSON.stringify({ v: 1, items: [{ id: 'x1', t: 'JR Pass abholen', done: false }] });
+    seed.tp_backup_before_import = JSON.stringify({ app: 'trip-planer', label: 'Automatische Sicherung vor Cloud-Abgleich', data: { tp_places: seed.tp_places, tp_tripname: seed.tp_tripname, tp_todos: todos } });
+    await open(seed);
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('tp_todos'))).items[0].t, 'JR Pass abholen');
+    await page.evaluate(() => switchView('view-todos', 'ToDos'));
+    await page.locator('#view-todos', { hasText: 'JR Pass abholen' }).waitFor();
+    assert.deepEqual(errors, []);
+});
