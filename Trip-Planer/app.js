@@ -287,10 +287,15 @@ let crawlerDone = false;
 // (erfolglos) eine Anfrage auslösen.
 let googleTextSearchQuotaExhausted = false;
 const actsFill = {}, cityBooted = {}, catsLoading = new Set();
+// Kandidaten aller Quellen je Ort+Kategorie (pro Sitzung): Daraus werden immer die NÄCHSTEN
+// genommen – erstes Laden die nächsten N, „Weitere laden“ die nächsten danach.
+const actsPool = {};
+const POOL_TTL_MS = 30 * 60000;
 // Wird bei appReset erhöht: laufende loadCategory-Läufe verwerfen dann ihre Ergebnisse.
 let actsGen = 0;
 function forgetCity(cityKey) {
     Object.keys(actsFill).forEach(k => { if (k.startsWith(cityKey + '|')) delete actsFill[k]; });
+    Object.keys(actsPool).forEach(k => { if (k.startsWith(cityKey + '|')) delete actsPool[k]; });
     delete cityBooted[cityKey];
 }
 let activityLoadInProgress = false;
@@ -1559,8 +1564,10 @@ async function googlePlacesRestoQuery(lat, lng, radius) {
     if (!googleKey) return [];
     try {
         await loadGoogleMapsPlaces();
-        const { Place } = await google.maps.importLibrary('places');
+        const { Place, SearchNearbyRankPreference } = await google.maps.importLibrary('places');
         const { places: results } = await Place.searchNearby({
+            // Nächste zuerst (nicht „beliebteste“), passend zur Sortierung der Liste
+            ...(SearchNearbyRankPreference?.DISTANCE ? { rankPreference: SearchNearbyRankPreference.DISTANCE } : {}),
             fields: ['displayName', 'location', 'rating', 'userRatingCount', 'formattedAddress', 'photos', 'types'],
             locationRestriction: { center: { lat, lng }, radius },
             includedPrimaryTypes: ['restaurant'],
@@ -1600,7 +1607,7 @@ const MAPBOX_CAT = {
 async function yelpCatQuery(lat, lng, radius, cat) {
     if (!yelpKey) return [];
     try {
-        const url = `https://api.yelp.com/v3/businesses/search?latitude=${lat}&longitude=${lng}&radius=${Math.min(radius, 40000)}&categories=${encodeURIComponent(YELP_CAT[cat.t])}&limit=50`;
+        const url = `https://api.yelp.com/v3/businesses/search?latitude=${lat}&longitude=${lng}&radius=${Math.min(radius, 40000)}&categories=${encodeURIComponent(YELP_CAT[cat.t])}&sort_by=distance&limit=50`;
         const res = await fetchWithTimeout(url, 6000, { headers: { Authorization: `Bearer ${yelpKey}` } });
         if (!res.ok) { console.warn('Yelp:', res.status); return []; }
         const d = await res.json();
@@ -1723,8 +1730,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
         // hinzufügen, weil jeder Aufruf sein eigenes lokales `picks` bei 0 startet – das
         // 5er-Limit galt dann pro Aufruf statt insgesamt pro Ort+Kategorie.
         const existingCount = acts.filter(a => a.topPlace === cityKey && a.type === cat.t).length;
-        const picks = []; // bereits übernommene Treffer dieses Laufs (zum Metadaten-Mergen)
-        const seen = new Set(acts.filter(a => a.topPlace === cityKey).map(a => a.title.trim().toLowerCase()));
+        const seen = new Set(); // in diesem Lauf bereits versuchte Titel (normalisiert)
         // Google-Tageskontingent schonen: pro Kategorie-Ladevorgang nur für die ersten paar
         // neuen Restaurants eine Google-Bewertung nachfragen, nicht für alle gleichzeitig.
         let googleRatingCalls = 0;
@@ -1738,9 +1744,6 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             renderQueued = true;
             setTimeout(() => { renderQueued = false; dedupeActs(); persist(); renderActs(); translateActTitles(); fillMissingDescs(); enrichActs(); }, 700);
         };
-        // Verarbeitet die Antwort EINER Quelle: dedupliziert, reichert neue Treffer an
-        // (Beschreibung/Bild/Rating) und zeigt sie sofort an – unabhängig davon, ob andere
-        // Quellen noch laufen.
         // Locker normalisierter Titel-Vergleich für den Quellen-Abgleich: verschiedene
         // Anbieter liefern oft leicht unterschiedliche Namen für denselben Ort (z. B.
         // "Ichiran" vs. "Ichiran Ramen Shibuya") – exakte Gleichheit würde die meisten
@@ -1752,9 +1755,16 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             if (a.length < 4 || b.length < 4) return false;
             return a.includes(b) || b.includes(a);
         };
-        async function handleList(list) {
+        // Bezugspunkt wie bei der Anzeige-Sortierung: eigener Standort vor Ort, sonst Hotel, sonst Stationsmitte.
+        const origin = actOrigin(cityKey) || root;
+        const distO = p => distanceKm(origin.lat, origin.lng, p.lat, p.lng);
+        const poolKey = fid;
+        const pool = actsPool[poolKey] && Date.now() - actsPool[poolKey].at < POOL_TTL_MS ? actsPool[poolKey] : (actsPool[poolKey] = { at: 0, items: [] });
+        const inActs = p => acts.some(a => a.topPlace === cityKey && (a.title === p.title || normTitle(a.title) === normTitle(p.title)));
+        // Antwort EINER Quelle in den Kandidaten-Pool übernehmen (dedupliziert, Metadaten zusammengeführt).
+        // Ausgewählt wird erst danach – nach Entfernung, nicht nach Antwort-Reihenfolge der Quellen.
+        function addToPool(list) {
             if (stale()) return;
-            const fresh = [];
             for (const p of list) {
                 if (!p.title || p.lat == null) continue;
                 if (root.lat != null) {
@@ -1762,13 +1772,8 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                     if (km > actMaxKm(cat.t) || (cat.t === TRIP_TYPE && km < TRIP_MIN_KM)) continue;
                 }
                 const k = normTitle(p.title);
-                const dupe = picks.find(q => titlesMatch(normTitle(q.title), k));
+                const dupe = pool.items.find(q => titlesMatch(normTitle(q.title), k));
                 if (dupe) {
-                    // Metadaten einer später eintreffenden Quelle an bereits vorhandenen
-                    // Treffer anhängen (statt Doppel-Eintrag) – z. B. Google-Foto an einen
-                    // Treffer, den Overpass zuerst gefunden hat. WICHTIG: das darf NICHT am
-                    // Cap-Check unten hängen, sonst werden genau die Merges übersprungen, die
-                    // eine spätere (Bilder/Rating-)Quelle noch nachliefern könnte.
                     const hadPhoto = !!dupe.photoUrl, hadRating = !!(dupe.googleRating || dupe.yelpRating);
                     dupe.googleRating = dupe.googleRating || p.googleRating;
                     dupe.yelpRating = dupe.yelpRating || p.yelpRating;
@@ -1778,12 +1783,11 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                     dupe.address = dupe.address || p.address;
                     dupe.wikidata = dupe.wikidata || p.wikidata;
                     dupe.openingHours = dupe.openingHours || p.openingHours;
+                    dupe.voyage = dupe.voyage || p.voyage;
+                    dupe.rate = Math.max(dupe.rate || 0, p.rate || 0) || undefined;
                     if (!dupe.categories?.length && p.categories?.length) dupe.categories = p.categories;
-                    // Falls für diesen Treffer bereits ein Karten-Eintrag existiert (Details
-                    // wurden schon geladen, BEVOR diese Zusatzquelle antwortete), Foto/
-                    // Bewertung dort nachträglich ergänzen statt sie verwaist im lokalen
-                    // `dupe`-Objekt liegen zu lassen.
-                    const existingAct = acts.find(a => a.topPlace === cityKey && a.type === cat.t && a.title === dupe.title);
+                    // Schon als Karte angezeigt: Foto/Bewertung dort nachträglich ergänzen.
+                    const existingAct = dupe.taken && acts.find(a => a.topPlace === cityKey && a.type === cat.t && a.title === dupe.title);
                     if (existingAct) {
                         if (!existingAct.imgUrl && !hadPhoto && dupe.photoUrl) existingAct.imgUrl = dupe.photoUrl;
                         if (!existingAct.rating && !hadRating && (dupe.googleRating || dupe.yelpRating)) existingAct.rating = dupe.googleRating || dupe.yelpRating;
@@ -1792,91 +1796,84 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                     }
                     continue;
                 }
-                if (seen.has(k)) continue;
-                // Universität, Schule, Bahnhof … nur, wenn Wikivoyage sie als Sehenswürdigkeit führt
-                // oder OpenTripMap sie als bekannt einstuft; Denkmalschutz prüft die Anreicherung.
-                if (cat.t === '🏯 Sehenswürdigkeit' && !p.voyage && !(p.rate >= 3) && NOT_SIGHT_TITLE_RE.test(p.title)) continue;
-                if (existingCount + picks.length >= cap) {
-                    // Cap erreicht: Overpass/OTM/etc. antworten meist zuerst und belegen das
-                    // Kontingent mit Treffern OHNE Foto/Bewertung, bevor Google/Yelp fertig
-                    // sind. Ein neuer Restaurant-Treffer MIT echtem Foto/Bewertung darf daher
-                    // trotzdem noch rein, indem er einen "leeren" bereits gewählten Treffer
-                    // ersetzt – sonst kämen Fotos/Bewertungen faktisch nie an.
-                    if (!isResto || !(p.photoUrl || p.googleRating || p.yelpRating)) continue;
-                    const weakIdx = picks.findIndex(q => !q.photoUrl && !q.googleRating && !q.yelpRating);
-                    if (weakIdx < 0) continue;
-                    const removed = picks[weakIdx];
-                    picks[weakIdx] = p;
-                    seen.delete(normTitle(removed.title));
-                    const idx = acts.findIndex(a => a.topPlace === cityKey && a.type === cat.t && a.title === removed.title);
-                    if (idx >= 0) acts.splice(idx, 1);
-                    seen.add(k); fresh.push(p);
-                    continue;
-                }
-                seen.add(k); picks.push(p); fresh.push(p);
+                pool.items.push(Object.assign({}, p));
             }
-            if (!fresh.length) return;
-            await mapPool(fresh, 8, async p => {
-                const det = await fetchPOIDetails(p, cityKey, cat);
-                if (det.skip) {
-                    // Kein Sehenswürdigkeits-Treffer: Platz wieder freigeben, spätere Quellen füllen ihn.
-                    const at = picks.indexOf(p); if (at >= 0) picks.splice(at, 1);
-                    console.log(`  · übersprungen (kein Ausflugsziel): ${p.title}`);
-                    return;
-                }
-                const allowGoogle = googleRatingCalls < GOOGLE_RATING_CAP;
-                if (allowGoogle) googleRatingCalls++;
-                const rating = await fetchRating(p, det, cat, allowGoogle);
-                if (stale() || acts.some(a => a.topPlace === cityKey && a.title === p.title)) return;
-                acts.push({ id: Date.now() + Math.random(), topPlace: cityKey, type: cat.t, title: p.title, desc: det.desc, imgUrl: det.imgUrl, lat: p.lat, lng: p.lng, rating,
-                    ...(det.otmDetail?.wikidata || p.wikidata ? { wikidata: det.otmDetail?.wikidata || p.wikidata } : {}),
-                    ...(p.voyage ? { voyage: p.voyage } : {}),
-                    hours: window.openingHours?.fromOsm(p.openingHours) || null });
-                added++;
-                // Damit sich zu lange/kurze Beschreibungen direkt im Logs-Tab überprüfen lassen
-                // (kein DevTools-Zugriff auf dem Handy) – Satzanzahl + Zeichenlänge + Text.
-                console.log(`📝 ${p.title} (${cityKey}, ${cat.t}): ${splitSentences(det.desc || '').length} Sätze, ${(det.desc || '').length} Zeichen — "${det.desc}"`);
-            });
-            if (!stale()) scheduleRender();
         }
+        // Einen Kandidaten als Karte anlegen. false = nicht passend (z. B. kein Ausflugsziel).
+        async function addOne(p) {
+            // Universität, Schule, Bahnhof … nur, wenn Wikivoyage sie als Sehenswürdigkeit führt
+            // oder OpenTripMap sie als bekannt einstuft; Denkmalschutz prüft die Anreicherung.
+            if (cat.t === '🏯 Sehenswürdigkeit' && !p.voyage && !(p.rate >= 3) && NOT_SIGHT_TITLE_RE.test(p.title)) return false;
+            const det = await fetchPOIDetails(p, cityKey, cat);
+            if (det.skip) { console.log(`  · übersprungen (kein Ausflugsziel): ${p.title}`); return false; }
+            const allowGoogle = googleRatingCalls < GOOGLE_RATING_CAP;
+            if (allowGoogle) googleRatingCalls++;
+            const rating = await fetchRating(p, det, cat, allowGoogle);
+            if (stale() || inActs(p)) return false;
+            acts.push({ id: Date.now() + Math.random(), topPlace: cityKey, type: cat.t, title: p.title, desc: det.desc, imgUrl: det.imgUrl, lat: p.lat, lng: p.lng, rating,
+                ...(det.otmDetail?.wikidata || p.wikidata ? { wikidata: det.otmDetail?.wikidata || p.wikidata } : {}),
+                ...(p.voyage ? { voyage: p.voyage } : {}),
+                hours: window.openingHours?.fromOsm(p.openingHours) || null });
+            added++;
+            console.log(`📝 ${p.title} (${cityKey}, ${cat.t}): ${splitSentences(det.desc || '').length} Sätze, ${(det.desc || '').length} Zeichen — "${det.desc}"`);
+            return true;
+        }
+        // Die n nächsten noch nicht angezeigten Kandidaten übernehmen; Ausfälle werden mit den
+        // nächstnäheren aufgefüllt. maxKm begrenzt (für Nachzügler-Quellen) auf „näher als bisher Gezeigtes“.
+        let shownMaxKm = 0;
+        async function takeNearest(n, maxKm = Infinity) {
+            let got = 0;
+            while (got < n && !stale()) {
+                const avail = pool.items.filter(p => !p.taken && !seen.has(normTitle(p.title)) && !inActs(p) && distO(p) <= maxKm)
+                    .sort((a, b) => distO(a) - distO(b));
+                if (!avail.length) break;
+                const batch = avail.slice(0, n - got);
+                batch.forEach(p => { p.taken = true; seen.add(normTitle(p.title)); });
+                const ok = await mapPool(batch, 8, addOne);
+                batch.forEach((p, i) => { if (ok[i]) shownMaxKm = Math.max(shownMaxKm, distO(p)); });
+                got += ok.filter(Boolean).length;
+            }
+            if (got) scheduleRender();
+            return got;
+        }
+        const need = Math.max(0, cap - existingCount);
         try {
-            // Alle Quellen SOFORT parallel starten (nicht mehr primär/fallback gestaffelt) –
-            // jede hängt ihre eigene Verarbeitung per .then an, läuft also unabhängig von
-            // den anderen durch, sobald sie fertig ist.
+            if (!need) return 0;
+            // Pool dieser Sitzung noch frisch → nur die nächsten daraus nehmen, kein erneutes Abfragen
+            // (dieselbe Abfrage liefert ohnehin dieselben Orte).
+            if (pool.at && pool.items.some(p => !p.taken)) {
+                await takeNearest(need);
+                return added;
+            }
+            pool.at = Date.now();
+            // Alle Quellen parallel, um den Bezugspunkt (Hotel/Standort) herum.
+            const q = origin.lat != null ? origin : root;
             const sources = cat.t === TRIP_TYPE ? [
                 ['Tagesausflüge', window.actSources ? window.actSources.dayTrips(cityKey, root.lat, root.lng, tripCountry) : Promise.resolve([])]
             ] : [
-                ['OpenTripMap', otmCatQuery(root.lat, root.lng, 10000, cat)],
+                ['OpenTripMap', otmCatQuery(q.lat, q.lng, 10000, cat)],
                 ...(cat.t === '🏯 Sehenswürdigkeit' && window.actSources ? [['Wikivoyage', window.actSources.citySights(cityKey, root.lat, root.lng, ACT_MAX_KM)]] : []),
-                ['Wikipedia(en)', wikiCatQuery('en', root.lat, root.lng, cat)],
-                ['Wikipedia(de)', wikiCatQuery('de', root.lat, root.lng, cat)],
-                // Yelp/Mapbox/Geoapify decken jetzt ALLE Kategorien ab (nicht mehr
-                // nur Restaurants) – jede Quelle hat ihr eigenes Kategorie-Mapping (siehe oben).
-                ['Yelp', yelpCatQuery(root.lat, root.lng, 10000, cat)],
-                ['Mapbox', mapboxCatQuery(root.lat, root.lng, 10000, cat)],
-                ['Geoapify', geoapifyCatQuery(root.lat, root.lng, 10000, cat)]
+                ['Wikipedia(en)', wikiCatQuery('en', q.lat, q.lng, cat)],
+                ['Wikipedia(de)', wikiCatQuery('de', q.lat, q.lng, cat)],
+                ['Yelp', yelpCatQuery(q.lat, q.lng, 10000, cat)],
+                ['Mapbox', mapboxCatQuery(q.lat, q.lng, 10000, cat)],
+                ['Geoapify', geoapifyCatQuery(q.lat, q.lng, 10000, cat)]
             ];
-            if (isResto) {
-                sources.push(['Google Places', googlePlacesRestoQuery(root.lat, root.lng, 10000)]);
-            }
-            // Wer zuerst antwortet, belegt das Kontingent. Bei allem außer Restaurants sollen das die
-            // bekannten Orte sein: OpenTripMap (nach Bekanntheit sortiert) und Wikipedia (nur Orte mit
-            // eigenem Artikel) kommen zuerst dran, die übrigen Quellen erst danach (höchstens 4 s später).
-            const FIRST = ['OpenTripMap', 'Wikivoyage', 'Wikipedia(en)', 'Wikipedia(de)', 'Tagesausflüge'];
-            const firstDone = isResto ? Promise.resolve() : Promise.race([
-                Promise.allSettled(sources.filter(([n]) => FIRST.includes(n)).map(([, p]) => p)),
-                new Promise(r => setTimeout(r, 4000))]);
+            if (isResto) sources.push(['Google Places', googlePlacesRestoQuery(q.lat, q.lng, 10000)]);
+            let late = false;
             const running = sources.map(([name, p]) =>
                 p.then(async list => {
-                    if (!FIRST.includes(name)) await firstDone;
                     console.log(`  · ${name}: ${cityKey} · ${cat.t} → ${list.length} Treffer`);
-                    return handleList(list);
+                    addToPool(list);
+                    // Nachzügler nach der Auswahl: was näher liegt als das bisher Gezeigte, kommt sofort
+                    // dazu – sonst tauchte ein naher Ort erst beim nächsten Nachladen auf.
+                    if (late && shownMaxKm) await takeNearest(Infinity, shownMaxKm);
                 }).catch(e => console.warn(name + ' fehlgeschlagen:', cityKey, cat.t, e.message || e))
             );
-            // Höchstens 5s auf die Quellen warten – wer bis dahin nicht da ist, läuft im
-            // Hintergrund weiter (running-Promises sind nicht abgebrochen) und ergänzt die
-            // Liste per scheduleRender(), sobald er doch noch fertig wird.
+            // Auf alle Quellen warten (höchstens LOAD_DEADLINE_MS), DANN die nächsten auswählen.
             await Promise.race([Promise.all(running), new Promise(r => setTimeout(r, LOAD_DEADLINE_MS))]);
+            await takeNearest(need);
+            late = true;
             // Keine erfundenen Platzhalter mehr: findet keine Quelle etwas, bleibt die Kategorie leer.
         } catch (e) {
             console.error('loadCategory fehlgeschlagen:', cityKey, cat.t, e);
@@ -3494,7 +3491,7 @@ function appReset() {
     if (geoapifyKey) localStorage.setItem('tp_geoapify_key', geoapifyKey);
     places = JSON.parse(JSON.stringify(INITIAL_PLACES));
     acts = []; planPoints = []; startDate = defaultStartDate(); crawlerDone = false; returnTransport = ''; arrivalTransport = ''; returnBooking = null;
-    actsGen++; catsLoading.clear();
+    actsGen++; catsLoading.clear(); Object.keys(actsPool).forEach(k => delete actsPool[k]);
     Object.keys(actsFill).forEach(k => delete actsFill[k]);
     Object.keys(cityBooted).forEach(k => delete cityBooted[k]);
     tripName = ""; tripCountryManual = false; applyTripCountry("", false);
@@ -3830,7 +3827,7 @@ function clearTripForCountryChange(newCountry) {
     }
     updateUndoImportBtn();
     places = []; acts = []; planPoints = []; returnTransport = ''; arrivalTransport = ''; returnBooking = null;
-    crawlerDone = false; actsGen++; catsLoading.clear();
+    crawlerDone = false; actsGen++; catsLoading.clear(); Object.keys(actsPool).forEach(k => delete actsPool[k]);
     Object.keys(actsFill).forEach(k => delete actsFill[k]);
     Object.keys(cityBooted).forEach(k => delete cityBooted[k]);
     try { localStorage.removeItem('tp_crawled'); sessionStorage.removeItem('tp_crawled_session'); } catch (e) {}
@@ -5825,7 +5822,7 @@ async function refreshActivities() {
     // eingeplante Aktivitäten bleiben unangetastet.
     const typeOk = a => currentTypeFilter === 'Alle' || a.type === currentTypeFilter;
     const cset = new Set(cities);
-    actsGen++; catsLoading.clear();
+    actsGen++; catsLoading.clear(); Object.keys(actsPool).forEach(k => delete actsPool[k]);
     Object.keys(actsFill).forEach(k => delete actsFill[k]);
     cities.forEach(c => { delete cityBooted[c]; });
     acts = acts.filter(a => !(cset.has(a.topPlace) && typeOk(a) && !a.manual && !a.favorite && !a.day));
@@ -6409,7 +6406,7 @@ function pruneFarActs(cities) {
 function refreshFarActs(cities) {
     const touched = pruneFarActs(cities);
     if (!touched.length) return;
-    actsGen++; catsLoading.clear();
+    actsGen++; catsLoading.clear(); Object.keys(actsPool).forEach(k => delete actsPool[k]);
     Object.keys(actsFill).forEach(k => delete actsFill[k]);
     touched.forEach(c => { delete cityBooted[c]; });
     console.log('Aktivitäten außerhalb des Orts entfernt, lade neu:', touched.join(', '));

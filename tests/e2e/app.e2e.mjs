@@ -1485,20 +1485,29 @@ t('Etappe: Entfernung und Dauer immer zuerst; mit Abfahrt und Ankunft echte Daue
     assert.deepEqual(errors, []);
 });
 
-t('Aktivitäten: bekannte Orte zuerst – OpenTripMap nach Bekanntheit, schnelle Fremdquellen warten', async () => {
+t('Aktivitäten: die nächsten zuerst – egal welche Quelle schneller antwortet; Nachladen bringt nur weiter entfernte', async () => {
     await open();
     const cors = { 'access-control-allow-origin': '*' };
+    // Schnelle Quelle mit WEITER entfernten Orten …
     await page.route(/api\.geoapify\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ features:
-        ['Some Gallery', 'Random Statue', 'Small Museum'].map((n, i) => ({ properties: { name: n, categories: ['tourism.sights'] }, geometry: { coordinates: [135.7681, 35.0116 + i * 0.001] } })) }) }));
+        [['Far Gallery', 35.04, 135.78], ['Farther Temple', 35.05, 135.79], ['Farthest Shrine', 35.06, 135.80]]
+            .map(([n, lat, lng]) => ({ properties: { name: n, categories: ['tourism.sights'] }, geometry: { coordinates: [lng, lat] } })) }) }));
+    // … langsame Quelle mit den NÄCHSTEN (Hotel Kyoto: 35.0094, 135.76)
     await page.route(/api\.opentripmap\.com\/0\.1\/en\/places\/radius/, async r => { await new Promise(x => setTimeout(x, 800)); r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify([
-        { name: 'Guide Map', kinds: 'historic,interesting_places', rate: 2, xid: 'a', point: { lat: 35.012, lon: 135.768 } },
+        { name: 'Nijo Castle', kinds: 'historic,castles', rate: 7, xid: 'a', point: { lat: 35.0142, lon: 135.7481 } },
         { name: 'Kyoto Imperial Palace', kinds: 'historic,castles', rate: 7, xid: 'b', point: { lat: 35.025, lon: 135.762 } }]) }); });
-    const titles = await page.evaluate(async () => {
+    const first = await page.evaluate(async () => {
         acts = acts.filter(a => a.topPlace !== 'Kyoto');
         await loadCategory('Kyoto', CATS[0], true, 2);
         return acts.filter(a => a.topPlace === 'Kyoto').map(a => a.title);
     });
-    assert.deepEqual(titles.sort(), ['Guide Map', 'Kyoto Imperial Palace']);
+    assert.deepEqual(first.sort(), ['Kyoto Imperial Palace', 'Nijo Castle']);
+    // „Weitere laden“: die nächstnäheren aus derselben Abfrage, nichts Näheres taucht später auf
+    const second = await page.evaluate(async () => {
+        await loadCategory('Kyoto', CATS[0], true, 4);
+        return acts.filter(a => a.topPlace === 'Kyoto').map(a => a.title);
+    });
+    assert.deepEqual(second.slice(2).sort(), ['Far Gallery', 'Farther Temple']);
 });
 
 t('Aktivitäten: Stadtteile, Schulen, Bahnhöfe sind keine Sehenswürdigkeiten; Karte mit Route-Knopf und kurzer Kopfzeile', async () => {
