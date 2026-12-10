@@ -185,7 +185,8 @@
         if (!cur) return;
         const q = (cur.lat != null && cur.lng != null && Number.isFinite(+cur.lat) && Number.isFinite(+cur.lng) && (cur.lat || cur.lng))
             ? `${+cur.lat},${+cur.lng}` : (cur.obj.taxiAddr || `${cur.src} ${tripCountry || ''}`.trim());
-        window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank', 'noopener');
+        const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+        if (typeof openMapsLink === 'function') openMapsLink(url); else window.open(url, '_blank', 'noopener');
     }
 
     function open(kind, id) {
@@ -217,10 +218,34 @@
         container.appendChild(b);
     }
 
+    // Taxi-Karten offline bereit machen: solange Netz da ist, die Adressen aller Unterkünfte (und den
+    // Satz „Bitte bringen Sie mich …“) vorab übersetzen. Sonst stünde im Funkloch nur der lateinische
+    // Hotelname auf der Karte, den der Fahrer nicht lesen kann.
+    let lastPrefetch = 0;
+    async function prefetch() {
+        if (navigator.onLine === false || Date.now() - lastPrefetch < 10 * 60000) return;
+        if (typeof places === 'undefined' || !Array.isArray(places)) return;
+        lastPrefetch = Date.now();
+        const lang = targetLang();
+        if (lang !== 'ja') await translateTo(lang, PHRASE_DE);
+        for (const p of places) {
+            if (!p || !p.hotel || p.taxiAddr) continue;
+            const src = `${p.hotel}, ${clean(p.name)}`;
+            if (cachedTranslation(lang, src)) continue;
+            await translateTo(lang, src);
+            await new Promise(r => setTimeout(r, 300)); // freundlich zum Übersetzungsdienst
+        }
+    }
+    setTimeout(prefetch, 6000);
+    window.addEventListener('online', () => { lastPrefetch = 0; prefetch(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') prefetch(); });
+
     window.taxiCard = {
         openPlace: id => open('place', id),
         openAct: id => open('act', id),
         homeHook,
+        prefetch: () => { lastPrefetch = 0; return prefetch(); },
+        ready: p => !!(p && p.hotel && (p.taxiAddr || cachedTranslation(targetLang(), `${p.hotel}, ${clean(p.name)}`))),
     };
     // app.js rendert die Startseite schon vor dem Laden dieses Skripts – einmal nachziehen.
     homeHook(document.getElementById('homeNext'));

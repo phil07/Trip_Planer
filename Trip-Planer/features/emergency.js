@@ -229,6 +229,24 @@
                     <span class="em-call-title">${ico(h.icon, h.fb)} ${esc(h.title)}</span>
                 </a>`).join('')}
             </div>
+            <!-- Persönlicher Ausweis direkt nach den Notrufen (früher ganz unten, nach ~2000 px) -->
+            <div class="em-card">
+                <div class="em-card-head">
+                    <div class="home-card-title">Mein Notfall-Ausweis</div>
+                    <button type="button" class="em-edit-btn" id="emEditBtn">${ico('pencil-simple', '✏️')} Bearbeiten</button>
+                </div>
+                ${hasPersonal ? `
+                <dl class="em-dl">
+                    ${FIELDS.filter(([k]) => d[k]).map(([k, label, , type]) => {
+                        const href = type === 'tel' ? telHref(d[k]) : '';
+                        const val = href ? `<a href="${esc(href)}">${esc(d[k])}</a>` : esc(d[k]);
+                        return `<div class="em-dl-row"><dt>${esc(label)}</dt><dd>${val}</dd></div>`;
+                    }).join('')}
+                </dl>
+                <button type="button" class="btn" id="emShowCard">${ico('identification-card', '🪪')} Ausweis groß zeigen${c.ja ? ' (日本語)' : ''}</button>` : `
+                <div class="em-empty">Noch leer. Trage Blutgruppe, Allergien, Medikamente, Versicherung und einen Notfallkontakt ein – alles bleibt nur auf diesem Gerät (und in deinem Backup).</div>
+                <button type="button" class="btn" id="emEditBtn2">Jetzt ausfüllen</button>`}
+            </div>
             <div class="em-card">
                 <div class="home-card-title">Wichtige Nummern</div>
                 ${hotlines.filter(h => !h.urgent).map(h => `
@@ -252,23 +270,6 @@
                     <span class="em-phrase-jp" lang="${esc(c.lang)}">${c.ja ? '私は〇〇アレルギーがあります。' : esc(allergyFor(null)[0])}</span>
                     <span class="em-phrase-de">Ich habe eine Allergie gegen … (Auslöser wählbar)</span>
                 </button>
-            </div>
-            <div class="em-card">
-                <div class="em-card-head">
-                    <div class="home-card-title">Mein Notfall-Ausweis</div>
-                    <button type="button" class="em-edit-btn" id="emEditBtn">${ico('pencil-simple', '✏️')} Bearbeiten</button>
-                </div>
-                ${hasPersonal ? `
-                <dl class="em-dl">
-                    ${FIELDS.filter(([k]) => d[k]).map(([k, label, , type]) => {
-                        const href = type === 'tel' ? telHref(d[k]) : '';
-                        const val = href ? `<a href="${esc(href)}">${esc(d[k])}</a>` : esc(d[k]);
-                        return `<div class="em-dl-row"><dt>${esc(label)}</dt><dd>${val}</dd></div>`;
-                    }).join('')}
-                </dl>
-                <button type="button" class="btn" id="emShowCard">${ico('identification-card', '🪪')} Ausweis groß zeigen${c.ja ? ' (日本語)' : ''}</button>` : `
-                <div class="em-empty">Noch leer. Trage Blutgruppe, Allergien, Medikamente, Versicherung und einen Notfallkontakt ein – alles bleibt nur auf diesem Gerät (und in deinem Backup).</div>
-                <button type="button" class="btn" id="emEditBtn2">Jetzt ausfüllen</button>`}
             </div>
             <div class="em-foot">Alle Infos funktionieren offline${c.ja || tr ? '' : ' (Sätze nach der ersten Übersetzung)'}. Angaben ohne Gewähr – im Zweifel ${c.ja ? '110 oder 119' : esc(firstNum)} wählen.</div>`;
         cont.querySelectorAll('.em-phrase').forEach(b => b.addEventListener('click', () => {

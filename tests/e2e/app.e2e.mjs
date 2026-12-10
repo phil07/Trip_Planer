@@ -1381,6 +1381,7 @@ t('Mietwagen-Bestätigung: Prüfdialog mit Mietwagen-Feldern, Notiz zur Rückgab
 t('Bild-KI: nur wenn eingeschaltet, springt ein wenn Text nichts findet, Herkunft im Prüfdialog', async () => {
     await open();
     await go('view-settings', 'Einstellungen');
+    await page.evaluate(() => { document.getElementById('set-advanced').open = true; });
     const cb = page.locator('#vision-ai-on');
     assert.equal(await cb.isChecked(), false, 'standardmäßig aus');
     let calls = 0;
@@ -1812,6 +1813,7 @@ t('Einstellungen: eigene Schlüssel testen – gültig, ungültig, API nicht akt
     await page.route(/graph\.mapillary\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ data: [{ id: '1' }] }) }));
     await go('view-settings', 'Einstellungen');
     const result = id => page.locator(`#${id}-result`);
+    await page.evaluate(() => { document.getElementById('set-advanced').open = true; });
     await page.fill('#key-google', 'GOOD');
     await page.locator('#key-google').locator('xpath=..').locator('.key-test').click();
     await page.waitForFunction(() => /Funktioniert/.test(document.getElementById('key-google-result').textContent));
@@ -2221,4 +2223,67 @@ t('Aktivitäten: japanischer Schrein über die japanische Wikipedia erkannt, Ere
     assert.equal(titles.includes('Miyazaki Jingū'), true, JSON.stringify(titles));
     assert.equal(titles.filter(t => /^Eda/.test(t)).length, 1, 'Eda-jinja = Eda Shrine nur einmal');
     assert.equal(titles.some(t => /Battle|Station|記念碑|宮崎神宮/.test(t)), false, JSON.stringify(titles));
+});
+
+t('Stufe 1: Erststart ohne zweiten Reise-Knopf, Erinnerungen als Karte statt ungefragter Abfrage', async () => {
+    await open({ tp_onboarded: '1' });
+    await page.evaluate(() => openSettings());
+    assert.equal(await page.locator('#btnNewTrip').isHidden(), true, 'kein „Neue Reise“ beim ersten Einrichten');
+    assert.equal((await page.locator('#s-save').innerText()).trim(), 'Reise anlegen');
+    assert.match(await page.locator('#s-trust').innerText(), /Kein Konto nötig/);
+    await page.keyboard.press('Escape');
+    await ctx.close();
+    // Mit Station: Karte „Erinnerungen einschalten?“ (Browser fragt erst nach Tipp darauf)
+    await open();
+    await page.evaluate(() => { Object.defineProperty(Notification, 'permission', { get: () => 'default' }); renderHome(); });
+    await page.locator('#homeNotifyAsk').waitFor();
+    await page.click('#homeNotifyAsk [data-a="no"]');
+    assert.equal(await page.locator('#homeNotifyAsk').count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('tp_notify_asked')), '1');
+});
+
+t('Stufe 1: Ausgabe schnell erfassen – Betrag zuerst, Kategorie „Essen“, Ort = aktuelle Station', async () => {
+    const seed = FIXTURE();
+    seed.tp_start = day(-1); // Reise läuft: heute in Tokio
+    await open(seed);
+    await go('view-budget', 'Reisekosten');
+    await page.evaluate(() => openBudgetModal());
+    await page.waitForFunction(() => document.activeElement?.id === 'b-amount');
+    assert.equal(await page.locator('#b-cat').inputValue(), 'Essen');
+    assert.match(await page.locator('#b-place').inputValue(), /Tokio/);
+    await page.click('#b-cat-chips [data-cat="Transport"]');
+    await page.keyboard.type('1200');
+    await page.keyboard.press('Enter');
+    const e = await page.evaluate(() => JSON.parse(localStorage.getItem('tp_budget')).entries.at(-1));
+    assert.equal(e.cat, 'Transport');
+    assert.match(e.place, /Tokio/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('tp_budget_lastcat')), 'Transport');
+});
+
+t('Stufe 1: Tagesplan springt zu „Heute“, vergangene Tage eingeklappt; Notfall-Ausweis oben; Einstellungen „Erweitert“ zu', async () => {
+    const seed = FIXTURE();
+    seed.tp_start = day(-2);
+    seed.tp_plan = JSON.stringify([{ id: 1, day: day(-1), city: 'Tokio', text: 'Gestern', dayOrder: 0 }, { id: 2, day: day(0), city: 'Tokio', text: 'Heute los', dayOrder: 0 }]);
+    await open(seed);
+    await go('view-dayplan', 'Tagesplan');
+    assert.equal(await page.locator('.dayplan-card.is-today .dayplan-today').count(), 1);
+    assert.equal(await page.locator('details.dayplan-past').evaluate(d => d.open), false);
+    assert.equal(await page.locator('details.dayplan-past .dayplan-card', { hasText: 'Gestern' }).count(), 1);
+    await go('view-emergency', 'Notfall');
+    const order = await page.locator('#emergencyContent .home-card-title').allInnerTexts();
+    assert.ok(order.indexOf('Mein Notfall-Ausweis') < order.indexOf('Wichtige Nummern'), JSON.stringify(order));
+    await go('view-settings', 'Einstellungen');
+    assert.equal(await page.locator('#set-advanced').evaluate(d => d.open), false);
+    assert.equal(await page.locator('#key-google').isVisible(), false);
+});
+
+t('Stufe 1: Route offline – Hinweis mit „Trotzdem öffnen“ statt Fehlerseite', async () => {
+    await open();
+    await page.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+    await ctx.setOffline(true);
+    await page.evaluate(() => openNav('https://www.google.com/maps/dir/?api=1&destination=1,2'));
+    assert.equal(await page.evaluate(() => window.__opened.length), 0);
+    await page.locator('#toast .toast-action', { hasText: 'Trotzdem öffnen' }).click();
+    assert.equal(await page.evaluate(() => window.__opened.length), 1);
+    await ctx.setOffline(false);
 });

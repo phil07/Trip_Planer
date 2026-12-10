@@ -1734,3 +1734,48 @@ dialog::backdrop { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px
 .plan-check-hit { display: inline-flex; align-items: center; justify-content: center; margin: -11px -9px -11px -11px; padding: 11px 9px 11px 11px; cursor: pointer; }
 .em-note a { display: inline-block; padding: 12px 2px; margin: -12px 0; }
 .act-desc.animating { overflow: hidden; }
+
+/* Erinnerungen-Angebot auf der Startseite */
+.notify-ask { grid-column: 1; padding: 16px; border-radius: var(--radius-md); background: var(--bg-elevated); box-shadow: inset 0 0 0 1px var(--border); }
+.notify-ask .home-card-title { display: flex; align-items: center; gap: 8px; }
+.notify-ask-btns { display: flex; gap: 8px; margin-top: 12px; }
+.notify-ask-btns .btn { flex: 1; margin: 0; }
+
+/* Ausgabe schnell erfassen */
+.b-amount-big { font-size: 22px !important; font-weight: 700; }
+.b-cat-chips { gap: 6px; }
+.b-cat-chips .chip { display: inline-flex; align-items: center; gap: 6px; }
+.form-label { display: block; margin-bottom: 4px; font-size: var(--fs-footnote); font-weight: 600; color: var(--label); }
+.b-more { margin: 4px 0 8px; }
+.b-more > summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--fs-footnote); font-weight: 600; color: var(--primary-text); list-style: none; }
+.b-more > summary::-webkit-details-marker { display: none; }
+.b-more-sum { color: var(--muted); font-weight: 500; }
+.b-more[open] > summary { margin-bottom: 8px; }
+
+/* Tagesplan: heute hervorgehoben, vergangene Tage eingeklappt */
+.dayplan-card.is-today { box-shadow: 0 0 0 2px var(--primary-text), 0 10px 24px -16px rgba(30,41,59,.18); scroll-margin-top: 12px; }
+.dayplan-today { margin-right: 8px; vertical-align: 2px; }
+.dayplan-past { margin: 0 0 12px; }
+.dayplan-past > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px; cursor: pointer; list-style: none;
+    font-size: var(--fs-footnote); font-weight: 600; color: var(--muted); }
+.dayplan-past > summary::-webkit-details-marker { display: none; }
+.dayplan-past[open] > summary i { transform: rotate(180deg); }
+.dayplan-past > .dayplan-card { margin-bottom: 12px; opacity: .75; }
+
+/* Ein Meldungs-Stil: dunkel, bis zu zwei Zeilen statt abgeschnitten, über der unteren Leiste.
+   Rot nur noch für echte Fehler. */
+#toast, .sys-toast { white-space: normal; text-align: left; border-radius: 16px; line-height: 1.35;
+    max-width: min(90vw, 420px); width: max-content; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#toast.actionable { display: flex; }
+.sys-toast { bottom: calc(var(--nav-h, 64px) + 24px + env(safe-area-inset-bottom)); }
+.sys-toast--ok { background: rgba(17,19,24,.92); }
+
+/* Einstellungen: Experten-Optionen eingeklappt */
+.settings-advanced { margin: 0 0 var(--sp-4); }
+.settings-advanced > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 12px 16px; cursor: pointer; list-style: none;
+    border-radius: var(--radius-md); background: var(--bg-elevated); box-shadow: inset 0 0 0 1px var(--border); color: var(--label); }
+.settings-advanced > summary::-webkit-details-marker { display: none; }
+.settings-advanced > summary span { display: flex; flex-direction: column; gap: 2px; }
+.settings-advanced > summary small { color: var(--muted); font-size: var(--fs-footnote); }
+.settings-advanced[open] > summary { margin-bottom: var(--sp-4); }
+.settings-advanced[open] > summary i { transform: rotate(180deg); }

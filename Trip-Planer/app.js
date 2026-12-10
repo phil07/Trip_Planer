@@ -838,7 +838,7 @@ async function puterSummary(text, name, place) {
 async function improveActDesc(id) {
     const a = acts.find(x => x.id === id);
     if (!a) return;
-    if (!puterReady()) { showToast('Verbinde dich zuerst unter Einstellungen → KI mit Puter.', 4000); return; }
+    if (!puterReady()) { showToast('Verbinde dich zuerst unter Einstellungen → Erweitert → KI mit Puter.', 4000); return; }
     const btn = document.querySelector(`.act-desc-improve[data-id="${CSS.escape(String(id))}"]`);
     if (btn) { btn.disabled = true; btn.textContent = 'Puter schreibt …'; }
     try {
@@ -2006,7 +2006,14 @@ function navUrl(lat, lng, query) {
     const dest = ok ? `${Number(lat)},${Number(lng)}` : query ? encodeURIComponent(query) : '';
     return dest ? `https://www.google.com/maps/dir/?api=1&destination=${dest}` : '';
 }
-function openNav(url) { if (!url) return; haptic(10); window.open(url, '_blank', 'noopener'); }
+function openNav(url) { if (!url) return; haptic(10); openMapsLink(url); }
+// Google Maps braucht Netz. Offline nicht einfach eine Fehlerseite öffnen, sondern sagen, was los ist –
+// mit „Trotzdem öffnen“ (die Maps-App kann offline gespeicherte Karten haben).
+function openMapsLink(url) {
+    if (navigator.onLine !== false) { window.open(url, '_blank', 'noopener'); return; }
+    showUndoToast('Offline – die Route braucht Internet (oder offline gespeicherte Karten in Google Maps).',
+        () => window.open(url, '_blank', 'noopener'), 7000, 'Trotzdem öffnen');
+}
 function hotelNavUrl(p) {
     if (!p || !p.hotel) return '';
     return navUrl(p.hotelLat, p.hotelLng, `${p.hotel}, ${clean(p.name || '')}`);
@@ -2072,10 +2079,10 @@ function showToast(msg, ms=3000) {
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
 }
 // Toast mit "Rückgängig"-Knopf – ersetzt Bestätigungsdialoge bei Löschaktionen.
-function showUndoToast(msg, onUndo, ms=5000) {
+function showUndoToast(msg, onUndo, ms=5000, label='Rückgängig') {
     const t = document.getElementById('toast');
     const text = document.createElement('span'); text.className = 'toast-text'; text.textContent = msg;
-    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'toast-action'; btn.textContent = 'Rückgängig';
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'toast-action'; btn.textContent = label;
     const hide = () => t.classList.remove('show', 'actionable');
     btn.addEventListener('click', () => { clearTimeout(toastT); hide(); haptic(); onUndo(); });
     t.replaceChildren(text, btn);
@@ -2124,10 +2131,13 @@ function requestUserLocation() {
     navigator.geolocation.getCurrentPosition(
         pos => {
             userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-            showToast('📍 Entfernungen vom aktuellen Standort aktualisiert');
+            // Nur melden, wenn der Standort wirklich zählt (man ist an einer Station) – zu Hause beim Planen nicht
+            if (places.some(p => p.lat != null && distanceKm(userLocation.lat, userLocation.lng, p.lat, p.lng) <= 30))
+                showToast('📍 Entfernungen ab deinem Standort');
             renderActs(); drawMap();
         },
-        () => { showToast('Standort nicht freigegeben – Entfernungen werden nicht angezeigt.'); },
+        // Ohne Freigabe gelten die Entfernungen ab Hotel bzw. Stationsmitte – kein Grund für eine Meldung
+        () => {},
         { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
     );
 }
@@ -2277,7 +2287,37 @@ function renderHome() {
     window.weatherFeature?.renderHome();
     renderPack();
     renderHomeSteps();
+    renderNotifyAsk();
     window.reminders?.render();
+}
+
+// Erinnerungen/Update-Hinweise: einmal freundlich auf der Startseite anbieten, sobald die Reise
+// eine Station hat – statt den Browser beim allerersten Tippen ungefragt fragen zu lassen.
+function renderNotifyAsk() {
+    const next = document.getElementById('homeNext');
+    let box = document.getElementById('homeNotifyAsk');
+    let show = false;
+    try {
+        show = places.length > 0 && 'Notification' in window && Notification.permission === 'default'
+            && !window.Capacitor?.isNativePlatform?.() && !localStorage.getItem('tp_notify_asked');
+    } catch (e) {}
+    if (!show || !next) { box?.remove(); return; }
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'homeNotifyAsk';
+        box.className = 'home-card notify-ask';
+        box.innerHTML = `<div class="home-card-title">${ico('bell', '🔔')} Erinnerungen einschalten?</div>
+            <div class="home-card-meta">Am Vorabend eines Ortswechsels, bei fälligen ToDos und wenn es eine neue App-Version gibt. Du kannst das jederzeit in den Einstellungen ändern.</div>
+            <div class="notify-ask-btns"><button type="button" class="btn" data-a="yes">Einschalten</button><button type="button" class="btn btn-secondary" data-a="no">Nein, danke</button></div>`;
+        box.addEventListener('click', async e => {
+            const b = e.target.closest('button[data-a]');
+            if (!b) return;
+            try { localStorage.setItem('tp_notify_asked', '1'); } catch (err) {}
+            box.remove();
+            if (b.dataset.a === 'yes') { await window.enableUpdateNotifications?.(); window.reminders?.check(); }
+        });
+        next.after(box);
+    }
 }
 
 // ─── REISEKOSTEN & BUDGET ────────────────────────────────────────────────
@@ -2673,14 +2713,40 @@ function patchBudgetSummary() {
     });
 }
 function openBudgetModal() {
-    document.getElementById('b-cat').innerHTML = BUDGET_CATS.map(([, c]) => `<option>${c}</option>`).join('');
-    document.getElementById('b-place').innerHTML = '<option value="">— ohne Ort —</option>' + places.map(p => `<option>${esc(displayName(p.name, places.indexOf(p)))}</option>`).join('');
+    // Kategorie: zuletzt benutzte, sonst „Essen“ (unterwegs die häufigste – nicht „Hotel“)
+    let last = ''; try { last = localStorage.getItem('tp_budget_lastcat') || ''; } catch (e) {}
+    const cats = BUDGET_CATS.map(([, c]) => c);
+    const pick = cats.includes(last) ? last : 'Essen';
+    const sel = document.getElementById('b-cat');
+    sel.innerHTML = cats.map(c => `<option${c === pick ? ' selected' : ''}>${c}</option>`).join('');
+    const chips = document.getElementById('b-cat-chips');
+    chips.innerHTML = BUDGET_CATS.map(([icon, c, fb]) => `<button type="button" class="chip chip-sm" role="radio" data-cat="${c}" aria-checked="${c === pick}">${ico(icon, fb)}<span>${c}</span></button>`).join('');
+    const markChips = () => chips.querySelectorAll('[data-cat]').forEach(b => { const on = b.dataset.cat === sel.value; b.classList.toggle('active', on); b.setAttribute('aria-checked', on); });
+    chips.onclick = e => {
+        const b = e.target.closest('[data-cat]'); if (!b) return;
+        sel.value = b.dataset.cat; markChips(); haptic();
+        const amt = document.getElementById('b-amount');
+        if (!amt.value.trim()) amt.focus(); // weiter mit dem Betrag
+    };
+    markChips();
+    // Ort: die Station, an der man gerade ist (bzw. zu der man unterwegs ist)
+    const pos = places.length ? tripPosition() : { cur: -1, next: -1, leg: -1 };
+    const here = pos.cur >= 0 ? pos.cur : pos.leg >= 0 ? pos.next : -1;
+    document.getElementById('b-place').innerHTML = '<option value="">— ohne Ort —</option>' + places.map((p, i) => `<option${i === here ? ' selected' : ''}>${esc(displayName(p.name, i))}</option>`).join('');
     document.getElementById('b-desc').value = '';
-    document.getElementById('b-amount').value = '';
+    document.getElementById('b-date').value = todayISO();
+    const amt = document.getElementById('b-amount');
+    amt.value = '';
+    amt.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addBudgetEntry(); } };
+    const sum = document.getElementById('b-more-sum');
+    if (sum) sum.textContent = `· Heute${here >= 0 ? ' · ' + displayName(places[here].name, here) : ''}`;
+    document.getElementById('b-more').open = false;
     const tc = COUNTRY_LANG[tripCountry]?.cur;
     document.getElementById('b-cur').innerHTML = [...new Set([tc, 'EUR'].filter(Boolean))].map(c => `<option value="${c}">${c}</option>`).join('');
     window.splitcosts?.fillModal(document.getElementById('b-split'));
     document.getElementById('modal-budget').showModal();
+    // Betrag zuerst: Ziffernblock gleich offen
+    setTimeout(() => document.getElementById('b-amount')?.focus(), 60);
 }
 function addBudgetEntry() {
     const orig = parseDeNumber(document.getElementById('b-amount').value);
@@ -2699,11 +2765,12 @@ function addBudgetEntry() {
         cat: catOf(document.getElementById('b-cat').value),
         place: document.getElementById('b-place').value,
         desc: document.getElementById('b-desc').value.trim(),
-        date: todayISO(),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(document.getElementById('b-date')?.value || '') ? document.getElementById('b-date').value : todayISO(),
         amount,
         ...(cur !== 'EUR' ? { origAmount: orig, cur } : {}),
         ...split
     });
+    try { localStorage.setItem('tp_budget_lastcat', catOf(document.getElementById('b-cat').value)); } catch (e) {}
     saveBudget(); renderBudget();
     document.getElementById('modal-budget').close();
     showToast(`✅ ${cur !== 'EUR' ? fmtMoney(orig, cur) + ' = ' : ''}${fmtEuro(amount)} erfasst`);
@@ -3911,6 +3978,13 @@ function openSettings() {
     const sStart = document.getElementById('s-startdate'); if (sStart) sStart.value = startDate;
     const sName = document.getElementById('s-tripname'); if (sName) sName.value = tripName;
     const sCountry = document.getElementById('s-tripcountry'); if (sCountry) sCountry.value = tripCountry;
+    // Erste Einrichtung: kein zweiter „Neue Reise“-Knopf (führte zu zwei Reisen), klarer Hauptknopf,
+    // und ein Satz, wo die Daten liegen.
+    const first = !tripName && !tripCountry && !places.length;
+    const nb = document.getElementById('btnNewTrip'); if (nb) nb.hidden = first;
+    const tr = document.getElementById('s-trust'); if (tr) tr.hidden = !first;
+    const sv = document.getElementById('s-save'); if (sv) sv.textContent = first ? 'Reise anlegen' : 'Speichern';
+    const tt = document.getElementById('modal-settings-title'); if (tt) tt.textContent = first ? 'Neue Reise' : 'Reisedaten';
     document.getElementById('modal-settings')?.showModal();
 }
 // API-Keys (OpenTripMap/Google/Yelp/Mapbox/Geoapify) laufen bewusst unsichtbar im
@@ -4008,6 +4082,7 @@ async function saveHotel(placeId, newHotel) {
         showToast('⚠️ Kein Geodaten-Treffer – Marker bleibt am Stadtmittelpunkt.');
     }
     saveData();
+    window.taxiCard?.prefetch(); // Taxi-Adresse gleich übersetzen, solange Netz da ist
 }
 
 // ─── NAV ──────────────────────────────────────────────────────────────────
@@ -4090,6 +4165,7 @@ function switchView(id, title, fromPop) {
     if (id === 'view-map' && map) setTimeout(() => map.invalidateSize(), 60);
     if (id === 'view-map' || id === 'view-activities') requestUserLocation();
     if (id === 'view-budget') renderBudget();
+    if (id === 'view-dayplan') requestAnimationFrame(scrollDayPlanToToday);
     if (id === 'view-phrases') renderPhrases();
     if (id === 'view-journal') renderJournal();
     if (id === 'view-documents') window.documentsFeature?.render();
@@ -4911,6 +4987,7 @@ async function fetchCommonsImage(title, cityHint) {
 const TOPUP_KEY = 'tp_acts_topup_v2';
 // Erste Ladung pro Station: Sehenswürdigkeiten 12, sonst 5 (Rest beim Scrollen bzw. „Weitere laden“).
 const firstLimit = cat => cat.t === '🏯 Sehenswürdigkeit' ? 12 : 5;
+let crawlerAdded = 0;
 async function runCrawler() {
     if (sessionStorage.getItem('tp_crawled_session')) return;
     sessionStorage.setItem('tp_crawled_session', '1');
@@ -4933,7 +5010,6 @@ async function runCrawler() {
         if (!places.find(p => clean(p.name) === city)) return;
         const thin = CATS.filter(cat => count(city, cat) < limitFor(city, cat));
         if (!thin.length) return;
-        showToast(`🔍 ${city}…`, 4000);
         const tCity = performance.now();
         // Kategorien einer Stadt parallel statt nacheinander laden – die eigentliche
         // Netzwerk-Wartezeit liegt bei den externen APIs, nicht bei der CPU.
@@ -4941,6 +5017,7 @@ async function runCrawler() {
             const tCat = performance.now();
             try {
                 const n = await loadCategory(city, cat, true, limitFor(city, cat));
+                crawlerAdded += n || 0;
                 console.log(`  ⏱️ ${city} · ${cat.t}: ${(performance.now() - tCat).toFixed(0)}ms (${n} neu)`);
             } catch (e) { console.warn('Geo-search failed for', city, cat.t, e.message); }
         }));
@@ -4952,7 +5029,8 @@ async function runCrawler() {
     if (topUp && navigator.onLine !== false) { try { localStorage.setItem(TOPUP_KEY, '1'); } catch (e) {} }
     const totalMs = performance.now() - t0;
     console.log(`⏱️ Crawler fertig: ${(totalMs / 1000).toFixed(1)}s für ${cities.length} Orte`);
-    showToast(`✅ Alle Aktivitäten geladen! (${(totalMs / 1000).toFixed(1)}s)`);
+    // Nur melden, wenn wirklich etwas Neues da ist (früher auch „geladen (0.0s)“ ganz ohne Station)
+    if (crawlerAdded) showToast(`${crawlerAdded} neue Tipps für deine Reise gefunden`);
     persist(); renderActs();
 }
 
@@ -5545,6 +5623,12 @@ function navToDayEntry(kind, id) {
     const pt = planPoints.find(p => p.id === id);
     if (pt) openNav(navUrl(pt.lat, pt.lng, `${pt.text}, ${pt.city || ''}`));
 }
+let dayPlanPastOpen = false;
+// Beim Öffnen des Tagesplans direkt zum heutigen Tag springen
+function scrollDayPlanToToday() {
+    const card = document.querySelector('#dayPlanList .dayplan-card.is-today');
+    if (card) card.scrollIntoView({ block: 'start' });
+}
 function renderDayPlan() {
     const list = document.getElementById('dayPlanList');
     if (!list) return;
@@ -5566,12 +5650,12 @@ function renderDayPlan() {
     const addCard = (title, entries, sub, onRoute, isDay, city, routeLabel = 'Route planen') => {
         const nStops = entries.length;
         const card = document.createElement('div');
-        card.className = 'dayplan-card';
+        card.className = 'dayplan-card' + (isDay && isDay === todayISO() ? ' is-today' : '');
         if (isDay) { card.dataset.wxDay = isDay; card.dataset.wxCity = city; } // Wetter-Hook (features/weather.js)
         if (isDay) card.dataset.day = isDay;
         card.innerHTML = `
             <div class="dayplan-header">
-                <h3>${escHtml(title)}</h3>
+                <h3>${isDay && isDay === todayISO() ? '<span class="dates-badge dayplan-today">Heute</span>' : ''}${escHtml(title)}</h3>
                 <span class="dayplan-count">${escHtml(sub)}</span>
             </div>
             <div class="dayplan-items">
@@ -5609,6 +5693,18 @@ function renderDayPlan() {
         }
         addCard(fmtDayLong(day), entries, cs, () => planDayRoute(city, entries.map(e => e.ref), true), day, city);
     });
+    // Vergangene Tage einklappen – unterwegs zählt heute und was noch kommt
+    const today = todayISO();
+    const past = [...list.querySelectorAll('.dayplan-card[data-day]')].filter(c => c.dataset.day < today);
+    if (past.length) {
+        const box = document.createElement('details');
+        box.className = 'dayplan-past';
+        box.open = dayPlanPastOpen;
+        box.addEventListener('toggle', () => { dayPlanPastOpen = box.open; });
+        box.innerHTML = `<summary>Vergangene Tage (${past.length})${ico('caret-down')}</summary>`;
+        past[0].before(box);
+        past.forEach(c => box.appendChild(c));
+    }
     if (loose.length) {
         const h = document.createElement('div'); h.className = 'dayplan-section';
         h.textContent = planned.length ? 'Noch keinem Tag zugeordnet' : 'Favoriten – wähle einen Tag, um sie einzuplanen';
@@ -5865,7 +5961,7 @@ function planLegRoute(i, items) {
     const enc = x => encodeURIComponent(x.key);
     let url = `https://www.google.com/maps/dir/?api=1&origin=${enc(origin)}&destination=${enc(destination)}&travelmode=${mode}`;
     if (stops.length) url += `&waypoints=${stops.slice(0, MAPS_MAX_WAYPOINTS).map(enc).join('%7C')}`;
-    window.open(url, '_blank');
+    openMapsLink(url);
 }
 function planDayRoute(city, items, keepOrder) {
     const root = places.find(p => clean(p.name) === city);
@@ -5888,7 +5984,7 @@ function planDayRoute(city, items, keepOrder) {
     const enc = x => encodeURIComponent(x.key);
     let url = `https://www.google.com/maps/dir/?api=1&origin=${enc(origin)}&destination=${enc(destination)}&travelmode=transit`;
     if (waypoints.length) url += `&waypoints=${waypoints.slice(0, MAPS_MAX_WAYPOINTS).map(enc).join('%7C')}`;
-    window.open(url, '_blank');
+    openMapsLink(url);
 }
 
 async function loadMoreActs(city, silent = false, typeFilter = 'Alle') {
@@ -6658,7 +6754,7 @@ async function submitRouteWizard() {
     setRouteWizardLoading(false);
 
     if (!finalStops || !finalStops.length) {
-        showToast(`Für ${tripCountry} konnte keine Route erstellt werden – bitte Stationen manuell hinzufügen. Details siehe Menü → Logs.`, 5000);
+        showToast(`Für ${tripCountry} konnte keine Route erstellt werden – füge deine Stationen bitte selbst hinzu oder versuch es später noch einmal.`, 5000);
         document.getElementById('modal-routewizard').close();
         document.getElementById('modal-place').showModal();
         return;
@@ -6691,7 +6787,7 @@ async function submitRouteWizard() {
     }
     showToast(usedAi
         ? `✨ KI-Routenvorschlag für ${tripCountry} übernommen – Stationen wie gewohnt anpassbar.`
-        : `⚠️ ${failText} – Standard-Route für ${tripCountry} übernommen, deine Wünsche konnten nicht berücksichtigt werden. Details siehe Menü → Logs.`, 6000);
+        : `⚠️ ${failText} – Standard-Route für ${tripCountry} übernommen. Du kannst sie anpassen oder es später noch einmal versuchen.`, 6000);
 }
 function savePlace() {
     const n=document.getElementById('p-name').value, la=parseFloat(document.getElementById('p-lat').value), lg=parseFloat(document.getElementById('p-lng').value), nt=parseInt(document.getElementById('p-nights').value);
