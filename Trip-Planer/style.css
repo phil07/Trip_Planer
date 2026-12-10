@@ -1812,3 +1812,28 @@ dialog::backdrop { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px
 #budgetEntries { padding-bottom: 0; }
 #budgetMore { padding: 0 20px calc(90px + env(safe-area-inset-bottom)); }
 #budgetTitleFixed { position: static; }
+
+/* Start während der Reise: „Heute“ */
+.home-today { grid-column: 1; padding: 18px; border-radius: var(--radius-lg, 20px); background: var(--bg-elevated);
+    box-shadow: 0 0 0 1px var(--shell-ring), 0 10px 24px -16px rgba(30,41,59,.18); display: flex; flex-direction: column; gap: 12px; }
+.home-today[hidden] { display: none; }
+.today-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.today-date { font-size: var(--fs-subhead); font-weight: 600; color: var(--label); }
+.today-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.today-item { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.today-item + .today-item { border-top: 1px solid var(--border); }
+.today-item.is-done .today-title { opacity: .5; text-decoration: line-through; }
+.today-time { flex: 0 0 52px; font-size: var(--fs-headline); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--label); }
+.today-title { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-nav { flex: 0 0 44px; height: 44px; border: 0; border-radius: 999px; background: var(--bg-secondary); color: var(--label); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.today-go { margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-ride { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--bg-secondary); }
+.today-ride b { display: block; font-size: var(--fs-subhead); }
+.today-ride small { display: block; color: var(--muted); font-size: var(--fs-footnote); margin-top: 2px; }
+.today-ticket { flex: 0 0 auto; min-height: 40px; }
+.today-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.today-quick button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 60px; padding: 8px 4px; border: 0; border-radius: var(--radius-md);
+    background: var(--bg-secondary); color: var(--label); font: inherit; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.today-quick button i { font-size: 22px; }
+.today-quick button:active { transform: scale(.96); }
+#homeStats[hidden] { display: none !important; }

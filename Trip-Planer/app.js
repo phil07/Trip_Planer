@@ -2251,6 +2251,7 @@ function renderHome() {
         hl.textContent = !places.length ? (tripName || 'Deine Reise')
             : dd > 0 ? `Noch ${dd} ${dd === 1 ? 'Tag' : 'Tage'} bis ${first}.`
             : dd === 0 ? `Heute geht's los nach ${first}.`
+            : tripRunning() ? `Tag ${1 - dd} von ${places.reduce((n, p) => n + clampNights(p.nights), 0) + 1}`
             : `${places.length} ${places.length === 1 ? 'Station' : 'Stationen'}${tripCountry ? ` in ${tripCountry}` : ''}`;
     }
     const next = document.getElementById('homeNext');
@@ -2288,7 +2289,70 @@ function renderHome() {
     renderPack();
     renderHomeSteps();
     renderNotifyAsk();
+    renderHomeToday();
     window.reminders?.render();
+}
+
+// ─── Während der Reise: Start wird zu „Heute“ ───────────────────────────
+// Statt Statistik (Orte/Nächte/Favoriten) das, was unterwegs zählt: die Punkte des Tages mit
+// Uhrzeit, Route zum nächsten offenen Punkt, die nächste Fahrt mit Ticket und Schnellzugriffe.
+function tripRunning(today = todayISO()) {
+    const first = computedData.find(Boolean), last = [...computedData].reverse().find(Boolean);
+    return !!(places.length && first && last && first.isoStart <= today && today <= last.isoEnd);
+}
+function nextRideToday(today = todayISO()) {
+    const tomorrow = localISO(new Date(parseISODate(today).getTime() + 864e5));
+    for (let i = 0; i < places.length - 1; i++) {
+        const day = computedData[i]?.isoEnd;
+        if (day !== today && day !== tomorrow) continue;
+        const to = places[i + 1], t = to.transit || {};
+        const mode = transportMode(to.transport || '').label || '';
+        const bits = [t.train || mode, isHHMM(t.dep) ? t.dep : '', t.seat ? `Sitz ${t.seat}` : ''].filter(Boolean);
+        return { day, tomorrow: day === tomorrow, toName: displayName(to.name, i + 1), line: bits.join(' · '), ref: 'leg:' + to.id };
+    }
+    return null;
+}
+function renderHomeToday() {
+    const box = document.getElementById('homeToday'), stats = document.getElementById('homeStats');
+    if (!box) return;
+    const today = todayISO();
+    const on = tripRunning(today);
+    box.hidden = !on;
+    if (stats) stats.hidden = on;
+    if (!on) { box.innerHTML = ''; return; }
+    const entries = dayEntries(today);
+    const open = entries.filter(e => !e.done);
+    const nextStop = open.find(e => e.kind === 'act' ? e.ref.lat != null : e.ref.lat != null || e.ref.text);
+    const pos = tripPosition();
+    const here = pos.cur >= 0 ? displayName(places[pos.cur].name, pos.cur) : pos.next >= 0 ? `unterwegs nach ${displayName(places[pos.next].name, pos.next)}` : '';
+    const row = e => {
+        const a = e.kind === 'act' ? e.ref : null;
+        const title = a ? actTitle(a) : e.ref.text;
+        const time = a && isHHMM(a.time) ? a.time : '';
+        return `<li class="today-item${e.done ? ' is-done' : ''}">
+            <span class="today-time">${escHtml(time) || '·'}</span>
+            <span class="today-title">${escHtml(title)}</span>
+            <button type="button" class="today-nav" data-kind="${e.kind}" data-id="${escHtml(String(e.id))}" onclick="navToDayEntry(this.dataset.kind, +this.dataset.id)" aria-label="Route zu ${escHtml(title)}">${ico('navigation-arrow')}</button>
+        </li>`;
+    };
+    const ride = nextRideToday(today);
+    const docs = ride && window.documentsFeature?.byRef ? window.documentsFeature.byRef(ride.ref) : [];
+    box.innerHTML = `
+        <div class="today-head"><span class="dates-badge">Heute</span><span class="today-date">${escHtml(fmtDayLong(today))}${here ? ' · ' + escHtml(here) : ''}</span></div>
+        ${entries.length ? `<ul class="today-list">${entries.map(row).join('')}</ul>`
+            : `<p class="home-card-meta">Für heute ist noch nichts geplant.</p>`}
+        ${nextStop ? `<button type="button" class="btn today-go" data-kind="${nextStop.kind}" data-id="${escHtml(String(nextStop.id))}" onclick="navToDayEntry(this.dataset.kind, +this.dataset.id)">${ico('navigation-arrow')} Route zu ${escHtml(nextStop.kind === 'act' ? actTitle(nextStop.ref) : nextStop.ref.text)}</button>`
+            : `<button type="button" class="btn btn-secondary today-go" onclick="switchView('view-activities','Aktivitäten'); setFilter('${escHtml(places[pos.cur >= 0 ? pos.cur : 0] ? clean(places[pos.cur >= 0 ? pos.cur : 0].name) : 'Alle')}')">${ico('compass', '🧭')} Etwas in der Nähe finden</button>`}
+        ${ride ? `<div class="today-ride">
+            <div><b>${ride.tomorrow ? 'Morgen' : 'Heute'} weiter nach ${escHtml(ride.toName)}</b>${ride.line ? `<small>${escHtml(ride.line)}</small>` : ''}</div>
+            ${docs.length ? `<button type="button" class="btn-icon today-ticket" data-att-open="${escHtml(docs[0].id)}">${ico('ticket', '🎫')} Ticket</button>` : ''}
+        </div>` : ''}
+        <div class="today-quick">
+            <button type="button" onclick="openBudgetModal()">${ico('currency-jpy', '¥')}<span>Ausgabe</span></button>
+            <button type="button" onclick="switchView('view-documents','Dokumente')">${ico('identification-card', '🛂')}<span>Dokumente</span></button>
+            <button type="button" onclick="switchView('view-phrases', document.getElementById('menu-phrases-label')?.textContent || 'Sprachführer')">${ico('translate', '🗣️')}<span>Sprache</span></button>
+            <button type="button" onclick="switchView('view-dayplan','Tagesplan')">${ico('calendar-check', '🗓️')}<span>Tagesplan</span></button>
+        </div>`;
 }
 
 // Erinnerungen/Update-Hinweise: einmal freundlich auf der Startseite anbieten, sobald die Reise
