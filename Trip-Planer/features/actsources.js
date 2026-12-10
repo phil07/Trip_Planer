@@ -375,6 +375,19 @@
         files.forEach((f, i) => { const ii = pages[titles[i]]?.imageinfo?.[0]; if (ii && /image\/(jpeg|png|webp)/.test(ii.mime || '')) out[f] = ii.thumburl || ii.url || ''; });
         return out;
     });
+    // Bekanntheit: Hat der Ort einen Artikel in der englischen oder deutschen Wikipedia? Kleine
+    // Schreine/Tempel haben meist nur einen japanischen (oder gar keinen). Gebündelt, bis zu 50 IDs.
+    // Liefert { en, de } (Artikeltitel) oder null.
+    const wikiLinks = batcher(async ids => {
+        const d = await wiki('www.wikidata.org', { action: 'wbgetentities', ids: ids.join('|'), props: 'sitelinks', sitefilter: 'enwiki|dewiki' }, true);
+        if (!d?.entities) return {}; // Fehler/Limit: unbekannt (null), nicht „unbekannter Ort“
+        const out = {};
+        for (const id of ids) {
+            const sl = d?.entities?.[id]?.sitelinks || {};
+            out[id] = sl.enwiki || sl.dewiki ? { en: sl.enwiki?.title || '', de: sl.dewiki?.title || '' } : false;
+        }
+        return out;
+    });
     async function wikidataImage(qid) {
         const f = await wdFile(qid);
         if (!f) return '';
@@ -686,5 +699,5 @@
     // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
     const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
 
-    window.actSources = { gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, scriptLangs, fileFits, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
+    window.actSources = { wikiLinks, gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, scriptLangs, fileFits, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
 })();

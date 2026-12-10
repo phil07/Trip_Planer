@@ -1712,6 +1712,47 @@ async function fetchRating(poi, det, cat, allowGoogle = true) {
 // länger brauchen, laufen im Hintergrund weiter und ergänzen die Liste, sobald sie fertig
 // sind (kommt dann per renderActs() automatisch nachträglich rein).
 const LOAD_DEADLINE_MS = 5000;
+// Ist ein Kandidat eine „richtige“ Sehenswürdigkeit? Ja, wenn er bei Wikivoyage steht, OpenTripMap
+// ihn als bekannt einstuft (rate ≥ 3, Kulturerbe 5–7), er aus der englischen/deutschen Wikipedia kommt
+// oder seine Wikidata-ID einen englischen/deutschen Wikipedia-Artikel hat. Kleine Schreine und Tempel
+// aus den OSM-Daten (Geoapify/Mapbox) haben das meist nicht – und oft nur einen japanischen Namen.
+// Gibt es einen englischen Artikel, wird dessen Name statt des japanischen verwendet.
+async function sightNotable(p) {
+    if (p.notable !== undefined) return p.notable;
+    if (p.voyage || (p.rate || 0) >= 3 || (p.srcs || []).some(x => /^Wiki(pedia|voyage)/.test(x))) return (p.notable = true);
+    const links = p.wikidata && window.actSources?.wikiLinks ? await window.actSources.wikiLinks(p.wikidata).catch(() => null) : null;
+    if (links && !isLatinTitle(p.title)) {
+        const t = (links.en || links.de).replace(/\s*\([^)]*\)\s*$/, '').trim();
+        if (t) { p.origTitle = p.title; p.title = t; }
+    }
+    if (links === null) return false; // Abfrage fehlgeschlagen: diesmal nicht nehmen, später erneut prüfen
+    return (p.notable = !!links);
+}
+// Einmalig: bereits geladene unbekannte „Sehenswürdigkeiten“ (kleine Schreine/Tempel ohne englischen
+// oder deutschen Wikipedia-Artikel, oft nur mit japanischem Namen) entfernen. Favoriten, eingeplante,
+// eigene und von Wikivoyage/Denkmallisten geführte Einträge bleiben. Die Lücken füllen sich mit
+// bekannten Orten (nächste zuerst), sobald die Station wieder geöffnet wird.
+async function pruneObscureSights() {
+    try { if (localStorage.getItem('tp_sightfix_v1') || navigator.onLine === false || !window.actSources?.wikiLinks) return; } catch (e) { return; }
+    const cand = acts.filter(a => a.type === '🏯 Sehenswürdigkeit' && !protectedAct(a) && !famousAnyway(a) && !a.tripOf);
+    const drop = new Set();
+    let unknown = 0;
+    await Promise.all(cand.map(async a => {
+        if (a.wikidata) {
+            const l = await window.actSources.wikiLinks(a.wikidata).catch(() => null);
+            if (l === false) drop.add(a.id); else if (l === null) unknown++;
+        } else if (!isLatinTitle(a.title)) drop.add(a.id);
+    }));
+    if (drop.size) {
+        const cities = new Set(acts.filter(a => drop.has(a.id)).map(a => a.topPlace));
+        acts = acts.filter(a => !drop.has(a.id));
+        cities.forEach(c => { delete cityBooted[c]; }); // beim nächsten Öffnen mit bekannten Orten auffüllen
+        persist(); renderActs(); drawMap();
+        console.log(`🧹 ${drop.size} unbekannte Sehenswürdigkeiten entfernt`);
+    }
+    // Nur abhaken, wenn die Prüfung wirklich durchlief (sonst beim nächsten Start erneut)
+    if (!unknown) try { localStorage.setItem('tp_sightfix_v1', '1'); } catch (e) {}
+}
 async function loadCategory(cityKey, cat, silent = false, limit = null) {
     const root = places.find(p => clean(p.name) === cityKey);
     if (!root) return 0;
@@ -1763,7 +1804,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
         const inActs = p => acts.some(a => a.topPlace === cityKey && (a.title === p.title || normTitle(a.title) === normTitle(p.title)));
         // Antwort EINER Quelle in den Kandidaten-Pool übernehmen (dedupliziert, Metadaten zusammengeführt).
         // Ausgewählt wird erst danach – nach Entfernung, nicht nach Antwort-Reihenfolge der Quellen.
-        function addToPool(list) {
+        function addToPool(list, srcName = '') {
             if (stale()) return;
             for (const p of list) {
                 if (!p.title || p.lat == null) continue;
@@ -1784,6 +1825,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                     dupe.wikidata = dupe.wikidata || p.wikidata;
                     dupe.openingHours = dupe.openingHours || p.openingHours;
                     dupe.voyage = dupe.voyage || p.voyage;
+                    if (srcName && !dupe.srcs.includes(srcName)) dupe.srcs.push(srcName);
                     dupe.rate = Math.max(dupe.rate || 0, p.rate || 0) || undefined;
                     if (!dupe.categories?.length && p.categories?.length) dupe.categories = p.categories;
                     // Schon als Karte angezeigt: Foto/Bewertung dort nachträglich ergänzen.
@@ -1796,7 +1838,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                     }
                     continue;
                 }
-                pool.items.push(Object.assign({}, p));
+                pool.items.push(Object.assign({}, p, { srcs: srcName ? [srcName] : [] }));
             }
         }
         // Einen Kandidaten als Karte anlegen. false = nicht passend (z. B. kein Ausflugsziel).
@@ -1824,8 +1866,13 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
         async function takeNearest(n, maxKm = Infinity) {
             let got = 0;
             while (got < n && !stale()) {
-                const avail = pool.items.filter(p => !p.taken && !seen.has(normTitle(p.title)) && !inActs(p) && distO(p) <= maxKm)
+                let avail = pool.items.filter(p => !p.taken && !seen.has(normTitle(p.title)) && !inActs(p) && distO(p) <= maxKm)
                     .sort((a, b) => distO(a) - distO(b));
+                // Sehenswürdigkeiten: nur, was ein Tourist auch so nennen würde (siehe sightNotable)
+                if (cat.t === '🏯 Sehenswürdigkeit') {
+                    await Promise.all(avail.map(sightNotable));
+                    avail = avail.filter(p => p.notable);
+                }
                 if (!avail.length) break;
                 const batch = avail.slice(0, n - got);
                 batch.forEach(p => { p.taken = true; seen.add(normTitle(p.title)); });
@@ -1864,7 +1911,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             const running = sources.map(([name, p]) =>
                 p.then(async list => {
                     console.log(`  · ${name}: ${cityKey} · ${cat.t} → ${list.length} Treffer`);
-                    addToPool(list);
+                    addToPool(list, name);
                     // Nachzügler nach der Auswahl: was näher liegt als das bisher Gezeigte, kommt sofort
                     // dazu – sonst tauchte ein naher Ort erst beim nächsten Nachladen auf.
                     if (late && shownMaxKm) await takeNearest(Infinity, shownMaxKm);
@@ -6673,6 +6720,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.__appReveal?.(); // erster Stand gezeichnet → einblenden (siehe index.html)
     if (isFirstRun) setTimeout(() => { showToast('👋 Willkommen! Leg zuerst deine Reise an.'); openSettings(); }, 400);
     setTimeout(runCrawler, 300);
+    setTimeout(pruneObscureSights, 1500);
     setTimeout(translateActTitles, 2500);
     setTimeout(fillMissingDescs, 4000);
 });

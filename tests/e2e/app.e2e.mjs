@@ -1490,8 +1490,13 @@ t('Aktivitäten: die nächsten zuerst – egal welche Quelle schneller antwortet
     const cors = { 'access-control-allow-origin': '*' };
     // Schnelle Quelle mit WEITER entfernten Orten …
     await page.route(/api\.geoapify\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ features:
-        [['Far Gallery', 35.04, 135.78], ['Farther Temple', 35.05, 135.79], ['Farthest Shrine', 35.06, 135.80]]
-            .map(([n, lat, lng]) => ({ properties: { name: n, categories: ['tourism.sights'] }, geometry: { coordinates: [lng, lat] } })) }) }));
+        [['Far Gallery', 35.04, 135.78, 'Q901'], ['Farther Temple', 35.05, 135.79, 'Q902'], ['Farthest Shrine', 35.06, 135.80, 'Q903']]
+            .map(([n, lat, lng, q]) => ({ properties: { name: n, categories: ['tourism.sights'], wiki_and_media: { wikidata: q } }, geometry: { coordinates: [lng, lat] } })) }) }));
+    // alle drei haben einen englischen Wikipedia-Artikel → zählen als Sehenswürdigkeit
+    await page.route(/wikidata\.org\/w\/api\.php.*sitelinks/, r => {
+        const ids = decodeURIComponent(new URL(r.request().url()).searchParams.get('ids')).split('|');
+        r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ entities: Object.fromEntries(ids.map(id => [id, { sitelinks: { enwiki: { title: 'X ' + id } } }])) }) });
+    });
     // … langsame Quelle mit den NÄCHSTEN (Hotel Kyoto: 35.0094, 135.76)
     await page.route(/api\.opentripmap\.com\/0\.1\/en\/places\/radius/, async r => { await new Promise(x => setTimeout(x, 800)); r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify([
         { name: 'Nijo Castle', kinds: 'historic,castles', rate: 7, xid: 'a', point: { lat: 35.0142, lon: 135.7481 } },
@@ -2120,5 +2125,40 @@ t('Cloud: synchronisiert automatisch (Start + nach Änderung), abgelaufene Anmel
     assert.equal(await page.evaluate(() => TripPlannerSync.isEnabled()), true);
     assert.match(await page.evaluate(() => TripPlannerSync.statusText()), /Anmeldung abgelaufen/);
     assert.equal(await page.evaluate(() => !!document.querySelector('script[src*="accounts.google.com"]')), false, 'kein Google-Popup ohne Tippen');
+    assert.deepEqual(errors, []);
+});
+
+t('Aktivitäten: nur bekannte Sehenswürdigkeiten – kleine Schreine ohne englischen/deutschen Artikel fallen weg', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([
+        ...JSON.parse(seed.tp_acts),
+        { id: 51, topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', title: '若宮八幡宮', desc: 'Schrein', lat: 35.0, lng: 135.77, wikidata: 'Q801' },
+        { id: 52, topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', title: '小さな祠', desc: 'Schrein', lat: 35.0, lng: 135.771 },
+        { id: 53, topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', title: 'Kiyomizu-dera', desc: 'Tempel', lat: 34.99, lng: 135.78, wikidata: 'Q802' },
+        { id: 54, topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', title: '恵比寿神社', desc: 'Schrein', lat: 35.0, lng: 135.772, favorite: true }]);
+    const cors = { 'access-control-allow-origin': '*' };
+    const ctxRoutes = async () => {
+        await page.route(/wikidata\.org\/w\/api\.php.*sitelinks/, r => {
+            const ids = decodeURIComponent(new URL(r.request().url()).searchParams.get('ids')).split('|');
+            const known = { Q802: { enwiki: { title: 'Kiyomizu-dera' } }, Q812: { enwiki: { title: 'Yasaka Shrine' } } };
+            r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ entities: Object.fromEntries(ids.map(id => [id, { sitelinks: known[id] || {} }])) }) });
+        });
+        await page.route(/api\.geoapify\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ features:
+            [['稲荷社', 35.01, 135.761, 'Q811'], ['八坂神社', 35.0037, 135.7785, 'Q812'], ['Kleiner Tempel', 35.011, 135.762, '']]
+                .map(([n, lat, lng, q]) => ({ properties: { name: n, categories: ['tourism.sights'], ...(q ? { wiki_and_media: { wikidata: q } } : {}) }, geometry: { coordinates: [lng, lat] } })) }) }));
+    };
+    await open(seed);
+    await ctxRoutes();
+    // Aufräumen beim Start: unbekannte Schreine weg, Favorit und bekannter Tempel bleiben
+    await page.evaluate(() => { localStorage.removeItem('tp_sightfix_v1'); return pruneObscureSights(); });
+    const kept = await page.evaluate(() => acts.filter(a => a.topPlace === 'Kyoto').map(a => a.title).sort());
+    assert.deepEqual(kept, ['Fushimi Inari', 'Kiyomizu-dera', '恵比寿神社']);
+    // Neu laden: nur der Ort mit englischem Artikel kommt, unter seinem englischen Namen
+    const added = await page.evaluate(async () => {
+        const before = new Set(acts.map(a => a.id));
+        await loadCategory('Kyoto', CATS[0], true, 10);
+        return acts.filter(a => !before.has(a.id)).map(a => a.title);
+    });
+    assert.deepEqual(added, ['Yasaka Shrine']);
     assert.deepEqual(errors, []);
 });
