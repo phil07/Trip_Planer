@@ -27,8 +27,6 @@
 
 /* Einstiegs-Buttons */
 .place-card .taxi-open { margin-top: 8px; min-height: 36px; padding: 7px 12px; }
-.act-btns .btn-taxi-act { flex: 0 0 48px; font-size: 0; gap: 0; } /* nur Icon – fünf Buttons passen sonst nicht in 390px */
-.act-btns .btn-taxi-act i { font-size: var(--fs-title3); }
 .home-next .taxi-home { align-self: stretch; justify-content: flex-start; margin-top: 10px; min-height: 48px; max-width: 100%; overflow: hidden;
     background: var(--primary-fill); color: var(--on-primary); font-size: var(--fs-footnote); border-radius: 999px; padding: 10px 18px; }
 .home-next .taxi-home .taxi-home-sub { font-weight: 500; opacity: .85; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

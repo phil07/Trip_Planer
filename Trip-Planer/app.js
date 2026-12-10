@@ -4625,7 +4625,7 @@ function attachHtml(ref, cat, title) {
 // Transportmittel liegt im transport-Feld der Zielstation; bei der ersten Station ist es die Anreise.
 // Rückreise ab der letzten Station: reiseweites Feld returnTransport.
 document.addEventListener('click', e => {
-    document.querySelectorAll('.place-more[open], .att-more[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+    document.querySelectorAll('.place-more[open], .att-more[open], .act-more[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); });
 });
 
 // Anreise und Rückreise: eine aufklappbare Zeile mit Transportmittel, gebuchter Verbindung und Anhängen.
@@ -5190,16 +5190,23 @@ function renderActsNow() {
                 <button class="act-desc-toggle" style="display:none">Mehr anzeigen</button>
                 ${puterReady() && !a.manual && !a.descPuter && a.type !== '🍣 Restaurant' ? `<button type="button" class="act-desc-improve" data-id="${escHtml(String(a.id))}">${ico('sparkle')}<span>Kurzinfo mit Puter verbessern</span></button>` : ''}
                 ${ratingHtmlFor(a)}
+                <!-- Sichtbar nur das Wichtigste: Route, Merken/Einplanen, „⋯“ für den Rest -->
                 <div class="act-btns">
                     <button class="btn-icon btn-nav-act" title="Navigation ab aktuellem Standort (Google Maps)">${ico('navigation-arrow')}<span>Route</span></button>
-                    ${(a.lat && a.lng) ? `<button class="btn-icon btn-map-act act-btn-round" aria-label="Auf der Karte zeigen" title="Auf der Karte zeigen">${ico('map-trifold')}</button>` : ''}
-                    <button class="btn-icon btn-web-act act-btn-round" aria-label="Im Web suchen" title="Im Web suchen">${ico('globe-simple')}</button>
-                    <button class="btn-icon btn-taxi-act act-btn-round" onclick="taxiCard.openAct(${Number(a.id)})" aria-label="Taxi-Karte" title="Taxi-Karte">${ico('taxi')}</button>
+                    <button class="btn-icon btn-plan-act${a.day ? ' is-planned' : ''}" aria-label="${a.day ? 'Eingeplant – Tag ändern' : 'Einem Tag zuordnen'}">${ico('calendar-plus', '🗓️')}<span>${a.day ? escHtml(parseISODate(a.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })) + (a.time ? ' · ' + escHtml(a.time) : '') : 'Einplanen'}</span></button>
                     <button class="btn-icon btn-favorite-act act-btn-round" aria-pressed="${!!a.favorite}" aria-label="Favorit" title="Favorit">${ico('heart', a.favorite ? '♥' : '♡')}</button>
+                    <details class="act-more place-more">
+                        <summary class="btn-icon act-btn-round" aria-label="Weitere Aktionen für ${escHtml(actTitle(a))}">${ico('dots-three', '⋯')}</summary>
+                        <div class="att-menu-list">
+                            ${(a.lat && a.lng) ? `<button type="button" class="btn-map-act" aria-label="Auf der Karte zeigen">${ico('map-trifold')}<span>Auf der Karte</span></button>` : ''}
+                            <button type="button" class="btn-taxi-act" onclick="taxiCard.openAct(${Number(a.id)})">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>
+                            <button type="button" class="btn-web-act">${ico('globe-simple')}<span>Im Web suchen</span></button>
+                            <button type="button" class="act-menu-edit">${ico('pencil-simple', '✏️')}<span>Bearbeiten</span></button>
+                            <button type="button" class="act-menu-del danger">${ico('trash', '✕')}<span>Löschen</span></button>
+                        </div>
+                    </details>
                 </div>
-            </div>
-            <button class="act-edit" aria-label="Aktivität bearbeiten">${ico('pencil-simple', '✏️')}</button>
-            <button class="act-del" aria-label="Aktivität löschen">✕</button>`;
+            </div>`;
 
         const descEl = div.querySelector('.act-desc');
         const toggleEl = div.querySelector('.act-desc-toggle');
@@ -5231,10 +5238,12 @@ function renderActsNow() {
             const b = e.target.closest('.act-idea-fav');
             if (b) toggleIdeaFavorite(b.dataset.trip, Number(b.dataset.i));
         });
-        div.querySelector('.act-del').addEventListener('click', () => delAct(a.id));
-        div.querySelector('.act-edit').addEventListener('click', () => openEditActivity(a.id));
+        div.querySelector('.act-menu-del').addEventListener('click', () => delAct(a.id));
+        div.querySelector('.act-menu-edit').addEventListener('click', () => openEditActivity(a.id));
         div.querySelector('.btn-web-act').addEventListener('click', () => window.open(googleSearchDe(`${a.title} ${a.topPlace} ${tripCountry}`), '_blank'));
         div.querySelector('.btn-favorite-act').addEventListener('click', () => toggleFavorite(a.id));
+        div.querySelector('.btn-plan-act').addEventListener('click', () => openActDayPicker(a.id));
+        div.querySelectorAll('.act-more .att-menu-list button').forEach(b => b.addEventListener('click', () => b.closest('details')?.removeAttribute('open')));
         if (a.lat && a.lng) {
             div.querySelector('.btn-map-act').addEventListener('click', () => showOnMap(a.lat, a.lng, a.title, a.desc, a.id));
         }
@@ -5710,6 +5719,54 @@ function renderDayPlan() {
     // Keine vorgefertigten Einträge (z. B. „Weiter nach …“ an Wechseltagen): der Tagesplan zeigt nur,
     // was man selbst eingeplant hat. Die Verbindungen stehen unter Stationen.
 }
+// Einplanen direkt von der Aktivität aus: Tag (der Station) und optional Uhrzeit wählen.
+// Merkt die Aktivität dabei automatisch als Favorit (der Tagesplan zeigt Favoriten).
+function openActDayPicker(id) {
+    const a = acts.find(x => x.id === id);
+    if (!a) return;
+    const days = placeDays(a.topPlace);
+    let dlg = document.getElementById('modal-actday');
+    if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'modal-actday';
+        dlg.setAttribute('aria-labelledby', 'actday-title');
+        dlg.innerHTML = `<h3 id="actday-title">Einplanen</h3>
+            <div class="dialog-body">
+                <p class="settings-hint" id="actday-what"></p>
+                <div class="chip-group actday-days" id="actday-days" role="radiogroup" aria-label="Tag"></div>
+                <div class="form-group" style="margin-top:14px"><label for="actday-time">Uhrzeit (optional)</label><input type="time" id="actday-time"></div>
+            </div>
+            <div class="dialog-actions">
+                <button type="button" class="btn" id="actday-save">Einplanen</button>
+                <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Abbrechen</button>
+            </div>`;
+        document.getElementById('app').appendChild(dlg);
+        dlg.querySelector('#actday-days').addEventListener('click', e => {
+            const b = e.target.closest('[data-day]'); if (!b) return;
+            dlg.querySelectorAll('#actday-days [data-day]').forEach(x => { const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-checked', on); });
+            haptic();
+        });
+    }
+    dlg.querySelector('#actday-what').textContent = `${actTitle(a)} · ${a.topPlace}`;
+    const pick = a.day && days.includes(a.day) ? a.day : (days.includes(todayISO()) ? todayISO() : days[0]);
+    dlg.querySelector('#actday-days').innerHTML = days.length
+        ? days.map(d => `<button type="button" class="chip chip-sm${d === pick ? ' active' : ''}" role="radio" aria-checked="${d === pick}" data-day="${d}">${escHtml(fmtDayShort(d))}</button>`).join('')
+          + (a.day ? `<button type="button" class="chip chip-sm" role="radio" aria-checked="false" data-day="">Ohne Tag</button>` : '')
+        : '<p class="settings-hint">Für diese Station gibt es noch keine Reisetage – lege zuerst Startdatum und Nächte fest.</p>';
+    dlg.querySelector('#actday-time').value = a.time || '';
+    dlg.querySelector('#actday-save').onclick = () => {
+        const sel = dlg.querySelector('#actday-days [data-day].active, #actday-days [data-day][aria-checked="true"]');
+        const day = sel ? sel.dataset.day : '';
+        const t = dlg.querySelector('#actday-time').value;
+        a.favorite = true;
+        a.time = isHHMM(t) ? t : '';
+        setActDay(a.id, day);
+        renderActs(); drawMap();
+        dlg.close();
+        showToast(day ? `🗓️ ${actTitle(a)} am ${fmtDayShort(day)}${a.time ? ' um ' + a.time : ''} eingeplant` : `${actTitle(a)} keinem Tag mehr zugeordnet`);
+    };
+    dlg.showModal();
+}
 function setActDay(id, day) {
     const a = acts.find(x => x.id === id);
     if (!a) return;
@@ -6044,7 +6101,10 @@ function toggleFavorite(id) {
     activity.favorite = !activity.favorite;
     persist(); renderActs(); drawMap();
     uiPulse(document.querySelector(`#activitiesList [data-act-id="${CSS.escape(String(id))}"] .btn-favorite-act`));
-    showToast(activity.favorite ? `♥ ${activity.title} als Favorit gespeichert` : `${activity.title} aus Favoriten entfernt`);
+    // Gemerkt, aber noch keinem Tag zugeordnet: direkt „Tag wählen“ anbieten (statt Umweg über den Tagesplan)
+    if (activity.favorite && !activity.day && placeDays(activity.topPlace).length)
+        showUndoToast(`♥ ${actTitle(activity)} gemerkt`, () => openActDayPicker(id), 5000, 'Tag wählen');
+    else showToast(activity.favorite ? `♥ ${activity.title} als Favorit gespeichert` : `${activity.title} aus Favoriten entfernt`);
 }
 function delAct(id) {
     const idx = acts.findIndex(a => a.id === id);

@@ -2068,7 +2068,7 @@ t('UX-Regeln: Favorit pulsiert, Dialog wächst aus dem Tipp, Tab-Wechsel nur kur
     await fav.click();
     assert.ok(await page.locator('#activitiesList [data-act-id="12"] .btn-favorite-act').evaluate(e => e.classList.contains('ui-pulse')), 'Puls nach Favorit');
     // Dialog: Ursprung = Tippstelle
-    const box = await page.locator('#activitiesList [data-act-id="12"] .act-edit').boundingBox();
+    const box = await page.locator('#activitiesList [data-act-id="12"] .btn-plan-act').boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     const dlg = page.locator('dialog[open]').first();
     await dlg.waitFor();
@@ -2322,4 +2322,36 @@ t('Android-App: prüft beim Start still auf eine neue Version – Hinweis nur, w
         assert.doesNotMatch(await page.evaluate(() => [...document.querySelectorAll('.sys-toast')].map(t => t.textContent).join('|')), /aktuellsten Version/);
         await ctx.close(); ctx = null;
     }
+});
+
+t('Aktivitätskarte: Route, Einplanen, Herz und „⋯“ – Einplanen setzt Tag, Uhrzeit und Favorit', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([...JSON.parse(seed.tp_acts), { id: 14, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Meiji-Schrein', desc: 'Schrein', lat: 35.676, lng: 139.699 }]);
+    await open(seed);
+    await go('view-activities', 'Aktivitäten');
+    const card = page.locator('#activitiesList [data-act-id="13"]');
+    // sichtbar nur vier Bedienelemente, Löschen/Bearbeiten liegen im Menü
+    const visible = await card.locator('.act-btns > button, .act-btns > details > summary').evaluateAll(els => els.filter(e => e.offsetParent).length);
+    assert.equal(visible, 4);
+    assert.equal(await card.locator('.act-menu-del').isVisible(), false);
+    await card.locator('.act-more > summary').click();
+    assert.equal(await card.locator('.act-menu-del').isVisible(), true);
+    await page.mouse.click(5, 300); // außerhalb schließt das Menü
+    assert.equal(await card.locator('.act-more').evaluate(d => d.open), false);
+    // Einplanen: Kyoto-Tag wählen, Uhrzeit setzen
+    await card.locator('.btn-plan-act').click();
+    await page.locator('#modal-actday[open]').waitFor();
+    await page.locator('#actday-days [data-day]').nth(1).click();
+    await page.fill('#actday-time', '14:30');
+    await page.click('#actday-save');
+    const a = await page.evaluate(() => acts.find(x => x.id === 13));
+    assert.equal(a.favorite, true);
+    assert.equal(a.time, '14:30');
+    assert.ok(a.day);
+    assert.match(await page.locator('#activitiesList [data-act-id="13"] .btn-plan-act').innerText(), /14:30/);
+    // Merken ohne Tag bietet „Tag wählen“ an
+    await page.locator('#activitiesList [data-act-id="14"] .btn-favorite-act').click();
+    await page.locator('#toast .toast-action', { hasText: 'Tag wählen' }).click();
+    await page.locator('#modal-actday[open]').waitFor();
+    assert.deepEqual(errors, []);
 });

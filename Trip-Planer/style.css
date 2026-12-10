@@ -1770,3 +1770,16 @@ dialog::backdrop { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px
 .settings-advanced[open] > summary i { transform: rotate(180deg); }
 /* Start: unten Platz für die Packlisten-Pille, damit sie keine Knöpfe verdeckt */
 #view-home .home-scroll { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+/* Aktivitätskarte: Route · Einplanen · Herz · ⋯ (Rest im Menü) */
+.act-btns .btn-plan-act { justify-content: center; gap: 6px; overflow: hidden; }
+.act-btns .btn-plan-act span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-btns .btn-plan-act.is-planned { color: var(--primary-text); }
+.act-more { flex: 0 0 44px; }
+.act-more > summary { list-style: none; display: flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; cursor: pointer; }
+.act-more > summary::-webkit-details-marker { display: none; }
+.act-more .att-menu-list { right: 0; top: calc(100% + 6px); bottom: auto; }
+.act-card:has(.act-more[open]) { position: relative; z-index: 5; overflow: visible; }
+.actday-days { gap: 6px; }
+.act-btns .btn-nav-act { flex: 0 1 auto; padding-left: 14px; padding-right: 14px; }
+.act-btns .btn-plan-act { flex: 1 1 auto; }
