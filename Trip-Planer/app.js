@@ -4099,7 +4099,6 @@ function setMenuOpen(open) {
     else { drawer.removeAttribute('role'); drawer.removeAttribute('aria-modal'); }
     btn?.setAttribute('aria-expanded', open);
     btn?.setAttribute('aria-label', open ? 'Menü schließen' : 'Menü öffnen');
-    document.getElementById('bn-more')?.setAttribute('aria-expanded', open);
     if (open && !wasOpen) (drawer.querySelector('.menu-item.active') || drawer.querySelector('.menu-item'))?.focus({ preventScroll: true });
     else if (!open && wasOpen && (!document.activeElement || document.activeElement === document.body || drawer.contains(document.activeElement))) btn?.focus({ preventScroll: true });
 }
@@ -4150,17 +4149,11 @@ function switchView(id, title, fromPop) {
     }
     next.classList.add('active');
     revealView(next);
-    document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('active'));
-    document.getElementById('menu-' + id.split('-')[1])?.classList.add('active');
+    document.querySelectorAll('.menu-item').forEach(m => { m.classList.remove('active'); m.removeAttribute('aria-current'); });
+    const mi = document.getElementById('menu-' + id.split('-')[1]);
+    mi?.classList.add('active'); mi?.setAttribute('aria-current', 'page');
     bottomSheet.classList.remove('open'); setMenuOpen(false);
     window.closePackSheet?.();
-    const quick = ['view-home', 'view-map', 'view-places', 'view-dayplan'];
-    document.querySelectorAll('#bottomNav .bn-item[data-view]').forEach(b => {
-        const on = b.dataset.view === id;
-        b.classList.toggle('active', on);
-        if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-    });
-    document.getElementById('bn-more')?.classList.toggle('active', !quick.includes(id));
     if (!fromPop) syncHistory(id);
     if (id === 'view-map' && map) setTimeout(() => map.invalidateSize(), 60);
     if (id === 'view-map' || id === 'view-activities') requestUserLocation();
@@ -5068,7 +5061,7 @@ function restoreActAnchor(scrollBefore) {
     if (scrollBefore != null) sc.scrollTop = scrollBefore; // Neuaufbau: Liste fiel kurz zusammen (scrollTop auf 0)
     const viewTop = actViewTop(sc);
     const delta = el.getBoundingClientRect().top - viewTop - actAnchor.top;
-    if (Math.abs(delta) > 1) sc.scrollTop += delta;
+    if (Math.abs(delta) >= 0.5) sc.scrollTop += delta;
     actAnchor.top = el.getBoundingClientRect().top - viewTop;
 }
 const actResizeObs = 'ResizeObserver' in window ? new ResizeObserver(() => restoreActAnchor()) : null;

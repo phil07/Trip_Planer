@@ -450,25 +450,29 @@ t('Stationen: laufende Station markiert, Leerzustand mit nächstem Schritt', asy
     assert.deepEqual(errors, []);
 });
 
-t('Navigation: untere Leiste, Zurück zur Startseite, Packliste nur auf Start', async () => {
+t('Navigation: keine untere Leiste, alles über das Seitenmenü; Zurück zur Startseite, Packliste nur auf Start', async () => {
     await open();
-    assert.equal(await page.locator('#bottomNav .bn-item').count(), 5);
-    assert.equal(await page.locator('#bottomNav .bn-item.active').getAttribute('data-view'), 'view-home');
-    await page.click('#bottomNav [data-view="view-places"]');
+    assert.equal(await page.locator('#bottomNav, .bottom-nav').count(), 0, 'keine untere Leiste mehr');
+    await page.click('#menuBtn');
+    await page.click('#menu-places');
     await page.waitForFunction(() => document.getElementById('view-places').classList.contains('active'));
-    assert.equal(await page.locator('#bottomNav [data-view="view-places"]').getAttribute('aria-current'), 'page');
-    await page.click('#bottomNav [data-view="view-dayplan"]');
+    assert.equal(await page.locator('#menu-places').getAttribute('aria-current'), 'page');
+    await page.click('#menuBtn');
+    await page.click('#menu-dayplan');
     await page.waitForFunction(() => document.getElementById('view-dayplan').classList.contains('active'));
     // Zurück führt zur Startseite (nicht aus der App)
     await page.goBack();
     await page.waitForFunction(() => document.getElementById('view-home').classList.contains('active'));
-    // „Mehr“ öffnet das Menü, Packliste ist dort auffindbar
-    await page.click('#bn-more');
+    await page.click('#menuBtn');
     await page.waitForFunction(() => document.getElementById('app').classList.contains('menu-open'));
     assert.equal(await page.locator('#menu-pack').count(), 0, 'Packliste ist kein eigener Menüpunkt');
     await page.click('#menu-home');
     await page.waitForFunction(() => !document.getElementById('app').classList.contains('menu-open'));
     assert.equal(await page.locator('#packHandle').isVisible(), true, 'Packliste liegt auf der Startseite');
+    // Plus-Knopf und Packliste nicht im Bereich der Gestenleiste
+    await go('view-places', '');
+    const fab = await page.locator('#view-places .fab').first().boundingBox();
+    assert.ok(fab && fab.y + fab.height <= 844 - 16, JSON.stringify(fab));
     assert.deepEqual(errors, []);
 });
 
@@ -1940,13 +1944,15 @@ t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an 
         const c = [...document.querySelectorAll('#activitiesList .act-card[data-act-id]')].find(x => x.getBoundingClientRect().top > top + 50);
         return c && { id: c.dataset.actId, top: Math.round(c.getBoundingClientRect().top - top) }; // relativ zur Liste (Kopf klappt ein)
     });
+    // gleiche Karte, höchstens 1 px Unterschied (der Browser rundet Scroll-Positionen auf ganze Pixel)
+    const same = (a, b, msg) => { assert.equal(a?.id, b?.id, msg); assert.ok(Math.abs(a.top - b.top) <= 1, `${msg || ''} ${JSON.stringify([a, b])}`); };
     await page.evaluate(() => { const c = document.querySelectorAll('#activitiesList .act-card')[12]; c.scrollIntoView({ block: 'start' }); });
     await page.waitForTimeout(450); // Kopfbereich klappt ein
     const before = await probe();
     assert.ok(before);
     // Neuaufbau (z. B. nach deutschem Namen oder Bewertung)
     await page.evaluate(() => renderActs());
-    assert.deepEqual(await probe(), before);
+    same(await probe(), before);
     // Bild ersetzt den Platzhalter einer Karte oberhalb: sichtbare Karte bleibt stehen
     await page.evaluate(() => {
         const list = document.getElementById('activitiesList'), top = list.getBoundingClientRect().top;
@@ -1955,7 +1961,7 @@ t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an 
         const img = document.createElement('img'); img.className = 'act-img'; img.style.height = '160px';
         keepScrollAnchor(() => above.querySelector('.act-img-slot').replaceChildren(img));
     });
-    assert.deepEqual(await probe(), before);
+    same(await probe(), before);
     // Am Listenende: weitere Aktivitäten kommen dazu und werden nach Entfernung oberhalb einsortiert
     await page.evaluate(() => { const l = document.getElementById('activitiesList'); l.scrollTop = l.scrollHeight; });
     await page.waitForTimeout(450);
@@ -1966,7 +1972,7 @@ t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an 
         for (let i = 0; i < 5; i++) acts.push({ id: 700 + i, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: `Neu ${i}`, desc: 'Neu.', lat: first.lat, lng: first.lng, imgTried: Date.now() });
         renderActs();
     });
-    assert.deepEqual(await probe(), atEnd, 'neue Einträge oberhalb verschieben die Ansicht nicht');
+    same(await probe(), atEnd, 'neue Einträge oberhalb verschieben die Ansicht nicht');
     // Später wächst eine Karte oberhalb (z. B. „Mehr anzeigen“ oder nachgeladene Ideen) – ohne Zutun der Liste
     await page.waitForTimeout(150);
     const mid = await probe();
@@ -1977,7 +1983,7 @@ t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an 
         above.querySelector('.act-body').insertAdjacentHTML('beforeend', '<div style="height:90px">Ideen</div>');
     });
     await page.waitForTimeout(150);
-    assert.deepEqual(await probe(), mid, 'Karte darüber wächst: sichtbare Karte bleibt stehen');
+    same(await probe(), mid, 'Karte darüber wächst: sichtbare Karte bleibt stehen');
     assert.deepEqual(errors, []);
 });
 
@@ -2071,9 +2077,9 @@ t('UX-Regeln: Favorit pulsiert, Dialog wächst aus dem Tipp, Tab-Wechsel nur kur
     // Tab-Leiste: kurzer Überblender statt Slide, Einblend-Staffel nur beim ersten Besuch
     await go('view-home', 'Start');
     await page.waitForTimeout(1300); // erstes Einblenden abgeschlossen
-    await page.click('#bottomNav .bn-item[data-view="view-places"]');
+    await go('view-places', '');
     assert.ok(await page.locator('#view-places').evaluate(v => v.classList.contains('nav-quick') && !v.classList.contains('nav-forward')));
-    await page.click('#bottomNav .bn-item[data-view="view-home"]');
+    await go('view-home', 'Start');
     await page.waitForTimeout(50);
     assert.equal(await page.locator('#view-home .reveal').count(), 0, 'kein erneutes Einblenden');
     // Menü: alle Punkte binnen 400 ms an ihrem Platz
@@ -2286,4 +2292,34 @@ t('Stufe 1: Route offline – Hinweis mit „Trotzdem öffnen“ statt Fehlersei
     await page.locator('#toast .toast-action', { hasText: 'Trotzdem öffnen' }).click();
     assert.equal(await page.evaluate(() => window.__opened.length), 1);
     await ctx.setOffline(false);
+});
+
+t('Android-App: prüft beim Start still auf eine neue Version – Hinweis nur, wenn es eine gibt', async () => {
+    for (const [tag, expectToast] of [['v99999', true], [null, false]]) {
+        ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, locale: 'de-DE' });
+        page = await ctx.newPage();
+        let asked = 0;
+        await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => {
+            if (/api\.github\.com\/repos\/.*\/releases\/latest/.test(r.request().url())) {
+                asked++;
+                return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+                    body: JSON.stringify({ tag_name: tag || 'v1', assets: [{ name: 'app.apk', browser_download_url: 'https://example.org/app.apk' }] }) });
+            }
+            return r.abort();
+        });
+        await page.addInitScript(s => {
+            window.Capacitor = { isNativePlatform: () => true, nativePromise: () => Promise.resolve({}), Plugins: {} };
+            if (localStorage.getItem('__seeded')) return;
+            localStorage.setItem('__seeded', '1');
+            Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v));
+            sessionStorage.setItem('tp_crawled_session', '1');
+        }, FIXTURE());
+        await page.goto(base + 'index.html');
+        await page.waitForFunction(() => typeof switchView === 'function');
+        await page.waitForTimeout(800);
+        assert.equal(asked, 1, 'beim Start einmal gefragt');
+        assert.equal(await page.locator('#updateToast').count(), expectToast ? 1 : 0);
+        assert.doesNotMatch(await page.evaluate(() => [...document.querySelectorAll('.sys-toast')].map(t => t.textContent).join('|')), /aktuellsten Version/);
+        await ctx.close(); ctx = null;
+    }
 });

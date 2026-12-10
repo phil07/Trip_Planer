@@ -356,14 +356,6 @@
         </div>
     </div>
 
-    <!-- Untere Leiste: die häufigsten Ziele mit einem Tipp; „Mehr“ öffnet das Menü -->
-    <nav class="bottom-nav" id="bottomNav" aria-label="Schnellzugriff">
-        <button type="button" class="bn-item active" aria-current="page" data-view="view-home" onclick="switchView('view-home','Start')"><i class="ph-light ph-house" data-fb="🏠" aria-hidden="true"></i><span>Start</span></button>
-        <button type="button" class="bn-item" data-view="view-map" onclick="switchView('view-map','Reiseroute Karte')"><i class="ph-light ph-map-trifold" data-fb="📍" aria-hidden="true"></i><span>Karte</span></button>
-        <button type="button" class="bn-item" data-view="view-places" onclick="switchView('view-places','')"><i class="ph-light ph-path" data-fb="📋" aria-hidden="true"></i><span>Stationen</span></button>
-        <button type="button" class="bn-item" data-view="view-dayplan" onclick="switchView('view-dayplan','Tagesplan')"><i class="ph-light ph-calendar-check" data-fb="🗓️" aria-hidden="true"></i><span>Tagesplan</span></button>
-        <button type="button" class="bn-item" id="bn-more" onclick="toggleMenu()" aria-controls="drawer"><i class="ph-light ph-dots-three-outline" data-fb="⋯" aria-hidden="true"></i><span>Mehr</span></button>
-    </nav>
 
     <!-- Drawer -->
     <div class="drawer-overlay" onclick="toggleMenu()"></div>
@@ -646,6 +638,9 @@
           });
         });
         if (reg.waiting && navigator.serviceWorker.controller) showUpdateToast(reg);
+        // Beim Start gleich still nach einer neuen Version suchen (wie „Prüfen“, aber ohne
+        // „bereits aktuell“-Meldung): Gibt es eine, meldet sich 'updatefound' oben.
+        else if (navigator.onLine !== false) reg.update().catch(() => {});
       }).catch(err => console.warn('SW registration failed:', err));
       // Reload, sobald der neue SW die Kontrolle übernimmt
       let refreshing = false;
@@ -919,17 +914,19 @@
       if (btn) { btn.disabled = false; btn.textContent = 'Prüfen'; }
     }
   }
-  // Höchstens einmal am Tag im Hintergrund; meldet sich nur, wenn es etwas Neues gibt.
+  // Bei jedem Start (und beim Zurückkehren in die App) still prüfen; meldet sich nur, wenn es eine
+  // neue Version gibt – nie „bereits aktuell“. Höchstens alle 15 Minuten (GitHub-Abfragelimit).
   function autoApkUpdateCheck() {
-    if (!isNativeApp()) return;
+    if (!isNativeApp() || navigator.onLine === false) return;
     const last = +(localStorage.getItem('tp_apk_checked') || 0);
-    if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+    if (Date.now() - last < 15 * 60 * 1000) return;
     localStorage.setItem('tp_apk_checked', String(Date.now()));
     fetchApkRelease().then(rel => {
       if (rel.url && isNewerVersion(rel.version, self.APP_VERSION)) showApkUpdateToast(rel.version, rel.url);
     }).catch(() => {});
   }
   window.addEventListener('load', autoApkUpdateCheck);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoApkUpdateCheck(); });
   // In der App beim Start die nötigen Berechtigungen anfragen (Standort, Benachrichtigungen).
   window.addEventListener('load', () => {
     if (isNativeApp()) window.Capacitor.nativePromise('AppPermissions', 'request', {}).catch(() => {});
