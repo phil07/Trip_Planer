@@ -5553,7 +5553,6 @@ function renderDayPlan() {
     if (!favs.length && !planPoints.length) {
         list.innerHTML = `<div class="empty-acts">Noch keine Favoriten.<br>Markiere Aktivitäten mit ♡, dann kannst du sie Reisetagen zuordnen.<br><button type="button" class="btn empty-cta" onclick="switchView('view-activities','Aktivitäten')">Aktivitäten entdecken</button></div>`;
         window.calendarExport?.decorateDayPlan(list);
-        window.transit?.renderDayPlan(list);
         return;
     }
     const daysOf = {};
@@ -5619,7 +5618,8 @@ function renderDayPlan() {
         `${g.favs.length} Favorit${g.favs.length === 1 ? '' : 'en'}`, () => planDayRoute(g.city, g.favs, false), null, g.city));
     window.calendarExport?.decorateDayPlan(list);
     window.weatherFeature?.renderDayPlan(list);
-    window.transit?.renderDayPlan(list);
+    // Keine vorgefertigten Einträge (z. B. „Weiter nach …“ an Wechseltagen): der Tagesplan zeigt nur,
+    // was man selbst eingeplant hat. Die Verbindungen stehen unter Stationen.
 }
 function setActDay(id, day) {
     const a = acts.find(x => x.id === id);

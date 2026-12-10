@@ -1279,11 +1279,9 @@ t('Tagesplan: Punkt direkt an einem Tag hinzufügen (Tag und Ort vorbelegt)', as
     await page.fill('#pl-text', 'Shibuya Crossing');
     await page.click('#modal-plan .btn:not(.btn-secondary)');
     assert.match(await page.locator('.dayplan-card', { hasText: 'Tokyo Tower' }).first().innerText(), /Shibuya Crossing/);
-    // Wechseltag ohne Einträge: Knopf auf der Stationswechsel-Karte, Ziel vorbelegt
-    const sw = page.locator('.transit-day-card').first();
-    await sw.locator('.dayplan-add').click();
-    await page.waitForFunction(() => document.getElementById('modal-plan').open);
-    assert.equal(await page.locator('#pl-city').inputValue(), 'Kyoto');
+    // Keine vorgefertigten Punkte: Wechseltage ohne eigene Einträge erscheinen nicht, keine „Weiter nach …“-Blöcke
+    assert.equal(await page.locator('#dayPlanList .transit-day, #dayPlanList .transit-day-card').count(), 0);
+    assert.doesNotMatch(await page.locator('#dayPlanList').innerText(), /Weiter nach/);
     assert.deepEqual(errors, []);
 });
 

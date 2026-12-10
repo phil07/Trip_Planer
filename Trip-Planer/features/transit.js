@@ -260,51 +260,6 @@
     }
 
     // Tagesplan: Block in die Karte des Wechseltags einfügen bzw. eigene Tageskarte anlegen.
-    function renderDayPlan(list) {
-        list.querySelectorAll('.transit-day, .transit-day-card, .transit-day-section').forEach(n => n.remove());
-        const legs = [];
-        for (let i = 0; i < places.length - 1; i++) { const info = legInfo(i); if (info && info.day) legs.push({ info, i }); }
-        if (!legs.length) return;
-        const dayCards = () => [...list.querySelectorAll('.dayplan-card[data-day]')];
-        legs.forEach(({ info, i }) => {
-            // Eingeklappt: nur Ziel und Abfahrt; Details (Schätzung, Links, Anhänge) nach Tipp.
-            const block = document.createElement('details');
-            block.className = 'transit-day';
-            const key = 'day:' + info.to.id;
-            block.open = openLegs.has(key);
-            block.addEventListener('toggle', () => { block.open ? openLegs.add(key) : openLegs.delete(key); });
-            block.innerHTML = `<summary class="transit-day-title">${legIcon(info)}<span class="transit-sum-text"><b>Weiter nach ${esc(info.toName)}</b><small>${esc(lineText(info))}</small></span>${ico('caret-down')}</summary>${bodyHtml(info, i)}`;
-            wire(block);
-            const same = dayCards().find(c => c.dataset.day === info.day);
-            if (same) { same.querySelector('.dayplan-header')?.after(block); return; }
-            const card = document.createElement('div');
-            card.className = 'dayplan-card transit-day-card';
-            card.dataset.day = info.day;
-            card.innerHTML = `<div class="dayplan-header"><h3>${esc(fmtDayLong(info.day))}</h3><span class="dayplan-count">Stationswechsel</span></div>`;
-            card.appendChild(block);
-            // Auch an Wechseltagen ohne Einträge direkt einen Punkt anlegen (Ort: Zielstation)
-            const add = document.createElement('button');
-            add.type = 'button'; add.className = 'dayplan-add';
-            add.innerHTML = `${ico('plus')}<span>Punkt hinzufügen</span>`;
-            add.addEventListener('click', () => window.openPlanModal?.(null, { day: info.day, city: info.toName }));
-            card.appendChild(add);
-            const cards = dayCards(), later = cards.find(c => c.dataset.day > info.day);
-            if (later) later.before(card);
-            else if (cards.length) cards[cards.length - 1].after(card);
-            else {
-                // Noch keine Tageskarten: eigener Abschnitt ganz oben (bzw. nach dem Leer-Hinweis).
-                let sec = list.querySelector('.transit-day-section');
-                if (!sec) {
-                    sec = document.createElement('div'); sec.className = 'dayplan-section transit-day-section';
-                    sec.textContent = 'Stationswechsel';
-                    const empty = list.querySelector('.empty-acts');
-                    empty ? empty.after(sec) : list.prepend(sec);
-                }
-                sec.after(card);
-            }
-        });
-    }
-
     // ─── Editor für die gebuchte Verbindung ──────────────────────────────
     let editIdx = -1;
     let editKind = 'leg'; // 'leg' (Etappe nach places[idx+1]) | 'arrival' (Anreise nach places[0]) | 'return' (Rückreise)
@@ -468,7 +423,7 @@
         showUndoToast('Verbindung entfernt.', () => { setBooking(kind, editIdx, prev); saveData(); });
     }
 
-    window.transit = { legEl, renderDayPlan, legInfo, openEditor, bookingOf, connectionHtml };
+    window.transit = { legEl, legInfo, openEditor, bookingOf, connectionHtml };
     // Skript lädt nach app.js – evtl. schon gerenderte Listen einmal nachziehen.
     if (typeof places !== 'undefined' && places.length) {
         try { window.renderPlaces?.(); window.renderDayPlan?.(); } catch (e) { console.warn('transit:', e); }
