@@ -277,6 +277,11 @@ t('Währungsrechner: 250 EUR → 40.000 JPY mit gestubbtem Kurs, Rückrichtung',
     await open();
     await go('view-currency', 'Währungsrechner');
     await page.waitForFunction(() => !/lädt/i.test(document.getElementById('fxMeta').textContent));
+    // Standard bei einer Japan-Reise: Yen oben, Euro unten
+    assert.equal(await page.locator('#fxFromCcy').inputValue(), 'JPY');
+    assert.equal(await page.locator('#fxToCcy').inputValue(), 'EUR');
+    assert.equal((await page.locator('#fxChips .chip-sm').allInnerTexts())[0], '1.000 JPY');
+    await page.selectOption('#fxFromCcy', 'EUR');
     await page.selectOption('#fxToCcy', 'JPY');
     await page.fill('#fxFromAmt', '250');
     await page.waitForFunction(() => /40[.,]?000/.test(document.getElementById('fxToAmt').value));
@@ -289,6 +294,13 @@ t('Reisekosten: Summe aus den Ausgaben, Kostenaufteilung nennt Ausgleich', async
     await go('view-budget', 'Reisekosten');
     assert.match(await page.locator('#budgetTop').innerText(), /600[,.]00|600\s?€/);
     assert.match(await page.locator('#budgetEntries').innerText(), /Hotel/);
+    // Kategorien in einer Karte unter den Ausgaben; ohne Ausgaben/Budget erst auf Wunsch
+    assert.equal(await page.locator('#budgetMore .budget-cats .budget-cat').count(), 2);
+    assert.match(await page.locator('#budgetMore .budget-cats-more').innerText(), /3 weitere/);
+    await page.click('#budgetMore .budget-cats-more');
+    assert.equal(await page.locator('#budgetMore .budget-cats .budget-cat').count(), 5);
+    const y = sel => page.locator(sel).evaluate(e => e.getBoundingClientRect().top);
+    assert.ok(await y('#budgetEntries') < await y('#budgetMore'), 'Ausgaben vor den Kategorien');
     assert.deepEqual(errors, []);
 });
 

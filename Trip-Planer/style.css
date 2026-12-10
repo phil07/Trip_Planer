@@ -1799,3 +1799,16 @@ dialog::backdrop { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px
 .dayplan-plan { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--primary-soft);
     color: var(--primary-text); font: inherit; font-size: var(--fs-footnote); font-weight: 600; cursor: pointer; position: relative; }
 .dayplan-plan::after { content: ''; position: absolute; inset: -4px 0; }
+
+/* Reisekosten: Tagesbudget in der Übersicht, Kategorien in einer Karte, neutrale Balken (rot nur bei Überschreitung) */
+.budget-daily { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.budget-cats .budget-cat { padding: 10px 0; box-shadow: none !important; background: none; border-radius: 0; margin: 0; }
+.budget-cats .budget-cat + .budget-cat { border-top: 1px solid var(--border); }
+.budget-cats .budget-cat-top { min-height: 40px; }
+.budget-cats-more { margin-top: 6px; min-height: 44px; }
+#view-budget .budget-progress-fill { background: var(--muted); }
+#view-budget .budget-progress-fill.over { background: var(--err-fill); }
+#budgetMore { display: flex; flex-direction: column; gap: var(--sp-4); margin-top: var(--sp-4); }
+#budgetEntries { padding-bottom: 0; }
+#budgetMore { padding: 0 20px calc(90px + env(safe-area-inset-bottom)); }
+#budgetTitleFixed { position: static; }

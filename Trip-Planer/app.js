@@ -2379,9 +2379,14 @@ function loadFxCcyPrefs() {
 // war das Land schon vorher gesetzt, blieb das Standardpaar EUR→USD stehen.
 function ensureTripCurrencyInFx() {
     const cur = tripCountry && langForCountry(tripCountry).cur;
-    if (!cur || fxFrom === cur || fxTo === cur) return;
-    fxTo = cur;
-    if (fxFrom === fxTo) fxFrom = cur === 'EUR' ? 'USD' : 'EUR';
+    if (!cur) return;
+    // Unterwegs sieht man Preise in der Landeswährung: einmalig Reisewährung oben, Euro unten
+    // (vorher EUR → JPY mit Euro-Schnellbeträgen). Eine später selbst gewählte Richtung bleibt.
+    let flipped = false;
+    try { flipped = !!localStorage.getItem('tp_fx_tripfirst'); localStorage.setItem('tp_fx_tripfirst', '1'); } catch (e) {}
+    if (!flipped && cur !== 'EUR' && fxFrom === 'EUR' && fxTo === cur) { fxFrom = cur; fxTo = 'EUR'; }
+    else if (fxFrom === cur || fxTo === cur) return;
+    else { fxFrom = cur; fxTo = cur === 'EUR' ? 'USD' : 'EUR'; }
     saveFxCcyPrefs();
     renderFxSelects();
     renderFxMeta();
@@ -2603,9 +2608,17 @@ function renderBudget() {
             <div class="budget-total">${fmtEuro(totalSpent)} <span class="budget-total-of">von ${fmtEuro(totalPlan)}</span></div>
             <div class="budget-progress"><div class="budget-progress-fill${totalSpent > totalPlan ? ' over' : ''}" style="width:${totalPlan ? Math.max(pct, 2) : 0}%"></div></div>
             <div class="budget-sub">${totalPlan ? (rest >= 0 ? `Noch <b>${fmtEuro(rest)}</b> übrig` : `<b style="color:var(--primary)">${fmtEuro(-rest)}</b> über Budget`) : 'Noch kein Budget gesetzt – Budget je Kategorie unten eintragen.'} · ${budget.entries.length} Ausgabe${budget.entries.length === 1 ? '' : 'n'}</div>
-        </div>
-        <div class="budget-card" id="budgetDaily">${dailyBudgetInner()}</div>
-        ${BUDGET_CATS.map(([emo, c]) => {
+            <div class="budget-daily" id="budgetDaily">${dailyBudgetInner()}</div>
+        </div>`;
+    // Kategorien in EINER Karte; ohne Ausgaben und ohne Budget nur auf Wunsch (vorher 5 Einzelkarten mit 0,00 €)
+    const usedCats = BUDGET_CATS.filter(([, c]) => spentBy(c) > 0 || planBy(c) > 0 || openBudgetCats.has(c));
+    const shownCats = budgetAllCats || !usedCats.length ? BUDGET_CATS : usedCats;
+    const hiddenN = BUDGET_CATS.length - shownCats.length;
+    const moreCont = document.getElementById('budgetMore') || topCont;
+    moreCont.innerHTML = `
+        <div class="budget-card budget-cats">
+            <div class="home-card-title">Nach Kategorie</div>
+            ${shownCats.map(([emo, c]) => {
             const sp = spentBy(c), pl = planBy(c), cp = pl ? Math.min(100, Math.round(sp / pl * 100)) : 0;
             return `
             <div class="budget-cat" data-catrow="${c}">
@@ -2613,13 +2626,15 @@ function renderBudget() {
                     <span class="budget-cat-name">${ico(emo, BUDGET_CATS.find(([, k]) => k === c)?.[2])} ${c}</span>
                     <span class="budget-cat-spent">${fmtEuro(sp)}${pl ? ` / ${fmtEuro(pl)}` : ''} ${ico('pencil-simple')}</span>
                 </button>
-                <div class="budget-progress"><div class="budget-progress-fill${sp > pl ? ' over' : ''}" style="width:${pl ? Math.max(cp, 2) : 0}%"></div></div>
+                ${pl ? `<div class="budget-progress"><div class="budget-progress-fill${sp > pl ? ' over' : ''}" style="width:${Math.max(cp, 2)}%"></div></div>` : ''}
                 <label class="budget-cat-budget" ${openBudgetCats.has(c) ? '' : 'hidden'}>
                     <input type="number" value="${pl || ''}" step="1" min="0" inputmode="numeric" aria-label="Budget für ${c} in Euro" data-cat="${c}" oninput="setCatBudget(this.dataset.cat, this.value, false)" onchange="setCatBudget(this.dataset.cat, this.value, true)">
                     <span>€ Budget</span>
                 </label>
             </div>`;
         }).join('')}
+            ${hiddenN ? `<button type="button" class="link-btn budget-cats-more" onclick="budgetAllCats = true; renderBudget()">+ ${hiddenN} weitere Kategorie${hiddenN === 1 ? '' : 'n'}</button>` : ''}
+        </div>
     `;
     entriesCont.innerHTML = `
         ${budget.entries.length ? budget.entries.slice().reverse().map(e => `
@@ -2635,8 +2650,9 @@ function renderBudget() {
             </div>`).join('')
         : '<div class="empty-acts">Noch keine Ausgaben erfasst.<br>Tippe auf <b>+</b>, um die erste einzutragen.<br><button type="button" class="btn empty-cta" onclick="openBudgetModal()">Ausgabe hinzufügen</button></div>'}
     `;
-    window.splitcosts?.render(topCont);
+    window.splitcosts?.render(document.getElementById('budgetMore') || topCont);
 }
+let budgetAllCats = false;
 // Budget-Feld einer Kategorie erst nach Tipp zeigen; offene Felder überstehen das Neu-Rendern.
 const openBudgetCats = new Set();
 function toggleBudgetCat(cat, btn) {
@@ -2662,7 +2678,7 @@ function dailyBudgetInner() {
     const pct = daily ? Math.min(100, Math.round(today / daily * 100)) : 0;
     return `
         <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="__daily" aria-expanded="${openBudgetCats.has('__daily')}" onclick="toggleBudgetCat(this.dataset.cat, this)" aria-label="Tagesbudget ändern">
-            <span class="budget-cat-name">📅 Pro Tag</span>
+            <span class="budget-cat-name">${ico('calendar-blank', '📅')} Pro Tag</span>
             <span class="budget-cat-spent">Ø ${fmtEuro(avg)} ${ico('pencil-simple')}</span>
         </button>
         ${daily ? `<div class="budget-progress"><div class="budget-progress-fill${today > daily ? ' over' : ''}" style="width:${Math.max(pct, 2)}%"></div></div>
@@ -2704,7 +2720,7 @@ function patchBudgetSummary() {
         if (sub) sub.innerHTML = (totalPlan ? (rest >= 0 ? `Noch <b>${fmtEuro(rest)}</b> übrig` : `<b style="color:var(--primary)">${fmtEuro(-rest)}</b> über Budget`) : 'Noch kein Budget gesetzt – Budget je Kategorie unten eintragen.') + ` · ${budget.entries.length} Ausgabe${budget.entries.length === 1 ? '' : 'n'}`;
     }
     BUDGET_CATS.forEach(([, c]) => {
-        const row = topCont.querySelector(`.budget-cat[data-catrow="${c}"]`);
+        const row = document.querySelector(`#view-budget .budget-cat[data-catrow="${c}"]`);
         if (!row) return;
         const sp = spentBy(c), pl = planBy(c), cp = pl ? Math.min(100, Math.round(sp / pl * 100)) : 0;
         const se = row.querySelector('.budget-cat-spent'); if (se) se.textContent = fmtEuro(sp) + (pl ? ` / ${fmtEuro(pl)}` : '');
