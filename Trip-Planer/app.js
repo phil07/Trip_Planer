@@ -1215,7 +1215,10 @@ const actTitle = a => (a && (isBusiness(a) && !a.manual ? a.title : (a.titleDe |
 // in der Nähe oder fast an derselben Stelle mit sich deckendem Namen. Der bessere bleibt;
 // Favorit, Tagesplan, Notizen, Bild und Wikidata des anderen gehen auf ihn über.
 const dupNorm = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)/g, '')
-    .replace(/\b(the|der|die|das)\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+    .replace(/\b(the|der|die|das)\b/g, '')
+    // „Eda-jinja“ = „Eda Shrine“, „Honnō-ji“ = „Honno-ji Temple“: Gattungswörter zählen nicht
+    .replace(/\b(jinja|jinjya|jingu|jingū|shrine|schrein|taisha|temple|tempel|dera)\b/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
 function sameActs(x, y) {
     if (x.topPlace !== y.topPlace || (x.manual && y.manual)) return false;
     if (x.wikidata && y.wikidata) return x.wikidata === y.wikidata;
@@ -1370,7 +1373,9 @@ const NOT_SIGHT_RE = new RegExp('^[^.]{0,120}?\\b(?:'
     + 'Bahnhof|Haltestelle|Schule|Oberschule|Universität|Hochschule|Unternehmen|Firma|Krankenhaus|Bürogebäude|Autobahn)\\b)', 'i');
 // Am Namen erkennbar: Hochschulen, Schulen, Bahnhöfe, Krankenhäuser. Ausnahme: denkmalgeschützt
 // (Wikidata-Schutzstatus, z. B. Bahnhof Tokio) oder vom Reiseführer Wikivoyage als Sehenswürdigkeit geführt.
-const NOT_SIGHT_TITLE_RE = /\b(?:universit(?:y|ät|é|à)|college|hochschule|fachhochschule|high school|school|schule|gymnasium|gakuen|gakuin|daigaku|campus|hospital|krankenhaus|klinik|clinic|station|bahnhof|hauptbahnhof|haltestelle|bus terminal|busbahnhof|eki)\b|大学|学園|学院|学校|高校|中学|小学|駅|病院|キャンパス/i;
+const NOT_SIGHT_TITLE_RE = /\b(?:universit(?:y|ät|é|à)|college|hochschule|fachhochschule|high school|school|schule|gymnasium|gakuen|gakuin|daigaku|campus|hospital|krankenhaus|klinik|clinic|station|bahnhof|hauptbahnhof|haltestelle|bus terminal|busbahnhof|eki|stadium|stadion|arena|ballpark|championships?|meisterschaft(?:en)?|olympics|toll ?gate|mautstelle|interchange|expressway|highway|autobahn|airport|flughafen|city hall|rathaus|river|fluss|district|landkreis|bezirk|line|linie)\b|daigakk[oō]|universität|hochschule|^[^\s,]+, [^\s,]+$|大学|学園|学院|学校|高校|中学|小学|駅|病院|キャンパス/i;
+// Wikipedia-Artikel über Ereignisse/Organisationen haben auch Koordinaten („Battle of Toba–Fushimi“)
+const EVENT_TITLE_RE = /\b(?:battle|schlacht|siege|belagerung|rebellion|aufstand|uprising|revolt|incident|vorfall|famine|hungersnot|massacre|massaker|earthquake|erdbeben|fire of|brand von|restoration|treaty|vertrag|timeline|history of|diocese|bistum|department|foundation|stiftung|company|corporation|association|verein|election|festival of|conference|konferenz|bombing|riot)\b/i;
 const NOT_SIGHT_KIND_RE = /universität|hochschule|college|schule|bildungseinrichtung|bahnhof|haltestelle|krankenhaus|campus|university|school|railway station|train station|metro station|hospital/i;
 const protectedAct = a => a.manual || a.favorite || a.day || (a.notes || '').trim();
 const famousAnyway = a => (Array.isArray(a.badges) && a.badges.length > 0) || !!a.voyage;
@@ -1661,9 +1666,11 @@ async function geoapifyCatQuery(lat, lng, radius, cat) {
 }
 async function wikiCatQuery(lang, lat, lng, cat) {
     if (cat.t === '🍣 Restaurant' && lang === 'en') return []; // Restaurants kommen aus OSM/OTM, nicht aus Wikipedia
-    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=10000&gslimit=150&format=json`;
+    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=10000&gslimit=150&gsprop=type&format=json`;
+    // Koordinaten-Typ der Wikipedia: Städte, Ereignisse, Bahnhöfe, Hochschulen … sind keine Ausflugsziele
+    const NO_TYPES = /^(city|event|country|adm\w*|railwaystation|edu|airport|waterbody|river|isle|satellite|globe|pass)$/;
     return ((await fetchWikiJson(url))?.query?.geosearch || [])
-        .filter(p => isLatinTitle(p.title) && categorize(p.title) === cat.t)
+        .filter(p => isLatinTitle(p.title) && categorize(p.title) === cat.t && !NO_TYPES.test(p.type || '') && !EVENT_TITLE_RE.test(p.title))
         .map(p => ({ title: p.title, lat: p.lat, lng: p.lon }));
 }
 
@@ -1712,20 +1719,38 @@ async function fetchRating(poi, det, cat, allowGoogle = true) {
 // länger brauchen, laufen im Hintergrund weiter und ergänzen die Liste, sobald sie fertig
 // sind (kommt dann per renderActs() automatisch nachträglich rein).
 const LOAD_DEADLINE_MS = 5000;
-// Ist ein Kandidat eine „richtige“ Sehenswürdigkeit? Ja, wenn er bei Wikivoyage steht, OpenTripMap
-// ihn als bekannt einstuft (rate ≥ 3, Kulturerbe 5–7), er aus der englischen/deutschen Wikipedia kommt
-// oder seine Wikidata-ID einen englischen/deutschen Wikipedia-Artikel hat. Kleine Schreine und Tempel
-// aus den OSM-Daten (Geoapify/Mapbox) haben das meist nicht – und oft nur einen japanischen Namen.
-// Gibt es einen englischen Artikel, wird dessen Name statt des japanischen verwendet.
+// Ist ein Kandidat eine „richtige“ Sehenswürdigkeit – etwas, das ein Tourist so nennen würde?
+// Ja: steht bei Wikivoyage; OpenTripMap-Kulturerbe (rate ≥ 6); stammt aus der englischen/deutschen
+// Wikipedia (Ortssuche); oder hat einen Artikel in der englischen/deutschen Wikipedia – auch über
+// den Umweg japanischer Name → japanischer Artikel AM SELBEN ORT → Wikidata → en/de-Artikel
+// (so wird 宮崎神宮 zu „Miyazaki Jingū“, ein namenloser Gedenkstein dagegen aussortiert).
+// Rückgabe false ohne Merken, wenn eine Abfrage fehlschlug (später erneut prüfen).
 async function sightNotable(p) {
     if (p.notable !== undefined) return p.notable;
-    if (p.voyage || (p.rate || 0) >= 3 || (p.srcs || []).some(x => /^Wiki(pedia|voyage)/.test(x))) return (p.notable = true);
-    const links = p.wikidata && window.actSources?.wikiLinks ? await window.actSources.wikiLinks(p.wikidata).catch(() => null) : null;
-    if (links && !isLatinTitle(p.title)) {
+    const S = window.actSources;
+    const srcs = p.srcs || [];
+    if (p.voyage || srcs.includes('Wikivoyage')) return (p.notable = true);
+    if (NOT_SIGHT_TITLE_RE.test(p.title) || EVENT_TITLE_RE.test(p.title)) return (p.notable = false);
+    if ((p.rate || 0) >= 6 || srcs.some(x => /^Wikipedia/.test(x))) return (p.notable = true);
+    if (!S?.wikiLinks) return false;
+    let qid = p.wikidata || '';
+    const latin = isLatinTitle(p.title);
+    if (!qid) {
+        const pages = await Promise.all((latin ? ['en', 'de'] : ['ja']).map(l => S.wikiByTitle(l, p.title).catch(() => null)));
+        const isHere = pg => pg && pg.lat != null && p.lat != null && distanceKm(pg.lat, pg.lng, p.lat, p.lng) <= 1.5;
+        const pg = pages.find(isHere);
+        if (!pg) return pages.includes(null) ? false : (p.notable = false);
+        if (latin) return (p.notable = true); // englischer Artikel genau an dieser Stelle
+        qid = pg.qid;
+        if (!qid) return (p.notable = false);
+        p.wikidata = qid;
+    }
+    const links = await S.wikiLinks(qid).catch(() => null);
+    if (links === null) return false;
+    if (links && !latin) {
         const t = (links.en || links.de).replace(/\s*\([^)]*\)\s*$/, '').trim();
         if (t) { p.origTitle = p.title; p.title = t; }
     }
-    if (links === null) return false; // Abfrage fehlgeschlagen: diesmal nicht nehmen, später erneut prüfen
     return (p.notable = !!links);
 }
 // Einmalig: bereits geladene unbekannte „Sehenswürdigkeiten“ (kleine Schreine/Tempel ohne englischen
@@ -1801,13 +1826,17 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
         const distO = p => distanceKm(origin.lat, origin.lng, p.lat, p.lng);
         const poolKey = fid;
         const pool = actsPool[poolKey] && Date.now() - actsPool[poolKey].at < POOL_TTL_MS ? actsPool[poolKey] : (actsPool[poolKey] = { at: 0, items: [] });
-        const inActs = p => acts.some(a => a.topPlace === cityKey && (a.title === p.title || normTitle(a.title) === normTitle(p.title)));
+        // Schon vorhanden? Gleicher Name, oder gleicher Name ohne Gattungswort („Eda-jinja“ = „Eda Shrine“) in der Nähe.
+        const inActs = p => acts.some(a => a.topPlace === cityKey && (a.title === p.title || normTitle(a.title) === normTitle(p.title)
+            || (dupNorm(a.title) && dupNorm(a.title) === dupNorm(p.title) && a.lat != null && distanceKm(a.lat, a.lng, p.lat, p.lng) <= 0.4)));
         // Antwort EINER Quelle in den Kandidaten-Pool übernehmen (dedupliziert, Metadaten zusammengeführt).
         // Ausgewählt wird erst danach – nach Entfernung, nicht nach Antwort-Reihenfolge der Quellen.
         function addToPool(list, srcName = '') {
             if (stale()) return;
             for (const p of list) {
                 if (!p.title || p.lat == null) continue;
+                // Der Artikel über die Stadt selbst („Miyazaki (city)“) ist keine Sehenswürdigkeit
+                if (dupNorm(p.title.replace(/\s*\(.*\)\s*$/, '')) === dupNorm(cityKey)) continue;
                 if (root.lat != null) {
                     const km = distanceKm(root.lat, root.lng, p.lat, p.lng);
                     if (km > actMaxKm(cat.t) || (cat.t === TRIP_TYPE && km < TRIP_MIN_KM)) continue;
@@ -1874,7 +1903,13 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                     avail = avail.filter(p => p.notable);
                 }
                 if (!avail.length) break;
-                const batch = avail.slice(0, n - got);
+                const batch = [];
+                for (const p of avail) {
+                    if (batch.length >= n - got) break;
+                    // zwei Namen für denselben Ort (z. B. aus OpenTripMap und Wikipedia) nur einmal nehmen
+                    if (batch.some(q => dupNorm(q.title) && dupNorm(q.title) === dupNorm(p.title) && distanceKm(q.lat, q.lng, p.lat, p.lng) <= 0.4)) { p.taken = true; continue; }
+                    batch.push(p);
+                }
                 batch.forEach(p => { p.taken = true; seen.add(normTitle(p.title)); });
                 const ok = await mapPool(batch, 8, addOne);
                 batch.forEach((p, i) => { if (ok[i]) shownMaxKm = Math.max(shownMaxKm, distO(p)); });

@@ -388,6 +388,23 @@
         }
         return out;
     });
+    // Artikel genau dieses Namens (ja: japanische Namen, en: lateinische) mit Koordinaten und
+    // Wikidata-ID – gebündelt. So lässt sich prüfen, ob ein Ort ohne Wikidata-Verknüpfung (z. B. 宮崎神宮
+    // aus den OSM-Daten) einen Artikel hat, der auch an dieser Stelle liegt. null = Abfrage fehlgeschlagen.
+    const wikiByTitleBatch = {};
+    const wikiByTitle = (lang, title) => (wikiByTitleBatch[lang] ??= batcher(async titles => {
+        const d = await wiki(`${lang}.wikipedia.org`, { action: 'query', titles: titles.join('|'), prop: 'pageprops|coordinates',
+            ppprop: 'wikibase_item|disambiguation', colimit: 'max', redirects: 1 }, true);
+        if (!d?.query) return {};
+        const pages = resolveTitles(d.query, titles), out = {};
+        titles.forEach(t => {
+            const pg = pages[t];
+            out[t] = pg && !('disambiguation' in (pg.pageprops || {}))
+                ? { title: pg.title, qid: pg.pageprops?.wikibase_item || '', lat: pg.coordinates?.[0]?.lat ?? null, lng: pg.coordinates?.[0]?.lon ?? null }
+                : false;
+        });
+        return out;
+    }))(title);
     async function wikidataImage(qid) {
         const f = await wdFile(qid);
         if (!f) return '';
@@ -699,5 +716,5 @@
     // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
     const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
 
-    window.actSources = { wikiLinks, gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, scriptLangs, fileFits, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
+    window.actSources = { wikiLinks, wikiByTitle, gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, scriptLangs, fileFits, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
 })();

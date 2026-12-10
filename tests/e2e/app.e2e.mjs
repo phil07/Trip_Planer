@@ -2190,3 +2190,37 @@ t('Rettung: von einem früheren Cloud-Abgleich gelöschte ToDos kommen aus der S
     await page.locator('#view-todos', { hasText: 'JR Pass abholen' }).waitFor();
     assert.deepEqual(errors, []);
 });
+
+t('Aktivitäten: japanischer Schrein über die japanische Wikipedia erkannt, Ereignisse und Doppelte fallen weg', async () => {
+    const seed = FIXTURE();
+    seed.tp_places = JSON.stringify([{ id: 1, name: 'Miyazaki', nights: 2, lat: 31.9077, lng: 131.4202 }]);
+    seed.tp_acts = '[]';
+    await open(seed);
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    await page.route(/api\.geoapify\.com/, r => json(r, { features: [
+        ['宮崎神宮', 31.9318, 131.4243], ['明治百年記念碑', 31.91, 131.421], ['Eda-jinja', 31.9614, 131.4612]]
+        .map(([n, lat, lng]) => ({ properties: { name: n, categories: ['tourism.sights'] }, geometry: { coordinates: [lng, lat] } })) }));
+    await page.route(/en\.wikipedia\.org\/w\/api\.php.*list=geosearch/, r => json(r, { query: { geosearch: [
+        { title: 'Eda Shrine', lat: 31.9616, lon: 131.4610, type: 'landmark' },
+        { title: 'Battle of Miyazaki', lat: 31.908, lon: 131.42, type: null },
+        { title: 'Minami-Miyazaki Station', lat: 31.89, lon: 131.42, type: 'railwaystation' }] } }));
+    await page.route(/ja\.wikipedia\.org\/w\/api\.php.*prop=pageprops/, r => {
+        const titles = decodeURIComponent(new URL(r.request().url()).searchParams.get('titles')).split('|');
+        json(r, { query: { pages: titles.map(t => t === '宮崎神宮'
+            ? { title: t, pageprops: { wikibase_item: 'Q704686' }, coordinates: [{ lat: 31.9319, lon: 131.4241 }] }
+            : { title: t, missing: true }) } });
+    });
+    await page.route(/(en|de)\.wikipedia\.org\/w\/api\.php.*prop=pageprops/, r => {
+        const titles = decodeURIComponent(new URL(r.request().url()).searchParams.get('titles')).split('|');
+        json(r, { query: { pages: titles.map(t => ({ title: t, missing: true })) } });
+    });
+    await page.route(/wikidata\.org\/w\/api\.php.*sitelinks/, r => {
+        const ids = decodeURIComponent(new URL(r.request().url()).searchParams.get('ids')).split('|');
+        json(r, { entities: Object.fromEntries(ids.map(id => [id, { sitelinks: id === 'Q704686' ? { enwiki: { title: 'Miyazaki Jingū' } } : {} }])) });
+    });
+    const titles = await page.evaluate(async () => { await loadCategory('Miyazaki', CATS[0], true, 10); return acts.map(a => a.title).sort(); });
+    assert.equal(titles.includes('Miyazaki Jingū'), true, JSON.stringify(titles));
+    assert.equal(titles.filter(t => /^Eda/.test(t)).length, 1, 'Eda-jinja = Eda Shrine nur einmal');
+    assert.equal(titles.some(t => /Battle|Station|記念碑|宮崎神宮/.test(t)), false, JSON.stringify(titles));
+});
