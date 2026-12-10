@@ -196,6 +196,7 @@ t('Tagesplan: eigener Punkt umbenennen', async () => {
     await page.click('#view-dayplan .fab-add-act');
     await page.fill('#pl-text', 'Alt');
     await page.click('#modal-plan .btn:not(.btn-secondary)');
+    await page.click('#dayPlanList .dayplan-more > summary >> nth=0');
     await page.click('#dayPlanList .dp-edit >> nth=0');
     await page.waitForFunction(() => document.getElementById('modal-plan').open);
     await page.fill('#pl-text', 'Neu');
@@ -2352,6 +2353,27 @@ t('Aktivitätskarte: Route, Einplanen, Herz und „⋯“ – Einplanen setzt Ta
     // Merken ohne Tag bietet „Tag wählen“ an
     await page.locator('#activitiesList [data-act-id="14"] .btn-favorite-act').click();
     await page.locator('#toast .toast-action', { hasText: 'Tag wählen' }).click();
+    await page.locator('#modal-actday[open]').waitFor();
+    assert.deepEqual(errors, []);
+});
+
+t('Tagesplan-Zeile: Haken, Uhrzeit, Titel, Navigation und „⋯“ – Rest im Menü', async () => {
+    const seed = FIXTURE();
+    seed.tp_plan = JSON.stringify([{ id: 501, day: day(3), city: 'Tokio', text: 'Tokyo Tower', dayOrder: 5, done: false }]);
+    await open(seed);
+    await go('view-dayplan', 'Tagesplan');
+    const row = page.locator('#dayPlanList .dayplan-item', { hasText: 'Senso-ji' }).first();
+    assert.equal((await row.locator('.dayplan-time').innerText()).trim(), '09:00');
+    const visible = await row.locator('button, select, summary').evaluateAll(els => els.filter(e => e.offsetParent && !e.closest('details:not([open]) .att-menu-list')).length);
+    assert.equal(visible, 2, 'nur Navigation und ⋯');
+    assert.equal(await row.locator('.dayplan-day-select').count(), 0);
+    await row.locator('.dayplan-more > summary').click();
+    await row.locator('.dp-down').click();
+    const titles = await page.locator('#dayPlanList .dayplan-card').first().locator('.dayplan-item-title').allInnerTexts();
+    assert.deepEqual(titles.slice(0, 2), ['Tokyo Tower', 'Senso-ji Tempel']);
+    // Favorit ohne Tag: Knopf „Einplanen“ statt Auswahlliste
+    const loose = page.locator('#dayPlanList .dayplan-item', { hasText: 'Fushimi Inari' });
+    await loose.locator('.dayplan-plan').click();
     await page.locator('#modal-actday[open]').waitFor();
     assert.deepEqual(errors, []);
 });

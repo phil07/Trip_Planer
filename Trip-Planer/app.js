@@ -5594,27 +5594,34 @@ function dayEntryHtml(e, inDay, entries, i) {
             ? `<img src="${escHtml(wmThumb(a.imgUrl))}" class="dayplan-thumb" alt="" onerror="this.remove()">`
             : `<div class="dayplan-thumb dayplan-thumb-ph">${escHtml((a.type||'🏯').split(' ')[0])}</div>`)
         : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
-    const sub = a ? `${escHtml(a.type||'')}${a.day ? ` · ${escHtml(a.topPlace)}` : ''}` : escHtml(e.city);
+    const sub = a ? `${escHtml(String(a.type || '').replace(/^[^\p{L}]+/u, ''))}${a.day ? ` · ${escHtml(a.topPlace)}` : ''}` : escHtml(e.city);
+    // Uhrzeit vorne und groß – sie ist unterwegs die wichtigste Angabe
+    const time = a && isHHMM(a.time) ? `<span class="dayplan-time">${escHtml(a.time)}</span>` : '';
+    const item = (cls, attrs, icon, fb, label) => `<button type="button" class="${cls}" ${attrs}>${ico(icon, fb)}<span>${label}</span></button>`;
+    // Selteneres (Tag ändern, Reihenfolge, Bearbeiten, Entfernen) liegt im „⋯“-Menü statt als 4–6 Knöpfe in jeder Zeile
+    const menu = inDay ? `<details class="act-more place-more dayplan-more">
+            <summary class="dayplan-more-btn" aria-label="Weitere Aktionen für ${safeTitle}">${ico('dots-three', '⋯')}</summary>
+            <div class="att-menu-list">
+                ${a ? item('dp-day', `data-id="${id}" onclick="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', 'Tag oder Uhrzeit ändern') : ''}
+                ${canUp ? item('reorder-btn dp-up', `data-kind="${e.kind}" data-id="${id}" data-d="-1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach oben"`, 'arrow-up', '↑', 'Nach oben') : ''}
+                ${canDown ? item('reorder-btn dp-down', `data-kind="${e.kind}" data-id="${id}" data-d="1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach unten"`, 'arrow-down', '↓', 'Nach unten') : ''}
+                ${a ? item('dp-unplan danger', `data-id="${id}" onclick="setActDay(+this.dataset.id, ''); renderActs()"`, 'calendar-x', '✕', 'Aus dem Plan nehmen')
+                    : item('dp-edit', `data-id="${id}" onclick="openPlanModal(+this.dataset.id)"`, 'pencil-simple', '✏️', 'Bearbeiten')
+                      + item('dp-del danger', `data-id="${id}" onclick="delPlanPoint(+this.dataset.id)"`, 'trash', '✕', 'Entfernen')}
+            </div>
+        </details>` : '';
     return `
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
             ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} onchange="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} erledigt"></label>` : ''}
-            ${thumb}
+            ${time || thumb}
             <div class="dayplan-item-text">
                 <div class="dayplan-item-title">${safeTitle}</div>
                 <div class="dayplan-item-type">${sub}</div>
             </div>
             <div class="dayplan-controls">
             <button type="button" class="dayplan-nav" data-kind="${e.kind}" data-id="${id}" onclick="navToDayEntry(this.dataset.kind, +this.dataset.id)" aria-label="Navigation zu ${safeTitle}" title="Navigation (Google Maps)">${ico('navigation-arrow')}</button>
-            ${a ? `<select class="dayplan-day-select" data-id="${id}" onchange="setActDay(+this.dataset.id, this.value)" aria-label="Tag für ${safeTitle} wählen">
-                <option value="">Kein Tag</option>
-                ${placeDays(a.topPlace).map(d => `<option value="${d}" ${a.day === d ? 'selected' : ''}>${escHtml(fmtDayShort(d))}</option>`).join('')}
-            </select>` : ''}
-            ${inDay ? `<div class="dayplan-order">
-                <button class="reorder-btn" data-kind="${e.kind}" data-id="${id}" data-d="-1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach oben" ${canUp ? '' : 'disabled'}>↑</button>
-                <button class="reorder-btn" data-kind="${e.kind}" data-id="${id}" data-d="1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach unten" ${canDown ? '' : 'disabled'}>↓</button>
-                ${a ? '' : `<button class="reorder-btn dp-icon dp-edit" data-id="${id}" onclick="openPlanModal(+this.dataset.id)" aria-label="${safeTitle} bearbeiten">${ico('pencil-simple')}</button>
-                <button class="reorder-btn dp-icon dp-del" data-id="${id}" onclick="delPlanPoint(+this.dataset.id)" aria-label="${safeTitle} entfernen">${ico('x')}</button>`}
-            </div>` : ''}
+            ${!inDay && a ? `<button type="button" class="dayplan-plan" data-id="${id}" onclick="openActDayPicker(+this.dataset.id)">${ico('calendar-plus', '🗓️')}<span>Einplanen</span></button>` : ''}
+            ${menu}
             </div>
             ${a ? (window.openingHours?.warnHtml(a) || '') : ''}
         </div>`;

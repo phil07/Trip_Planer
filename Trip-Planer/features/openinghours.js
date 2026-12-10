@@ -97,9 +97,9 @@
     }
     function warnHtml(a) {
         const list = issues(a);
-        const timeChip = a && a.day && a.time ? `<span class="oh-time"><i class="ph ph-clock" aria-hidden="true"></i> ${esc(a.time)}</span>` : '';
-        if (!list.length) return timeChip ? `<div class="oh-line">${timeChip}</div>` : '';
-        return `<div class="oh-line">${timeChip}${list.map(x => `
+        // Die Uhrzeit steht jetzt vorne in der Tagesplan-Zeile – hier nur noch Hinweise (Ruhetag, Öffnungszeit)
+        if (!list.length) return '';
+        return `<div class="oh-line">${list.map(x => `
             <button type="button" class="oh-warn oh-lvl-${x.level}" data-id="${esc(String(a.id))}" onclick="openEditActivity(+this.dataset.id)" aria-label="${esc(x.text)} – Aktivität bearbeiten">
                 <i class="ph ${x.level === 'warn' ? 'ph-warning' : 'ph-info'}" aria-hidden="true"></i><span>${esc(x.text)}</span>
             </button>`).join('')}</div>`;
