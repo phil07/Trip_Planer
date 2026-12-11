@@ -452,6 +452,27 @@ t('Stationen: ein Dialog für Transportmittel und Buchung', async () => {
     assert.deepEqual(errors, []);
 });
 
+t('Stationen: beim Öffnen zur aktuellen Station gescrollt', async () => {
+    const seed = FIXTURE();
+    const ps = JSON.parse(seed.tp_places);
+    for (let k = 4; k <= 12; k++) ps.push({ id: k, name: 'Ort ' + k, nights: 2, lat: 35 + k / 10, lng: 136 });
+    seed.tp_places = JSON.stringify(ps);
+    seed.tp_start = day(-20); // 4+3+2+2+2+2+2+2 = 19 Nächte vorbei → aktuelle Station weit unten
+    await open(seed);
+    await go('view-home', 'Start');
+    await go('view-places', '');
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(() => {
+        const list = document.getElementById('placesList');
+        const cur = list.querySelector('.place-card.station.is-current').getBoundingClientRect();
+        const box = list.getBoundingClientRect();
+        return { scrolled: list.scrollTop, inView: cur.top >= box.top && cur.top < box.top + box.height / 2 };
+    });
+    assert.ok(r.scrolled > 100, JSON.stringify(r));
+    assert.ok(r.inView, JSON.stringify(r));
+    assert.deepEqual(errors, []);
+});
+
 t('Stationen: laufende Station markiert, Leerzustand mit nächstem Schritt', async () => {
     await open({ ...FIXTURE(), tp_start: day(-1) });
     await go('view-places', '');

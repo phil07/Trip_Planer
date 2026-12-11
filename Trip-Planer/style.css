@@ -1950,5 +1950,6 @@ body .menu-icon i[data-fb] { font-size: 20px; line-height: 1; }
 
 /* Reise auf einen Blick über dem Zeitstrahl */
 .places-bar { justify-content: space-between; align-items: center; gap: 12px; }
-.places-sum { font-size: var(--fs-subhead, 15px); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
+.places-sum { font-size: var(--fs-subhead, 15px); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.places-bar .fab-suggest { white-space: nowrap; flex: none; }
 .places-sum:empty { display: none; }

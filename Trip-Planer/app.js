@@ -4193,6 +4193,7 @@ function switchView(id, title, fromPop) {
     const prevIdx = cur ? VIEW_ORDER.indexOf(cur.id) : -1;
     const nextIdx = VIEW_ORDER.indexOf(id);
     haptic();
+    if (id === 'view-places' && !fromPop && cur?.id !== id) scrollToCurrentStation();
     if (id === 'view-activities') {
         window.showActsTop?.();
         if (!fromPop && cur?.id !== id) { applyDefaultActsFilter(); renderActs(); }
@@ -4685,6 +4686,19 @@ function stayProgress(i) {
     const day = Math.min(days, Math.max(1, Math.floor((now - start) / 864e5) + 1));
     const frac = Math.min(1, Math.max(0, (now - start) / (end - start + 864e5)));
     return { day, days, frac };
+}
+
+// Beim Öffnen der Stationen zur aktuellen Station (bzw. laufenden Etappe) springen; die Etappe davor bleibt sichtbar.
+function scrollToCurrentStation() {
+    setTimeout(() => {
+        const list = document.getElementById('placesList');
+        const target = list?.querySelector('.place-card.station.is-current, .transit-leg.is-current');
+        if (!list || !target) return;
+        const prev = target.previousElementSibling;
+        const anchor = prev && prev.classList.contains('transit-leg') ? prev : target;
+        const top = anchor.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 8;
+        list.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+    }, 60);
 }
 
 // Tagesbalken der laufenden Station: ein Abschnitt je Tag, Beschriftung Ankunft · Heute · Abreise
