@@ -440,6 +440,32 @@
         if (!t.value.trim()) t.value = cleanTitle((file.name || '').replace(/\.[a-z0-9]{2,5}$/i, '')).slice(0, TITLE_MAX);
     }
     // preset (optional): { ref, cat, title } – Anhang für eine Unterkunft oder Etappe.
+    // Geteilt aus einer anderen App (Android: ShareIntent-Plugin, Web: Share Target): Dokument-Dialog vorbefüllt öffnen
+    function openShared(d) {
+        if (!d || (!d.text && !d.data && !d.error)) return;
+        if (d.error) { showToast(d.error === 'too-large' ? '⚠️ Geteilte Datei ist zu groß (max. 15 MB)' : '⚠️ Geteilte Datei konnte nicht gelesen werden', 5000); return; }
+        const title = cleanTitle(d.title || String(d.name || '').replace(/\.[a-z0-9]{2,5}$/i, '')) || 'Buchung';
+        if (typeof window.switchView === 'function') { try { window.switchView('view-documents'); } catch (e) {} }
+        if (d.data) {
+            let file;
+            try { const bin = atob(d.data); file = new File([Uint8Array.from(bin, c => c.charCodeAt(0))], d.name || 'Geteilt', { type: d.mime || '' }); }
+            catch (e) { showToast('⚠️ Geteilte Datei konnte nicht gelesen werden'); return; }
+            openAdd({ title, cat: 'other' });
+            setPending(file);
+            return;
+        }
+        openAdd({ text: d.text, title, cat: 'other' });
+    }
+    function initNativeShare() {
+        const C = window.Capacitor;
+        if (!C?.isNativePlatform?.()) return;
+        let P = null;
+        try { P = C.registerPlugin ? C.registerPlugin('ShareIntent') : C.Plugins?.ShareIntent; } catch (e) { P = C.Plugins?.ShareIntent || null; }
+        if (!P?.take) return;
+        const pull = () => P.take().then(d => whenLoaded().then(() => openShared(d))).catch(e => console.warn('Teilen:', e));
+        try { P.addListener?.('share', pull); } catch (e) {}
+        pull();
+    }
     function openAdd(preset) {
         if (state === 'idle') load();
         if (state === 'error') { showToast('⚠️ ' + (loadError ? loadError.message : 'Speicher nicht verfügbar')); return; }
@@ -454,7 +480,7 @@
         const pre = preset && typeof preset === 'object' && typeof preset.ref === 'string' && REF_RE.test(preset.ref) ? preset : null;
         document.getElementById('modal-doc-title').textContent = pre ? 'Bestätigung anhängen' : 'Dokument hinzufügen';
         document.getElementById('doc-title').value = pre ? cleanTitle(pre.title) : typeof preset?.title === 'string' ? cleanTitle(preset.title) : '';
-        document.getElementById('doc-cat').value = pre && CAT_IDS.has(pre.cat) ? pre.cat : 'passport';
+        document.getElementById('doc-cat').value = pre && CAT_IDS.has(pre.cat) ? pre.cat : CAT_IDS.has(preset?.cat) ? preset.cat : 'passport';
         setPending(null);
         document.getElementById('docPasteBox').hidden = true;
         document.getElementById('docPasteText').value = typeof preset?.text === 'string' ? preset.text.slice(0, 60000) : '';
@@ -503,7 +529,8 @@
                 docs.push(normDoc(rec));
                 changedRef = !!presetRef;
                 if (presetRef) hotelRead = { id: rec.id, ref: presetRef };
-                else if (cat === 'hotel' || rec.kind === 'mail') hotelRead = { id: rec.id, ref: '' };
+                // Ohne Verknüpfung: Hotelbuchung über das Anreisedatum einer Station zuordnen (Mails, PDFs, Hotel-Kategorie)
+                else if (cat === 'hotel' || rec.kind === 'mail' || (rec.kind === 'pdf' && cat !== 'passport')) hotelRead = { id: rec.id, ref: '' };
                 showToast('✅ Dokument gespeichert');
                 askPersist();
             }
@@ -596,15 +623,16 @@
         });
         document.getElementById('doc-title').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
         dlg.addEventListener('close', () => { setPending(null); editId = null; presetRef = ''; });
-        // Mail mit der installierten App geteilt (Web Share Target, manifest.json): Text als Dokument anlegen
+        // Mail mit der installierten Web-App geteilt (Web Share Target, manifest.json): Text als Dokument anlegen
         try {
             const q = new URLSearchParams(location.search);
             if (q.has('share-target')) {
                 const text = [q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
                 history.replaceState(null, '', location.pathname + location.hash);
-                if (text) setTimeout(() => openAdd({ text, title: q.get('title') || 'Buchungsmail' }), 600);
+                if (text) setTimeout(() => openShared({ text, title: q.get('title') }), 600);
             }
         } catch (e) {}
+        initNativeShare();
 
         viewer.addEventListener('click', e => {
             if (e.target.closest('[data-doc-close]') || e.target === viewer) { viewer.close(); return; }
@@ -691,7 +719,7 @@
         render(); refsChanged(); localChanged();
         return true;
     }
-    window.documentsFeature = { render, setRef, openAdd: () => openAdd(), attach: openAdd, byRef, whenLoaded, open: openDoc, sync: syncApi, remove: id => del(id) };
+    window.documentsFeature = { render, setRef, openShared, openAdd: () => openAdd(), attach: openAdd, byRef, whenLoaded, open: openDoc, sync: syncApi, remove: id => del(id) };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();

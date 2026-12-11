@@ -2700,3 +2700,20 @@ t('Dokumente: Buchungstext einfügen statt Datei', async () => {
     assert.ok(kinds.includes('mail'));
     assert.deepEqual(errors, []);
 });
+
+t('Teilen an die App: geteilter Text und geteiltes PDF öffnen den Dokument-Dialog', async () => {
+    await open();
+    await page.evaluate(() => window.documentsFeature.openShared({ text: 'Property name: Hotel Test Kyoto', title: 'Ihre Buchung' }));
+    await page.waitForTimeout(500);
+    await page.waitForFunction(() => document.getElementById('modal-doc').open);
+    assert.equal(await page.inputValue('#doc-title'), 'Ihre Buchung');
+    assert.equal(await page.inputValue('#docPasteText'), 'Property name: Hotel Test Kyoto');
+    await page.evaluate(() => document.getElementById('modal-doc').close());
+    await page.waitForTimeout(100); // close-Ereignis (setzt den Dialog zurück) abwarten
+    const pdf = Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64');
+    await page.evaluate(d => window.documentsFeature.openShared({ name: 'beleg.pdf', mime: 'application/pdf', data: d }), pdf);
+    await page.waitForFunction(() => document.getElementById('modal-doc').open && !document.getElementById('docPicked').hidden);
+    assert.equal(await page.inputValue('#doc-title'), 'beleg');
+    assert.match(await page.locator('#docPicked').innerText(), /beleg\.pdf/);
+    assert.deepEqual(errors, []);
+});
