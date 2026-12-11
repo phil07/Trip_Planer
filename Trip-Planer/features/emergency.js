@@ -347,6 +347,7 @@
     function speakJa(text) {
         if (!text) { showToast('🔇 Für den Ausweis gibt es keine Vorlesefunktion.'); return; }
         try {
+            if (window.nativeSpeak?.(text, 'ja-JP', 'Japanisch')) return;
             if (!('speechSynthesis' in window)) { showToast('🔇 Vorlesen wird nicht unterstützt.'); return; }
             window.speechSynthesis.cancel();
             const u = new SpeechSynthesisUtterance(text);

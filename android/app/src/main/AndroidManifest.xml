@@ -57,4 +57,10 @@
     <!-- Pünktliche Erinnerungen (ToDo-Fälligkeit, Check-out): ohne diese Rechte plant Android sie ungenau ein -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
+    <!-- Android 11+: Sprachausgabe- und Spracheingabe-Dienste sichtbar machen -->
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+    </queries>
 </manifest>

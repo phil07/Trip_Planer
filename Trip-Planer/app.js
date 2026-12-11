@@ -3018,12 +3018,28 @@ const TTS_LOCALES = { no: 'nb-NO', ja: 'ja-JP', en: 'en-GB', fr: 'fr-FR', it: 'i
     el: 'el-GR', tr: 'tr-TR', hr: 'hr-HR', nl: 'nl-NL', pl: 'pl-PL', cs: 'cs-CZ', hu: 'hu-HU', sv: 'sv-SE', da: 'da-DK',
     fi: 'fi-FI', ko: 'ko-KR', zh: 'zh-CN', th: 'th-TH', vi: 'vi-VN', id: 'id-ID', ar: 'ar-SA', ru: 'ru-RU', is: 'is-IS' };
 let ttsFailToastShown = false;
+// In der Android-App gibt es keine Web-Sprachausgabe: dort spricht das Plugin SpeechOutput
+// über die Sprachausgabe des Systems. Gibt true zurück, wenn das Plugin übernommen hat.
+function nativeSpeak(text, lang, langName) {
+    const C = window.Capacitor;
+    if (!C?.isNativePlatform?.()) return false;
+    let P = null;
+    try { P = C.registerPlugin ? C.registerPlugin('SpeechOutput') : C.Plugins?.SpeechOutput; } catch (e) { P = C.Plugins?.SpeechOutput || null; }
+    if (!P?.speak) return false;
+    P.speak({ text, lang }).catch(e => {
+        if (/NO_VOICE/.test(e?.code || e?.message || '')) showToast(`Keine ${langName || lang}-Stimme installiert – in den Android-Einstellungen unter „Sprachausgabe“ nachladen.`);
+        else showToast('Vorlesen fehlgeschlagen.');
+    });
+    return true;
+}
+window.nativeSpeak = nativeSpeak;
 function speakPhrase(text) {
     try {
-        if (!('speechSynthesis' in window)) return;
+        const base = tripLangCode.split('-')[0].toLowerCase();
+        if (nativeSpeak(text, TTS_LOCALES[base] || tripLangCode, tripLangName)) return;
+        if (!('speechSynthesis' in window)) { showToast('Vorlesen wird auf diesem Gerät nicht unterstützt.'); return; }
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        const base = tripLangCode.split('-')[0].toLowerCase();
         u.lang = TTS_LOCALES[base] || tripLangCode;
         const prefixes = [base, u.lang.split('-')[0].toLowerCase(), ...(base === 'no' ? ['nb', 'nn'] : [])];
         const voice = window.speechSynthesis.getVoices().find(v => prefixes.some(p => v.lang.toLowerCase().replace('_', '-').startsWith(p)));
