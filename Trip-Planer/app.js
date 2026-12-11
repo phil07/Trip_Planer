@@ -5697,7 +5697,7 @@ function renderDayPlan() {
 
     list.innerHTML = '';
     const addCard = (title, entries, sub, onRoute, isDay, city, routeLabel = 'Route planen') => {
-        const nStops = entries.length;
+        const nStops = entries.filter(e => !e.done).length; // Abgehakte Punkte gehören nicht mehr in die Route
         const card = document.createElement('div');
         card.className = 'dayplan-card' + (isDay && isDay === todayISO() ? ' is-today' : '');
         if (isDay) { card.dataset.wxDay = isDay; card.dataset.wxCity = city; } // Wetter-Hook (features/weather.js)
@@ -5745,10 +5745,10 @@ function renderDayPlan() {
         const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
         if (leg >= 0) {
             const label = `Route ${clean(places[leg].name)} → ${clean(places[leg + 1].name)}`;
-            addCard(fmtDayLong(day), entries, 'Stationswechsel', () => planLegRoute(leg, dayEntries(day).map(e => e.ref)), day, clean(places[leg + 1].name), label);
+            addCard(fmtDayLong(day), entries, 'Stationswechsel', () => planLegRoute(leg, dayEntries(day).filter(e => !e.done).map(e => e.ref)), day, clean(places[leg + 1].name), label);
             return;
         }
-        addCard(fmtDayLong(day), entries, cs, () => planDayRoute(city, dayEntries(day).map(e => e.ref), true, day), day, city);
+        addCard(fmtDayLong(day), entries, cs, () => planDayRoute(city, dayEntries(day).filter(e => !e.done).map(e => e.ref), true, day), day, city);
     });
     // Vergangene Tage einklappen – unterwegs zählt heute und was noch kommt
     const today = todayISO();

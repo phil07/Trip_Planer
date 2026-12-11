@@ -1463,6 +1463,23 @@ t('Karte: Standort-Knopf springt erst zum Standort, weiterer Tipp zoomt heran', 
     assert.deepEqual(errors, []);
 });
 
+t('Tagesplan: abgehakte Punkte zählen nicht als Stopp und fehlen in der Google-Maps-Route', async () => {
+    const seed = FIXTURE();
+    const P = (id, text, lng, o, done) => ({ id, day: day(3), city: 'Tokio', text, lat: 35.6955, lng, dayOrder: o, done });
+    seed.tp_plan = JSON.stringify([P(971, 'Offen A', 139.72, 0, false), P(972, 'Erledigt', 139.74, 1, true), P(973, 'Offen B', 139.76, 2, false)]);
+    await open(seed);
+    await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+    await go('view-dayplan', 'Tagesplan');
+    const btn = page.locator('.dayplan-card', { hasText: 'Offen A' }).first().locator('button.btn-accent');
+    assert.match(await btn.innerText(), /\(2 Stopps\)/);
+    await btn.click();
+    const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    assert.doesNotMatch(url, /139\.74/);
+    assert.match(url, /waypoints=35\.6955,139\.72$/);
+    assert.match(url, /destination=35\.6955,139\.76&/);
+    assert.deepEqual(errors, []);
+});
+
 t('Design-Umschalter: Leiste mit Symbol und Wort, Auswahl markiert', async () => {
     await open();
     await go('view-settings', 'Einstellungen');
