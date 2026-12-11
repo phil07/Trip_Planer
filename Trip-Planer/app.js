@@ -3824,7 +3824,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // und sollen nicht in einer geteilten Datei landen).
 const EXPORT_KEYS = ['tp_places', 'tp_acts', 'tp_plan', 'tp_return_booking', 'tp_budget', 'tp_journal', 'tp_pack',
     'tp_start', 'tp_tripname', 'tp_tripcountry', 'tp_tripcountry_manual', 'tp_return', 'tp_arrival', 'tp_theme', 'tp_fx_ccy',
-    'tp_emergency', 'tp_todos'];
+    'tp_emergency', 'tp_todos', 'tp_dayorder_manual'];
 window.TP_EXPORT_KEYS = EXPORT_KEYS; // sync.js übernimmt die Liste (früher eigene Kopie ohne tp_todos)
 // Rettung: Ein Cloud-Abgleich bis v347 hat die ToDos gelöscht (sync.js kannte tp_todos nicht). Die
 // automatische Sicherung vor dem Abgleich enthält sie noch → beim Start zurückholen, wenn die Liste leer ist.
@@ -5757,7 +5757,15 @@ function renderDayPlan() {
                 ${entries.filter(e => !e.done).length >= 2 ? `<button type="button" class="dayplan-optimize">${ico('shuffle')}<span>Reihenfolge optimieren</span></button>` : ''}
             </div>` : ''}
             <button class="btn btn-accent" ${nStops < 1 ? 'disabled' : ''}>${escHtml(routeLabel)} (${nStops} Stopp${nStops === 1 ? '' : 's'})</button>`;
-        card.querySelector('button.btn-accent').addEventListener('click', onRoute);
+        card.querySelector('button.btn-accent').addEventListener('click', () => {
+            // Ohne eigene Reihenfolge immer den kürzesten Weg ab der Unterkunft nehmen (nah zuerst)
+            const r = isDay && !dayOrderManual()[isDay] ? applyShortestDayOrder(isDay) : null;
+            onRoute();
+            if (r && r.undo) {
+                renderDayPlan();
+                showUndoToast(`Für die Route nach kürzestem Weg sortiert – ca. ${fmtKm(r.saved)} km kürzer`, r.undo, 6000);
+            }
+        });
         card.querySelector('.dayplan-add')?.addEventListener('click', () => openPlanModal(null, { day: isDay, city }));
         const opt = card.querySelector('.dayplan-optimize');
         opt?.addEventListener('click', async () => {
@@ -5779,10 +5787,10 @@ function renderDayPlan() {
         const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
         if (leg >= 0) {
             const label = `Route ${clean(places[leg].name)} → ${clean(places[leg + 1].name)}`;
-            addCard(fmtDayLong(day), entries, 'Stationswechsel', () => planLegRoute(leg, entries.map(e => e.ref)), day, clean(places[leg + 1].name), label);
+            addCard(fmtDayLong(day), entries, 'Stationswechsel', () => planLegRoute(leg, dayEntries(day).map(e => e.ref)), day, clean(places[leg + 1].name), label);
             return;
         }
-        addCard(fmtDayLong(day), entries, cs, () => planDayRoute(city, entries.map(e => e.ref), true), day, city);
+        addCard(fmtDayLong(day), entries, cs, () => planDayRoute(city, dayEntries(day).map(e => e.ref), true), day, city);
     });
     // Vergangene Tage einklappen – unterwegs zählt heute und was noch kommt
     const today = todayISO();
@@ -5886,6 +5894,7 @@ function moveDayEntry(kind, id, d) {
     haptic();
     [entries[i], entries[j]] = [entries[j], entries[i]];
     entries.forEach((e, k) => { e.ref.dayOrder = k; });
+    setDayOrderManual(item.day, true);
     persist(); renderDayPlan();
     const btns = document.querySelectorAll(`#dayPlanList .reorder-btn[data-id="${id}"][data-kind="${kind}"]`);
     ([...btns].find(b => +b.dataset.d === d && !b.disabled) || [...btns].find(b => !b.disabled))?.focus({ preventScroll: true });
@@ -6029,17 +6038,53 @@ async function locatePlanPoint(pt, anchors) {
     } catch (e) { console.warn('Standort für Tagesplan-Punkt:', e.message || e); }
     return false;
 }
-async function optimizeDay(day) {
-    const entries = dayEntries(day);
-    const open = entries.filter(e => !e.done);
-    if (open.length < 2) return;
-    // Start/Ziel: Wechseltag von alter zu neuer Unterkunft, sonst offener Weg ab der Unterkunft
-    // (erst das Nahe, dann weiter weg – ohne den Rückweg einzurechnen, der zieht sonst weite Punkte nach vorn)
+// Hat jemand die Reihenfolge eines Tages von Hand (↑/↓) gesetzt, sortiert „Route planen“ nicht um.
+const dayOrderManual = () => readJsonKey('tp_dayorder_manual', isObj, {});
+function setDayOrderManual(day, on) {
+    const m = dayOrderManual();
+    if (!!m[day] === !!on) return;
+    if (on) m[day] = true; else delete m[day];
+    safeSetItem('tp_dayorder_manual', JSON.stringify(m));
+}
+// Start/Ziel eines Tages: Wechseltag von alter zu neuer Unterkunft, sonst offener Weg ab der Unterkunft
+// (erst das Nahe, dann weiter weg – ohne den Rückweg einzurechnen, der zieht sonst weite Punkte nach vorn)
+function dayRouteEnds(day, open) {
     const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
     const cityOf = e => e.kind === 'act' ? e.ref.topPlace : e.ref.city;
     const base = leg >= 0 ? places[leg] : places.find(p => clean(p.name) === cityOf(open[0]));
     const stay = p => p && (p.hotelLat != null ? { lat: p.hotelLat, lng: p.hotelLng } : p.lat != null ? { lat: p.lat, lng: p.lng } : null);
-    const start = stay(base), end = leg >= 0 ? stay(places[leg + 1]) : null;
+    return { leg, start: stay(base), end: leg >= 0 ? stay(places[leg + 1]) : null };
+}
+// Offene Punkte mit Standort in die kürzeste Reihenfolge bringen (ohne Ortssuche, synchron).
+// Liefert null, wenn nichts zu tun ist, sonst Infos für Meldung und Rückgängig.
+function applyShortestDayOrder(day) {
+    const entries = dayEntries(day);
+    const open = entries.filter(e => !e.done);
+    if (open.length < 2) return { tooFew: true };
+    const { start, end, leg } = dayRouteEnds(day, open);
+    if (!start || (leg >= 0 && !end)) return { noStart: true };
+    // Nur Punkte mit Standort werden umsortiert; die übrigen behalten ihren Platz.
+    const slots = open.map((e, i) => e.ref.lat != null && e.ref.lng != null ? i : -1).filter(i => i >= 0);
+    const unplaced = open.length - slots.length;
+    if (slots.length < 2) return { tooFew: true, unplaced };
+    const pts = slots.map(i => ({ lat: Number(open[i].ref.lat), lng: Number(open[i].ref.lng) }));
+    const ord = shortestOrder(start, end, pts);
+    const pathKm = seq => { let c = distanceKm(start.lat, start.lng, seq[0].lat, seq[0].lng); for (let k = 1; k < seq.length; k++) c += distanceKm(seq[k - 1].lat, seq[k - 1].lng, seq[k].lat, seq[k].lng); return c + (end ? distanceKm(seq[seq.length - 1].lat, seq[seq.length - 1].lng, end.lat, end.lng) : 0); };
+    if (ord.every((v, k) => v === k)) return { same: true, unplaced };
+    const before = pathKm(pts), after = pathKm(ord.map(i => pts[i]));
+    const prev = entries.map(e => [e.ref, e.ref.dayOrder]);
+    const next = open.slice();
+    slots.forEach((slot, k) => { next[slot] = open[slots[ord[k]]]; });
+    [...next, ...entries.filter(e => e.done)].forEach((e, k) => { e.ref.dayOrder = k; });
+    persist();
+    return { saved: before - after, unplaced, undo: () => { prev.forEach(([ref, o]) => { ref.dayOrder = o; }); persist(); renderDayPlan(); } };
+}
+const fmtKm = km => km >= 10 ? String(Math.round(km)) : km.toFixed(1).replace('.', ',');
+async function optimizeDay(day) {
+    const entries = dayEntries(day);
+    const open = entries.filter(e => !e.done);
+    if (open.length < 2) return;
+    const { leg, start, end } = dayRouteEnds(day, open);
     if (!start || (leg >= 0 && !end)) { showToast('Für diese Station fehlt der Standort – Optimieren nicht möglich'); return; }
     const missing = open.filter(e => e.kind === 'pt' && e.ref.lat == null && !geoTriedPts.has(e.ref.id));
     if (missing.length) {
@@ -6048,27 +6093,16 @@ async function optimizeDay(day) {
         for (const e of missing) await locatePlanPoint(e.ref, anchors);
         persist();
     }
-    // Nur Punkte mit Standort werden umsortiert; die übrigen behalten ihren Platz.
-    const slots = open.map((e, i) => e.ref.lat != null && e.ref.lng != null ? i : -1).filter(i => i >= 0);
-    if (slots.length < 2) { showToast('Zu wenige Punkte mit Standort zum Optimieren'); renderDayPlan(); return; }
-    const pts = slots.map(i => ({ lat: Number(open[i].ref.lat), lng: Number(open[i].ref.lng) }));
-    const ord = shortestOrder(start, end, pts);
-    const pathKm = seq => { let c = distanceKm(start.lat, start.lng, seq[0].lat, seq[0].lng); for (let k = 1; k < seq.length; k++) c += distanceKm(seq[k - 1].lat, seq[k - 1].lng, seq[k].lat, seq[k].lng); return c + (end ? distanceKm(seq[seq.length - 1].lat, seq[seq.length - 1].lng, end.lat, end.lng) : 0); };
-    const before = pathKm(pts), after = pathKm(ord.map(i => pts[i]));
-    const unplaced = open.length - slots.length;
-    if (ord.every((v, k) => v === k)) {
-        showToast(`Reihenfolge ist schon die kürzeste${unplaced ? ` (${unplaced} ohne Standort nicht berücksichtigt)` : ''}`);
+    setDayOrderManual(day, false);
+    const r = applyShortestDayOrder(day);
+    if (r.tooFew) { showToast('Zu wenige Punkte mit Standort zum Optimieren'); renderDayPlan(); return; }
+    if (r.same) {
+        showToast(`Reihenfolge ist schon die kürzeste${r.unplaced ? ` (${r.unplaced} ohne Standort nicht berücksichtigt)` : ''}`);
         renderDayPlan(); return;
     }
-    const prev = entries.map(e => [e.ref, e.ref.dayOrder]);
-    const next = open.slice();
-    slots.forEach((slot, k) => { next[slot] = open[slots[ord[k]]]; });
-    [...next, ...entries.filter(e => e.done)].forEach((e, k) => { e.ref.dayOrder = k; });
-    haptic(15); persist(); renderDayPlan();
-    const saved = before - after;
-    showUndoToast(`Reihenfolge optimiert – ca. ${saved >= 10 ? Math.round(saved) : saved.toFixed(1).replace('.', ',')} km kürzer${unplaced ? ` · ${unplaced} ohne Standort unverändert` : ''}`, () => {
-        prev.forEach(([ref, o]) => { ref.dayOrder = o; }); persist(); renderDayPlan();
-    }, 6000);
+    if (!r.undo) return;
+    haptic(15); renderDayPlan();
+    showUndoToast(`Reihenfolge optimiert – ca. ${fmtKm(r.saved)} km kürzer${r.unplaced ? ` · ${r.unplaced} ohne Standort unverändert` : ''}`, r.undo, 6000);
 }
 
 // Route in Google Maps ab der Unterkunft durch alle Einträge. Einträge mit Koordinaten exakt,

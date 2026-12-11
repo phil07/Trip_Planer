@@ -1874,13 +1874,19 @@ body::after { content: none; display: none; }
 .pack-handle { box-shadow: var(--shadow-md), inset 0 0 0 .5px rgba(255,255,255,.3); }
 .pack-handle:hover { box-shadow: var(--shadow-md), inset 0 0 0 .5px rgba(255,255,255,.3); }
 
-/* Design-Umschalter: Hell = helle Fläche mit gelber Sonne, Dunkel = dunkle Fläche mit hellem Mond */
-.theme-btn[data-theme="light"] { background: #FFFFFF; color: #E8A200; box-shadow: inset 0 0 0 1px rgba(15,23,42,.12); }
-.theme-btn[data-theme="dark"] { background: #1B1E26; color: #F4E7A8; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
-.theme-btn[data-theme="light"] i, .theme-btn[data-theme="dark"] i { font-size: 16px; }
-.theme-btn[data-theme="light"].active, .theme-btn[data-theme="dark"].active { box-shadow: 0 0 0 2px var(--primary-fill); }
-.theme-btn[data-theme="light"].active { background: #FFFFFF; color: #E8A200; }
-.theme-btn[data-theme="dark"].active { background: #1B1E26; color: #F4E7A8; }
-body .theme-btn.active { box-shadow: 0 0 0 2px var(--primary-fill) !important; }
 /* Update-/Ergebnis-Meldungen wie früher: mittig, rund (rot = neue Version, grün = aktuell) */
 .sys-toast { text-align: center; border-radius: 999px; display: block; -webkit-line-clamp: unset; }
+
+/* Design-Umschalter (Vorschlag B): eine Leiste, Symbol + Wort, Auswahl rot gefüllt */
+body .settings-card .theme-switcher { display: flex; width: 100%; margin: 0; padding: 4px; gap: 4px; border-radius: 14px; background: var(--bg-secondary); box-shadow: none; }
+body .settings-card .theme-btn, body .settings-card .theme-btn[data-theme] {
+    flex: 1 1 0; min-width: 0; height: 52px; padding: 0 4px; border: 0; border-radius: 11px;
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    background: transparent; color: var(--muted); box-shadow: none !important;
+    font-size: var(--fs-caption); font-weight: 600; line-height: 1.1; transition: background .18s, color .18s;
+}
+body .settings-card .theme-btn i { font-size: 20px; line-height: 1; }
+body .settings-card .theme-btn.active, body .settings-card .theme-btn[data-theme].active {
+    background: var(--primary-fill); color: var(--on-primary); box-shadow: none !important;
+}
+body .settings-card .theme-btn:not(.active):active { background: var(--bg-secondary-press); }

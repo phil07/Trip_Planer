@@ -1390,6 +1390,43 @@ t('Tagesplan: normaler Tag optimiert als offener Weg (nah zuerst), Route mit all
     assert.deepEqual(errors, []);
 });
 
+t('Tagesplan: „Route planen“ sortiert selbst nah zuerst, außer die Reihenfolge wurde von Hand gesetzt', async () => {
+    const seed = FIXTURE();
+    const P = (id, text, lat, lng, o) => ({ id, day: day(3), city: 'Tokio', text, lat, lng, dayOrder: o, done: false });
+    seed.tp_plan = JSON.stringify([P(901, 'Fern', 35.6955, 139.80, 0), P(902, 'Mitte', 35.6955, 139.76, 1), P(903, 'Nah', 35.6955, 139.72, 2)]);
+    await open(seed);
+    await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+    await go('view-dayplan', 'Tagesplan');
+    const card = () => page.locator('.dayplan-card', { hasText: 'Fern' }).first();
+    await card().locator('button.btn-accent').click();
+    let url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.76$/);
+    assert.match(url, /destination=35\.6955,139\.8&/);
+    assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Nah', 'Mitte', 'Fern']);
+    assert.match(await page.locator('#toast').innerText(), /kürzestem Weg sortiert/);
+    // Von Hand verschoben: Reihenfolge bleibt so
+    await page.evaluate(() => moveDayEntry('pt', 903, 1));
+    assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Mitte', 'Nah', 'Fern']);
+    await card().locator('button.btn-accent').click();
+    url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    assert.match(url, /waypoints=35\.6955,139\.76\|35\.6955,139\.72$/);
+    assert.deepEqual(errors, []);
+});
+
+t('Design-Umschalter: Leiste mit Symbol und Wort, Auswahl markiert', async () => {
+    await open();
+    await go('view-settings', 'Einstellungen');
+    const btns = page.locator('#themeSwitcher .theme-btn');
+    assert.deepEqual((await btns.allInnerTexts()).map(t => t.trim()), ['Hell', 'Dunkel', 'Auto']);
+    await page.click('#themeSwitcher [data-theme="dark"]');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    assert.equal(await page.getAttribute('#themeSwitcher [data-theme="dark"]', 'aria-pressed'), 'true');
+    await page.waitForTimeout(400);
+    const bg = await page.locator('#themeSwitcher [data-theme="dark"]').evaluate(b => getComputedStyle(b).backgroundColor);
+    assert.equal(bg, 'rgb(255, 77, 94)'); // Rot im dunklen Design
+    assert.deepEqual(errors, []);
+});
+
 t('Mietwagen-Bestätigung: Prüfdialog mit Mietwagen-Feldern, Notiz zur Rückgabe, Anzeige ohne „Sitz“', async () => {
     await open();
     await go('view-places', 'Stationen');
