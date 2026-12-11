@@ -5523,8 +5523,10 @@ function renderActsNow() {
     if (!list) { console.warn('renderActs: #activitiesList nicht gefunden'); return; }
     actResizeObs?.disconnect();
     list.replaceChildren();
-    if (currentFilter === '__here__' && !userLocation && !hereLocating) {
-        hereLocating = true;
+    // Ohne Standort höchstens alle 30 s neu fragen: scheitert die Ortung sofort (keine Freigabe),
+    // würde das Neuzeichnen danach sonst gleich wieder fragen – eine Endlosschleife.
+    if (currentFilter === '__here__' && !userLocation && !hereLocating && Date.now() - hereTriedAt > 30000) {
+        hereLocating = true; hereTriedAt = Date.now();
         refreshLocationQuiet(10000).then(() => { hereLocating = false; hereFailed = !userLocation; if (currentFilter === '__here__') renderActs(); });
     }
     const nearMe = a => userLocation && a.lat != null && a.lng != null && distanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng) <= HERE_RADIUS_KM;
@@ -6770,7 +6772,7 @@ function setFilter(c, remember = true) {
 }
 // Filter: Ort (Station) oder Sammelansicht (Alle, Favoriten, Mein Standort)
 const HERE_RADIUS_KM = 15;
-let hereLocating = false, hereFailed = false;
+let hereLocating = false, hereFailed = false, hereTriedAt = 0;
 function isCityFilter(f) { return !!f && f !== 'Alle' && f !== '__favs__' && f !== '__here__'; }
 // Ort zum Nachladen: gewählte Station, bei „Mein Standort“ die nächste Station in der Nähe
 function filterCity() {

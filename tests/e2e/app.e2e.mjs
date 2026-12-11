@@ -100,21 +100,35 @@ async function open(seed = FIXTURE(), { dark = false } = {}) {
 afterEach(async () => { await ctx?.close(); ctx = null; });
 const go = (view, title) => page.evaluate(([v, t]) => switchView(v, t), [view, title]);
 const t = (name, fn) => test(name, { skip: SKIP }, fn);
+// Der Tagesplan zeigt einen Tag: wie ein Nutzer in der Tagesleiste antippen und den Wechsel abwarten
+async function pickDay(d) {
+    const b = page.locator(`#dayPlanList .dp-d[data-day="${d}"]`);
+    if ((await b.getAttribute('aria-selected')) !== 'true') await b.click();
+    await page.waitForFunction(x => !document.querySelector('#dayPlanList .dp-ghost') && document.querySelector('#dayPlanList .dayplan-card.dp-day')?.dataset.day === x, d);
+}
+// Die App fragt schon beim Start die KI – im Test ohne Worker (404) pausiert sie die Worker-KI dann.
+// Für Tests, die die KI selbst stubben: laufenden Auftrag abwarten und den Zustand zurücksetzen.
+const resetAi = () => page.evaluate(async () => { try { await descJob; } catch (e) {} workerAiDownUntil = 0; descTried.clear(); });
+// Laufende Aktivitäten-Suche (z. B. beim Start) abwarten, damit ein eigener loadCategory-Aufruf neu sucht
+const crawlIdle = () => page.waitForFunction(() => !Object.keys(actsFill).length && !catsLoading.size, null, { timeout: 15000 });
+const dayCard = d => page.locator(`#dayPlanList .dayplan-card.dp-day[data-day="${d}"]`);
 
-t('Start: lädt ohne JavaScript-Fehler, Countdown und voller Restzeit-Balken', async () => {
+t('Start: lädt ohne JavaScript-Fehler, Countdown und Reisetage-Leiste', async () => {
     await open();
-    assert.equal(await page.locator('#hero-num').innerText(), '2');
-    assert.match(await page.locator('#hero-unit').innerText(), /Tage bis zum Start/);
-    assert.equal(await page.locator('#hero-progress-fill').evaluate(e => e.style.width), '100%');
-    assert.match(await page.locator('#hero-route').innerText(), /1\. Tokio.*2\. Kyoto.*3\. Osaka/);
+    assert.equal(await page.locator('#homeHeadline').innerText(), 'Noch 2 Tage');
+    assert.match(await page.locator('#homeEyebrow').innerText(), /^\d\d\.\d\d\. – \d\d\.\d\d\.\d{4}$/);
+    // 9 Nächte = 10 Reisetage, noch keiner vorbei
+    assert.equal(await page.locator('#homeDaysBar span').count(), 10);
+    assert.equal(await page.locator('#homeDaysBar span.past, #homeDaysBar span.now').count(), 0);
+    assert.match(await page.locator('#homeNext').innerText(), /Tokio/);
     assert.deepEqual(errors, []);
 });
 
-t('Start: Statistik zählt Orte, Nächte, Aktivitäten und Eingeplantes', async () => {
+t('Start: Statistik zählt Orte und Nächte', async () => {
     await open();
     const nums = await page.locator('#homeStats .stat-num').allInnerTexts();
-    assert.deepEqual(nums, ['3', '9', '3', '1']);
-    assert.match(await page.locator('#homeStats').innerText(), /Eingeplant/);
+    assert.deepEqual(nums, ['3', '9']);
+    assert.match(await page.locator('#homeStats').innerText(), /Orte[\s\S]*Nächte/);
 });
 
 t('Menü: jeder Menüpunkt zeigt seine Ansicht', async () => {
@@ -159,10 +173,13 @@ t('Aktivitäten: Liste, kein Favoriten-Filter mehr (dafür ist der Tagesplan da)
 t('Tagesplan: nur Favoriten – geplante unter ihrem Tag, ungeplante getrennt', async () => {
     await open();
     await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(3));
     const txt = await page.locator('#dayPlanList').innerText();
-    assert.match(txt, /Senso-ji/);
-    assert.match(txt, /Fushimi/);
-    assert.doesNotMatch(txt, /Ichiran/);
+    assert.match(await dayCard(day(3)).innerText(), /Senso-ji/);
+    assert.match(txt, /Gemerkt, noch ohne Tag[\s\S]*Fushimi/);
+    // Nicht gemerkt: steht nicht im Plan, darf aber als „Vorschlag in der Nähe“ auftauchen
+    assert.doesNotMatch(await dayCard(day(3)).innerText(), /Ichiran/);
+    assert.doesNotMatch(txt.split('Vorschlag in der Nähe')[0], /Ichiran/);
     assert.ok(await page.locator('#dayPlanList .dayplan-card[data-day]').count() >= 1);
 });
 
@@ -351,7 +368,7 @@ t('Einstellungen: Reiseland und Datum werden gespeichert und überstehen ein Neu
     await page.fill('#s-startdate', day(10));
     await page.evaluate(() => saveSettings());
     await page.reload();
-    await page.waitForFunction(() => document.getElementById('hero-num')?.innerText === '10');
+    await page.waitForFunction(() => document.getElementById('homeHeadline')?.innerText === 'Noch 10 Tage');
     assert.equal(await page.evaluate(() => localStorage.getItem('tp_tripname')), 'Testreise');
 });
 
@@ -598,13 +615,13 @@ t('Währungsrechner: Schnellbeträge rechnen um, Kursverlauf zeigt 30 Tage', asy
     assert.deepEqual(errors, []);
 });
 
-t('Kursverlauf: Achsen, Hoch/Tief und Tipp-Anzeige für einzelne Tage', async () => {
+t('Kursverlauf: Achsen und Tipp-Anzeige für einzelne Tage, ohne Hoch/Tief', async () => {
     await open();
     await go('view-currency', 'Währungsrechner');
     await page.evaluate(() => { fxFrom = 'EUR'; fxTo = 'JPY'; saveFxCcyPrefs(); renderFxSelects(); refreshFxHistory(); });
     await page.waitForFunction(() => document.querySelector('#fxHistoryChart .fx-line'));
     assert.equal(await page.locator('#fxHistoryChart .fx-axis').count(), 6);
-    assert.match(await page.locator('#fxHistoryMeta').innerText(), /Hoch .* Tief .* Veränderung \+/);
+    assert.equal((await page.locator('#fxHistoryMeta').innerText()).trim(), ''); // ohne Hoch/Tief/Veränderung (seit v379)
     const box = await page.locator('#fxHistoryChart svg').boundingBox();
     await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
     assert.match(await page.locator('#fxReadout').innerText(), /1 EUR = .* JPY/);
@@ -931,12 +948,12 @@ t('Aktivitäten: deutscher Titel aus Wikidata/deutscher Wikipedia, sonst Origina
 t('Aktivitäten: fehlende Beschreibungen schreibt die KI', async () => {
     await open();
     let asked = null;
-    await page.route(/text\.pollinations\.ai/, async r => {
-        const body = JSON.parse(r.request().postData() || '{}');
-        asked = JSON.parse(body.messages[1].content);
+    await page.route(/\/api\/summarize$/, async r => {
+        asked = JSON.parse(JSON.parse(r.request().postData() || '{}').prompt);
         const d = asked.map(x => ({ i: x.i, t: `${x.name} ist ein bekannter Ort in ${x.ort}, gut für einen Besuch.` }));
-        r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ d }) });
+        r.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: JSON.stringify({ d }) }) });
     });
+    await resetAi();
     const ja = '水鏡天満宮（すいきょうてんまんぐう）は、福岡県福岡市中央区天神一丁目にある天満宮の1つである。';
     await page.evaluate(ja => { acts.find(a => a.title === 'Fushimi Inari').desc = ja; fillMissingDescs(); }, ja);
     await page.waitForFunction(() => acts.find(a => a.title === 'Fushimi Inari')?.desc.includes('bekannter Ort'), null, { timeout: 5000 });
@@ -1302,10 +1319,11 @@ t('Tagesplan: Route planen auch mit eigenen Einträgen ohne Koordinaten', async 
     await open(seed);
     await page.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
     await go('view-dayplan', 'Tagesplan');
-    const card = page.locator('.dayplan-card', { hasText: 'Tokyo Tower' }).first();
-    const btn = card.locator('button.btn-accent');
-    assert.match(await btn.innerText(), /Route planen \(3 Stopps\)/); // Senso-ji (Favorit) + 2 eigene
-    assert.equal(await btn.isDisabled(), false);
+    await pickDay(day(3));
+    const card = dayCard(day(3));
+    assert.match(await card.locator('h3').innerText(), /3 Punkte/); // Senso-ji (Favorit) + 2 eigene
+    const btn = card.locator('.dp-route');
+    assert.equal(await btn.innerText(), 'Route');
     await btn.click();
     const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     // Start an der Unterkunft, Reihenfolge des Tagesplans, eigene Einträge über Name und Ort
@@ -1314,7 +1332,9 @@ t('Tagesplan: Route planen auch mit eigenen Einträgen ohne Koordinaten', async 
     assert.match(url, /destination=teamLab Planets, Tokio/);
     // Nur eigene Einträge, keine Koordinaten: Knopf trotzdem aktiv
     await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); renderDayPlan(); });
-    assert.match(await page.locator('.dayplan-card', { hasText: 'Tokyo Tower' }).first().locator('button.btn-accent').innerText(), /2 Stopps/);
+    assert.match(await card.locator('h3').innerText(), /2 Punkte/);
+    await card.locator('.dp-route').click(); // nur eigene Einträge ohne Koordinaten: Route geht trotzdem
+    assert.match(decodeURIComponent(await page.evaluate(() => window.__opened.pop())), /destination=teamLab Planets, Tokio/);
     assert.deepEqual(errors, []);
 });
 
@@ -1323,14 +1343,15 @@ t('Tagesplan: Punkt direkt an einem Tag hinzufügen (Tag und Ort vorbelegt)', as
     seed.tp_plan = JSON.stringify([{ id: 501, day: day(3), city: 'Tokio', text: 'Tokyo Tower', dayOrder: 2, done: false }]);
     await open(seed);
     await go('view-dayplan', 'Tagesplan');
-    const card = page.locator('.dayplan-card', { hasText: 'Tokyo Tower' }).first();
-    await card.locator('.dayplan-add').click();
+    await pickDay(day(3));
+    const card = dayCard(day(3));
+    await page.click('#view-dayplan .fab-add-act'); // Plus-Knopf: legt am gewählten Tag an
     await page.waitForFunction(() => document.getElementById('modal-plan').open);
     assert.equal(await page.locator('#pl-day').inputValue(), await page.evaluate(d => d, (() => { const x = new Date(); x.setDate(x.getDate() + 3); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })()));
     assert.equal(await page.locator('#pl-city').inputValue(), 'Tokio');
     await page.fill('#pl-text', 'Shibuya Crossing');
     await page.click('#modal-plan .btn:not(.btn-secondary)');
-    assert.match(await page.locator('.dayplan-card', { hasText: 'Tokyo Tower' }).first().innerText(), /Shibuya Crossing/);
+    assert.match(await card.innerText(), /Shibuya Crossing/);
     // Keine vorgefertigten Punkte: Wechseltage ohne eigene Einträge erscheinen nicht, keine „Weiter nach …“-Blöcke
     assert.equal(await page.locator('#dayPlanList .transit-day, #dayPlanList .transit-day-card').count(), 0);
     assert.doesNotMatch(await page.locator('#dayPlanList').innerText(), /Weiter nach/);
@@ -1345,10 +1366,11 @@ t('Tagesplan Wechseltag: Route von alter zu neuer Unterkunft, Punkte als Zwische
     await open(seed);
     await page.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
     await go('view-dayplan', 'Tagesplan');
-    const card = page.locator('.dayplan-card', { hasText: 'Nagoya Castle' }).first();
+    await pickDay(day(6));
+    const card = dayCard(day(6));
     assert.match(await card.locator('.dayplan-count').first().innerText(), /Stationswechsel/);
-    const btn = card.locator('button.btn-accent');
-    assert.match(await btn.innerText(), /Route Tokio → Kyoto \(2 Stopps\)/);
+    const btn = card.locator('.dp-route');
+    assert.equal(await btn.innerText(), 'Route Tokio → Kyoto');
     await btn.click();
     const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     assert.match(url, /origin=35\.6955,139\.7006/);       // Hotel Tokio
@@ -1376,7 +1398,8 @@ t('Tagesplan: Reihenfolge optimieren (Wechseltag, eigene Punkte werden verortet,
         r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(hit ? [{ lat: String(hit[1][0]), lon: String(hit[1][1]) }] : []) });
     });
     await go('view-dayplan', 'Tagesplan');
-    const card = () => page.locator('.dayplan-card', { hasText: 'Kiyomizu-dera' }).first();
+    await pickDay(day(6));
+    const card = () => dayCard(day(6));
     const titles = () => card().locator('.dayplan-item-title').allInnerTexts();
     assert.deepEqual(await titles(), ['Kiyomizu-dera', 'Tokyo Skytree', 'Nagoya Castle', 'Unbekannter Ort']);
     await card().locator('.dayplan-optimize').click();
@@ -1413,11 +1436,12 @@ t('Tagesplan: normaler Tag optimiert als offener Weg (nah zuerst), Route mit all
     await open(seed);
     await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
     await go('view-dayplan', 'Tagesplan');
-    const card = () => page.locator('.dayplan-card', { hasText: 'Fern 3' }).first();
+    await pickDay(day(3));
+    const card = () => dayCard(day(3));
     await card().locator('.dayplan-optimize').click();
     await page.waitForFunction(() => /optimiert/.test(document.getElementById('toast')?.textContent || ''));
     assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Nah 1', 'Nah 2', 'Mitte', 'Fern 2', 'Fern 3']);
-    await card().locator('button.btn-accent').click();
+    await card().locator('.dp-route').click();
     const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.74\|35\.6955,139\.76\|35\.6955,139\.78$/);
     assert.match(url, /destination=35\.6955,139\.8&/);
@@ -1432,8 +1456,9 @@ t('Tagesplan: „Route planen“ sortiert selbst nah zuerst, außer die Reihenfo
     await open(seed);
     await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
     await go('view-dayplan', 'Tagesplan');
-    const card = () => page.locator('.dayplan-card', { hasText: 'Fern' }).first();
-    await card().locator('button.btn-accent').click();
+    await pickDay(day(3));
+    const card = () => dayCard(day(3));
+    await card().locator('.dp-route').click();
     let url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.76$/);
     assert.match(url, /destination=35\.6955,139\.8&/);
@@ -1442,7 +1467,7 @@ t('Tagesplan: „Route planen“ sortiert selbst nah zuerst, außer die Reihenfo
     // Von Hand verschoben: Reihenfolge bleibt so
     await page.evaluate(() => moveDayEntry('pt', 903, 1));
     assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Mitte', 'Nah', 'Fern']);
-    await card().locator('button.btn-accent').click();
+    await card().locator('.dp-route').click();
     url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     assert.match(url, /waypoints=35\.6955,139\.76\|35\.6955,139\.72$/);
     assert.deepEqual(errors, []);
@@ -1461,8 +1486,9 @@ t('Tagesplan-Route: Unterkunft ohne Koordinaten wird nachverortet; heute vor Ort
     await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
     await go('view-dayplan', 'Tagesplan');
     await page.waitForFunction(() => places[0].hotelLat === 35.6955, null, { timeout: 10000 });
-    const card = () => page.locator('.dayplan-card', { hasText: 'West 1' }).first();
-    await card().locator('button.btn-accent').click();
+    await pickDay(day(3));
+    const card = () => dayCard(day(3));
+    await card().locator('.dp-route').click();
     let url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     // Ab dem Hotel im Osten: erst Ost, dann West 2, zuletzt West 1 (nicht ab der Stationsmitte im Westen)
     assert.match(url, /origin=35\.6955,139\.8&/);
@@ -1470,7 +1496,7 @@ t('Tagesplan-Route: Unterkunft ohne Koordinaten wird nachverortet; heute vor Ort
     assert.match(url, /destination=35\.6955,139\.66&/);
     // Heute und in der Stadt: Start am eigenen Standort (Maps nimmt „Mein Standort“, kein origin)
     await page.evaluate(d => { window.todayISO = () => d; userLocation = { lat: 35.6955, lng: 139.65 }; }, await page.evaluate(() => planPoints[0].day));
-    await card().locator('button.btn-accent').click();
+    await card().locator('.dp-route').click();
     url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     assert.doesNotMatch(url, /origin=/);
     assert.match(url, /waypoints=35\.6955,139\.66\|35\.6955,139\.7$/);
@@ -1525,8 +1551,10 @@ t('Tagesplan: abgehakte Punkte zählen nicht als Stopp und fehlen in der Google-
     await open(seed);
     await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
     await go('view-dayplan', 'Tagesplan');
-    const btn = page.locator('.dayplan-card', { hasText: 'Offen A' }).first().locator('button.btn-accent');
-    assert.match(await btn.innerText(), /\(2 Stopps\)/);
+    await pickDay(day(3));
+    const card = dayCard(day(3));
+    assert.match(await card.locator('h3').innerText(), /3 Punkte/); // abgehakte zählen als Punkt, nicht als Stopp
+    const btn = card.locator('.dp-route');
     await btn.click();
     const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     assert.doesNotMatch(url, /139\.74/);
@@ -1544,8 +1572,10 @@ t('Design-Umschalter: Leiste mit Symbol und Wort, Auswahl markiert', async () =>
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
     assert.equal(await page.getAttribute('#themeSwitcher [data-theme="dark"]', 'aria-pressed'), 'true');
     await page.waitForTimeout(400);
-    const bg = await page.locator('#themeSwitcher [data-theme="dark"]').evaluate(b => getComputedStyle(b).backgroundColor);
-    assert.equal(bg, 'rgb(255, 77, 94)'); // Rot im dunklen Design
+    // Auswahl hebt sich von den anderen ab – neutral, Rot bleibt SOS und Hauptaktion vorbehalten
+    const bg = sel => page.locator(`#themeSwitcher [data-theme="${sel}"]`).evaluate(b => getComputedStyle(b).backgroundColor);
+    assert.notEqual(await bg('dark'), await bg('light'));
+    assert.notEqual(await bg('dark'), 'rgb(255, 77, 94)');
     assert.deepEqual(errors, []);
 });
 
@@ -1724,7 +1754,9 @@ t('Aktivitäten: Stadtteile, Schulen, Bahnhöfe sind keine Sehenswürdigkeiten; 
     assert.deepEqual(await page.evaluate(() => acts.map(a => a.title).sort()), ['Kaiserpalast', 'Shibuya']);
     await go('view-activities', 'Aktivitäten');
     const card = page.locator('#activitiesList .act-card', { hasText: 'Kaiserpalast' });
-    assert.match(await card.locator('.act-type').innerText(), /^Sehenswürdigkeit · Tokio · [\d,]+ (m|km) vom Hotel$/);
+    // Art als Etikett am Bild; Kopfzeile nur Entfernung (Ort steht im gewählten Filter)
+    assert.equal((await card.locator('.act-tag').innerText()).trim(), 'Sehenswürdigkeit');
+    assert.match(await card.locator('.act-type').innerText(), /^[\d,]+ (m|km) vom Hotel$/);
     assert.equal((await card.locator('.btn-nav-act').innerText()).trim(), 'Route');
     assert.equal(await card.locator('.btn-map-act').getAttribute('aria-label'), 'Auf der Karte zeigen');
     // Buttons bleiben in der Karte (kein Überlauf)
@@ -1783,9 +1815,11 @@ t('Quellen: Wikidata, Wikipedia (de/en/ja), Wikivoyage und OSM ergeben Kurzinfo,
         if (/overpass/.test(u)) return json(r, { elements: [{ tags: { fee: 'yes', wheelchair: 'limited', opening_hours: 'Mo-Su 09:00-17:00' } }] });
         return r.abort();
     });
+    // Zusammenfassung über die eigene Worker-KI: sie bekommt die gesammelten Quellen als Text
     let prompt = '';
-    await page.route(/text\.pollinations\.ai/, r => { prompt = decodeURIComponent(r.request().url()); r.fulfill({ contentType: 'text/plain', headers: cors,
-        body: 'Der Goldene Pavillon ist ein Zen-Tempel, dessen obere Stockwerke mit Blattgold überzogen sind. Am schönsten spiegelt er sich morgens im Teich.' }); });
+    await page.route(/\/api\/summarize$/, r => { prompt = JSON.parse(r.request().postData()).text || ''; r.fulfill({ contentType: 'application/json',
+        body: JSON.stringify({ text: 'Der Goldene Pavillon ist ein Zen-Tempel, dessen obere Stockwerke mit Blattgold überzogen sind. Am schönsten spiegelt er sich morgens im Teich.' }) }); });
+    await resetAi();
     await page.evaluate(() => enrichActs());
     await page.waitForFunction(() => acts.find(a => a.id === 8)?.srcV === window.actSources.SRC_VERSION, null, { timeout: 15000 });
     const a = await page.evaluate(() => acts.find(x => x.id === 8));
@@ -1800,6 +1834,7 @@ t('Quellen: Wikidata, Wikipedia (de/en/ja), Wikivoyage und OSM ergeben Kurzinfo,
     // Selbst bearbeitete Kurzinfo bleibt
     assert.equal(await page.evaluate(() => acts.find(x => x.id === 9).desc), 'Selbst geschrieben.');
     await go('view-activities', 'Aktivitäten');
+    await page.locator('#activityFilters .chip', { hasText: 'Kyoto' }).first().click(); // Station wählen
     const card = page.locator('#activitiesList .act-card', { hasText: 'Kinkaku-ji' });
     assert.equal(await card.locator('.act-badge').innerText(), 'UNESCO-Welterbe');
     assert.match(await card.locator('.act-src').innerText(), /Quellen: Wikivoyage, Wikipedia, Wikidata/);
@@ -1819,7 +1854,9 @@ t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von T
     const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     await page.route(/wikidata\.org|overpass|mapillary|tripadvisor|commons\.wikimedia\.org\/w\/api/, r => {
         const u = decodeURIComponent(r.request().url());
-        if (/wikidata.*Q183536/.test(u)) return json(r, { entities: { Q183536: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Tokyo Tower 2023.jpg' } } }] } } } });
+        // Mit Artikeln in Wikipedia: gilt als bekannte Sehenswürdigkeit und bleibt in der Liste
+        if (/wikidata.*Q183536/.test(u)) return json(r, { entities: { Q183536: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Tokyo Tower 2023.jpg' } } }] },
+            sitelinks: { enwiki: { title: 'Tokyo Tower' }, dewiki: { title: 'Tokyo Tower' } } } } });
         if (/overpass/.test(u) && /35\.68,139\.76/.test(u)) return json(r, { elements: [{ tags: { name: '管乃屋', wikimedia_commons: 'File:Kannoya.jpg' } }] });
         if (/overpass/.test(u)) return json(r, { elements: [] });
         if (/mapillary/.test(u)) return json(r, { data: [{ id: '1', thumb_1024_url: 'https://img.example/street.jpg', computed_geometry: { coordinates: [139.70, 35.70] } }] });
@@ -1872,11 +1909,17 @@ t('Ausflug: Tagesausflüge aus Wikivoyage „Go next“ und KI, 12–200 km; Par
             { title: 'Nara, Nara', coordinates: [{ lat: 34.6851, lon: 135.8048 }], extract: 'Nara is the capital city of Nara Prefecture, known for its temples and deer.' }, { title: 'Phantasia Town', missing: true }] } });
         return json(r, {});
     });
+    // KI-Vorschläge kommen zuerst von der eigenen Worker-KI
+    await page.route(/\/api\/summarize$/, r => r.fulfill({ contentType: 'application/json',
+        body: JSON.stringify({ text: JSON.stringify({ d: [{ name: 'Nara', en: 'Nara, Nara' }, { name: 'Phantasia', en: 'Phantasia Town' }] }) }) }));
+    await resetAi();
     const titles = await page.evaluate(async () => { await loadCategory('Kyoto', CATS.find(c => c.t === '🏔️ Ausflug'), true, 5); return acts.filter(a => a.topPlace === 'Kyoto' && a.type === '🏔️ Ausflug').map(a => a.title).sort(); });
     assert.deepEqual(titles, ['Amanohashidate', 'Mein Park', 'Nara']);
     await go('view-activities', 'Aktivitäten');
     await page.evaluate(() => { setFilter('Kyoto'); renderActs(); });
-    assert.match(await page.locator('#activitiesList .act-card', { hasText: 'Nara' }).locator('.act-type').innerText(), /^Tagesausflug · 3\d km vom Hotel · ca\. 45 Min\. Anfahrt$/);
+    const nara = page.locator('#activitiesList .act-card', { hasText: 'Nara' });
+    assert.equal((await nara.locator('.act-tag').innerText()).trim(), 'Tagesausflug');
+    assert.match(await nara.locator('.act-type').innerText(), /^3\d km vom Hotel · ca\. 45 Min\. Anfahrt$/);
     assert.deepEqual(errors, []);
 });
 
@@ -1923,7 +1966,7 @@ t('Ausflug: einzelne Ziele vor Ort einplanen; Abbrechen hinterlässt nichts', as
     // Abbrechen: kein Eintrag bleibt zurück
     await trip().locator('.act-idea-fav').nth(1).click();
     await page.locator('#modal-actday[open]').waitFor();
-    await page.locator('#modal-actday .btn-secondary').click();
+    await page.locator('#modal-actday').getByRole('button', { name: 'Abbrechen' }).click();
     await page.waitForFunction(() => !acts.some(a => a.tripOf === 51), null, { timeout: 2000 });
     // Einplanen: wird eigene Aktivität mit Tag
     await trip().locator('.act-idea-fav').first().click();
@@ -1937,11 +1980,11 @@ t('Ausflug: einzelne Ziele vor Ort einplanen; Abbrechen hinterlässt nichts', as
     assert.ok(own.day);
     assert.equal(own.lat, 34.689);
     assert.equal(await trip().locator('.act-idea-fav').first().getAttribute('aria-pressed'), 'true');
-    assert.match(await page.locator('#activitiesList .act-card', { hasText: 'Sehenswürdigkeit · Ausflug Nara' }).locator('.act-title').innerText(), /Todai-ji/);
+    assert.match(await page.locator('#activitiesList .act-card', { hasText: 'Ausflug Nara' }).locator('.act-title').innerText(), /Todai-ji/);
     // Aus dem Plan nehmen entfernt das Ziel wieder
     await trip().locator('.act-idea-fav').first().click();
-    await page.locator('#actday-days [data-day=""]').click();
-    await page.click('#actday-save');
+    await page.locator('#modal-actday[open]').waitFor();
+    await page.click('#actday-remove');
     await page.waitForFunction(() => !acts.some(a => a.tripOf === 51), null, { timeout: 2000 });
     assert.deepEqual(errors, []);
 });
@@ -2033,7 +2076,7 @@ t('Einstellungen: eigene Schlüssel testen – gültig, ungültig, API nicht akt
     await page.route(/graph\.mapillary\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ data: [{ id: '1' }] }) }));
     await go('view-settings', 'Einstellungen');
     const result = id => page.locator(`#${id}-result`);
-    await page.evaluate(() => { document.getElementById('set-advanced').open = true; });
+    await page.click('[data-expand="set-p-keys"]'); // Abschnitt „Eigene Schlüssel“ aufklappen
     await page.fill('#key-google', 'GOOD');
     await page.locator('#key-google').locator('xpath=..').locator('.key-test').click();
     await page.waitForFunction(() => /Funktioniert/.test(document.getElementById('key-google-result').textContent));
@@ -2211,6 +2254,7 @@ t('KI-Beschreibungen kommen von der eigenen Worker-KI, Pollinations wird nicht g
     await page.route(/pollinations/, r => { poll++; r.abort(); });
     await page.route(/\/api\/summarize$/, r => { body = JSON.parse(r.request().postData()); r.fulfill({ contentType: 'application/json',
         body: JSON.stringify({ text: JSON.stringify({ d: [{ i: 0, t: 'Ein ruhiger Tempel mit schönem Garten, gut für eine kurze Pause.' }] }) }) }); });
+    await resetAi();
     await page.evaluate(() => fillMissingDescs());
     await page.waitForFunction(() => acts.find(a => a.id === 901).desc.startsWith('Ein ruhiger Tempel'), null, { timeout: 10000 });
     assert.match(body.system, /Reiseführer-Texte/);
@@ -2300,6 +2344,7 @@ t('UX-Regeln: kein Herz mehr, Dialog wächst aus dem Tipp, Tab-Wechsel nur kurz,
 t('UX-Regeln: Tagesplan-Häkchen hat 44-px-Trefferfläche, Packliste federt am oberen Rand', async () => {
     await open();
     await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(3));
     const hit = await page.locator('#dayPlanList .plan-check-hit').first().boundingBox();
     assert.ok(hit.width >= 42 && hit.height >= 42, JSON.stringify(hit));
     await page.locator('#dayPlanList .plan-check-hit').first().click();
@@ -2433,6 +2478,7 @@ t('Aktivitäten: japanischer Schrein über die japanische Wikipedia erkannt, Ere
         const ids = decodeURIComponent(new URL(r.request().url()).searchParams.get('ids')).split('|');
         json(r, { entities: Object.fromEntries(ids.map(id => [id, { sitelinks: id === 'Q704686' ? { enwiki: { title: 'Miyazaki Jingū' } } : {} }])) });
     });
+    await crawlIdle(); // die Suche beim Start lief noch ohne die Stubs – abwarten, dann neu laden
     const titles = await page.evaluate(async () => { await loadCategory('Miyazaki', CATS[0], true, 10); return acts.map(a => a.title).sort(); });
     assert.equal(titles.includes('Miyazaki Jingū'), true, JSON.stringify(titles));
     assert.equal(titles.filter(t => /^Eda/.test(t)).length, 1, 'Eda-jinja = Eda Shrine nur einmal');
@@ -2480,15 +2526,23 @@ t('Stufe 1: Tagesplan springt zu „Heute“, vergangene Tage eingeklappt; Notfa
     seed.tp_plan = JSON.stringify([{ id: 1, day: day(-1), city: 'Tokio', text: 'Gestern', dayOrder: 0 }, { id: 2, day: day(0), city: 'Tokio', text: 'Heute los', dayOrder: 0 }]);
     await open(seed);
     await go('view-dayplan', 'Tagesplan');
-    assert.equal(await page.locator('.dayplan-card.is-today .dayplan-today').count(), 1);
-    assert.equal(await page.locator('details.dayplan-past').evaluate(d => d.open), false);
-    assert.equal(await page.locator('details.dayplan-past .dayplan-card', { hasText: 'Gestern' }).count(), 1);
+    // Heute ist gewählt; vergangene Tage stehen gedimmt in der Tagesleiste, ihr Inhalt erst nach Antippen
+    assert.match(await page.locator('#dayPlanList .dayplan-card.is-today h3').innerText(), /^Heute · 1 Punkt/);
+    assert.match(await dayCard(day(0)).innerText(), /Heute los/);
+    assert.equal(await page.locator('#dayPlanList .dp-d.today').getAttribute('data-day'), day(0));
+    assert.deepEqual(await page.locator('#dayPlanList .dp-d.past').evaluateAll(b => b.map(x => x.dataset.day)), [day(-2), day(-1)]);
+    assert.doesNotMatch(await page.locator('#dayPlanList').innerText(), /Gestern/);
+    await pickDay(day(-1));
+    assert.match(await dayCard(day(-1)).innerText(), /Gestern/);
     await go('view-emergency', 'Notfall');
     const order = await page.locator('#emergencyContent .home-card-title').allInnerTexts();
     assert.ok(order.indexOf('Mein Notfall-Ausweis') < order.indexOf('Wichtige Nummern'), JSON.stringify(order));
     await go('view-settings', 'Einstellungen');
-    assert.equal(await page.locator('#set-advanced').evaluate(d => d.open), false);
+    // „Erweitert“: eigene Schlüssel liegen in einem zugeklappten Abschnitt
+    assert.equal(await page.locator('[data-expand="set-p-keys"]').getAttribute('aria-expanded'), 'false');
     assert.equal(await page.locator('#key-google').isVisible(), false);
+    await page.click('[data-expand="set-p-keys"]');
+    await page.locator('#key-google').waitFor({ state: 'visible' });
 });
 
 t('Stufe 1: Route offline – Hinweis mit „Trotzdem öffnen“ statt Fehlerseite', async () => {
@@ -2570,6 +2624,7 @@ t('Tagesplan-Zeile: Haken, Uhrzeit, Titel, Navigation und „⋯“ – Rest im 
     seed.tp_plan = JSON.stringify([{ id: 501, day: day(3), city: 'Tokio', text: 'Tokyo Tower', dayOrder: 5, done: false }]);
     await open(seed);
     await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(3));
     const row = page.locator('#dayPlanList .dayplan-item', { hasText: 'Senso-ji' }).first();
     assert.equal((await row.locator('.dayplan-time').innerText()).trim(), '09:00');
     const visible = await row.locator('button, select, summary').evaluateAll(els => els.filter(e => e.offsetParent && !e.closest('details:not([open]) .att-menu-list')).length);
