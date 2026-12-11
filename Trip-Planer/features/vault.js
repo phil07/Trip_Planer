@@ -59,22 +59,119 @@
     }
 
     // ─── Schlüssel dieses Geräts ──────────────────────────────────────────
-    let keyP = null;
+    // Ohne Fingerabdruck liegt der Schlüssel dauerhaft in IndexedDB. Mit Fingerabdruck (nur
+    // Android-App) liegt stattdessen das Passwort im Android-Keystore hinter dem Fingerabdruck;
+    // der daraus abgeleitete Schlüssel lebt nur im Speicher und wird nach einer Pause wieder
+    // verworfen („gesperrt“). Ver- und Entschlüsseln fragen dann erneut nach dem Finger.
+    let keyP = null, memKey = null, bioMeta, bioP = null, lockTimer = null;
+    const LOCK_AFTER_MS = 5 * 60 * 1000;
     function getKey() {
         if (!supported()) return Promise.resolve(null);
+        if (memKey) return Promise.resolve(memKey);
         if (!keyP) keyP = kv('readonly', st => st.get('key')).then(r => (r && r.key) || null).catch(() => null);
         return keyP;
     }
+    const bioPlugin = () => {
+        const C = window.Capacitor;
+        if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
+        try { return C.registerPlugin ? C.registerPlugin('BiometricVault') : (C.Plugins && C.Plugins.BiometricVault); }
+        catch (e) { return (C.Plugins && C.Plugins.BiometricVault) || null; }
+    };
+    async function bioAvailable() {
+        const P = bioPlugin();
+        if (!P || !supported()) return false;
+        try { return !!(await P.isAvailable()).available; } catch (e) { return false; }
+    }
+    async function getBio() {
+        if (bioMeta === undefined) bioMeta = await kv('readonly', st => st.get('bio')).then(r => r || null).catch(() => null);
+        return bioMeta;
+    }
+    const bioEnabled = async () => !!(await getBio());
+    async function checkKey(password, meta) {
+        const key = await derive(password, unb64(meta.salt));
+        let ok = false;
+        try { ok = td.decode(await decWith(key, unb64(meta.iv), unb64(meta.check))) === CHECK; } catch (e) {}
+        if (!ok) { const e = new Error('Falsches Passwort.'); e.code = 'bad-key'; throw e; }
+        return key;
+    }
+    function keepUnlocked(key) {
+        memKey = key;
+        clearTimeout(lockTimer);
+    }
+    function lock() { if (bioMeta) memKey = null; }
+    document.addEventListener('visibilitychange', () => {
+        clearTimeout(lockTimer);
+        if (document.hidden && memKey && bioMeta) lockTimer = setTimeout(lock, LOCK_AFTER_MS);
+    });
+    // Fingerabdruck abfragen; bei Abbruch („Passwort verwenden“) oder geänderten Fingerabdrücken
+    // ersatzweise das Passwort. Mehrere gleichzeitige Anfragen teilen sich eine Abfrage.
+    function unlockBio() {
+        if (bioP) return bioP;
+        bioP = (async () => {
+            const meta = await getBio();
+            if (!meta) return null;
+            const P = bioPlugin();
+            let pw = null, reason = '';
+            if (P) {
+                try { pw = (await P.load({ id: 'sync', title: 'Mit Fingerabdruck entsperren' })).secret || null; }
+                catch (e) { reason = (e && (e.code || e.message)) || ''; }
+            }
+            if (pw) { try { const k = await checkKey(pw, meta); keepUnlocked(k); return k; } catch (e) { pw = null; } }
+            for (;;) {
+                const typed = await askPassword({ title: 'Sync-Passwort eingeben', action: 'Entsperren', bio: false,
+                    hint: /INVALIDATED/.test(reason) ? 'Die Fingerabdrücke auf diesem Gerät haben sich geändert. Gib einmal dein Sync-Passwort ein, danach entsperrt wieder der Fingerabdruck.' : 'Zum Ver- und Entschlüsseln deiner Cloud-Daten.' });
+                if (!typed) return null;
+                try {
+                    const k = await checkKey(typed, meta);
+                    keepUnlocked(k);
+                    if (P && /INVALIDATED|NOT_FOUND/.test(reason)) P.save({ id: 'sync', secret: typed, title: 'Fingerabdruck neu hinterlegen' }).catch(() => {});
+                    return k;
+                } catch (e) { reason = ''; }
+            }
+        })().finally(() => { bioP = null; });
+        return bioP;
+    }
+    // Fingerabdruck einschalten: Passwort prüfen, hinter dem Fingerabdruck ablegen und den
+    // dauerhaften Schlüssel aus IndexedDB löschen. meta = Tresor-Datei aus Google Drive.
+    async function enableBiometric(password, meta) {
+        const P = bioPlugin();
+        if (!P) throw new Error('Fingerabdruck gibt es nur in der Android-App.');
+        if (!meta || !meta.salt || !meta.check) throw new Error('Tresor-Datei in Google Drive ist ungültig.');
+        const key = await checkKey(password, meta);
+        await P.save({ id: 'sync', secret: password, title: 'Fingerabdruck für die Verschlüsselung' });
+        const rec = { id: 'bio', salt: meta.salt, iv: meta.iv, check: meta.check };
+        await kv('readwrite', st => st.put(rec));
+        bioMeta = rec;
+        await kv('readwrite', st => st.delete('key')).catch(() => {});
+        keyP = Promise.resolve(null);
+        keepUnlocked(key);
+    }
+    // Fingerabdruck ausschalten: Schlüssel wieder dauerhaft auf dem Gerät ablegen.
+    async function disableBiometric() {
+        const key = await need();
+        await storeKey(key);
+        await kv('readwrite', st => st.delete('bio')).catch(() => {});
+        bioMeta = null; memKey = null;
+        const P = bioPlugin(); if (P) await P.remove({ id: 'sync' }).catch(() => {});
+    }
+    // Passwort per Fingerabdruck holen (z. B. für das vollständige Backup); null bei Abbruch.
+    async function bioPassword() {
+        const P = bioPlugin();
+        if (!P || !(await bioEnabled())) return null;
+        try { return (await P.load({ id: 'sync', title: 'Mit Fingerabdruck freigeben' })).secret || null; } catch (e) { return null; }
+    }
     async function storeKey(key) {
+        if (await bioEnabled()) { keepUnlocked(key); return; } // mit Fingerabdruck nur im Speicher
         await kv('readwrite', st => st.put({ id: 'key', key }));
         keyP = Promise.resolve(key);
     }
     async function need() {
-        const k = await getKey();
+        let k = await getKey();
+        if (!k && await bioEnabled()) k = await unlockBio();
         if (!k) { const e = new Error('Sync-Passwort fehlt auf diesem Gerät.'); e.code = 'need-password'; throw e; }
         return k;
     }
-    const hasKey = async () => !!(await getKey());
+    const hasKey = async () => !!(await getKey()) || await bioEnabled();
     // Neues Passwort: liefert die Tresor-Datei (Salt + Prüfwert) für Google Drive.
     async function create(password) {
         const salt = rand(16), key = await derive(password, salt);
@@ -85,15 +182,13 @@
     // Weiteres Gerät: Passwort gegen die Tresor-Datei prüfen und Schlüssel merken.
     async function unlock(password, meta) {
         if (!meta || meta.app !== 'trip-planer-vault' || !meta.salt || !meta.check) throw new Error('Tresor-Datei in Google Drive ist ungültig.');
-        const key = await derive(password, unb64(meta.salt));
-        let ok = false;
-        try { ok = td.decode(await decWith(key, unb64(meta.iv), unb64(meta.check))) === CHECK; } catch (e) {}
-        if (!ok) { const e = new Error('Falsches Passwort.'); e.code = 'bad-key'; throw e; }
-        await storeKey(key);
+        await storeKey(await checkKey(password, meta));
     }
     async function forget() {
         await kv('readwrite', st => st.delete('key')).catch(() => {});
-        keyP = Promise.resolve(null);
+        await kv('readwrite', st => st.delete('bio')).catch(() => {});
+        const P = bioPlugin(); if (P && bioMeta) P.remove({ id: 'sync' }).catch(() => {});
+        keyP = Promise.resolve(null); memKey = null; bioMeta = null;
     }
 
     // ─── Ver-/Entschlüsseln mit dem Geräteschlüssel ───────────────────────
@@ -184,6 +279,7 @@
                     <p class="form-hint" id="vault-pw-err" role="alert"></p>
                 </form>
                 <div class="dialog-actions">
+                    <button type="button" class="btn btn-secondary" id="vault-pw-bio" hidden><i class="ph ph-fingerprint" aria-hidden="true"></i> Fingerabdruck</button>
                     <button type="button" class="btn" id="vault-pw-ok"></button>
                     <button type="button" class="btn btn-secondary" id="vault-pw-cancel">Abbrechen</button>
                 </div>`;
@@ -206,6 +302,10 @@
             };
             q('#vault-pw-ok').onclick = submit;
             q('#vault-pw-cancel').onclick = () => d.close();
+            const bioBtn = q('#vault-pw-bio');
+            bioBtn.hidden = true;
+            if (o.bio !== false) bioEnabled().then(on => { bioBtn.hidden = !(on && bioPlugin()); });
+            bioBtn.onclick = async () => { const pw = await bioPassword(); if (pw) { result = pw; d.close(); } };
             q('#vault-pw-form').onsubmit = e => { e.preventDefault(); submit(); };
             d.addEventListener('close', () => { q('#vault-pw-1').value = ''; q('#vault-pw-2').value = ''; resolve(result); }, { once: true });
             d.showModal();
@@ -214,5 +314,6 @@
     }
 
     window.tripVault = { supported, hasKey, create, unlock, forget, encryptJson, decryptJson, encryptBytes, decryptBytes,
-        packDoc, unpackDoc, buildBackup, openBackup, isBackup, askPassword };
+        packDoc, unpackDoc, buildBackup, openBackup, isBackup, askPassword,
+        bioAvailable, bioEnabled, enableBiometric, disableBiometric, lock };
 })();

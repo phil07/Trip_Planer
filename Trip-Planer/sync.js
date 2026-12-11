@@ -518,6 +518,19 @@ async function encryptRemoteTrips() {
   delete syncedHash[active];
   setMeta({ syncedHash });
 }
+// Fingerabdruck (Android-App): Sync-Passwort einmal eingeben, danach entsperrt der Finger.
+async function enableBiometric() {
+  const found = await findFile(VAULT_FILE);
+  const meta = found ? await downloadJson(found.id) : null;
+  if (!meta || !meta.salt) throw new Error('Keine Tresor-Datei in Google Drive gefunden.');
+  for (;;) {
+    const pw = await vault().askPassword({ title: 'Sync-Passwort bestätigen', action: 'Weiter', bio: false,
+      hint: 'Gib einmal dein Sync-Passwort ein. Danach liegt es geschützt hinter deinem Fingerabdruck auf diesem Gerät, und du entsperrst die Verschlüsselung per Finger.' });
+    if (!pw) return false;
+    try { await vault().enableBiometric(pw, meta); return true; }
+    catch (e) { if (e.code === 'bad-key') { notify('Falsches Passwort.', 'err'); continue; } throw e; }
+  }
+}
 // Nach dem Verbinden: gibt es schon einen Tresor in Drive, aber kein Passwort auf diesem Gerät, danach fragen.
 async function ensureVaultKey() {
   if (!vault() || await hasKey()) return;
@@ -682,6 +695,7 @@ window.TripPlannerSync = {
   // Dokument hier geändert: kurz sammeln, dann abgleichen
   docsChanged: () => { clearTimeout(docsTimer); docsTimer = setTimeout(() => syncDocs().catch(() => {}), 4000); },
   setupVault,
+  enableBiometric,
   hasVaultKey: hasKey,
   docsOnMobile: () => localStorage.getItem(MOBILE_KEY) === '1',
   setDocsOnMobile: on => { on ? localStorage.setItem(MOBILE_KEY, '1') : localStorage.removeItem(MOBILE_KEY); if (on) syncDocs().catch(() => {}); },

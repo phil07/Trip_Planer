@@ -3883,8 +3883,31 @@ async function renderVaultBox() {
     const on = await s.hasVaultKey();
     if (on) {
         box.innerHTML = `<div class="settings-field"><p class="settings-hint">${ico('lock-simple', '🔒')} <b>Verschlüsselung aktiv.</b> Reisedaten und Dokumente werden mit deinem Sync-Passwort verschlüsselt, bevor sie in Google Drive landen.</p>
-            <label class="settings-check"><input type="checkbox" id="docsMobile" ${s.docsOnMobile() ? 'checked' : ''}> Dokumente auch über mobile Daten übertragen</label></div>`;
+            <label class="settings-check"><input type="checkbox" id="docsMobile" ${s.docsOnMobile() ? 'checked' : ''}> Dokumente auch über mobile Daten übertragen</label>
+            <label class="set-row set-switch-row bio-row" id="bioRow" for="bioToggle" hidden><span class="set-ic">${ico('fingerprint')}</span><span class="set-t">Mit Fingerabdruck sperren<small>Ver- und Entschlüsseln nur nach Fingerabdruck, nach 5 Minuten im Hintergrund wieder gesperrt</small></span><input type="checkbox" class="set-sw" id="bioToggle"></label></div>`;
         box.querySelector('#docsMobile').onchange = e => s.setDocsOnMobile(e.target.checked);
+        const v = window.tripVault;
+        if (v?.bioAvailable && await v.bioAvailable()) {
+            const row = box.querySelector('#bioRow'), tg = box.querySelector('#bioToggle');
+            row.hidden = false;
+            tg.checked = await v.bioEnabled();
+            tg.onchange = async () => {
+                tg.disabled = true;
+                try {
+                    if (tg.checked) {
+                        const ok = await s.enableBiometric();
+                        tg.checked = !!ok;
+                        if (ok) showResultToast('Fingerabdruck eingerichtet – die Verschlüsselung ist jetzt damit gesperrt', 'ok');
+                    } else {
+                        await v.disableBiometric();
+                        showResultToast('Fingerabdruck ausgeschaltet – der Schlüssel bleibt wieder auf dem Gerät', 'ok');
+                    }
+                } catch (e) {
+                    tg.checked = await v.bioEnabled();
+                    if (!/CANCELLED/.test(e?.code || '')) showResultToast('Fingerabdruck: ' + String(e?.message || e).slice(0, 160), 'err');
+                } finally { tg.disabled = false; }
+            };
+        }
     } else if (s.isEnabled()) {
         box.innerHTML = `<div class="settings-field"><p class="settings-hint">Reisedaten liegen unverschlüsselt in deinem privaten Drive-Ordner, Dokumente nur auf diesem Gerät. Mit einem Sync-Passwort wird beides verschlüsselt in der Cloud gesichert.</p>
             <button type="button" class="settings-row" id="btnVaultSetup">${ico('lock-simple', '🔒')}<span>Verschlüsselung einrichten</span>${ico('caret-right')}</button></div>`;
