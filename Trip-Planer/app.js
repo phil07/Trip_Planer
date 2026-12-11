@@ -4530,6 +4530,15 @@ function renderPlaces() {
     }
 
     list.classList.toggle('timeline', places.length > 0);
+    // Reise auf einen Blick: Zeitraum und Nächte unter dem Titel
+    const bar = document.querySelector('#view-places .places-bar');
+    if (bar) {
+        let sum = bar.querySelector('.places-sum');
+        if (!sum) { sum = document.createElement('div'); sum.className = 'places-sum'; bar.prepend(sum); }
+        const first = computedData[0], last = computedData[places.length - 1];
+        const tot = places.reduce((n, p) => n + clampNights(p.nights), 0);
+        sum.textContent = places.length && first && last ? `${first.strStart} – ${last.strEnd} · ${tot} ${tot === 1 ? 'Nacht' : 'Nächte'}` : '';
+    }
     if (!places.length) {
         list.innerHTML = `<div class="empty-acts station-empty">Noch keine Stationen.<br>Füge deine erste Station hinzu oder lass dir eine Route vorschlagen.<br><button type="button" class="btn empty-cta" onclick="document.getElementById('modal-place').showModal()">Erste Station hinzufügen</button></div>`;
         return;
@@ -4570,10 +4579,18 @@ function renderPlaces() {
         const nDocs = attachCount(`hotel:${pid}`);
         const status = i === curIdx ? '' : i === nextIdx ? 'Als Nächstes' : '';
         const here = i === curIdx ? stayProgress(i) : null;
+        const isPast = isPastStation(i);
+        // Kommende Stationen: „in 3 Tagen“ statt eines Etiketts; die Rolle (Ankunft/Abreise) leise hinter dem Namen
+        const until = !here && !isPast && cd.isoStart ? Math.round((parseISODate(cd.isoStart) - parseISODate(today)) / 864e5) : null;
+        const eyebrow = here ? `<span class="station-status station-here">Du bist hier · Tag ${here.day} von ${here.days}</span>`
+            : until > 0 ? `<span class="station-eyebrow">${until === 1 ? 'morgen' : `in ${until} Tagen`}</span>`
+            : status ? `<span class="station-eyebrow">${status}</span>` : '';
+        const role = i === 0 ? 'Ankunft' : i === places.length - 1 ? 'Abreise' : '';
+        const dates = `${cd.strStart} – ${cd.strEnd} · ${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}`;
         card.dataset.pid = pid;
         card.classList.toggle('is-open', isOpen);
         card.classList.toggle('is-current', i === curIdx);
-        card.classList.toggle('is-past', isPastStation(i));
+        card.classList.toggle('is-past', isPast);
         const markerHint = p.hotel && !p.hotelLat ? `<span class="hotel-hint">Karte: Stationsmitte</span>` : '';
         const hotelOpen = !p.hotel;
 
@@ -4583,14 +4600,14 @@ function renderPlaces() {
             <div class="place-body">
                 <button type="button" class="station-head" aria-expanded="${isOpen}" aria-controls="st-det-${pid}" onclick="toggleStation(${pid})">
                     <span class="station-head-text">
-                        <span class="station-name" role="heading" aria-level="3">${escHtml(displayName(p.name,i))}${status ? `<span class="station-status">${status}</span>` : ''}</span>
-                        ${here ? `<span class="station-status station-here">Du bist hier · Tag ${here.day} von ${here.days}</span>` : ''}
-                        <span class="place-dates">${cd.strStart} – ${cd.strEnd} · ${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}</span>
+                        ${eyebrow}
+                        <span class="station-name" role="heading" aria-level="3">${escHtml(clean(p.name))}${role ? `<em class="station-role">${role}</em>` : ''}</span>
+                        <span class="place-dates">${dates}${isPast && p.hotel ? ` · ${escHtml(p.hotel)}` : ''}</span>
+                        ${here ? stayBarHtml(here, cd) : ''}
                         <span class="station-sub">${ico('bed', '🛏')}<span>${escHtml(p.hotel) || 'Unterkunft offen'}</span>${nDocs ? `<span class="station-count">${nDocs} ${nDocs === 1 ? 'Dokument' : 'Dokumente'}</span>` : ''}${p.notes ? `<span class="station-count">Notiz</span>` : ''}</span>
                     </span>
                     ${ico('caret-down')}
                 </button>
-                ${here ? `<div class="stay-bar" role="progressbar" aria-label="Aufenthalt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(here.frac * 100)}"><i style="width:${(here.frac * 100).toFixed(1)}%"></i></div>` : ''}
                 <div class="station-details" id="st-det-${pid}" ${isOpen ? '' : 'hidden'}>
                     <div class="st-group st-nights">
                         <div class="nights-row">
@@ -4668,6 +4685,17 @@ function stayProgress(i) {
     const day = Math.min(days, Math.max(1, Math.floor((now - start) / 864e5) + 1));
     const frac = Math.min(1, Math.max(0, (now - start) / (end - start + 864e5)));
     return { day, days, frac };
+}
+
+// Tagesbalken der laufenden Station: ein Abschnitt je Tag, Beschriftung Ankunft · Heute · Abreise
+function stayBarHtml(here, cd) {
+    const wd = iso => { const d = parseISODate(iso); return `${d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')}, ${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}`; };
+    const segs = Array.from({ length: here.days }, (_, k) => {
+        const f = Math.min(1, Math.max(0, here.frac * here.days - k));
+        return `<i style="--f:${(f * 100).toFixed(0)}%"></i>`;
+    }).join('');
+    return `<span class="stay-bar" role="progressbar" aria-label="Aufenthalt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(here.frac * 100)}"><span class="stay-segs">${segs}</span>`
+        + `<span class="stay-lbl"><span>${wd(cd.isoStart)}</span><b>Heute</b><span>${wd(cd.isoEnd)}</span></span></span>`;
 }
 
 // Ändert sich mit der Uhrzeit, wo man gerade ist (Check-out vorbei, angekommen), neu zeichnen.

@@ -464,7 +464,7 @@ t('Stationen: laufende Station markiert, Leerzustand mit nächstem Schritt', asy
         pastLegs: document.querySelectorAll('#placesList .transit-leg.is-past').length,
         pastStations: document.querySelectorAll('#placesList .place-card.station.is-past').length }));
     assert.equal(tl.arrPast, true);
-    assert.match(tl.curRing, /inset/);
+    assert.match(tl.curRing, /1\.5px/);
     assert.equal(tl.bar, 1);
     assert.equal(tl.pastLegs, 1);
     assert.equal(tl.pastStations, 0);
@@ -1213,7 +1213,7 @@ t('Stationswechsel-Tag: bis Check-out an der Station, dann unterwegs (roter Punk
         const leg = document.querySelector('#placesList .transit-leg.is-current');
         out.legText = leg ? leg.textContent : '';
         out.currentStations = document.querySelectorAll('#placesList .place-card.station.is-current').length;
-        out.kyotoStatus = document.querySelectorAll('#placesList .place-card.station')[1].querySelector('.station-status')?.textContent || '';
+        out.kyotoStatus = document.querySelectorAll('#placesList .place-card.station')[1].querySelector('.station-eyebrow, .station-status')?.textContent || '';
         Date.now = realNow;
         return out;
     });
