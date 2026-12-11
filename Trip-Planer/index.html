@@ -133,6 +133,7 @@
     <!-- MAP -->
     <div class="view" id="view-map">
         <div id="map"></div>
+        <div class="map-route" id="mapRoute" hidden></div>
 
         <div class="maptype-switcher" id="maptypeSwitcher" role="group" aria-label="Kartentyp">
             <button class="maptype-btn active" data-type="standard" onclick="setMapType('standard')" title="Standard" aria-label="Standardkarte" aria-pressed="true"><i class="ph ph-map-trifold" data-fb="🗺️" aria-hidden="true"></i></button>
@@ -206,6 +207,7 @@
                 <div class="fx-meta" id="fxMeta">Kurs wird geladen…</div>
             </div>
             <div class="fx-chips" id="fxChips" aria-label="Schnellbeträge"></div>
+            <div class="budget-card fx-rate" id="fxRate" hidden></div>
             <div class="budget-card fx-history" id="fxHistory" hidden>
                 <div class="home-card-title">Kursverlauf · 30 Tage</div>
                 <div id="fxHistoryChart"></div>
@@ -228,17 +230,33 @@
 
     <!-- PHRASES -->
     <div class="view" id="view-phrases">
+        <div class="scroll-content phrases-scroll">
         <div class="translate-card">
-            <textarea id="ttInput" rows="2" placeholder="Eingeben &amp; live übersetzen – z. B. ‚Wo ist der Bahnhof?‘" aria-label="Text zum Übersetzen" inputmode="text"></textarea>
+            <div class="tt-head">
+                <span class="tt-lang" id="ttFrom">Deutsch</span>
+                <button type="button" class="tt-swap" id="ttSwap" onclick="ttSwapDir()" aria-label="Richtung tauschen"><i class="ph ph-arrows-left-right" aria-hidden="true"></i></button>
+                <span class="tt-lang tt-lang-to" id="ttTo">Japanisch</span>
+            </div>
+            <div class="tt-in">
+                <textarea id="ttInput" rows="2" placeholder="Eingeben &amp; live übersetzen – z. B. „Wo ist der Bahnhof?“" aria-label="Text zum Übersetzen" inputmode="text"></textarea>
+                <button type="button" class="tt-mic" id="ttMic" onclick="ttDictate()" aria-label="Sprechen" hidden><i class="ph ph-microphone" aria-hidden="true"></i></button>
+            </div>
+            <div class="tt-hint" id="ttHint">Schreibe oder sprich, dann erscheint die Übersetzung.</div>
             <div class="translate-out" id="ttOut" hidden>
-                <div class="translate-chip"><span class="tt-dir" id="ttDir">DE → 🇯🇵</span><button class="phrase-speak" id="ttSpeak" aria-label="Übersetzung vorlesen"><i class="ph ph-speaker-high" data-fb="🔊" aria-hidden="true"></i></button></div>
+                <div class="translate-chip"><span class="tt-dir" id="ttDir"></span></div>
                 <div class="phrase-jp" id="ttJa"></div>
                 <div class="phrase-ro" id="ttRo"></div>
                 <div class="phrase-de" id="ttDe"></div>
+                <div class="tt-acts">
+                    <button class="phrase-speak" id="ttSpeak" aria-label="Übersetzung vorlesen"><i class="ph ph-speaker-high" aria-hidden="true"></i></button>
+                    <button class="phrase-speak" id="ttCopy" aria-label="Übersetzung kopieren"><i class="ph ph-copy" aria-hidden="true"></i></button>
+                </div>
             </div>
         </div>
+        <div class="phrase-cats" id="phraseCats" role="tablist" aria-label="Kategorien"></div>
         <div class="search-bar"><input type="search" id="phraseSearch" placeholder="Suchen… z. B. Danke, Bahnhof" aria-label="Phrasen durchsuchen"></div>
-        <div class="scroll-content" id="phrasesList"></div>
+        <div id="phrasesList"></div>
+        </div>
     </div>
 
     <!-- JOURNAL -->
