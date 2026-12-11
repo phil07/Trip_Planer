@@ -1443,6 +1443,26 @@ t('Tagesplan-Route: Unterkunft ohne Koordinaten wird nachverortet; heute vor Ort
     assert.deepEqual(errors, []);
 });
 
+t('Karte: Standort-Knopf springt erst zum Standort, weiterer Tipp zoomt heran', async () => {
+    await open();
+    await go('view-map', 'Reiseroute Karte');
+    await page.evaluate(() => {
+        Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: ok => setTimeout(() => ok({ coords: { latitude: 35.6595, longitude: 139.7005 } }), 20) } });
+        map.setView([35.0, 136.0], 6, { animate: false });
+    });
+    const state = () => page.evaluate(() => ({ z: map.getZoom(), c: map.getCenter() }));
+    await page.click('#locateBtn');
+    await page.waitForFunction(() => map.getZoom() >= 15 && Math.abs(map.getCenter().lat - 35.6595) < 0.002, null, { timeout: 5000 });
+    const s1 = await state();
+    assert.equal(s1.z, 15);
+    await page.waitForTimeout(800);
+    await page.click('#locateBtn');
+    await page.waitForFunction(z => map.getZoom() > z, s1.z, { timeout: 5000 });
+    assert.equal((await state()).z, 17);
+    assert.ok(Math.abs((await state()).c.lng - 139.7005) < 0.002);
+    assert.deepEqual(errors, []);
+});
+
 t('Design-Umschalter: Leiste mit Symbol und Wort, Auswahl markiert', async () => {
     await open();
     await go('view-settings', 'Einstellungen');

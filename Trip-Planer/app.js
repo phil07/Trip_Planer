@@ -2154,6 +2154,23 @@ function requestUserLocationIfGranted() {
     } catch (e) {}
 }
 
+// Standort-Knopf auf der Karte: erst zum eigenen Standort springen; ist man schon dort
+// (Standort in der Kartenmitte), zoomt jeder weitere Tipp näher heran.
+const LOCATE_ZOOM = 15, LOCATE_MAX_ZOOM = 18;
+function mapCenteredOn(pt) {
+    if (!map || !pt) return false;
+    const p = map.latLngToContainerPoint([pt.lat, pt.lng]), size = map.getSize();
+    return Math.hypot(p.x - size.x / 2, p.y - size.y / 2) < 40;
+}
+function goToUserLocation(pt) {
+    if (!map || !pt) return;
+    if (mapCenteredOn(pt)) {
+        const z = Math.min(LOCATE_MAX_ZOOM, map.getZoom() + 2);
+        if (z > map.getZoom()) map.setView([pt.lat, pt.lng], z, { animate: true });
+    } else {
+        map.flyTo([pt.lat, pt.lng], Math.max(map.getZoom(), LOCATE_ZOOM), { duration: 0.6 });
+    }
+}
 function refreshUserLocation() {
     if (!navigator.geolocation) { showToast('Standort wird von diesem Gerät nicht unterstützt.'); return; }
     if (!window.isSecureContext) {
@@ -2162,16 +2179,20 @@ function refreshUserLocation() {
     }
     locationRequested = true;
     const btn = document.getElementById('locateBtn');
+    // Bekannter Standort: sofort hin bzw. heranzoomen, der neue Messwert folgt still
+    const known = userLocation;
+    if (known) { haptic(); goToUserLocation(known); }
     btn?.classList.add('loading');
     navigator.geolocation.getCurrentPosition(
         pos => {
             userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
             btn?.classList.remove('loading');
-            haptic();
-            showToast('📍 Standort aktualisiert');
-            drawMap(); renderActs();
+            drawMap(true); renderActs();
+            if (!known) { haptic(); goToUserLocation(userLocation); }
+            else if (distanceKm(known.lat, known.lng, userLocation.lat, userLocation.lng) > 0.05)
+                map?.panTo([userLocation.lat, userLocation.lng]); // weitergelaufen: Mitte nachführen
         },
-        () => { btn?.classList.remove('loading'); showToast('Standort konnte nicht ermittelt werden.'); },
+        () => { btn?.classList.remove('loading'); if (!known) showToast('Standort konnte nicht ermittelt werden.'); },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
 }
@@ -4330,7 +4351,7 @@ function initMap() {
     window.journalPlus?.initMapLayer(map);
 }
 
-function drawMap() {
+function drawMap(keepView = false) {
     if (!layerGroup) return;
     layerGroup.clearLayers();
     const ll = [];
@@ -4385,7 +4406,7 @@ function drawMap() {
             .addTo(layerGroup).bindPopup('Dein Standort');
     }
 
-    if (ll.length) map.fitBounds(L.polyline(ll).getBounds(),{padding:[30,30]});
+    if (ll.length && !keepView) map.fitBounds(L.polyline(ll).getBounds(),{padding:[30,30]});
 }
 
 let currentActLat = null, currentActLng = null, currentActTitle = '', currentActDesc = '';
