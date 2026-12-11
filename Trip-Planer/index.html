@@ -70,7 +70,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/light/style.css" integrity="sha384-GzhNOdwUkh38xzoNEY1vRdLr+w8q+bXEJsd/km6Ef61w1Kfk+lself6cn14ilrpO" crossorigin="anonymous">
+    <link rel="stylesheet" href="vendor/phosphor/style.css">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="features/calendar.css">
     <link rel="stylesheet" href="features/taxicard.css">
@@ -88,7 +88,7 @@
     </head>
 <body>
 <div class="app-container" id="app">
-    <div id="offline-bar"><i class="ph-light ph-wifi-slash" data-fb="📵" aria-hidden="true"></i> Offline – Karte und gespeicherte Daten verfügbar</div>
+    <div id="offline-bar"><i class="ph ph-wifi-slash" data-fb="📵" aria-hidden="true"></i> Offline – Karte und gespeicherte Daten verfügbar</div>
     <div id="toast" role="status" aria-live="polite"></div>
 
     <div class="app-header">
@@ -119,7 +119,7 @@
     <!-- PACKLISTE: Global bottom sheet (swipe up to open) -->
     <div class="pack-sheet" id="packSheet" inert>
         <div class="pack-sheet-handle"></div>
-        <div class="pack-head"><span><i class="ph-light ph-suitcase" data-fb="🧳" aria-hidden="true"></i> Packliste</span><span class="pack-count" id="packCount">0/0</span></div>
+        <div class="pack-head"><span><i class="ph ph-suitcase" data-fb="🧳" aria-hidden="true"></i> Packliste</span><span class="pack-count" id="packCount">0/0</span></div>
         <div class="pack-lists" id="packLists"></div>
         <form class="pack-add" id="packAddForm" autocomplete="off">
             <input type="text" id="packAddInput" maxlength="90" placeholder="Eigenen Eintrag hinzufügen …" aria-label="Eigenen Eintrag zur Packliste hinzufügen" enterkeyhint="done">
@@ -138,11 +138,11 @@
         <div id="map"></div>
 
         <div class="maptype-switcher" id="maptypeSwitcher" role="group" aria-label="Kartentyp">
-            <button class="maptype-btn active" data-type="standard" onclick="setMapType('standard')" title="Standard" aria-label="Standardkarte" aria-pressed="true"><i class="ph-light ph-map-trifold" data-fb="🗺️" aria-hidden="true"></i></button>
-            <button class="maptype-btn" data-type="satellite" onclick="setMapType('satellite')" title="Satellit" aria-label="Satellitenkarte" aria-pressed="false"><i class="ph-light ph-globe-hemisphere-east" data-fb="🛰️" aria-hidden="true"></i></button>
-            <button class="maptype-btn" data-type="terrain" onclick="setMapType('terrain')" title="Gelände" aria-label="Geländekarte" aria-pressed="false"><i class="ph-light ph-mountains" data-fb="🏔️" aria-hidden="true"></i></button>
+            <button class="maptype-btn active" data-type="standard" onclick="setMapType('standard')" title="Standard" aria-label="Standardkarte" aria-pressed="true"><i class="ph ph-map-trifold" data-fb="🗺️" aria-hidden="true"></i></button>
+            <button class="maptype-btn" data-type="satellite" onclick="setMapType('satellite')" title="Satellit" aria-label="Satellitenkarte" aria-pressed="false"><i class="ph ph-globe-hemisphere-east" data-fb="🛰️" aria-hidden="true"></i></button>
+            <button class="maptype-btn" data-type="terrain" onclick="setMapType('terrain')" title="Gelände" aria-label="Geländekarte" aria-pressed="false"><i class="ph ph-mountains" data-fb="🏔️" aria-hidden="true"></i></button>
         </div>
-        <button class="locate-btn" id="locateBtn" onclick="refreshUserLocation()" aria-label="Standort aktualisieren" title="Standort aktualisieren"><i class="ph-light ph-crosshair" data-fb="🎯" aria-hidden="true"></i></button>
+        <button class="locate-btn" id="locateBtn" onclick="refreshUserLocation()" aria-label="Standort aktualisieren" title="Standort aktualisieren"><i class="ph ph-crosshair" data-fb="🎯" aria-hidden="true"></i></button>
         <div class="bottom-sheet" id="bottomSheet">
             <div class="sheet-handle"></div>
             <div id="bs-place">
@@ -158,8 +158,8 @@
                 <img id="bs-act-img" alt="" class="bs-act-img" hidden>
                 <h3 id="bs-act-title" class="bs-act-title">–</h3>
                 <p id="bs-act-desc" class="bs-act-desc"></p>
-                <button class="btn btn-accent" onclick="openGoogleMapsRoute()"><i class="ph-light ph-navigation-arrow" data-fb="🧭" aria-hidden="true"></i> Navigation hierhin (Google Maps)</button>
-                <button class="btn btn-secondary" onclick="openActivityWeb()"><i class="ph-light ph-globe" data-fb="🌐" aria-hidden="true"></i> Mehr erfahren (Browser)</button>
+                <button class="btn btn-accent" onclick="openGoogleMapsRoute()"><i class="ph ph-navigation-arrow" data-fb="🧭" aria-hidden="true"></i> Navigation hierhin (Google Maps)</button>
+                <button class="btn btn-secondary" onclick="openActivityWeb()"><i class="ph ph-globe" data-fb="🌐" aria-hidden="true"></i> Mehr erfahren (Browser)</button>
             </div>
         </div>
     </div>
@@ -200,7 +200,7 @@
                     <select id="fxFromCcy" aria-label="Quellwährung" onchange="fxOnCcyChange()"></select>
                 </div>
                 <div class="fx-swap-row">
-                    <button type="button" class="fx-swap-btn" onclick="fxSwapCurrencies()" aria-label="Währungen tauschen"><i class="ph-light ph-arrows-down-up" data-fb="⇅" aria-hidden="true"></i></button>
+                    <button type="button" class="fx-swap-btn" onclick="fxSwapCurrencies()" aria-label="Währungen tauschen"><i class="ph ph-arrows-down-up" data-fb="⇅" aria-hidden="true"></i></button>
                 </div>
                 <div class="fx-field">
                     <input type="text" id="fxToAmt" inputmode="decimal" placeholder="0" aria-label="Betrag Zielwährung" oninput="fxConvert('to')">
@@ -234,7 +234,7 @@
         <div class="translate-card">
             <textarea id="ttInput" rows="2" placeholder="Eingeben &amp; live übersetzen – z. B. ‚Wo ist der Bahnhof?‘" aria-label="Text zum Übersetzen" inputmode="text"></textarea>
             <div class="translate-out" id="ttOut" hidden>
-                <div class="translate-chip"><span class="tt-dir" id="ttDir">DE → 🇯🇵</span><button class="phrase-speak" id="ttSpeak" aria-label="Übersetzung vorlesen"><i class="ph-light ph-speaker-high" data-fb="🔊" aria-hidden="true"></i></button></div>
+                <div class="translate-chip"><span class="tt-dir" id="ttDir">DE → 🇯🇵</span><button class="phrase-speak" id="ttSpeak" aria-label="Übersetzung vorlesen"><i class="ph ph-speaker-high" data-fb="🔊" aria-hidden="true"></i></button></div>
                 <div class="phrase-jp" id="ttJa"></div>
                 <div class="phrase-ro" id="ttRo"></div>
                 <div class="phrase-de" id="ttDe"></div>
@@ -269,8 +269,8 @@
     <!-- LOGS (Diagnose, v. a. für Debugging ohne Browser-DevTools auf dem Handy) -->
     <div class="view" id="view-logs">
         <div class="btn-row">
-            <button class="btn-icon" onclick="copyLogs()"><i class="ph-light ph-copy" data-fb="📋" aria-hidden="true"></i> Kopieren</button>
-            <button class="btn-icon" onclick="clearLogs()"><i class="ph-light ph-trash" data-fb="🗑️" aria-hidden="true"></i> Leeren</button>
+            <button class="btn-icon" onclick="copyLogs()"><i class="ph ph-copy" data-fb="📋" aria-hidden="true"></i> Kopieren</button>
+            <button class="btn-icon" onclick="clearLogs()"><i class="ph ph-trash" data-fb="🗑️" aria-hidden="true"></i> Leeren</button>
         </div>
         <pre id="logsOutput"></pre>
     </div>
@@ -280,16 +280,16 @@
         <div class="scroll-content settings-list">
             <section class="settings-card" aria-labelledby="set-trip">
                 <h3 id="set-trip">Reise</h3>
-                <button type="button" class="settings-row" onclick="openSettings()"><i class="ph-light ph-suitcase-rolling" aria-hidden="true"></i><span>Reisedaten bearbeiten</span><i class="ph-light ph-caret-right" aria-hidden="true"></i></button>
-                <button type="button" class="settings-row" onclick="tripsOpen()"><i class="ph-light ph-stack" aria-hidden="true"></i><span>Meine Reisen und neue Reise</span><i class="ph-light ph-caret-right" aria-hidden="true"></i></button>
+                <button type="button" class="settings-row" onclick="openSettings()"><i class="ph ph-suitcase-rolling" aria-hidden="true"></i><span>Reisedaten bearbeiten</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>
+                <button type="button" class="settings-row" onclick="tripsOpen()"><i class="ph ph-stack" aria-hidden="true"></i><span>Meine Reisen und neue Reise</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>
             </section>
             <section class="settings-card" aria-labelledby="set-data">
                 <h3 id="set-data">Daten und Sync</h3>
                 <h4 class="settings-sub" id="set-cloud">Cloud (Google Drive)</h4>
                 <p class="settings-hint" id="sync-status"></p>
                 <div class="btn-row">
-                    <button type="button" class="btn-icon js-sync" id="btnSync" onclick="toggleSync()"><i class="ph-light ph-cloud-arrow-up" aria-hidden="true"></i> <span id="sync-label">Cloud verbinden</span></button>
-                    <button type="button" class="btn-icon" id="btnSyncNow" onclick="syncNowUi()" style="display:none"><i class="ph-light ph-arrows-clockwise" aria-hidden="true"></i> Jetzt synchronisieren</button>
+                    <button type="button" class="btn-icon js-sync" id="btnSync" onclick="toggleSync()"><i class="ph ph-cloud-arrow-up" aria-hidden="true"></i> <span id="sync-label">Cloud verbinden</span></button>
+                    <button type="button" class="btn-icon" id="btnSyncNow" onclick="syncNowUi()" style="display:none"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i> Jetzt synchronisieren</button>
                 </div>
                 <div id="vaultBox"></div>
                 <h4 class="settings-sub">Teilen</h4>
@@ -297,8 +297,8 @@
                 <h4 class="settings-sub" id="set-backup">Backup</h4>
                 <p class="settings-hint">Das Backup enthält die Reisedaten dieser Reise als Datei.</p>
                 <div class="btn-row">
-                    <button type="button" class="btn-icon" onclick="exportTripData()"><i class="ph-light ph-download-simple" aria-hidden="true"></i> Backup</button>
-                    <button type="button" class="btn-icon" onclick="document.getElementById('importFileInput').click()"><i class="ph-light ph-upload-simple" aria-hidden="true"></i> Wiederherstellen</button>
+                    <button type="button" class="btn-icon" onclick="exportTripData()"><i class="ph ph-download-simple" aria-hidden="true"></i> Backup</button>
+                    <button type="button" class="btn-icon" onclick="document.getElementById('importFileInput').click()"><i class="ph ph-upload-simple" aria-hidden="true"></i> Wiederherstellen</button>
                     <input type="file" id="importFileInput" accept="application/json,.json,.tpbackup" hidden onchange="importTripData(this.files[0])">
                 </div>
                 <div id="fullBackupBox"></div>
@@ -311,13 +311,13 @@
             <section class="settings-card" aria-labelledby="set-design">
                 <h3 id="set-design">Design</h3>
                 <div class="theme-switcher" id="themeSwitcher" role="group" aria-label="Design">
-                    <button type="button" class="theme-btn" data-theme="light" onclick="setTheme('light')" title="Helles Design" aria-label="Helles Design" aria-pressed="false"><i class="ph-light ph-sun" data-fb="☀️" aria-hidden="true"></i></button>
-                    <button type="button" class="theme-btn" data-theme="dark" onclick="setTheme('dark')" title="Dunkles Design" aria-label="Dunkles Design" aria-pressed="false"><i class="ph-light ph-moon" data-fb="🌙" aria-hidden="true"></i></button>
+                    <button type="button" class="theme-btn" data-theme="light" onclick="setTheme('light')" title="Helles Design" aria-label="Helles Design" aria-pressed="false"><i class="ph ph-sun" data-fb="☀️" aria-hidden="true"></i></button>
+                    <button type="button" class="theme-btn" data-theme="dark" onclick="setTheme('dark')" title="Dunkles Design" aria-label="Dunkles Design" aria-pressed="false"><i class="ph ph-moon" data-fb="🌙" aria-hidden="true"></i></button>
                     <button type="button" class="theme-btn" data-theme="auto" onclick="setTheme('auto')" title="Wie System" aria-label="Design wie System" aria-pressed="false">Auto</button>
                 </div>
             </section>
             <details class="settings-advanced" id="set-advanced">
-                <summary><span><b>Erweitert</b><small>KI, Bestätigungen per Bild lesen, eigene Schlüssel – brauchst du normalerweise nicht</small></span><i class="ph-light ph-caret-down" aria-hidden="true"></i></summary>
+                <summary><span><b>Erweitert</b><small>KI, Bestätigungen per Bild lesen, eigene Schlüssel – brauchst du normalerweise nicht</small></span><i class="ph ph-caret-down" aria-hidden="true"></i></summary>
             <section class="settings-card" aria-labelledby="set-booking">
                 <h3 id="set-booking">Bestätigungen lesen</h3>
                 <label class="settings-switch"><input type="checkbox" id="vision-ai-on"><span>Per Bild-KI auswerten<small>Wenn Text-Erkennung und Text-KI Flug, Zug, Mietwagen oder Hotel nicht finden, liest eine Bild-KI das Foto oder die PDF-Seite.</small></span></label>
@@ -354,7 +354,7 @@
             <section class="settings-card" aria-labelledby="set-reset">
                 <h3 id="set-reset">Zurücksetzen</h3>
                 <p class="settings-hint">Die Reisedaten liegen auf diesem Gerät.</p>
-                <button type="button" class="settings-row danger" onclick="appReset()"><i class="ph-light ph-trash" aria-hidden="true"></i><span>Alles zurücksetzen</span></button>
+                <button type="button" class="settings-row danger" onclick="appReset()"><i class="ph ph-trash" aria-hidden="true"></i><span>Alles zurücksetzen</span></button>
             </section>
         </div>
     </div>
@@ -372,26 +372,26 @@
         </div>
         <div class="menu-list">
             <div class="menu-group-label">Reise</div>
-            <button type="button" class="menu-item active" id="menu-home" onclick="switchView('view-home','Start')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-house" data-fb="🏠"></i></span> Start</button>
-            <button type="button" class="menu-item" id="menu-map" onclick="switchView('view-map','Reiseroute Karte')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-map-trifold" data-fb="📍"></i></span> Karte & Route</button>
-            <button type="button" class="menu-item" id="menu-places" onclick="switchView('view-places','')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-path" data-fb="📋"></i></span> Stationen</button>
-            <button type="button" class="menu-item" id="menu-activities" onclick="switchView('view-activities','Aktivitäten')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-bowl-food" data-fb="🍣"></i></span> Aktivitäten & Essen</button>
-            <button type="button" class="menu-item" id="menu-dayplan" onclick="switchView('view-dayplan','Tagesplan')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-calendar-check" data-fb="🗓️"></i></span> Tagesplan</button>
+            <button type="button" class="menu-item active" id="menu-home" onclick="switchView('view-home','Start')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-house" data-fb="🏠"></i></span> Start</button>
+            <button type="button" class="menu-item" id="menu-map" onclick="switchView('view-map','Reiseroute Karte')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-map-trifold" data-fb="📍"></i></span> Karte & Route</button>
+            <button type="button" class="menu-item" id="menu-places" onclick="switchView('view-places','')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-path" data-fb="📋"></i></span> Stationen</button>
+            <button type="button" class="menu-item" id="menu-activities" onclick="switchView('view-activities','Aktivitäten')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-bowl-food" data-fb="🍣"></i></span> Aktivitäten & Essen</button>
+            <button type="button" class="menu-item" id="menu-dayplan" onclick="switchView('view-dayplan','Tagesplan')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-calendar-check" data-fb="🗓️"></i></span> Tagesplan</button>
             <div class="menu-divider"></div>
             <div class="menu-group-label">Extras</div>
-            <button type="button" class="menu-item" id="menu-currency" onclick="switchView('view-currency','Währungsrechner')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-currency-circle-dollar" data-fb="💱"></i></span> Währungsrechner</button>
-            <button type="button" class="menu-item" id="menu-budget" onclick="switchView('view-budget','Reisekosten')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-wallet" data-fb="💰"></i></span> Reisekosten</button>
-            <button type="button" class="menu-item" id="menu-todos" onclick="switchView('view-todos','ToDos')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-check-square" data-fb="☑️"></i></span> ToDos <span class="menu-count" id="menu-todos-count" hidden></span></button>
-            <button type="button" class="menu-item" id="menu-phrases" onclick="switchView('view-phrases', document.getElementById('menu-phrases-label').textContent)"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-translate" data-fb="🗣️"></i></span> <span id="menu-phrases-label">Sprachführer</span></button>
-            <button type="button" class="menu-item" id="menu-documents" onclick="switchView('view-documents','Dokumente')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-identification-card" data-fb="🛂"></i></span> Dokumente</button>
-            <button type="button" class="menu-item" id="menu-journal" onclick="switchView('view-journal','Tagebuch')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-notebook" data-fb="📝"></i></span> Tagebuch</button>
-            <button type="button" class="menu-item" id="menu-emergency" onclick="switchView('view-emergency','Notfall')"><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-first-aid" data-fb="🆘"></i></span> Notfall-Infos</button>
-            <button type="button" class="menu-item" id="menu-logs" onclick="switchView('view-logs','Logs')" hidden><span aria-hidden="true" class="menu-icon"><i class="ph-light ph-terminal-window" data-fb="🪵"></i></span> Logs</button>
+            <button type="button" class="menu-item" id="menu-currency" onclick="switchView('view-currency','Währungsrechner')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-currency-circle-dollar" data-fb="💱"></i></span> Währungsrechner</button>
+            <button type="button" class="menu-item" id="menu-budget" onclick="switchView('view-budget','Reisekosten')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-wallet" data-fb="💰"></i></span> Reisekosten</button>
+            <button type="button" class="menu-item" id="menu-todos" onclick="switchView('view-todos','ToDos')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-check-square" data-fb="☑️"></i></span> ToDos <span class="menu-count" id="menu-todos-count" hidden></span></button>
+            <button type="button" class="menu-item" id="menu-phrases" onclick="switchView('view-phrases', document.getElementById('menu-phrases-label').textContent)"><span aria-hidden="true" class="menu-icon"><i class="ph ph-translate" data-fb="🗣️"></i></span> <span id="menu-phrases-label">Sprachführer</span></button>
+            <button type="button" class="menu-item" id="menu-documents" onclick="switchView('view-documents','Dokumente')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-identification-card" data-fb="🛂"></i></span> Dokumente</button>
+            <button type="button" class="menu-item" id="menu-journal" onclick="switchView('view-journal','Tagebuch')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-notebook" data-fb="📝"></i></span> Tagebuch</button>
+            <button type="button" class="menu-item" id="menu-emergency" onclick="switchView('view-emergency','Notfall')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-first-aid" data-fb="🆘"></i></span> Notfall-Infos</button>
+            <button type="button" class="menu-item" id="menu-logs" onclick="switchView('view-logs','Logs')" hidden><span aria-hidden="true" class="menu-icon"><i class="ph ph-terminal-window" data-fb="🪵"></i></span> Logs</button>
         </div>
         <div class="menu-footer">
             <div class="btn-row">
-                <button type="button" class="btn-icon" onclick="tripsOpen()"><i class="ph-light ph-suitcase-rolling" aria-hidden="true"></i> Meine Reisen</button>
-                <button type="button" class="btn-icon" id="menu-settings" onclick="switchView('view-settings','Einstellungen')"><i class="ph-light ph-gear-six" aria-hidden="true"></i> Einstellungen</button>
+                <button type="button" class="btn-icon" onclick="tripsOpen()"><i class="ph ph-suitcase-rolling" aria-hidden="true"></i> Meine Reisen</button>
+                <button type="button" class="btn-icon" id="menu-settings" onclick="switchView('view-settings','Einstellungen')"><i class="ph ph-gear-six" aria-hidden="true"></i> Einstellungen</button>
             </div>
         </div>
     </nav>
@@ -420,7 +420,7 @@
                 <datalist id="s-tripcountry-list"></datalist>
             </div>
             <div class="form-group"><label for="s-startdate">Startdatum</label><input type="date" lang="de" id="s-startdate"></div>
-<p class="settings-hint" id="s-trust" hidden><i class="ph-light ph-lock-simple" data-fb="🔒" aria-hidden="true"></i> Kein Konto nötig – deine Reise bleibt auf diesem Handy. Eine Sicherung in Google Drive kannst du später einschalten.</p>
+<p class="settings-hint" id="s-trust" hidden><i class="ph ph-lock-simple" data-fb="🔒" aria-hidden="true"></i> Kein Konto nötig – deine Reise bleibt auf diesem Handy. Eine Sicherung in Google Drive kannst du später einschalten.</p>
 <button type="button" class="btn btn-secondary" id="btnNewTrip" onclick="tripNewFromSettings()">＋ Neue Reise anlegen</button>
             <!-- API-Keys (OpenTripMap/Google/Yelp/Mapbox/Geoapify) laufen bewusst unsichtbar im
                  Hintergrund mit App-eigenen Default-Keys – niemand soll eigene Keys sehen oder
@@ -439,7 +439,7 @@
         <div class="dialog-body">
             <div class="form-group">
                 <label for="p-search">Ort suchen (OpenStreetMap)</label>
-                <div class="input-row"><input type="text" id="p-search" placeholder="z.B. Osaka"><button class="btn btn-inline" onclick="searchPlace()" aria-label="Ort suchen"><i class="ph-light ph-magnifying-glass" data-fb="🔍" aria-hidden="true"></i></button></div>
+                <div class="input-row"><input type="text" id="p-search" placeholder="z.B. Osaka"><button class="btn btn-inline" onclick="searchPlace()" aria-label="Ort suchen"><i class="ph ph-magnifying-glass" data-fb="🔍" aria-hidden="true"></i></button></div>
                 <div id="searchResults"></div>
             </div>
             <div class="form-group"><label for="p-name">Name</label><input type="text" id="p-name"></div>

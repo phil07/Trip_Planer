@@ -2,10 +2,13 @@
         :root {
             color-scheme: light;
             --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-            --primary: #D70015; --primary-soft: rgba(215,0,21,.08);
+            /* Farbbedeutung: Rot (--brand) nur für SOS, den Plus-Knopf und die aktuelle Station; --danger für
+               Löschen/Fehler/Überschreitung. Hauptknöpfe, Auswahl, Fortschritt, Häkchen, Badges: neutrale Tinte. */
+            --brand: #D70015; --on-brand: #FFFFFF; --danger: #C40013;
+            --primary: #16181D; --primary-soft: rgba(17,19,24,.06);
             /* Flächen/Text mit ≥4.5:1 (--on-primary auf --primary-fill) */
-            --primary-fill: #D70015; --primary-fill-end: #D70015; --primary-text: #C40013; --on-primary: #FFFFFF;
-            --accent: #D70015; --accent-soft: rgba(215,0,21,.08); --accent-text: #C40013;
+            --primary-fill: #16181D; --primary-fill-end: #16181D; --primary-text: #16181D; --on-primary: #FFFFFF;
+            --accent: #16181D; --accent-soft: rgba(17,19,24,.06); --accent-text: #16181D;
             --hero-grad: none;
             --bg: #EEF0F3; --bg-elevated: #FFFFFF; --bg-secondary: #F1F2F5; --bg-secondary-press: #E4E6EB;
             --glass: #FFFFFF; --glass-border: rgba(15,23,42,.06);
@@ -15,11 +18,11 @@
             --shell: rgba(15,23,42,.045); --shell-ring: rgba(15,23,42,.07);
             --hl: inset 0 1px 1px rgba(255,255,255,.9);
             --amb: 0 24px 48px -24px rgba(30,41,59,.2), 0 2px 6px -2px rgba(30,41,59,.07);
-            --amb-accent: 0 18px 36px -14px rgba(215,0,21,.5), 0 2px 6px -2px rgba(215,0,21,.25);
+            --amb-accent: 0 1px 2px rgba(17,19,24,.12); /* kein farbiger Leuchtschatten mehr */
             --knob: rgba(255,255,255,.18);
             --shadow-sm: 0 2px 6px -2px rgba(30,41,59,.08);
             --shadow-md: var(--amb);
-            --img-placeholder: linear-gradient(135deg,#E9ECF1,#F6EDEE);
+            --img-placeholder: #F1F2F5;
             /* ═══ Z-Index-Skala (einzige Quelle; niedrig → hoch). #map bildet einen eigenen
                Stacking-Context (z-index:1), Leaflet-Interna bleiben darin. Dialoge nutzen den Top-Layer. */
             --z-map-ui: 100;           /* schwebende Buttons über Inhalt/Karte */
@@ -35,13 +38,15 @@
             --z-grain: 99990;          /* Korn-Overlay, pointer-events:none */
             --z-system-toast: 99999;   /* Update-/Ergebnis-Toast */
             /* Füllfarben für weiße Toast-Schrift (AA ≥ 4.5:1, in beiden Themes gleich) */
-            --accent-fill: #C40013; --ok-fill: #1E7B34; --err-fill: #A3000F;
+            --accent-fill: #16181D; --ok-fill: #1E7B34; --err-fill: #A3000F;
         }
         :root[data-theme="dark"] {
             color-scheme: dark;
-            --primary: #FF4D5E; --primary-soft: rgba(255,77,94,.13);
-            --primary-fill: #FF4D5E; --primary-fill-end: #FF4D5E; --primary-text: #FF6B7A; --on-primary: #1A0003;
-            --accent: #FF4D5E; --accent-soft: rgba(255,77,94,.13); --accent-text: #FF7A87;
+            --brand: #FF4D5E; --on-brand: #1A0003; --danger: #FF6B7A;
+            --primary: #F3F4F6; --primary-soft: rgba(255,255,255,.08);
+            --primary-fill: #F3F4F6; --primary-fill-end: #F3F4F6; --primary-text: #F3F4F6; --on-primary: #111318;
+            --accent: #F3F4F6; --accent-soft: rgba(255,255,255,.08); --accent-text: #F3F4F6;
+            --accent-fill: #2A2D34;
             --bg: #0B0C0F; --bg-elevated: #16181D; --bg-secondary: #1F2228; --bg-secondary-press: #292C33;
             --glass: #16181D; --glass-border: rgba(255,255,255,.08);
             --border: rgba(255,255,255,.08); --handle: #3A3E46; --scrim: rgba(22,24,29,.78);
@@ -50,21 +55,21 @@
             --shell: rgba(255,255,255,.035); --shell-ring: rgba(255,255,255,.08);
             --hl: inset 0 1px 1px rgba(255,255,255,.06);
             --amb: 0 24px 48px -24px rgba(0,0,0,.7), 0 2px 6px -2px rgba(0,0,0,.45);
-            --amb-accent: 0 18px 36px -14px rgba(255,77,94,.45), 0 2px 6px -2px rgba(0,0,0,.4);
+            --amb-accent: 0 1px 2px rgba(0,0,0,.4);
             --knob: rgba(26,0,3,.12);
             --shadow-sm: 0 2px 6px -2px rgba(0,0,0,.5);
-            --img-placeholder: linear-gradient(135deg,#1B1E24,#241A1D);
+            --img-placeholder: #1F2228;
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         :root {
             /* Schriftstufen: Mikro 11, Klein 13, Text 16, Titel 20, Anzeige ab 28 */
             --fs-title1: 28px; --fs-title2: 22px; --fs-title3: 20px;
             --fs-headline: 17px; --fs-body: 16px; --fs-callout: 15px;
-            --fs-subhead: 14px; --fs-footnote: 13px; --fs-caption: 11px;
+            --fs-subhead: 14px; --fs-footnote: 13px; --fs-caption: 12px;
             /* 4pt spacing rhythm */
             --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
-            --radius-sm: 12px; --radius-md: 16px; --radius-lg: 20px;
-            --fw-regular: 500; --fw-strong: 600; --fw-display: 800;
+            --radius-sm: 12px; --radius-md: 16px; --radius-lg: 20px; --radius-xl: 28px; --radius-pill: 999px;
+            --fw-regular: 400; --fw-strong: 600; --fw-display: 800;
             --tracking-tight: -.01em; --tracking-label: .06em; --sp-8: 32px;
             --ease-out: cubic-bezier(.32,.72,0,1); --ease-spring: cubic-bezier(.34,1.4,.64,1);
         }
@@ -124,7 +129,7 @@
         .bottom-sheet {
             position: absolute; bottom: 0; left: 0; right: 0;
             background: var(--scrim); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
-            border-radius: 22px 22px 0 0;
+            border-radius: var(--radius-xl) var(--radius-xl) 0 0;
             padding: 20px;
             padding-bottom: calc(20px + env(safe-area-inset-bottom));
             box-shadow: 0 -8px 30px rgba(0,0,0,.16);
@@ -415,11 +420,11 @@
         }
         .fx-swap-btn:active { transform: scale(.92); }
         .fx-meta { margin-top: 10px; font-size: var(--fs-caption); color: var(--muted); }
-        .budget-total { font-size: 28px; font-weight: 800; letter-spacing: -0.04em; margin: 2px 0 2px; color: var(--label); }
+        .budget-total { font-size: var(--fs-title1); font-weight: 800; letter-spacing: -0.04em; margin: 2px 0 2px; color: var(--label); }
         .budget-total-of { font-size: var(--fs-footnote); font-weight: 500; color: var(--muted); }
-        .budget-progress { height: 6px; border-radius: 99px; background: rgba(120,120,128,.18); overflow: hidden; }
+        .budget-progress { height: 6px; border-radius: 999px; background: rgba(120,120,128,.18); overflow: hidden; }
         :root[data-theme="dark"] .budget-progress, :root[data-theme="dark"] .budget-progress { background: rgba(255,255,255,.14); }
-        .budget-progress-fill { height: 100%; border-radius: 99px; background: var(--ok-fill); transition: width .6s var(--ease-out); }
+        .budget-progress-fill { height: 100%; border-radius: 999px; background: var(--ok-fill); transition: width .6s var(--ease-out); }
         .budget-progress-fill.over { background: var(--err-fill); }
         .budget-sub { font-size: var(--fs-footnote); color: var(--muted); margin-top: 6px; }
         .budget-sub b { color: var(--label); }
@@ -502,7 +507,7 @@
         .pack-sheet {
             position: absolute; bottom: 0; left: 0; right: 0; z-index: var(--z-pack-sheet);
             background: var(--scrim); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
-            border-radius: 22px 22px 0 0;
+            border-radius: var(--radius-xl) var(--radius-xl) 0 0;
             padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
             box-shadow: 0 -8px 30px rgba(0,0,0,.16);
             transform: translateY(102%); transition: transform .35s var(--ease-out);
@@ -553,7 +558,7 @@
 
         /* Dezente Scrollbars */
         ::-webkit-scrollbar { width: 5px; height: 5px; }
-        ::-webkit-scrollbar-thumb { background: rgba(120,120,128,.28); border-radius: 99px; }
+        ::-webkit-scrollbar-thumb { background: rgba(120,120,128,.28); border-radius: 999px; }
 
 
         /* ── Halb-Sterne-Bewertung (Layer-Technik, präzise 0.5er-Schritte) ── */
@@ -681,9 +686,9 @@ h1, h2, h3, h4, .home-card-title, .act-title, .home-headline, .menu-title { text
 .station-num, .home-card-meta { font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font-family: inherit; }
 
-/* Phosphor-Icons: Offline-Fallback-Zeichen, falls das Icon-CSS nicht geladen ist */
-i.ph-light { font-style: normal; line-height: 1; display: inline-block; }
-i.ph-light[data-fb]::before { content: attr(data-fb); }
+/* Phosphor-Icons liegen lokal (vendor/phosphor) – kein Emoji-Ersatz mehr nötig. Früher überschrieb
+   der Ersatz (data-fb) wegen höherer Spezifität IMMER das Icon, daher der Mix aus Emojis und Icons. */
+i.ph { font-style: normal; line-height: 1; display: inline-block; }
 
 /* ── Schwebende Insel-Kopfzeile ── */
 .app-header {
@@ -808,8 +813,8 @@ body .theme-btn.active { background: var(--bg-elevated); color: var(--label); bo
     background: none; -webkit-text-fill-color: currentColor; }
 .hero-unit { font-size: var(--fs-body); font-weight: 600; color: var(--muted); }
 .hero-sub { position: relative; margin-top: 10px; font-size: var(--fs-footnote); font-weight: 600; color: var(--label); }
-.hero-progress { height: 6px; border-radius: 99px; background: var(--bg-secondary); margin: 18px 0 10px; overflow: hidden; }
-.hero-progress-fill { height: 100%; width: 0; border-radius: 99px; background: var(--primary-fill); transition: width 1.2s var(--ease-out); }
+.hero-progress { height: 6px; border-radius: 999px; background: var(--bg-secondary); margin: 18px 0 10px; overflow: hidden; }
+.hero-progress-fill { height: 100%; width: 0; border-radius: 999px; background: var(--primary-fill); transition: width 1.2s var(--ease-out); }
 .hero-route { font-size: var(--fs-footnote); font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #homeStats { display: contents; }
 .stat-card {
@@ -1010,12 +1015,12 @@ button.station-leg:focus-visible { outline: 2px solid var(--accent); outline-off
 .maptype-btn.active { background: var(--bg-elevated); color: var(--primary-text); box-shadow: var(--hl), inset 0 0 0 1px var(--shell-ring); }
 .locate-btn { border-radius: 999px; width: 52px; height: 52px; font-size: var(--fs-title3); color: var(--primary-text); box-shadow: var(--amb), inset 0 0 0 1px var(--shell-ring);
     display: inline-flex; align-items: center; justify-content: center; }
-.bottom-sheet, .pack-sheet { border-radius: 30px 30px 0 0; box-shadow: 0 -20px 50px -20px rgba(15,23,42,.35), inset 0 1px 0 var(--shell-ring); }
+.bottom-sheet, .pack-sheet { border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: 0 -20px 50px -20px rgba(15,23,42,.35), inset 0 1px 0 var(--shell-ring); }
 .pack-count { background: var(--primary-fill); color: var(--on-primary); }
 .view.active[id="view-home"] ~ .pack-handle, .pack-handle { border: 0; box-shadow: var(--amb), inset 0 0 0 1px var(--shell-ring); padding: 10px 18px; min-height: 44px; }
 
 /* ── Dialoge ── */
-dialog, body dialog { border: 0; border-radius: 30px; padding: 22px; background: var(--bg-elevated); color: var(--label);
+dialog, body dialog { border: 0; border-radius: var(--radius-xl); padding: 22px; background: var(--bg-elevated); color: var(--label);
     box-shadow: var(--hl), 0 0 0 1px var(--shell-ring), 0 40px 80px -24px rgba(0,0,0,.45); }
 .dialog-body { margin: 0 -22px; padding: 2px 22px; }
 .dialog-actions { margin: 0 -22px -22px; padding: 6px 22px 22px; }
@@ -1030,7 +1035,7 @@ dialog > h3 { font-size: var(--fs-title3); font-weight: 800; letter-spacing: -.0
 .hotel-input-wrap { background: none; border: 0; box-shadow: none; }
 #searchResults { background: var(--bg-secondary); border-radius: var(--radius-md); }
 .rw-spinner { border-color: color-mix(in srgb, var(--on-primary) 40%, transparent); border-top-color: var(--on-primary); }
-#install-banner { border-radius: 28px 28px 0 0; border: 0; box-shadow: 0 -20px 50px -20px rgba(15,23,42,.35); }
+#install-banner { border-radius: var(--radius-xl) var(--radius-xl) 0 0; border: 0; box-shadow: 0 -20px 50px -20px rgba(15,23,42,.35); }
 #install-banner .btn-install { background: var(--primary-fill); color: var(--on-primary); border-radius: 999px; min-height: 40px; }
 
 /* Toast */
@@ -1312,14 +1317,14 @@ dialog > h3 { font-size: var(--fs-title3); font-weight: 800; letter-spacing: -.0
 .hero-card.home { padding-top: 18px; padding-bottom: 16px; }
 .hero-card.home .hero-progress { margin-top: 0; }
 /* Aktivitäten: flacher Platzhalter, eine Schaltflächen-Zeile */
-.act-img-placeholder { height: 64px; font-size: 28px; }
+.act-img-placeholder { height: 64px; font-size: var(--fs-title1); }
 .act-btns { flex-wrap: nowrap; gap: 6px; }
 .act-btns .btn-icon { flex: 1 1 0; min-width: 0; padding: 9px 8px; }
 .act-btns .act-btn-round { flex: 0 0 44px; width: 44px; padding: 0; border-radius: 999px; justify-content: center; }
 /* Hauptaktion mit Text, die übrigen als gleich große runde Symbole – passt auf 320 px */
 .act-btns .btn-nav-act { justify-content: center; gap: 6px; background: var(--primary-soft); color: var(--primary-text); overflow: hidden; }
 .act-btns .btn-nav-act span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.act-btns .act-btn-round i { font-size: 20px; }
+.act-btns .act-btn-round i { font-size: var(--fs-title3); }
 .act-body .act-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Tagesplan: Titel über zwei Zeilen, Bedienelemente in eigener Zeile */
 .dayplan-item { flex-wrap: wrap; }
@@ -1493,7 +1498,7 @@ button.budget-cat-toggle:focus-visible { outline: 2px solid var(--accent); outli
 
 /* Eingabefelder mindestens 16 Pixel, sonst zoomt iOS beim Fokussieren */
 @media (pointer: coarse) {
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px; }
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: var(--fs-body); }
 }
 
 /* Leerzustände: ein ruhiger Satz, optional ein Knopf */
@@ -1585,7 +1590,7 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 .dayplan-controls { justify-content: flex-start; gap: 6px; padding-left: 54px; }
 .dayplan-controls .dayplan-day-select { margin: 0; }
 .dayplan-controls .dayplan-order { margin-left: auto; gap: 6px; }
-.dayplan-nav, .dayplan-order .reorder-btn { width: 36px; height: 36px; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.dayplan-nav, .dayplan-order .reorder-btn { width: 36px; height: 36px; font-size: var(--fs-body); display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .dayplan-order .reorder-btn.dp-icon { color: var(--muted); }
 .dayplan-order .reorder-btn.dp-icon:hover, .dayplan-order .reorder-btn.dp-icon:focus-visible { color: var(--label); }
 .dayplan-add { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 4px 0 12px; padding: 0 12px; border: 1px dashed var(--border);
@@ -1731,7 +1736,7 @@ dialog::backdrop { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px
 .notify-ask-btns .btn { flex: 1; margin: 0; }
 
 /* Ausgabe schnell erfassen */
-.b-amount-big { font-size: 22px !important; font-weight: 700; }
+.b-amount-big { font-size: var(--fs-title2) !important; font-weight: 700; }
 .b-cat-chips { gap: 6px; }
 .b-cat-chips .chip { display: inline-flex; align-items: center; gap: 6px; }
 .form-label { display: block; margin-bottom: 4px; font-size: var(--fs-footnote); font-weight: 600; color: var(--label); }
@@ -1753,7 +1758,7 @@ dialog::backdrop { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px
 
 /* Ein Meldungs-Stil: dunkel, bis zu zwei Zeilen statt abgeschnitten, über der unteren Leiste.
    Rot nur noch für echte Fehler. */
-#toast, .sys-toast { white-space: normal; text-align: left; border-radius: 16px; line-height: 1.35;
+#toast, .sys-toast { white-space: normal; text-align: left; border-radius: var(--radius-md); line-height: 1.35;
     max-width: min(90vw, 420px); width: max-content; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #toast.actionable { display: flex; }
 .sys-toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
@@ -1834,6 +1839,55 @@ dialog::backdrop { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px
 .today-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .today-quick button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 60px; padding: 8px 4px; border: 0; border-radius: var(--radius-md);
     background: var(--bg-secondary); color: var(--label); font: inherit; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
-.today-quick button i { font-size: 22px; }
+.today-quick button i { font-size: var(--fs-title2); }
 .today-quick button:active { transform: scale(.96); }
 #homeStats[hidden] { display: none !important; }
+
+/* Bild-Platzhalter: ruhiges Icon auf neutraler Fläche statt großem Emoji auf Rosa */
+.act-img-placeholder { height: 56px; font-size: 24px; background: var(--bg-secondary); color: var(--label-tertiary, var(--muted)); }
+.dayplan-thumb-ph { background: var(--bg-secondary); color: var(--muted); font-size: var(--fs-title3); }
+
+/* ═══ Farbbedeutung (Design-System): Rot nur noch, wo es etwas bedeutet ═══ */
+.fab { background: var(--brand); color: var(--on-brand); box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--brand) 55%, transparent); }
+#placesList.timeline .place-card.station.is-current::before { background: var(--brand); box-shadow: 0 0 0 2px var(--brand), 0 0 0 6px color-mix(in srgb, var(--brand) 18%, transparent); }
+.budget-progress-fill.over, #view-budget .budget-progress-fill.over { background: var(--err-fill); }
+.att-menu-list .danger, .btn-danger, .del-btn, .act-menu-del, .dp-del, .dp-unplan { color: var(--danger) !important; }
+.del-btn { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.over-text { color: var(--danger); }
+/* Ausgewähltes/aktives: Tinte statt Rosa */
+.dayplan-card.is-today { box-shadow: 0 0 0 2px var(--label), 0 10px 24px -16px rgba(30,41,59,.18); }
+.btn-favorite-act[aria-pressed="true"] { color: var(--brand) !important; background: var(--bg-secondary) !important; }
+.act-idea-fav[aria-pressed="true"] { color: var(--brand); background: var(--bg-secondary); }
+.act-btns .btn-nav-act, .dayplan-plan { background: var(--bg-secondary); color: var(--label); }
+.act-btns .btn-plan-act.is-planned { color: var(--label); }
+.sc-entry-chip.sc-missing { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
+.notify-ask .btn:not(.btn-secondary) { box-shadow: none; }
+
+/* ═══ Knöpfe: vier Varianten ═══
+   Primär  = gefüllte Tinte (.btn)          Sekundär = graue Fläche (.btn-secondary)
+   Text    = nur Schrift (.link-btn)        Icon     = runder 44-px-Knopf (.btn-icon/.act-btn-round)
+   Kein farbiger Leuchtschatten, kein eingesetzter Pfeil-Knopf mehr. */
+body .btn { min-height: 48px; border-radius: 999px; box-shadow: none; padding-left: 20px; padding-right: 20px; font-weight: 600; }
+.dialog-actions .btn:not(.btn-secondary), .empty-cta, .home-next .btn, .dayplan-card .btn-accent { padding-left: 20px; padding-right: 20px; }
+.dialog-actions .btn:not(.btn-secondary)::after, .empty-cta::after, .home-next .btn::after, .dayplan-card .btn-accent::after { content: none; display: none; }
+body .btn-secondary, body .btn.btn-secondary { background: var(--bg-secondary); color: var(--label); box-shadow: none; }
+.btn:hover { filter: none; opacity: .92; }
+/* Tagesplan: „Route planen“ ist Sekundär, „Punkt hinzufügen“/„Reihenfolge optimieren“ sind Text-Knöpfe */
+.dayplan-card .btn-accent { background: var(--bg-secondary); color: var(--label); }
+.dayplan-tools { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.dayplan-tools .dayplan-add, .dayplan-tools .dayplan-optimize { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important;
+    min-height: 44px; width: auto; color: var(--label); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+
+/* ═══ Grundlagen ═══ */
+/* Kein Körnungs-Effekt mehr (nicht sichtbar, kostete aber jedes Bild) */
+body::after { content: none; display: none; }
+/* Überschriften und Etiketten im Satzanfang statt GROSSBUCHSTABEN, ein Muster für Abschnittstitel */
+.act-type, .menu-group-label, .tt-dir, .phrase-group h4, .dayplan-section, .station-num, .station-status, .st-title, .settings-sub,
+.jp-rv-dayno, .sc-sub-title, .hero-eyebrow, .eyebrow, .home-card-label { text-transform: none !important; letter-spacing: 0 !important; }
+.dayplan-section, .menu-group-label, .settings-sub, .sc-sub-title, .phrase-group h4 { font-size: var(--fs-footnote); font-weight: var(--fw-strong); color: var(--muted); }
+/* Fortschritt: dünn und neutral (der Countdown steht schon in der Überschrift) */
+.hero-progress { height: 3px; }
+.hero-progress-fill { background: var(--label); opacity: .55; }
+/* Schatten: drei Stufen – keiner, --shadow-sm (Karten), --shadow-md (Tafeln, schwebende Knöpfe) */
+.pack-handle { box-shadow: var(--shadow-md), inset 0 0 0 .5px rgba(255,255,255,.3); }
+.pack-handle:hover { box-shadow: var(--shadow-md), inset 0 0 0 .5px rgba(255,255,255,.3); }

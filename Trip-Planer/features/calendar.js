@@ -266,7 +266,7 @@
             if (!list || typeof places === 'undefined' || !places.length) return;
             const bar = document.createElement('div');
             bar.className = 'cal-dayplan-bar';
-            bar.innerHTML = '<button type="button" class="btn-icon cal-export-btn"><i class="ph-light ph-calendar-plus" data-fb="📅" aria-hidden="true"></i> In Kalender exportieren</button>';
+            bar.innerHTML = '<button type="button" class="btn-icon cal-export-btn"><i class="ph ph-calendar-plus" data-fb="📅" aria-hidden="true"></i> In Kalender exportieren</button>';
             bar.querySelector('button').addEventListener('click', open);
             list.prepend(bar);
         }

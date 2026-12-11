@@ -165,10 +165,10 @@
             <p class="share-info" id="share-info" aria-live="polite"></p>
             <div class="form-group"><label for="share-link">Link</label><input type="text" id="share-link" readonly spellcheck="false"></div>
             <div class="btn-row share-btns">
-                <button type="button" class="btn-icon" id="share-btn-copy"><i class="ph-light ph-copy" aria-hidden="true"></i> Link kopieren</button>
-                <button type="button" class="btn-icon" id="share-btn-file"><i class="ph-light ph-file-arrow-up" aria-hidden="true"></i> Als Datei teilen</button>
+                <button type="button" class="btn-icon" id="share-btn-copy"><i class="ph ph-copy" aria-hidden="true"></i> Link kopieren</button>
+                <button type="button" class="btn-icon" id="share-btn-file"><i class="ph ph-file-arrow-up" aria-hidden="true"></i> Als Datei teilen</button>
             </div>
-            <p class="share-privacy"><i class="ph-light ph-shield-check" aria-hidden="true"></i> <span><strong>Datenschutz:</strong> Die Reisedaten werden in deinem Browser verschlüsselt, bevor sie hochgeladen werden. Der Schlüssel steckt nur im Teil hinter „#“ des Links und wird nie an einen Server geschickt – der Server speichert nur unlesbaren Chiffretext für 30 Tage. Wer den Link hat, kann die Daten lesen.</span></p>
+            <p class="share-privacy"><i class="ph ph-shield-check" aria-hidden="true"></i> <span><strong>Datenschutz:</strong> Die Reisedaten werden in deinem Browser verschlüsselt, bevor sie hochgeladen werden. Der Schlüssel steckt nur im Teil hinter „#“ des Links und wird nie an einen Server geschickt – der Server speichert nur unlesbaren Chiffretext für 30 Tage. Wer den Link hat, kann die Daten lesen.</span></p>
             <p class="share-note">Kein Live-Abgleich: Spätere Änderungen bitte erneut teilen. Beim Öffnen ersetzt der Link die Reisedaten der Empfänger (vorher wird automatisch gesichert).</p>
         </div>
         <div class="dialog-actions">
@@ -302,7 +302,7 @@
             costs = countJson(data.tp_budget, b => b && b.entries), journal = data.tp_journal ? countJson(data.tp_journal) : null;
         let start = '';
         if (data.tp_start) { const d = new Date(data.tp_start); if (!isNaN(d)) start = d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }); }
-        const row = (icon, text) => `<li><i class="ph-light ph-${icon}" aria-hidden="true"></i> ${esc(text)}</li>`;
+        const row = (icon, text) => `<li><i class="ph ph-${icon}" aria-hidden="true"></i> ${esc(text)}</li>`;
         importDlg.innerHTML = `
         <h3 id="modal-share-import-title">Geteilte Reise übernehmen?</h3>
         <div class="dialog-body">
@@ -367,7 +367,7 @@
         if (!slot) return;
         const btn = document.createElement('button');
         btn.type = 'button'; btn.id = 'btnShareTrip'; btn.className = 'btn-icon share-menu-btn';
-        btn.innerHTML = '<i class="ph-light ph-share-network" aria-hidden="true"></i> Reise teilen';
+        btn.innerHTML = '<i class="ph ph-share-network" aria-hidden="true"></i> Reise teilen';
         btn.addEventListener('click', openShareDialog);
         slot.appendChild(btn);
     }

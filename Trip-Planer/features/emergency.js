@@ -151,7 +151,7 @@
         if (digits.length < 3 || digits.length > 18) return '';
         return 'tel:' + (t.startsWith('+') ? '+' : t.startsWith('00') ? '+' : '') + (t.startsWith('00') ? digits.slice(2) : digits);
     }
-    const ico = (n, fb) => `<i class="ph-light ph-${n}" data-fb="${fb}" aria-hidden="true"></i>`;
+    const ico = (n, fb) => `<i class="ph ph-${n}" data-fb="${fb}" aria-hidden="true"></i>`;
 
     // ── Reiseland + übersetzte Sätze ──────────────────────────────────────────
     function ctx() {

@@ -2038,7 +2038,9 @@ function displayName(n, i) {
     return b;
 }
 // Phosphor-Light-Icon (dekorativ, aria-hidden). fb = Ersatzzeichen, falls das Icon-CSS offline fehlt.
-const ico = (name, fb) => `<i class="ph-light ph-${name}"${fb ? ` data-fb="${fb}"` : ''} aria-hidden="true"></i>`;
+// Ein Icon je Aktivitätsart (statt Emoji als Platzhalter)
+const typeIcon = t => ({ '🍣 Restaurant': 'fork-knife', '🛍️ Shopping': 'shopping-bag', '🏔️ Ausflug': 'mountains' })[t] || 'bank';
+const ico = (name, fb) => `<i class="ph ph-${name}"${fb ? ` data-fb="${fb}"` : ''} aria-hidden="true"></i>`;
 function haptic(ms=10) { try { navigator.vibrate?.(ms); } catch(e) {} }
 // Erfolg spürbar machen: kurzer Puls (inkl. Icon-Morph) auf dem bestätigten Element.
 function uiPulse(el) {
@@ -2671,7 +2673,7 @@ function renderBudget() {
             <div class="home-card-title">Reisebudget</div>
             <div class="budget-total">${fmtEuro(totalSpent)} <span class="budget-total-of">von ${fmtEuro(totalPlan)}</span></div>
             <div class="budget-progress"><div class="budget-progress-fill${totalSpent > totalPlan ? ' over' : ''}" style="width:${totalPlan ? Math.max(pct, 2) : 0}%"></div></div>
-            <div class="budget-sub">${totalPlan ? (rest >= 0 ? `Noch <b>${fmtEuro(rest)}</b> übrig` : `<b style="color:var(--primary)">${fmtEuro(-rest)}</b> über Budget`) : 'Noch kein Budget gesetzt – Budget je Kategorie unten eintragen.'} · ${budget.entries.length} Ausgabe${budget.entries.length === 1 ? '' : 'n'}</div>
+            <div class="budget-sub">${totalPlan ? (rest >= 0 ? `Noch <b>${fmtEuro(rest)}</b> übrig` : `<b class="over-text">${fmtEuro(-rest)}</b> über Budget`) : 'Noch kein Budget gesetzt – Budget je Kategorie unten eintragen.'} · ${budget.entries.length} Ausgabe${budget.entries.length === 1 ? '' : 'n'}</div>
             <div class="budget-daily" id="budgetDaily">${dailyBudgetInner()}</div>
         </div>`;
     // Kategorien in EINER Karte; ohne Ausgaben und ohne Budget nur auf Wunsch (vorher 5 Einzelkarten mit 0,00 €)
@@ -2746,7 +2748,7 @@ function dailyBudgetInner() {
             <span class="budget-cat-spent">Ø ${fmtEuro(avg)} ${ico('pencil-simple')}</span>
         </button>
         ${daily ? `<div class="budget-progress"><div class="budget-progress-fill${today > daily ? ' over' : ''}" style="width:${Math.max(pct, 2)}%"></div></div>
-        <div class="budget-sub">Heute <b>${fmtEuro(today)}</b> von ${fmtEuro(daily)} · Ø ${avg > daily ? `<b style="color:var(--primary)">über</b>` : 'im'} Tagesbudget</div>` : ''}
+        <div class="budget-sub">Heute <b>${fmtEuro(today)}</b> von ${fmtEuro(daily)} · Ø ${avg > daily ? `<b class="over-text">über</b>` : 'im'} Tagesbudget</div>` : ''}
         <label class="budget-cat-budget" ${openBudgetCats.has('__daily') ? '' : 'hidden'}>
             <input type="number" id="dailyBudgetInput" value="${daily || ''}" step="1" min="0" inputmode="numeric" aria-label="Tagesbudget in Euro" oninput="setDailyBudget(this.value, false)" onchange="setDailyBudget(this.value, true)">
             <span>€ Tagesbudget (optional)</span>
@@ -2781,7 +2783,7 @@ function patchBudgetSummary() {
         const fill = top.querySelector('.budget-progress-fill');
         if (fill) { fill.classList.toggle('over', totalSpent > totalPlan); fill.style.width = (totalPlan ? Math.max(pct, 2) : 0) + '%'; }
         const sub = top.querySelector('.budget-sub');
-        if (sub) sub.innerHTML = (totalPlan ? (rest >= 0 ? `Noch <b>${fmtEuro(rest)}</b> übrig` : `<b style="color:var(--primary)">${fmtEuro(-rest)}</b> über Budget`) : 'Noch kein Budget gesetzt – Budget je Kategorie unten eintragen.') + ` · ${budget.entries.length} Ausgabe${budget.entries.length === 1 ? '' : 'n'}`;
+        if (sub) sub.innerHTML = (totalPlan ? (rest >= 0 ? `Noch <b>${fmtEuro(rest)}</b> übrig` : `<b class="over-text">${fmtEuro(-rest)}</b> über Budget`) : 'Noch kein Budget gesetzt – Budget je Kategorie unten eintragen.') + ` · ${budget.entries.length} Ausgabe${budget.entries.length === 1 ? '' : 'n'}`;
     }
     BUDGET_CATS.forEach(([, c]) => {
         const row = document.querySelector(`#view-budget .budget-cat[data-catrow="${c}"]`);
@@ -5582,9 +5584,9 @@ function renderActImage(container, activity) {
     img.loading = 'lazy';
     img.alt = activity.title || '';
 
-    const PH_EMOJI = { '🍣 Restaurant': '🍣', '🛍️ Shopping': '🛍️', '🏔️ Ausflug': '🏔️' };
+
     function showPlaceholder() {
-        container.innerHTML = `<div class="act-img-placeholder">${PH_EMOJI[activity.type] || '🏯'}</div>`;
+        container.innerHTML = `<div class="act-img-placeholder" aria-hidden="true">${ico(typeIcon(activity.type))}</div>`;
     }
 
     const isResto = activity.type === '🍣 Restaurant';
@@ -5672,7 +5674,7 @@ function dayEntryHtml(e, inDay, entries, i) {
     const thumb = a
         ? (a.imgUrl
             ? `<img src="${escHtml(wmThumb(a.imgUrl))}" class="dayplan-thumb" alt="" onerror="this.remove()">`
-            : `<div class="dayplan-thumb dayplan-thumb-ph">${escHtml((a.type||'🏯').split(' ')[0])}</div>`)
+            : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico(typeIcon(a.type))}</div>`)
         : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
     const sub = a ? `${escHtml(String(a.type || '').replace(/^[^\p{L}]+/u, ''))}${a.day ? ` · ${escHtml(a.topPlace)}` : ''}` : escHtml(e.city);
     // Uhrzeit vorne und groß – sie ist unterwegs die wichtigste Angabe

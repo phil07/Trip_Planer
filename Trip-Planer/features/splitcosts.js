@@ -86,7 +86,7 @@ function render(topCont) {
     const card = document.createElement('div');
     card.className = 'budget-card sc-card';
     const head = `<div class="sc-head"><div class="home-card-title">Kosten aufteilen</div>
-        <button type="button" class="btn-icon sc-manage" onclick="splitcosts.openTravelers()"><i class="ph-light ph-users" data-fb="👥" aria-hidden="true"></i> Reisende${ts.length ? ` (${ts.length})` : ''}</button></div>`;
+        <button type="button" class="btn-icon sc-manage" onclick="splitcosts.openTravelers()"><i class="ph ph-users" data-fb="👥" aria-hidden="true"></i> Reisende${ts.length ? ` (${ts.length})` : ''}</button></div>`;
     if (!ts.length) {
         card.innerHTML = head + '<div class="budget-sub">Teilt ihr euch die Kosten? Reisende anlegen und bei jeder Ausgabe festhalten, wer bezahlt hat.</div>';
         topCont.appendChild(card);
@@ -106,7 +106,7 @@ function render(topCont) {
         </div>`;
     }).join('');
     const tx = transfers.length
-        ? transfers.map(x => `<li class="sc-tx"><i class="ph-light ph-arrow-right" data-fb="→" aria-hidden="true"></i><span><b>${esc(nameOf(x.from))}</b> zahlt <b>${esc(nameOf(x.to))}</b> ${fmtC(x.cents)}</span></li>`).join('')
+        ? transfers.map(x => `<li class="sc-tx"><i class="ph ph-arrow-right" data-fb="→" aria-hidden="true"></i><span><b>${esc(nameOf(x.from))}</b> zahlt <b>${esc(nameOf(x.to))}</b> ${fmtC(x.cents)}</span></li>`).join('')
         : '<li class="sc-tx sc-tx-done">✅ Alles ausgeglichen</li>';
     card.innerHTML = head + `<div class="sc-people">${rows}</div>
         <div class="sc-sub-title">Ausgleichszahlungen</div><ul class="sc-txs">${tx}</ul>
@@ -176,7 +176,7 @@ const travDlg = makeDialog('modal-splitcosts-travelers', 'Reisende',
      <div id="sc-trav-list"></div>
      <div class="form-group"><label for="sc-trav-new">Person hinzufügen</label>
         <div class="input-row"><input type="text" id="sc-trav-new" maxlength="40" placeholder="Name" class="input-grow" enterkeyhint="done">
-        <button type="button" class="btn-icon" onclick="splitcosts.addTraveler()"><i class="ph-light ph-plus" data-fb="+" aria-hidden="true"></i> Hinzufügen</button></div></div>`,
+        <button type="button" class="btn-icon" onclick="splitcosts.addTraveler()"><i class="ph ph-plus" data-fb="+" aria-hidden="true"></i> Hinzufügen</button></div></div>`,
     '<button class="btn btn-secondary" onclick="this.closest(\'dialog\').close()">Fertig</button>');
 travDlg.querySelector('#sc-trav-new').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addTraveler(); } });
 

@@ -66,7 +66,7 @@ dialog.em-big[open] { max-height: calc(var(--vh, 1vh) * 94); }
 .em-allergen span { color: var(--muted); font-size: var(--fs-caption); }
 .em-allergen.active { background: var(--em-red); color: var(--em-on-red); }
 .em-allergen.active span { color: inherit; }
-.em-id-head { font-size: 28px; font-weight: 800; }
+.em-id-head { font-size: var(--fs-title1); font-weight: 800; }
 .em-id-sub { font-size: var(--fs-footnote); color: var(--muted); margin-bottom: 10px; }
 .em-id-row { padding: 8px 0; border-top: 1px solid var(--border); }
 .em-id-label { font-size: var(--fs-footnote); color: var(--muted); font-weight: 600; }

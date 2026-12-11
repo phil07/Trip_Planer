@@ -9,7 +9,7 @@
     const KEY = 'tp_todos';
     const MAX = 300, TEXT_MAX = 120, NOTE_MAX = 500;
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-    const icon = (name, fb) => `<i class="ph-light ph-${name}" data-fb="${fb}" aria-hidden="true"></i>`;
+    const icon = (name, fb) => `<i class="ph ph-${name}" data-fb="${fb}" aria-hidden="true"></i>`;
     const uid = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const clean = (s, max) => typeof s === 'string' ? s.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, max) : '';
     const oneLine = (s, max) => clean(s, max).replace(/\s+/g, ' ');

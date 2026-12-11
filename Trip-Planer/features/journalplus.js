@@ -106,15 +106,15 @@
         loc.className = 'form-group'; loc.id = 'jp-loc-group';
         loc.innerHTML = `<label>Position auf der Karte (optional)</label>
             <div class="jp-loc-btns">
-                <button type="button" class="jp-chip" id="jp-loc-gps"><i class="ph-light ph-crosshair" data-fb="🎯" aria-hidden="true"></i> Aktueller Standort</button>
-                <button type="button" class="jp-chip" id="jp-loc-station"><i class="ph-light ph-map-pin" data-fb="📍" aria-hidden="true"></i> Ort der Station</button>
+                <button type="button" class="jp-chip" id="jp-loc-gps"><i class="ph ph-crosshair" data-fb="🎯" aria-hidden="true"></i> Aktueller Standort</button>
+                <button type="button" class="jp-chip" id="jp-loc-station"><i class="ph ph-map-pin" data-fb="📍" aria-hidden="true"></i> Ort der Station</button>
             </div>
             <div class="jp-loc-status" id="jp-loc-status" aria-live="polite"></div>`;
         const ph = document.createElement('div');
         ph.className = 'form-group'; ph.id = 'jp-photos-group';
         ph.innerHTML = `<label>Fotos</label>
             <div class="jp-photo-edit" id="jp-photo-edit"></div>
-            <label class="jp-chip jp-add-photo" for="jp-file"><i class="ph-light ph-camera" data-fb="📷" aria-hidden="true"></i> Fotos hinzufügen</label>
+            <label class="jp-chip jp-add-photo" for="jp-file"><i class="ph ph-camera" data-fb="📷" aria-hidden="true"></i> Fotos hinzufügen</label>
             <input type="file" id="jp-file" accept="image/*" multiple hidden>
             <div class="jp-hint">Fotos bleiben nur auf diesem Gerät und sind <b>nicht</b> im JSON-Backup enthalten.</div>`;
         textGroup.after(loc, ph);

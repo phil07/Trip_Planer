@@ -24,7 +24,7 @@
     ];
     const CAT_IDS = new Set(CATS.map(c => c[0]));
     const catOf = id => CATS.find(c => c[0] === id) || CATS[CATS.length - 1];
-    const icon = (name, fb) => `<i class="ph-light ph-${name}" data-fb="${fb}" aria-hidden="true"></i>`;
+    const icon = (name, fb) => `<i class="ph ph-${name}" data-fb="${fb}" aria-hidden="true"></i>`;
 
     let docs = [];             // normalisierte Datensätze inkl. Blob-Referenzen
     let state = 'idle';        // idle | loading | ready | error
