@@ -6073,6 +6073,44 @@ function scrollDayPlanToToday() {
 }
 // Gewählter Tag in der Tagesleiste (null = heute bzw. erster Reisetag)
 let dayPlanSel = null;
+let dpKeepScroll = false;
+// Auswahlkreis der Tagesleiste: eigenes Element hinter den Tagen, damit er wandern kann.
+const dpPos = n => { const d = n.closest('.dp-d'); return { x: d.offsetLeft + n.offsetLeft, y: d.offsetTop + n.offsetTop }; };
+function placeDayPill(strip) {
+    const pill = strip.querySelector('.dp-pill'), n = strip.querySelector('.dp-d.sel .dp-n');
+    if (!pill) return;
+    strip.classList.toggle('has-pill', !!n);
+    if (!n) { pill.hidden = true; return; }
+    pill.hidden = false;
+    pill.classList.toggle('today', n.closest('.dp-d').classList.contains('today'));
+    const p = dpPos(n);
+    pill.style.transform = `translate(${p.x}px, ${p.y}px)`;
+}
+function dayPlanTransition(list, strip, fromX, oldNodes, dir) {
+    const ease = 'cubic-bezier(.22,1,.36,1)';
+    const pill = strip.querySelector('.dp-pill'), n = strip.querySelector('.dp-d.sel .dp-n');
+    if (pill && n && fromX != null) {
+        const p = dpPos(n);
+        pill.animate([{ transform: `translate(${fromX}px, ${p.y}px)` }, { transform: `translate(${p.x}px, ${p.y}px)` }], { duration: 380, easing: ease });
+    }
+    const fresh = [...list.children].filter(el => !el.matches('.dp-sub, .dp-days, .cal-dayplan-bar, .dp-ghost'));
+    fresh.forEach(el => el.animate([{ transform: `translateX(${dir * 60}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: ease }));
+    if (!oldNodes.length) return;
+    // Alter Inhalt gleitet als stilles Abbild in die Gegenrichtung hinaus
+    list.querySelectorAll('.dp-ghost').forEach(g => g.remove());
+    const ghost = document.createElement('div');
+    ghost.className = 'dp-ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.inert = true;
+    ghost.style.top = (fresh[0] ? fresh[0].offsetTop : strip.offsetTop + strip.offsetHeight) + 'px';
+    oldNodes.forEach(x => ghost.appendChild(x));
+    ghost.querySelectorAll('[data-wx-day]').forEach(x => x.removeAttribute('data-wx-day'));
+    ghost.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+    ghost.querySelectorAll('.is-today').forEach(x => x.classList.remove('is-today'));
+    list.appendChild(ghost);
+    const a = ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-dir * 60}%)`, opacity: 0 }], { duration: 280, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    a.finished.then(() => ghost.remove(), () => ghost.remove());
+}
 function tripDayList() {
     if (!places.length || !computedData[0]) return [];
     const out = [], d = parseISODate(computedData[0].isoStart), end = parseISODate(computedData[computedData.length - 1].isoEnd);
@@ -6154,7 +6192,7 @@ function renderDayPlan() {
         strip.className = 'dp-days';
         strip.setAttribute('role', 'tablist');
         strip.setAttribute('aria-label', 'Reisetag wählen');
-        strip.innerHTML = tripDays.map(d => {
+        strip.innerHTML = '<span class="dp-pill" aria-hidden="true"></span>' + tripDays.map(d => {
             const dt = parseISODate(d), n = dayEntries(d).length;
             const wd = dt.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
             return `<button type="button" role="tab" class="dp-d${d < today ? ' past' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-day="${d}" aria-selected="${d === sel}" aria-label="${escHtml(fmtDayLong(d))}${n ? `, ${n} Punkte` : ''}">
@@ -6163,12 +6201,31 @@ function renderDayPlan() {
         strip.addEventListener('click', e => {
             const b = e.target.closest('[data-day]');
             if (!b || b.dataset.day === dayPlanSel) return;
-            haptic(); dayPlanSel = b.dataset.day;
-            const left = strip.scrollLeft; renderDayPlan();
-            const s2 = list.querySelector('.dp-days'); if (s2) s2.scrollLeft = left;
+            haptic();
+            // Tageswechsel sichtbar machen: Kreis wandert zum neuen Tag, Inhalt gleitet in
+            // Richtung des Tages (später von rechts, früher von links).
+            const dir = b.dataset.day > dayPlanSel ? 1 : -1;
+            const oldSel = strip.querySelector('.dp-d.sel .dp-n'), fromX = oldSel ? dpPos(oldSel).x : null;
+            const left = strip.scrollLeft;
+            const motion = !!list.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            const oldNodes = motion ? [...list.children].filter(el => !el.matches('.dp-sub, .dp-days, .cal-dayplan-bar, .dp-ghost')) : [];
+            oldNodes.forEach(n => n.remove());
+            dayPlanSel = b.dataset.day;
+            dpKeepScroll = true;
+            try { renderDayPlan(); } finally { dpKeepScroll = false; }
+            const s2 = list.querySelector('.dp-days');
+            if (!s2) return;
+            s2.scrollLeft = left;
+            if (motion) dayPlanTransition(list, s2, fromX, oldNodes, dir);
+            s2.querySelector('.dp-d.sel')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: motion ? 'smooth' : 'auto' });
         });
+        if (dpKeepScroll) strip.dataset.keep = '1';
         list.appendChild(strip);
-        requestAnimationFrame(() => { const b = strip.querySelector('.sel'); if (b && !strip.dataset.keep) strip.scrollLeft = b.offsetLeft - strip.clientWidth / 2 + b.offsetWidth / 2; });
+        placeDayPill(strip);
+        // Beim Zeichnen im Hintergrund (Ansicht unsichtbar) gibt es noch keine Maße – sobald die
+        // Leiste sichtbar wird, den Kreis nachsetzen.
+        if (window.ResizeObserver) new ResizeObserver(() => { if (strip.isConnected && !strip.querySelector('.dp-pill').getAnimations?.().length) placeDayPill(strip); }).observe(strip);
+        requestAnimationFrame(() => { const b = strip.querySelector('.sel'); if (b && !strip.dataset.keep) strip.scrollLeft = b.offsetLeft - strip.clientWidth / 2 + b.offsetWidth / 2; placeDayPill(strip); });
 
         const entries = dayEntries(sel);
         const label = `${sel === today ? 'Heute' : fmtDayShort(sel)} · ${entries.length} ${entries.length === 1 ? 'Punkt' : 'Punkte'}`;
