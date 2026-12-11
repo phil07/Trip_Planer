@@ -296,12 +296,10 @@
         const rows = (typeof places !== 'undefined' ? places : []).map((p, i) => ({ p, i, cd: computedData[i] })).filter(r => r.cd && clampNights(r.p.nights) >= 1);
         const sw = (id, on, title, sub, icon, extra = '') => `<label class="set-row set-switch-row rem-switch" for="${id}"><span class="set-ic">${ico(icon, '')}</span><span class="set-t">${title}<small>${sub}</small></span>${extra}<input type="checkbox" class="set-sw" id="${id}" ${on ? 'checked' : ''}></label>`;
         box.innerHTML = `
-            <div class="set-pin rem-perm"><p class="settings-hint" id="rem-perm-text"></p>
-            <button type="button" class="set-btn rem-perm-btn" id="rem-perm-btn" hidden>${ico('bell-ringing', '🔔')} Benachrichtigungen erlauben</button></div>
-            ${sw('rem-eve-on', s.eveOn, 'Vor Stationswechsel', 'Am Vorabend, auch vor Reisebeginn', 'train', `<input type="time" class="set-time" id="rem-eve" step="60" aria-label="Uhrzeit am Vorabend" value="${esc(s.eve)}" ${s.eveOn ? '' : 'disabled'}>`)}
+            ${sw('rem-eve-on', s.eveOn, 'Vor Stationswechsel', 'Am Vorabend, auch vor Reisebeginn', 'train')}
+            <label class="set-row rem-time-row" for="rem-eve"${s.eveOn ? '' : ' hidden'}><span class="set-ic">${ico('alarm', '')}</span><span class="set-t">Uhrzeit am Vorabend</span><input type="time" class="set-time" id="rem-eve" step="60" value="${esc(s.eve)}"></label>
             ${sw('rem-day-on', s.dayOn, 'Check-out am Abreisetag', 'Morgens, spätestens 30 Minuten vorher', 'door-open')}
             ${sw('rem-todo-on', s.todoOn, 'Fällige ToDos', '24 Stunden vorher und zur Fälligkeit', 'check-square')}
-            <div class="set-pin rem-bg"><p class="settings-hint" id="rem-bg-text"></p></div>
             <button type="button" class="set-row" data-expand="set-p-checkout" aria-expanded="false" aria-controls="set-p-checkout"${rows.length ? '' : ' hidden'}><span class="set-ic">${ico('clock', '')}</span><span class="set-t">Check-out-Zeiten pro Station<small>Ohne Angabe gilt ${DEFAULT_CHECKOUT}</small></span>${ico('caret-right', '').replace('class="ph ', 'class="set-chev ph ')}</button>
             <div class="set-panel rem-checkouts" id="set-p-checkout"${rows.length ? '' : ' hidden'}><div><div class="set-pin">
                 <p class="settings-hint">Ab dem Check-out zeigt die App dich am Abreisetag als unterwegs.</p>
@@ -309,13 +307,16 @@
                     <label for="rem-co-${i}">${esc(clean(String(p.name)))} <span class="rem-date">· ${esc(fmtDate(cd.isoEnd))}</span></label>
                     <input type="time" id="rem-co-${i}" data-id="${esc(String(p.id))}" step="60" value="${validHHMM(p.checkout) ? p.checkout : ''}" placeholder="${DEFAULT_CHECKOUT}">
                 </div>`).join('')}
-            </div></div></div>`;
+            </div></div></div>
+            <div class="set-pin rem-perm"><p class="settings-hint" id="rem-perm-text"></p>
+            <button type="button" class="set-btn rem-perm-btn" id="rem-perm-btn" hidden>${ico('bell-ringing', '🔔')} Benachrichtigungen erlauben</button>
+            <p class="settings-hint" id="rem-bg-text"></p></div>`;
         const save = () => {
             const cur = loadSettings();
             const eve = box.querySelector('#rem-eve').value.trim();
             const next = { eveOn: box.querySelector('#rem-eve-on').checked, dayOn: box.querySelector('#rem-day-on').checked,
                 todoOn: box.querySelector('#rem-todo-on').checked, eve: validHHMM(eve) ? eve : cur.eve };
-            box.querySelector('#rem-eve').disabled = !next.eveOn;
+            box.querySelector('.rem-time-row').hidden = !next.eveOn;
             saveSettings(next);
             render(); updatePeriodicSync().then(syncPermUi); check();
         };

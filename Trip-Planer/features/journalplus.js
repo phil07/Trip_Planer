@@ -117,9 +117,7 @@
             <label class="jp-chip jp-add-photo" for="jp-file"><i class="ph ph-camera" data-fb="📷" aria-hidden="true"></i> Fotos hinzufügen</label>
             <input type="file" id="jp-file" accept="image/*" multiple hidden>
             <div class="jp-hint">Fotos bleiben nur auf diesem Gerät und sind <b>nicht</b> im JSON-Backup enthalten.</div>`;
-        textGroup.after(loc, ph);
-        $('jp-loc-gps').addEventListener('click', useGps);
-        $('jp-loc-station').addEventListener('click', useStation);
+        textGroup.after(ph); // „Position auf der Karte“ entfällt: der Ort wird als Text eingegeben
         $('jp-file').addEventListener('change', onFiles);
         $('jp-photo-edit').addEventListener('click', ev => {
             const b = ev.target.closest('[data-rm]');
@@ -172,7 +170,8 @@
     }
     function stationCoords(placeLabel) {
         if (!placeLabel || typeof places === 'undefined') return null;
-        const i = places.findIndex((p, k) => displayName(p.name, k) === placeLabel);
+        const key = String(placeLabel).trim().toLowerCase();
+        const i = places.findIndex((p, k) => displayName(p.name, k) === placeLabel || clean(p.name).toLowerCase() === key);
         const p = places[i];
         if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng) || (p.lat === 0 && p.lng === 0)) return null;
         return { lat: p.lat, lng: p.lng };
@@ -420,7 +419,7 @@
         lmap = m;
         jLayer = L.layerGroup().addTo(m);
         const view = $('view-map');
-        if (view && !$('jp-layer-btn')) {
+        if (false && view && !$('jp-layer-btn')) { // Tagebuch-Knopf auf der Karte entfällt (Ebene über „Auf Karte zeigen“)
             const b = document.createElement('button');
             b.type = 'button'; b.id = 'jp-layer-btn'; b.className = 'jp-layer-btn';
             b.title = 'Tagebuch-Ebene ein/aus';
@@ -428,13 +427,13 @@
             b.addEventListener('click', () => { haptic(); setLayer(!layerOn); if (layerOn && !journal.some(entryCoords)) showToast('Noch keine Tagebuch-Einträge mit Ort'); });
             view.appendChild(b);
         }
-        setLayer(layerOn);
+        setLayer(false); // ohne Knopf: Ebene nur, wenn ein Eintrag gezielt auf der Karte gezeigt wird
     }
     function showEntryOnMap(id) {
         const e = journal.find(x => x.id === id), c = e && entryCoords(e);
         if (!c || !lmap) return;
         if (!layerOn) setLayer(true);
-        switchView('view-map', 'Reiseroute Karte');
+        switchView('view-map', 'Karte & Route');
         setTimeout(() => {
             lmap.invalidateSize();
             lmap.setView(c, 13, { animate: true });

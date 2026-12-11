@@ -59,6 +59,7 @@
     // Aktuelle Station (gleiche Logik wie renderHome: erste Station, die noch nicht vorbei ist).
     function currentPlace() {
         if (!places.length) return null;
+        if (typeof homeStationIndex === 'function') return places[homeStationIndex()];
         const today = todayISO();
         let idx = computedData.findIndex(c => c && c.isoEnd > today);
         if (idx < 0 || idx >= places.length) idx = 0;

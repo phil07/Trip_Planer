@@ -1,10 +1,11 @@
-// Test für die Startseiten-Karte („Deine Reise“): Countdown-Text und Restzeit-Balken (voll → leer).
+// Test für die Tagesleiste der Startseite: ein Segment je Reisetag (vergangen / heute / kommend),
+// Von-/Bis-Datum und die Marke „Heute“ unter dem heutigen Segment.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp } from './helpers.mjs';
 
 const els = {};
-const el = id => (els[id] ??= { id, style: {}, value: '', innerText: '', textContent: '', innerHTML: '', childElementCount: 1 });
+const el = id => (els[id] ??= { id, style: {}, value: '', innerText: '', textContent: '', innerHTML: '', hidden: false, childElementCount: 1 });
 const document = { getElementById: el, querySelector: () => null, querySelectorAll: () => [] };
 
 const A = loadApp({
@@ -19,42 +20,36 @@ const A = loadApp({
 });
 
 const iso = off => { const d = new Date(); d.setDate(d.getDate() + off); return A.localISO(d); };
-function bar(startOffset, nights) {
+function days(startOffset, nights) {
     A.setTrip(iso(startOffset), nights);
     A.calculateDates();
-    return { width: els['hero-progress-fill'].style.width, unit: els['hero-unit'].textContent, num: els['hero-num'].innerText };
+    const segs = [...els.homeDaysBar.innerHTML.matchAll(/<span class="([^"]*)"><\/span>/g)].map(m => m[1]);
+    return { segs, now: els.homeDaysNow.textContent, hidden: els.heroCard.hidden };
 }
 
-test('vor dem Start: Balken voll, Countdown in Tagen', () => {
-    const r = bar(5, [3, 2]);
-    assert.equal(r.width, '100%');
-    assert.equal(String(r.num), '5');
-    assert.equal(r.unit, 'Tage bis zum Start');
-    assert.equal(bar(1, [2]).unit, 'Tag bis zum Start');
+test('vor dem Start: alle Tage kommend, keine Marke „Heute“', () => {
+    const r = days(5, [3, 2]);
+    assert.equal(r.segs.length, 6); // 5 Nächte = 6 Reisetage
+    assert.ok(r.segs.every(c => c === ''));
+    assert.equal(r.now, '');
 });
-test('am Starttag: Balken voll', () => {
-    const r = bar(0, [4, 4]);
-    assert.equal(r.width, '100%');
-    assert.match(r.unit, /heute geht's los/);
+test('am Starttag: erstes Segment ist heute', () => {
+    const r = days(0, [4, 4]);
+    assert.equal(r.segs[0], 'now');
+    assert.equal(r.now, 'Heute');
 });
-test('während der Reise: Balken leert sich mit den Resttagen', () => {
-    // 10 Nächte gesamt, gestartet vor 2 Tagen → 8 von 10 Tagen übrig
-    assert.equal(bar(-2, [4, 6]).width, '80%');
-    assert.equal(bar(-5, [4, 6]).width, '50%');
-    assert.equal(bar(-9, [4, 6]).width, '10%');
-    assert.match(bar(-2, [4, 6]).unit, /seit Reisebeginn/);
+test('während der Reise: vergangene Tage, heute, kommende', () => {
+    const r = days(-2, [4, 6]);
+    assert.deepEqual(r.segs.slice(0, 4), ['past', 'past', 'now', '']);
+    assert.equal(r.segs.length, 11);
 });
-test('nach dem Reiseende: Balken leer', () => {
-    assert.equal(bar(-10, [4, 6]).width, '0%');
-    assert.equal(bar(-30, [4, 6]).width, '0%');
+test('nach dem Reiseende: alle Tage vergangen', () => {
+    const r = days(-20, [4, 6]);
+    assert.ok(r.segs.every(c => c === 'past'));
+    assert.equal(r.now, '');
 });
-test('ohne Stationen oder ohne Nächte: Balken leer', () => {
-    assert.equal(bar(3, []).width, '0%');
-    assert.equal(bar(3, [0, 0]).width, '0%');
-});
-test('Route-Zeile listet die Stationen', () => {
-    bar(3, [2, 2]);
-    assert.equal(els['hero-route'].innerText, '1. S0 • 2. S1');
-    bar(3, []);
-    assert.equal(els['hero-route'].innerText, 'Noch keine Route geplant');
+test('ohne Stationen: Leiste ausgeblendet', () => {
+    const r = days(3, []);
+    assert.equal(r.segs.length, 0);
+    assert.equal(r.hidden, true);
 });

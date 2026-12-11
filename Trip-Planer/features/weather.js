@@ -195,6 +195,9 @@
         const from = st.cd.isoStart > today ? st.cd.isoStart : today;
         const name = esc(clean(st.p.name));
         const lead = dayDiff(from);
+        // Tagesspanne aus der Tagesvorhersage: „Heute 2° bis 9°“ (leise in der Fußzeile)
+        const todayRange = (fc, iso) => { const d = fc && fc.days.find(x => x.d === iso);
+            return d && d.tmin != null && d.tmax != null ? ` · Heute <b>${fmtT(d.tmin)}</b> bis <b>${fmtT(d.tmax)}</b>` : ''; };
         const note = txt => `<div class="wx-top"><span class="wx-place">${ico('cloud-sun', '⛅')} Wetter · ${name}</span></div><div class="wx-note">${txt}</div>`;
         if (lead >= FORECAST_DAYS) {
             box.innerHTML = note(`Vorhersage ab ${FORECAST_DAYS} Tage vorher – noch ${lead - FORECAST_DAYS + 1} ${lead - FORECAST_DAYS + 1 === 1 ? 'Tag' : 'Tage'} warten.`);
@@ -220,7 +223,7 @@
                     const [, , txt] = wxInfo(h.code);
                     return `<button type="button" role="listitem" class="wx-h${i === cur ? ' is-now' : ''}${i === sel ? ' is-sel' : ''}" data-h="${esc(h.h)}" aria-label="${hourOf(h.h)} Uhr: ${esc(txt)}, ${fmtT(h.t)}, Regen ${fmtPop(h.pop)}">
                         <span class="wx-h-lbl">${hourOf(h.h)}</span>${wxIcon(h.code, isNight(h.h))}<b>${fmtT(h.t)}</b><small>${fmtPop(h.pop)}</small></button>`; }).join('')}</div>
-                <div class="wx-foot">${name} · ${standHtml(f)}</div>`;
+                <div class="wx-foot">${name}${todayRange(f, today)} · ${standHtml(f)}</div>`;
             const strip = box.querySelector('.wx-strip');
             strip.addEventListener('click', e => {
                 const b = e.target.closest('.wx-h');

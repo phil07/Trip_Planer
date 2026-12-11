@@ -72,12 +72,8 @@
         const items = load();
         const open = items.filter(x => !x.done).sort(byDue);
         const done = items.filter(x => x.done).sort((a, b) => b.doneAt - a.doneAt);
-        const keep = document.activeElement?.id === 'todoAddInput' ? document.getElementById('todoAddInput').value : null;
         box.innerHTML = `
-        <form class="todo-add" id="todoAddForm" autocomplete="off">
-            <input type="text" id="todoAddInput" maxlength="${TEXT_MAX}" placeholder="Neue Aufgabe …" aria-label="Neue Aufgabe" enterkeyhint="done">
-            <button type="submit" class="todo-add-btn" aria-label="Aufgabe hinzufügen">${icon('plus', '+')}</button>
-        </form>
+        <button type="button" class="todo-add-btn" id="todoNewBtn" aria-label="Neue Aufgabe">${icon('plus', '+')}</button>
         ${items.length ? '' : '<div class="empty-acts">Noch keine Aufgaben.<br>Zum Beispiel: Visum prüfen, JR Pass bestellen, Reiseversicherung abschließen.</div>'}
         ${open.length ? `<p class="todo-sect">Offen · ${open.length}</p><div class="todo-list" aria-label="Offene Aufgaben">${open.map(row).join('')}</div>`
             : items.length ? '<p class="todo-alldone">Alles erledigt.</p>' : ''}
@@ -86,7 +82,6 @@
                 ${showDone ? '<button type="button" class="link-btn todo-clear" id="todoClearDone">Erledigte löschen</button>' : ''}
             </div>
             ${showDone ? `<div class="todo-list" aria-label="Erledigte Aufgaben">${done.map(row).join('')}</div>` : ''}` : ''}`;
-        if (keep !== null) { const inp = document.getElementById('todoAddInput'); inp.value = keep; inp.focus(); }
         updateMenuCount(open.length);
     }
     function updateMenuCount(n) {
@@ -131,10 +126,14 @@
     }
 
     // ─── Bearbeiten-Dialog ──────────────────────────────────────────────────
+    // id = null: neue Aufgabe (gleicher Dialog, ohne Löschen/Erledigt)
     function openEdit(id) {
-        const it = load().find(x => x.id === id);
+        const it = id == null ? { t: '', due: '', dueTime: '', note: '', done: false } : load().find(x => x.id === id);
         if (!it) return render();
         editId = id;
+        document.getElementById('modal-todo-title').textContent = id == null ? 'Neue Aufgabe' : 'Aufgabe bearbeiten';
+        document.getElementById('todoDeleteBtn').hidden = id == null;
+        document.querySelector('#modal-todo .todo-done-field').hidden = id == null;
         document.getElementById('todo-text').value = it.t;
         document.getElementById('todo-due').value = it.due;
         document.getElementById('todo-time').value = it.dueTime;
@@ -142,6 +141,7 @@
         document.getElementById('todo-note').value = it.note;
         document.getElementById('todo-done').checked = it.done;
         document.getElementById('modal-todo').showModal();
+        if (id == null) setTimeout(() => document.getElementById('todo-text').focus(), 60);
     }
     // Uhrzeit nur mit Datum; Hinweis auf die Erinnerung, sobald ein Datum gesetzt ist
     function syncDueUi() {
@@ -155,7 +155,12 @@
         if (!t) { showToast('Bitte einen Text eingeben'); document.getElementById('todo-text').focus(); return; }
         const dueRaw = document.getElementById('todo-due').value;
         const timeRaw = document.getElementById('todo-time').value;
-        const items = load(), it = items.find(x => x.id === editId);
+        const items = load();
+        if (editId == null) {
+            if (items.length >= MAX) { showToast(`Maximal ${MAX} Aufgaben`); return; }
+            items.push({ id: uid(), t, due: '', dueTime: '', note: '', done: false, doneAt: 0 });
+        }
+        const it = editId == null ? items[items.length - 1] : items.find(x => x.id === editId);
         if (it) {
             const done = document.getElementById('todo-done').checked;
             const due = DATE_RE.test(dueRaw) ? dueRaw : '';
@@ -199,21 +204,15 @@
         document.getElementById('todo-text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(); } });
 
         const view = document.getElementById('view-todos');
-        view?.addEventListener('submit', e => {
-            if (e.target.id !== 'todoAddForm') return;
-            e.preventDefault();
-            const inp = document.getElementById('todoAddInput');
-            if (!inp.value.trim()) { inp.focus(); return; } // Plus-Knopf bei leerem Feld: ins Feld springen
-            if (add(inp.value)) { inp.value = ''; render(); }
-        });
         view?.addEventListener('change', e => {
             const cb = e.target.closest('[data-todo-toggle]');
             if (cb) toggle(cb.dataset.todoToggle, cb.checked);
         });
         view?.addEventListener('click', e => {
-            const t = e.target.closest('[data-todo-edit],[data-todo-del],#todoDoneToggle,#todoClearDone');
+            const t = e.target.closest('[data-todo-edit],[data-todo-del],#todoDoneToggle,#todoClearDone,#todoNewBtn');
             if (!t) return;
-            if (t.dataset.todoEdit) openEdit(t.dataset.todoEdit);
+            if (t.id === 'todoNewBtn') openEdit(null);
+            else if (t.dataset.todoEdit) openEdit(t.dataset.todoEdit);
             else if (t.dataset.todoDel) remove(t.dataset.todoDel);
             else if (t.id === 'todoDoneToggle') { showDone = !showDone; render(); }
             else if (t.id === 'todoClearDone') clearDone();

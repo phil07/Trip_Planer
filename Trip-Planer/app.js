@@ -2264,6 +2264,15 @@ function calculateDates() {
 // Statistik-Grid, nächste Station und Schnellaktionen – kein Zusatz-Fetchen,
 // alles lebt aus Place/Act-State.
 const STAT_FB = { 'map-pin': '📍', moon: '🌙', 'bowl-food': '🍣', 'calendar-check': '🗓️' };
+// Station, die die Startseite zeigt (und für die die Taxi-Karte gilt): aktuelle, sonst nächste.
+function homeStationIndex(pos = tripPosition()) {
+    const today = todayISO();
+    let idx = pos.cur >= 0 ? pos.cur : pos.next >= 0 ? pos.next : computedData.findIndex(c => c && c.isoEnd > today);
+    if (pos.inArr) idx = 0;
+    if (pos.inRet) idx = places.length - 1;
+    if (idx < 0 || idx >= places.length) idx = 0;
+    return idx;
+}
 function renderHome() {
     const statsBox = document.getElementById('homeStats');
     if (!statsBox) return;
@@ -2289,7 +2298,8 @@ function renderHome() {
             const s0 = parseISODate(startDate), e0 = parseISODate(startDate); e0.setDate(e0.getDate() + totalNights);
             range = `${s0.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}. – ${e0.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}`.replace('.. –', '. –');
         }
-        eb.textContent = [label, range].filter(Boolean).join(' · ');
+        eb.textContent = range || label;
+        if (document.getElementById('view-home')?.classList.contains('active')) document.getElementById('pageTitle').innerText = tripName || 'Start';
     }
     if (hl) {
         const first = places[0] ? clean(places[0].name) : '';
@@ -2306,12 +2316,8 @@ function renderHome() {
     const next = document.getElementById('homeNext');
     if (next) {
         if (places.length) {
-            const today = todayISO();
             const pos = tripPosition();
-            let idx = pos.cur >= 0 ? pos.cur : pos.next >= 0 ? pos.next : computedData.findIndex(c => c && c.isoEnd > today);
-            if (pos.inArr) idx = 0;
-            if (pos.inRet) idx = places.length - 1;
-            if (idx < 0 || idx >= places.length) idx = 0;
+            const idx = homeStationIndex(pos);
             const current = pos.cur === idx;
             const p = places[idx];
             const cd = computedData[idx] || { strStart: '–', strEnd: '–' };
@@ -2579,7 +2585,7 @@ function drawFxHistory(points) {
     const first = vals[0], last = vals[n - 1];
     const change = ((last - first) / first) * 100;
     const hi = points[iMax][0], lo = points[iMin][0];
-    meta.textContent = `Hoch ${fxAxisFmt(max)} (${fxDateShort(hi)}) · Tief ${fxAxisFmt(min)} (${fxDateShort(lo)}) · Veränderung ${change >= 0 ? '+' : ''}${change.toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
+    meta.textContent = ''; // Hoch/Tief/Veränderung entfallen – die Kurve zeigt es
     box.hidden = false;
 }
 async function refreshFxHistory() {
@@ -2603,7 +2609,7 @@ async function refreshFxHistory() {
         try { localStorage.setItem(FX_HISTORY_KEY, JSON.stringify({ key, ts: Date.now(), points })); } catch (e) {}
         drawFxHistory(points);
     } catch (e) {
-        if (cached) { drawFxHistory(cached.points); meta.textContent += ' · offline, letzter Verlauf'; return; }
+        if (cached) { drawFxHistory(cached.points); meta.textContent = 'Offline – letzter bekannter Verlauf'; return; }
         box.hidden = false;
         document.getElementById('fxHistoryChart').innerHTML = '';
         meta.textContent = 'Verlauf gerade nicht abrufbar.';
@@ -2979,7 +2985,7 @@ async function renderPhrases() {
         phrasesOnlineHooked = true;
         window.addEventListener('online', () => { phrasesOnlineHooked = false; renderPhrases(); }, { once: true });
     }
-    const q = (document.getElementById('phraseSearch').value || '').trim().toLowerCase();
+    const q = (document.getElementById('phraseSearch')?.value || '').trim().toLowerCase();
     // Kategorie-Chips: eine Gruppe sichtbar; bei Suche alle Gruppen durchsuchen
     if (!phrases.some(g => g.g === phraseCat)) phraseCat = phrases[0]?.g || '';
     const cats = document.getElementById('phraseCats');
@@ -2987,7 +2993,6 @@ async function renderPhrases() {
         cats.innerHTML = phrases.map(g => `<button type="button" class="chip${!q && g.g === phraseCat ? ' active' : ''}" role="tab" aria-selected="${!q && g.g === phraseCat}" data-g="${esc(g.g)}">${esc(g.g)}</button>`).join('');
         cats.querySelectorAll('.chip').forEach(b => b.onclick = () => {
             phraseCat = b.dataset.g;
-            const se = document.getElementById('phraseSearch'); if (se) se.value = '';
             renderPhrases();
         });
     }
@@ -3030,7 +3035,7 @@ function speakPhrase(text) {
         if (!ttsFailToastShown) { ttsFailToastShown = true; showToast('🔇 Vorlesen fehlgeschlagen.'); }
     }
 }
-document.getElementById('phraseSearch')?.addEventListener('input', renderPhrases);
+
 
 // ─── LIVE-ÜBERSETZER (wie Google Übersetzer, keyloser Google-Endpunkt) ──
 let ttTimer = null, ttSeq = 0;
@@ -3111,24 +3116,49 @@ function ttSwapDir() {
     b?.classList.toggle('rev', ttRev);
     if ((document.getElementById('ttInput').value || '').trim()) translateLive();
 }
-// Diktieren (nur wo der Browser Spracherkennung anbietet)
+// Diktieren: in der Android-App über den System-Dialog (Plugin SpeechInput), im Browser per Web Speech
 const TTRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+const ttNative = () => { const C = window.Capacitor; if (!C?.isNativePlatform?.()) return null;
+    try { return C.registerPlugin ? C.registerPlugin('SpeechInput') : C.Plugins?.SpeechInput; } catch (e) { return C.Plugins?.SpeechInput || null; } };
 let ttRecOn = null;
-function ttDictate() {
-    if (!TTRec) return;
-    if (ttRecOn) { ttRecOn.stop(); return; }
-    const rec = new TTRec();
-    const base = (tripLangCode || 'ja').split('-')[0];
-    rec.lang = ttRev ? (TTS_LOCALES[base] || tripLangCode) : 'de-DE';
-    rec.interimResults = true;
-    const btn = document.getElementById('ttMic'), inp = document.getElementById('ttInput');
-    rec.onresult = e => { inp.value = [...e.results].map(x => x[0].transcript).join(''); clearTimeout(ttTimer); ttTimer = setTimeout(translateLive, 300); };
-    rec.onend = () => { ttRecOn = null; btn?.classList.remove('on'); };
-    rec.onerror = () => { showToast('Spracheingabe nicht verfügbar'); };
-    ttRecOn = rec; btn?.classList.add('on');
-    try { rec.start(); } catch (e) { ttRecOn = null; btn?.classList.remove('on'); }
+function ttDictLang() { const base = (tripLangCode || 'ja').split('-')[0]; return ttRev ? (TTS_LOCALES[base] || tripLangCode) : 'de-DE'; }
+function ttSetText(t) {
+    const inp = document.getElementById('ttInput');
+    inp.value = t; ttAutosize();
+    clearTimeout(ttTimer); ttTimer = setTimeout(translateLive, 300);
 }
-if (TTRec) { const m = document.getElementById('ttMic'); if (m) m.hidden = false; }
+async function ttDictate() {
+    const btn = document.getElementById('ttMic');
+    const nat = ttNative();
+    if (nat) {
+        btn?.classList.add('on');
+        try { const r = await nat.listen({ lang: ttDictLang(), prompt: ttRev ? tripLangName : 'Deutsch' }); if (r?.text) ttSetText(r.text); }
+        catch (e) { showToast('Spracheingabe auf diesem Gerät nicht verfügbar'); }
+        finally { btn?.classList.remove('on'); }
+        return;
+    }
+    if (!TTRec) return;
+    // Zweiter Tipp beendet die Aufnahme – auch wenn sie gerade mit Fehler hängt
+    if (ttRecOn) { try { ttRecOn.abort(); } catch (e) {} ttRecOn = null; btn?.classList.remove('on'); return; }
+    const rec = new TTRec();
+    rec.lang = ttDictLang();
+    rec.interimResults = true;
+    const reset = () => { if (ttRecOn === rec) ttRecOn = null; btn?.classList.remove('on'); };
+    rec.onresult = e => ttSetText([...e.results].map(x => x[0].transcript).join(''));
+    rec.onend = reset;
+    rec.onerror = e => { reset(); if (e.error !== 'aborted' && e.error !== 'no-speech') showToast('Spracheingabe nicht verfügbar'); };
+    ttRecOn = rec; btn?.classList.add('on');
+    try { rec.start(); } catch (e) { reset(); }
+}
+// Eingabefeld wächst mit dem Text – nie scrollen
+function ttAutosize() {
+    const t = document.getElementById('ttInput');
+    if (!t) return;
+    t.style.height = 'auto';
+    t.style.height = Math.max(56, t.scrollHeight) + 'px';
+}
+document.getElementById('ttInput')?.addEventListener('input', ttAutosize);
+if (TTRec || ttNative()) { const m = document.getElementById('ttMic'); if (m) m.hidden = false; }
 renderTtHead();
 document.getElementById('ttInput')?.addEventListener('input', () => { clearTimeout(ttTimer); ttTimer = setTimeout(translateLive, 450); });
 
@@ -3164,10 +3194,16 @@ function renderJournal() {
         </section>`).join('');
     window.journalPlus?.afterRender(list);
 }
+// Ort ist Freitext; die Stationen stehen als Vorschläge bereit
+function fillJournalPlaces() {
+    const dl = document.getElementById('j-place-list');
+    if (dl) dl.innerHTML = [...new Set(places.map(p => clean(p.name)))].map(n => `<option value="${esc(n)}">`).join('');
+}
 function openJournalModal() {
     journalEditId = null;
     document.getElementById('modal-journal').querySelector('h3').textContent = 'Tagebuch-Eintrag';
-    document.getElementById('j-place').innerHTML = '<option value="">— kein Ort —</option>' + places.map(p => `<option>${esc(displayName(p.name, places.indexOf(p)))}</option>`).join('');
+    fillJournalPlaces();
+    document.getElementById('j-place').value = currentStationCity() || '';
     document.getElementById('j-date').value = todayISO();
     document.getElementById('j-text').value = '';
     window.journalPlus?.openModal(null);
@@ -3178,7 +3214,7 @@ function openJournalEdit(id) {
     if (!e) return;
     journalEditId = id;
     document.getElementById('modal-journal').querySelector('h3').textContent = 'Eintrag bearbeiten';
-    document.getElementById('j-place').innerHTML = '<option value="">— kein Ort —</option>' + places.map(p => `<option>${esc(displayName(p.name, places.indexOf(p)))}</option>`).join('');
+    fillJournalPlaces();
     document.getElementById('j-date').value = e.date || '';
     document.getElementById('j-text').value = e.text || '';
     document.getElementById('j-place').value = e.place || '';
@@ -3189,7 +3225,7 @@ function saveJournalEntry() {
     const text = document.getElementById('j-text').value.trim();
     if (!text) { showToast('⚠️ Bitte einen Text eingeben'); return; }
     const date = document.getElementById('j-date').value || todayISO();
-    const place = document.getElementById('j-place').value;
+    const place = document.getElementById('j-place').value.trim().slice(0, 80);
     const extra = window.journalPlus?.collect() || {}; // Fotos + Ort (features/journalplus.js)
     if (journalEditId) {
         const e = journal.find(x => x.id === journalEditId);
@@ -4295,7 +4331,7 @@ function switchView(id, title, fromPop) {
         window.showActsTop?.();
         if (!fromPop && cur?.id !== id) { applyDefaultActsFilter(); renderActs(); }
     }
-    document.getElementById('pageTitle').innerText = title || `Stationen (${places.length})`;
+    document.getElementById('pageTitle').innerText = id === 'view-home' ? (tripName || 'Start') : (title || `Stationen (${places.length})`);
     document.querySelectorAll('.view').forEach(v => { v.classList.remove('active', 'nav-forward', 'nav-back', 'nav-quick'); });
     const next = document.getElementById(id);
     // Vor = Ziel liegt weiter unten im Menü (Slide von rechts), zurück = von links
@@ -4350,7 +4386,7 @@ window.addEventListener('popstate', () => {
 });
 // Beim Neuladen (z. B. Pull-to-Refresh) auf der zuletzt geöffneten Seite
 // bleiben, statt immer wieder auf "Start" zu springen.
-const URL_VIEWS = { home: ['view-home', 'Start'], map: ['view-map', 'Reiseroute Karte'], places: ['view-places', ''],
+const URL_VIEWS = { home: ['view-home', 'Start'], map: ['view-map', 'Karte & Route'], places: ['view-places', ''],
     activities: ['view-activities', 'Aktivitäten'], dayplan: ['view-dayplan', 'Tagesplan'], currency: ['view-currency', 'Währungsrechner'],
     budget: ['view-budget', 'Reisekosten'], phrases: ['view-phrases', null], journal: ['view-journal', 'Tagebuch'],
     emergency: ['view-emergency', 'Notfall'] };
@@ -4434,6 +4470,7 @@ function jumpToActivities() {
     const raw = document.getElementById('bs-title').innerText;
     switchView('view-activities','Aktivitäten');
     currentFilter = clean(raw.split('. ').slice(1).join('. ') || raw);
+    actsFilterTouched = true;
     renderActs();
 }
 
@@ -4468,6 +4505,8 @@ function initMap() {
     currentBaseLayer = BASE_LAYERS.standard().addTo(map);
     layerGroup = L.layerGroup().addTo(map);
     map.on('click', () => bottomSheet.classList.remove('open'));
+    // Detail-Sheet nach unten wegwischen (nur dieses, das Routen-Sheet bleibt)
+    swipeSheet(bottomSheet, el => !el.closest('button, a, input'), dir => { if (dir === 'down') bottomSheet.classList.remove('open'); });
     drawMap();
     window.journalPlus?.initMapLayer(map);
     // Kartenknöpfe sitzen über dem Routen-Sheet: dessen Höhe als CSS-Variable nachführen
@@ -4583,15 +4622,49 @@ function renderMapRoute() {
             <i class="ph ph-caret-right mr-chev" aria-hidden="true"></i></button>`;
     }).join('');
     box.classList.toggle('is-closed', !mapRouteOpen);
-    box.innerHTML = `<button type="button" class="mr-head" onclick="toggleMapRoute()" aria-expanded="${mapRouteOpen}" aria-controls="mapRouteList">
+    box.innerHTML = `<div class="sheet-handle mr-grip" aria-hidden="true"></div>
+        <button type="button" class="mr-head" aria-expanded="${mapRouteOpen}" aria-controls="mapRouteList">
             <span class="mr-title">Route</span><span class="mr-sum">${sum}</span><i class="ph ph-caret-down mr-tog" aria-hidden="true"></i></button>
         <div class="mr-list" id="mapRouteList"${mapRouteOpen ? '' : ' hidden'}>${rows}</div>`;
+    if (!box.dataset.swipe) {
+        box.dataset.swipe = '1';
+        // Wischen am Kopf: runter schließt, hoch öffnet; Tippen schaltet um
+        swipeSheet(box, el => el.closest('.mr-head, .mr-grip'), dir => {
+            if (dir === 'tap') toggleMapRoute();
+            else if ((dir === 'down') === mapRouteOpen) toggleMapRoute();
+        });
+    }
+}
+// Wisch-Geste für ein Sheet: das Sheet folgt dem Finger (nur nach unten), danach Callback.
+// grab(el) entscheidet, ob ein Zeiger-Start auf diesem Element die Geste beginnt.
+function swipeSheet(sheet, grab, done, follow = true) {
+    let y0 = null, dy = 0, id = null;
+    sheet.addEventListener('pointerdown', e => {
+        if (!grab(e.target)) return;
+        y0 = e.clientY; dy = 0; id = e.pointerId;
+    });
+    sheet.addEventListener('pointermove', e => {
+        if (y0 == null || e.pointerId !== id) return;
+        dy = e.clientY - y0;
+        if (Math.abs(dy) > 6) { try { sheet.setPointerCapture(id); } catch (x) {} }
+        if (follow && dy > 0) { sheet.style.transition = 'none'; sheet.style.transform = `translateY(${dy}px)`; }
+        e.stopPropagation();
+    });
+    const end = e => {
+        if (y0 == null || e.pointerId !== id) return;
+        y0 = null;
+        sheet.style.transition = ''; sheet.style.transform = '';
+        if (Math.abs(dy) < 8) { if (e.type === 'pointerup') done('tap'); return; }
+        if (Math.abs(dy) >= 40) done(dy > 0 ? 'down' : 'up');
+    };
+    sheet.addEventListener('pointerup', end);
+    sheet.addEventListener('pointercancel', end);
 }
 
 let currentActLat = null, currentActLng = null, currentActTitle = '', currentActDesc = '';
 
 async function showOnMap(lat, lng, title, desc, actId) {
-    switchView('view-map','Reiseroute Karte');
+    switchView('view-map','Karte & Route');
     const shown = actTitle(actId != null ? acts.find(a => a.id === actId) : null) || title;
     try {
         if (tempMarker) map.removeLayer(tempMarker);
@@ -5368,12 +5441,11 @@ function renderActsNow() {
     const fBar = document.getElementById('activityFilters');
     if (!fBar) { console.warn('renderActs: #activityFilters nicht gefunden'); return; }
     const cities = [...new Set(places.map(p => clean(p.name)))];
-    if ((isCityFilter(currentFilter) && !cities.includes(currentFilter)) || currentFilter === '__favs__') currentFilter = 'Alle';
+    if ((isCityFilter(currentFilter) && !cities.includes(currentFilter)) || currentFilter === '__favs__' || currentFilter === 'Alle') currentFilter = defaultActsFilter();
 
     // Reihenfolge: Alle, Mein Standort, die Station, an der man laut Plan gerade ist, die übrigen Stationen.
     // (Kein Favoriten-Filter mehr – gemerkte Aktivitäten verwaltet der Tagesplan.)
     const fBarHtml = [
-        `<button class="chip ${currentFilter==='Alle'?'active':''}" aria-pressed="${currentFilter==='Alle'}" onclick="setFilter('Alle')">Alle</button>`,
         `<button class="chip chip-here ${currentFilter==='__here__'?'active':''}" aria-pressed="${currentFilter==='__here__'}" onclick="setFilter('__here__')">${ico('navigation-arrow')} Mein Standort</button>`
     ].join('');
     const nowCity = currentStationCity();
@@ -5512,7 +5584,6 @@ function renderActsNow() {
                             <button type="button" class="btn-taxi-act" onclick="taxiCard.openAct(${Number(a.id)})">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>
                             <button type="button" class="btn-web-act">${ico('globe-simple')}<span>Im Web suchen</span></button>
                             <button type="button" class="act-menu-edit">${ico('pencil-simple', '✏️')}<span>Bearbeiten</span></button>
-                            <button type="button" class="act-menu-del danger">${ico('trash', '✕')}<span>Löschen</span></button>
                         </div>
                     </details>
                 </div>
@@ -5548,7 +5619,6 @@ function renderActsNow() {
             const b = e.target.closest('.act-idea-fav');
             if (b) toggleIdeaFavorite(b.dataset.trip, Number(b.dataset.i));
         });
-        div.querySelector('.act-menu-del').addEventListener('click', () => delAct(a.id));
         div.querySelector('.act-menu-edit').addEventListener('click', () => openEditActivity(a.id));
         div.querySelector('.btn-web-act').addEventListener('click', () => window.open(googleSearchDe(`${a.title} ${a.topPlace} ${tripCountry}`), '_blank'));
         div.querySelector('.btn-plan-act').addEventListener('click', () => openActDayPicker(a.id));
@@ -6096,6 +6166,7 @@ function openActDayPicker(id) {
             </div>
             <div class="dialog-actions">
                 <button type="button" class="btn" id="actday-save">Einplanen</button>
+                <button type="button" class="btn btn-secondary actday-remove" id="actday-remove" hidden>${ico('calendar-x')} Aus dem Plan nehmen</button>
                 <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Abbrechen</button>
             </div>`;
         document.getElementById('app').appendChild(dlg);
@@ -6109,9 +6180,20 @@ function openActDayPicker(id) {
     const pick = a.day && days.includes(a.day) ? a.day : (days.includes(todayISO()) ? todayISO() : days[0]);
     dlg.querySelector('#actday-days').innerHTML = days.length
         ? days.map(d => `<button type="button" class="chip chip-sm${d === pick ? ' active' : ''}" role="radio" aria-checked="${d === pick}" data-day="${d}">${escHtml(fmtDayShort(d))}</button>`).join('')
-          + (a.day || a.favorite ? `<button type="button" class="chip chip-sm" role="radio" aria-checked="false" data-day="">Aus dem Plan nehmen</button>` : '')
         : '<p class="settings-hint">Für diese Station gibt es noch keine Reisetage – lege zuerst Startdatum und Nächte fest.</p>';
     dlg.querySelector('#actday-time').value = a.time || '';
+    const planned = !!(a.day || a.favorite);
+    dlg.querySelector('#actday-title').textContent = planned ? 'Eingeplant' : 'Einplanen';
+    dlg.querySelector('#actday-save').textContent = planned ? 'Speichern' : 'Einplanen';
+    const rm = dlg.querySelector('#actday-remove');
+    rm.hidden = !planned;
+    rm.onclick = () => {
+        a.favorite = false; a.time = '';
+        setActDay(a.id, '');
+        renderActs(); drawMap();
+        dlg.close();
+        showToast(`${actTitle(a)} aus dem Plan genommen`);
+    };
     dlg.querySelector('#actday-save').onclick = () => {
         const sel = dlg.querySelector('#actday-days [data-day].active, #actday-days [data-day][aria-checked="true"]');
         const day = sel ? sel.dataset.day : '';
@@ -6506,8 +6588,7 @@ let actSearch = '', actSearchTimer = null;
 function setActSearch(v) { actSearch = String(v || ''); clearTimeout(actSearchTimer); actSearchTimer = setTimeout(renderActs, 150); }
 function setFilter(c, remember = true) {
     currentFilter = c;
-    // „Mein Standort“ merkt sich die App: dann öffnen Aktivitäten künftig dort, sonst an der aktuellen Station.
-    if (remember) try { c === '__here__' ? localStorage.setItem('tp_acts_here', '1') : localStorage.removeItem('tp_acts_here'); } catch (e) {}
+    if (remember) actsFilterTouched = true;
     window.showActsTop?.(); renderActs();
 }
 // Filter: Ort (Station) oder Sammelansicht (Alle, Favoriten, Mein Standort)
@@ -6524,12 +6605,30 @@ function filterCity() {
 }
 // Beim Öffnen der Aktivitäten: zuletzt gewählter Standort-Filter, sonst die Station, an der man gerade ist
 // (unterwegs die nächste). Vor und nach der Reise bleibt die bisherige Auswahl.
+// Vorauswahl: Ist man an einer Station (Standort im Umkreis), diese Station; sonst „Mein Standort“.
+// Ohne bekannten Standort zählt der Reiseplan; der Standort wird still nachgeholt und korrigiert die Wahl.
+const STATION_RADIUS_KM = 20;
+let actsFilterTouched = false;
+function defaultActsFilter() {
+    if (userLocation) {
+        let best = null, bd = Infinity;
+        places.forEach(p => {
+            const d = Math.min(distanceKm(userLocation.lat, userLocation.lng, p.lat, p.lng),
+                p.hotelLat != null ? distanceKm(userLocation.lat, userLocation.lng, p.hotelLat, p.hotelLng) : Infinity);
+            if (d < bd) { bd = d; best = p; }
+        });
+        return best && bd <= STATION_RADIUS_KM ? clean(best.name) : '__here__';
+    }
+    return currentStationCity() || (places[0] ? clean(places[0].name) : '__here__');
+}
 function applyDefaultActsFilter() {
-    let here = false;
-    try { here = localStorage.getItem('tp_acts_here') === '1'; } catch (e) {}
-    if (here) { currentFilter = '__here__'; return; }
-    const c = currentStationCity();
-    if (c) currentFilter = c;
+    actsFilterTouched = false;
+    currentFilter = defaultActsFilter();
+    refreshLocationQuiet(10000).then(() => {
+        if (actsFilterTouched || !userLocation) return;
+        const f = defaultActsFilter();
+        if (f !== currentFilter) { currentFilter = f; renderActs(); }
+    });
 }
 // Station, an der man laut Reiseplan gerade ist (unterwegs: die nächste); vor/nach der Reise keine
 function currentStationCity() {
@@ -7301,22 +7400,8 @@ function setupActivityInfiniteScroll() {
     window.showActsTop = () => { setTopHidden(false); lastTop = list.scrollTop; };
     list.addEventListener('scroll', () => {
         captureActAnchor();
-        const st = list.scrollTop, dy = st - lastTop;
-        if (Date.now() >= quietUntil) {
-            const atEnd = st + list.clientHeight >= list.scrollHeight - 2;
-            if (st < 40) setTopHidden(false);
-            else if (dy > 8) setTopHidden(true);
-            else if (dy < -8 && !atEnd) setTopHidden(false);
-        }
-        if (Math.abs(dy) > 8 || st < 40) lastTop = st;
-        clearTimeout(scrollTimer);
-        scrollTimer = setTimeout(() => {
-            // Wirklich erst AM Ende der Liste laden (nicht schon vorzeitig kurz davor).
-            const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
-            if (atEnd && filterCity() && !activityLoadInProgress) {
-                loadMoreActs(filterCity(), false, currentTypeFilter);
-            }
-        }, 100);
+        // Kopfleiste bleibt fest; weitere Aktivitäten nur per Knopf „Weitere Aktivitäten laden“.
+        lastTop = list.scrollTop;
     }, { passive: true });
 }
 
@@ -7505,7 +7590,8 @@ function tripsOpenRender() {
         row.className = 'trips-row' + (isActive ? ' active' : '');
         const name = document.createElement('span');
         name.className = 'trips-name';
-        name.textContent = t.name + (isActive ? ' (aktiv)' : '');
+        name.textContent = t.name;
+        if (isActive) { const b = document.createElement('span'); b.className = 'trips-badge'; b.textContent = 'Aktiv'; name.append(' ', b); }
         row.appendChild(name);
         if (!isActive) {
             const go = document.createElement('button');
@@ -7529,7 +7615,7 @@ function tripsOpenRender() {
     form.append(input, add);
     box.appendChild(form);
     const close = document.createElement('button');
-    close.type = 'button'; close.className = 'link-btn'; close.textContent = 'Schließen';
+    close.type = 'button'; close.className = 'btn btn-secondary trips-close'; close.textContent = 'Schließen';
     close.addEventListener('click', tripsClose);
     box.appendChild(close);
     ov.replaceChildren(box);

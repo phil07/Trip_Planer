@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         registerPlugin(ApkInstallerPlugin.class);
         registerPlugin(AppPermissionsPlugin.class);
         registerPlugin(ShareIntentPlugin.class);
+        registerPlugin(SpeechInputPlugin.class);
         super.onCreate(savedInstanceState);
         // Bis die Web-Oberfläche steht, Hintergrund in der Designfarbe statt Weiß (kein heller Blitz im dunklen Modus).
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;

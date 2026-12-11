@@ -179,7 +179,6 @@
         <div class="filter-bar" id="activityFilters"></div>
         <div class="filter-bar type-filter-bar" id="typeFilters"></div>
         <div class="scroll-content" id="activitiesList"></div>
-        <button class="fab fab-add-act" onclick="openAddActivity()" aria-label="Aktivität hinzufügen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
     </div>
 
     <!-- DAY PLAN -->
@@ -238,10 +237,9 @@
                 <span class="tt-lang tt-lang-to" id="ttTo">Japanisch</span>
             </div>
             <div class="tt-in">
-                <textarea id="ttInput" rows="2" placeholder="Eingeben &amp; live übersetzen – z. B. „Wo ist der Bahnhof?“" aria-label="Text zum Übersetzen" inputmode="text"></textarea>
+                <textarea id="ttInput" rows="1" placeholder="Text eingeben oder sprechen" aria-label="Text zum Übersetzen" inputmode="text"></textarea>
                 <button type="button" class="tt-mic" id="ttMic" onclick="ttDictate()" aria-label="Sprechen" hidden><i class="ph ph-microphone" aria-hidden="true"></i></button>
             </div>
-            <div class="tt-hint" id="ttHint">Schreibe oder sprich, dann erscheint die Übersetzung.</div>
             <div class="translate-out" id="ttOut" hidden>
                 <div class="translate-chip"><span class="tt-dir" id="ttDir"></span></div>
                 <div class="phrase-jp" id="ttJa"></div>
@@ -254,7 +252,6 @@
             </div>
         </div>
         <div class="phrase-cats" id="phraseCats" role="tablist" aria-label="Kategorien"></div>
-        <div class="search-bar"><input type="search" id="phraseSearch" placeholder="Suchen… z. B. Danke, Bahnhof" aria-label="Phrasen durchsuchen"></div>
         <div id="phrasesList"></div>
         </div>
     </div>
@@ -393,7 +390,7 @@
         <div class="menu-list">
             <div class="menu-group-label">Reise</div>
             <button type="button" class="menu-item active" id="menu-home" onclick="switchView('view-home','Start')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-house" data-fb="🏠"></i></span> Start</button>
-            <button type="button" class="menu-item" id="menu-map" onclick="switchView('view-map','Reiseroute Karte')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-map-trifold" data-fb="📍"></i></span> Karte & Route</button>
+            <button type="button" class="menu-item" id="menu-map" onclick="switchView('view-map','Karte &amp; Route')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-map-trifold" data-fb="📍"></i></span> Karte & Route</button>
             <button type="button" class="menu-item" id="menu-places" onclick="switchView('view-places','')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-path" data-fb="📋"></i></span> Stationen</button>
             <button type="button" class="menu-item" id="menu-activities" onclick="switchView('view-activities','Aktivitäten')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-bowl-food" data-fb="🍣"></i></span> Aktivitäten & Essen</button>
             <button type="button" class="menu-item" id="menu-dayplan" onclick="switchView('view-dayplan','Tagesplan')"><span aria-hidden="true" class="menu-icon"><i class="ph ph-calendar-check" data-fb="🗓️"></i></span> Tagesplan</button>
@@ -600,7 +597,7 @@
         <h3 id="modal-journal-title">Tagebuch-Eintrag</h3>
         <div class="dialog-body">
             <div class="form-group"><label for="j-date">Datum</label><input type="date" lang="de" id="j-date"></div>
-            <div class="form-group"><label for="j-place">Ort (optional)</label><select id="j-place"></select></div>
+            <div class="form-group"><label for="j-place">Ort (optional)</label><input type="text" id="j-place" list="j-place-list" maxlength="80" autocomplete="off" placeholder="z. B. Bandai Bridge, Niigata"><datalist id="j-place-list"></datalist></div>
             <div class="form-group"><label for="j-text">Eintrag</label><textarea id="j-text" rows="4" placeholder="Was hast du erlebt?"></textarea></div>
         </div>
         <div class="dialog-actions">

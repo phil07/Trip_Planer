@@ -87,9 +87,18 @@ function buildPayload() {
     app: 'trip-planer',
     version: APP_VERSION,
     exportedAt: new Date().toISOString(),
+    // Zeitpunkt der letzten echten Änderung dieser Reise auf diesem Gerät – entscheidet beim Abgleich
+    changedAt: localChangedAt(activeTripId()) || new Date().toISOString(),
     data
   };
 }
+function localChangedAt(tripId) { return (getMeta().localChangedAt || {})[tripId] || ''; }
+function setLocalChangedAt(tripId, iso) {
+  const m = getMeta();
+  setMeta({ localChangedAt: Object.assign({}, m.localChangedAt, { [tripId]: iso }) });
+}
+// Zeitstempel eines Cloud-Stands: changedAt, bei älteren Dateien exportedAt
+const remoteChangedAt = remote => (remote && (remote.changedAt || remote.exportedAt)) || '';
 
 // Fingerabdruck der Daten: zeigt, ob sich etwas geändert hat
 function hashData(data) {
@@ -334,6 +343,7 @@ function rememberFile(tripId, fileId, modifiedTime, data) {
 
 async function pullRemote(tripId, fileId, remoteModified, remote) {
   if (!applyPayload(remote)) throw new Error('Ungültige Datei in Google Drive');
+  setLocalChangedAt(tripId, remoteChangedAt(remote) || new Date().toISOString());
   rememberFile(tripId, fileId, remoteModified, buildPayload().data);
   reloadIfPulled();
   return { action: 'pulled' };
@@ -388,8 +398,16 @@ async function syncNowInner({ interactive = false } = {}) {
   const remoteModified = await fileModified(fileId);
   const remoteChanged = (m.remoteSeen || {})[tripId] !== remoteModified;
 
+  const noPlaces = d => { try { return !(JSON.parse(d.tp_places || '[]') || []).length; } catch (e) { return true; } };
   if (!remoteChanged && !localChanged) return { action: 'unchanged' };
-  if (!remoteChanged) return pushLocal(tripId, fileId, local);
+  if (!remoteChanged) {
+    // Lokal leer: nie einen leeren Stand über einen gefüllten in der Cloud schreiben
+    if (noPlaces(local.data)) {
+      const r = await downloadFile(fileId);
+      if (r && r.data && !noPlaces(r.data)) return pullRemote(tripId, fileId, remoteModified, r);
+    }
+    return pushLocal(tripId, fileId, local);
+  }
 
   const remote = await downloadFile(fileId);
   if (!remote || !remote.data) return pushLocal(tripId, fileId, local); // leere/kaputte Datei ersetzen
@@ -401,19 +419,12 @@ async function syncNowInner({ interactive = false } = {}) {
     return { action: 'unchanged' };
   }
 
-  // Neues/leeres Gerät: hier gibt es noch keine Stationen, in Drive schon -> ohne Rückfrage übernehmen
-  const noPlaces = d => { try { return !(JSON.parse(d.tp_places || '[]') || []).length; } catch (e) { return true; } };
+  // Beide Seiten geändert: der neuere Stand gewinnt (Zeitstempel der letzten Änderung).
+  // Leeres Gerät (keine Stationen) übernimmt immer den Cloud-Stand.
   if (noPlaces(local.data) && !noPlaces(remote.data)) return pullRemote(tripId, fileId, remoteModified, remote);
-
-  if (interactive) {
-    const useDrive = confirm(
-      'Auf diesem Gerät und in Google Drive gibt es unterschiedliche Stände.\n\n' +
-      'OK: Stand aus Google Drive übernehmen\n' +
-      'Abbrechen: diesen Stand nach Google Drive hochladen'
-    );
-    return useDrive ? pullRemote(tripId, fileId, remoteModified, remote) : pushLocal(tripId, fileId, local);
-  }
-  throw new Error('Unterschiedliche Stände. Bitte „Jetzt synchronisieren“ antippen.');
+  // Ohne gemerkte Änderungszeit (z. B. Stand von vor diesem Update) gilt der Cloud-Stand als neuer
+  const lt = Date.parse(localChangedAt(tripId)) || 0, rt = Date.parse(remoteChangedAt(remote)) || 0;
+  return lt > rt ? pushLocal(tripId, fileId, local) : pullRemote(tripId, fileId, remoteModified, remote);
 }
 
 // Reisen übernehmen, die es nur in Drive gibt (z. B. auf einem neuen Gerät)
@@ -643,7 +654,7 @@ function startAuto() {
 window.TripPlannerSync = {
   init: startAuto,
   // Lokale Änderung: nach kurzer Ruhe automatisch hochladen
-  changed: () => { if (getMeta().enabled) { clearTimeout(changeTimer); changeTimer = setTimeout(() => autoSync('change'), 5000); } },
+  changed: () => { setLocalChangedAt(activeTripId(), new Date().toISOString()); if (getMeta().enabled) { clearTimeout(changeTimer); changeTimer = setTimeout(() => autoSync('change'), 5000); } },
   connect: async () => {
     interactiveDepth++;
     try {

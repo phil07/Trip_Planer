@@ -594,7 +594,7 @@ t('Währungsrechner: Schnellbeträge rechnen um, Kursverlauf zeigt 30 Tage', asy
     await page.locator('#fxChips .chip-sm').nth(1).click();
     assert.equal(await page.locator('#fxFromAmt').inputValue(), '5000');
     assert.notEqual(await page.locator('#fxToAmt').inputValue(), '');
-    assert.match(await page.locator('#fxHistoryMeta').innerText(), /Hoch .* Tief .* Veränderung/);
+    assert.equal(await page.locator('#fxHistoryMeta').innerText(), ''); // Hoch/Tief/Veränderung entfallen
     assert.deepEqual(errors, []);
 });
 
@@ -999,10 +999,12 @@ t('Übersetzung: Endlosschleife ("Tokyo-Tokyo-…") wird verworfen, nächste Stu
 t('ToDos: hinzufügen, bearbeiten, abhaken, entfernen und im Backup', async () => {
     await open();
     await page.evaluate(() => switchView('view-todos', 'ToDos'));
-    await page.fill('#todoAddInput', 'JR Pass bestellen');
-    await page.press('#todoAddInput', 'Enter');
-    await page.fill('#todoAddInput', 'Yen abheben');
-    await page.click('#todoAddForm button[type="submit"]');
+    assert.equal(await page.locator('#todoAddInput').count(), 0); // kein Eingabefeld mehr oben
+    for (const txt of ['JR Pass bestellen', 'Yen abheben']) {
+        await page.click('#todoNewBtn');
+        await page.fill('#todo-text', txt);
+        await page.click('#todoSaveBtn');
+    }
     assert.equal(await page.locator('#todoContent .todo-item').count(), 2);
     assert.equal(await page.textContent('#menu-todos-count'), '2');
     // Bearbeiten: Text, Fälligkeit und Notiz
@@ -1016,7 +1018,7 @@ t('ToDos: hinzufügen, bearbeiten, abhaken, entfernen und im Backup', async () =
     // Abhaken: wandert nach „Erledigt“
     await page.click('input[aria-label="JR Pass online bestellen abhaken"]');
     assert.equal(await page.locator('#todoContent .todo-item').count(), 1);
-    assert.match(await page.textContent('#todoDoneToggle'), /Erledigt \(1\)/);
+    assert.match(await page.textContent('#todoDoneToggle'), /Erledigt · 1/);
     assert.equal(await page.textContent('#menu-todos-count'), '1');
     // Entfernen mit Rückgängig
     await page.click('[data-todo-del]');
@@ -1175,10 +1177,10 @@ t('Einstellungen → Benachrichtigungen: Arten einzeln schaltbar, nirgends sonst
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tp_reminders')).todoOn), false);
     // Vorabend aus: Uhrzeit gesperrt
     await box.locator('#rem-eve-on').uncheck();
-    assert.equal(await box.locator('#rem-eve').isDisabled(), true);
+    assert.equal(await box.locator('#rem-eve').isVisible(), false);
     assert.equal(await page.evaluate(() => window.reminders.buildEvents().some(e => e.kind === 'eve')), false);
     // Check-out-Zeit pro Station
-    await box.locator('.rem-checkouts summary').click();
+    await box.locator('[data-expand="set-p-checkout"]').click();
     await box.locator('.rem-place input').first().fill('10:30');
     await box.locator('.rem-place input').first().dispatchEvent('change');
     assert.equal(await page.evaluate(() => places[0].checkout), '10:30');
@@ -1474,26 +1476,23 @@ t('Tagesplan-Route: Unterkunft ohne Koordinaten wird nachverortet; heute vor Ort
     assert.deepEqual(errors, []);
 });
 
-t('Aktivitäten: öffnen an der aktuellen Station; „Mein Standort“ zeigt Nahes und bleibt gemerkt', async () => {
+t('Aktivitäten: Standort an einer Station wählt diese, sonst „Mein Standort“', async () => {
     await open({ ...FIXTURE(), tp_start: day(-5) }); // Tokio 4 Nächte vorbei → jetzt in Kyoto
-    await page.evaluate(() => { window.geoOk = null; Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: ok => setTimeout(() => ok({ coords: { latitude: 35.66, longitude: 139.70 } }), 20) } }); });
-    await go('view-activities', 'Aktivitäten');
+    const setGeo = (lat, lng) => page.evaluate(([la, ln]) => { userLocation = null; Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: ok => setTimeout(() => ok({ coords: { latitude: la, longitude: ln } }), 20) } }); }, [lat, lng]);
     const active = () => page.locator('#activityFilters .chip.active').innerText();
-    assert.match(await active(), /Kyoto/);
+    await setGeo(35.66, 139.70); // in Tokio
+    await go('view-activities', 'Aktivitäten');
     const chips = (await page.locator('#activityFilters .chip').allInnerTexts()).map(x => x.replace(/\s+\d+$/, '').trim());
-    assert.deepEqual(chips, ['Alle', 'Mein Standort', 'Kyoto', 'Tokio', 'Osaka']);
-    await page.locator('#activityFilters .chip-here').click();
-    await page.waitForFunction(() => document.querySelectorAll('#activitiesList [data-act-id]').length > 0);
-    const ids = await page.evaluate(() => [...document.querySelectorAll('#activitiesList [data-act-id]')].map(e => e.dataset.actId));
-    assert.deepEqual(ids, ['12', '11']); // nur Tokio-Nahes, nächstes zuerst
+    assert.deepEqual(chips, ['Mein Standort', 'Kyoto', 'Tokio', 'Osaka']);
+    await page.waitForFunction(() => /Tokio/.test(document.querySelector('#activityFilters .chip.active')?.innerText || ''));
+    // Standort fernab jeder Station → „Mein Standort“
     await go('view-home', 'Start');
+    await setGeo(43.06, 141.35); // Sapporo
     await go('view-activities', 'Aktivitäten');
-    assert.match(await active(), /Mein Standort/);
-    // Andere Auswahl löscht das Merken: nächstes Öffnen wieder an der aktuellen Station
-    await page.locator('#activityFilters .chip', { hasText: 'Alle' }).first().click();
-    await go('view-home', 'Start');
-    await go('view-activities', 'Aktivitäten');
-    assert.match(await active(), /Kyoto/);
+    await page.waitForFunction(() => /Mein Standort/.test(document.querySelector('#activityFilters .chip.active')?.innerText || ''));
+    // Eigene Auswahl bleibt, solange man in der Ansicht ist
+    await page.locator('#activityFilters .chip', { hasText: 'Osaka' }).first().click();
+    assert.match(await active(), /Osaka/);
     assert.deepEqual(errors, []);
 });
 
@@ -2254,7 +2253,7 @@ t('Aktivitäten: doppelte Einträge werden zusammengeführt (Favorit und Tagespl
     assert.deepEqual(errors, []);
 });
 
-t('Aktivitäten: Kopfbereich klappt beim Herunterscrollen ein und beim Hochscrollen wieder aus', async () => {
+t('Aktivitäten: Kopfbereich bleibt beim Scrollen stehen, kein automatisches Nachladen', async () => {
     const seed = FIXTURE();
     seed.tp_acts = JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ id: 800 + i, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit',
         title: `Platz ${i}`, desc: 'Text.', lat: 35.68 + i * 0.002, lng: 139.76, imgTried: Date.now() })));
@@ -2263,16 +2262,9 @@ t('Aktivitäten: Kopfbereich klappt beim Herunterscrollen ein und beim Hochscrol
     await page.evaluate(() => setFilter('Tokio'));
     const hidden = () => page.evaluate(() => document.getElementById('view-activities').classList.contains('acts-top-hidden'));
     const scrollTo = y => page.evaluate(v => { document.getElementById('activitiesList').scrollTop = v; }, y);
+    await scrollTo(200); await page.waitForTimeout(300); await scrollTo(600); await page.waitForTimeout(300);
     assert.equal(await hidden(), false);
-    await scrollTo(200); await page.waitForTimeout(450); await scrollTo(600); await page.waitForTimeout(450);
-    assert.equal(await hidden(), true);
-    assert.equal(await page.locator('#typeFilters').evaluate(e => e.getBoundingClientRect().height), 0);
-    await scrollTo(450); await page.waitForTimeout(450);
-    assert.equal(await hidden(), false);
-    await scrollTo(900); await page.waitForTimeout(450);
-    assert.equal(await hidden(), true);
-    await page.evaluate(() => setFilter('Tokio'));
-    assert.equal(await hidden(), false, 'Filterwechsel zeigt den Kopf wieder');
+    assert.ok(await page.locator('#typeFilters').evaluate(e => e.getBoundingClientRect().height) > 0);
     assert.deepEqual(errors, []);
 });
 
@@ -2542,13 +2534,13 @@ t('Aktivitätskarte: Route, Einplanen und „⋯“ – Einplanen setzt Tag und 
     seed.tp_acts = JSON.stringify([...JSON.parse(seed.tp_acts), { id: 14, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Meiji-Schrein', desc: 'Schrein', lat: 35.676, lng: 139.699 }]);
     await open(seed);
     await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => setFilter(clean(acts.find(x => x.id === 13).topPlace)));
     const card = page.locator('#activitiesList [data-act-id="13"]');
-    // sichtbar nur drei Bedienelemente (kein Herz mehr), Löschen/Bearbeiten liegen im Menü
+    // sichtbar nur drei Bedienelemente (kein Herz mehr), kein Löschen mehr im Menü
     const visible = await card.locator('.act-btns > button, .act-btns > details > summary').evaluateAll(els => els.filter(e => e.offsetParent).length);
     assert.equal(visible, 3);
-    assert.equal(await card.locator('.act-menu-del').isVisible(), false);
     await card.locator('.act-more > summary').click();
-    assert.equal(await card.locator('.act-menu-del').isVisible(), true);
+    assert.equal(await card.locator('.act-menu-del').count(), 0);
     await page.mouse.click(5, 300); // außerhalb schließt das Menü
     assert.equal(await card.locator('.act-more').evaluate(d => d.open), false);
     // Einplanen: Kyoto-Tag wählen, Uhrzeit setzen
@@ -2565,8 +2557,7 @@ t('Aktivitätskarte: Route, Einplanen und „⋯“ – Einplanen setzt Tag und 
     // Aus dem Plan nehmen: weder Tag noch Merken bleibt
     await page.locator('#activitiesList [data-act-id="13"] .btn-plan-act').click();
     await page.locator('#modal-actday[open]').waitFor();
-    await page.locator('#actday-days [data-day=""]').click();
-    await page.click('#actday-save');
+    await page.click('#actday-remove');
     assert.deepEqual(await page.evaluate(() => { const x = acts.find(x => x.id === 13); return [x.favorite, x.day || '']; }), [false, '']);
     assert.deepEqual(errors, []);
 });
