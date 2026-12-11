@@ -1413,6 +1413,36 @@ t('Tagesplan: „Route planen“ sortiert selbst nah zuerst, außer die Reihenfo
     assert.deepEqual(errors, []);
 });
 
+t('Tagesplan-Route: Unterkunft ohne Koordinaten wird nachverortet; heute vor Ort startet die Route am eigenen Standort', async () => {
+    const seed = FIXTURE();
+    const pl = JSON.parse(seed.tp_places); pl[0].hotelLat = null; pl[0].hotelLng = null; seed.tp_places = JSON.stringify(pl);
+    const P = (id, text, lng, o) => ({ id, day: day(3), city: 'Tokio', text, lat: 35.6955, lng, dayOrder: o, done: false });
+    seed.tp_plan = JSON.stringify([P(951, 'West 1', 139.66, 0), P(952, 'West 2', 139.70, 1), P(953, 'Ost', 139.78, 2)]);
+    await open(seed);
+    await page.route(/nominatim\.openstreetmap\.org\/search/, r => {
+        const q = new URL(r.request().url()).searchParams.get('q');
+        r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(/Gracery/.test(q) ? [{ lat: '35.6955', lon: '139.80' }] : []) });
+    });
+    await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+    await go('view-dayplan', 'Tagesplan');
+    await page.waitForFunction(() => places[0].hotelLat === 35.6955, null, { timeout: 10000 });
+    const card = () => page.locator('.dayplan-card', { hasText: 'West 1' }).first();
+    await card().locator('button.btn-accent').click();
+    let url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    // Ab dem Hotel im Osten: erst Ost, dann West 2, zuletzt West 1 (nicht ab der Stationsmitte im Westen)
+    assert.match(url, /origin=35\.6955,139\.8&/);
+    assert.match(url, /waypoints=35\.6955,139\.78\|35\.6955,139\.7$/);
+    assert.match(url, /destination=35\.6955,139\.66&/);
+    // Heute und in der Stadt: Start am eigenen Standort (Maps nimmt „Mein Standort“, kein origin)
+    await page.evaluate(d => { window.todayISO = () => d; userLocation = { lat: 35.6955, lng: 139.65 }; }, await page.evaluate(() => planPoints[0].day));
+    await card().locator('button.btn-accent').click();
+    url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    assert.doesNotMatch(url, /origin=/);
+    assert.match(url, /waypoints=35\.6955,139\.66\|35\.6955,139\.7$/);
+    assert.match(url, /destination=35\.6955,139\.78&/);
+    assert.deepEqual(errors, []);
+});
+
 t('Design-Umschalter: Leiste mit Symbol und Wort, Auswahl markiert', async () => {
     await open();
     await go('view-settings', 'Einstellungen');

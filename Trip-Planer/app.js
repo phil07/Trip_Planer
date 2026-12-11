@@ -4238,7 +4238,8 @@ function switchView(id, title, fromPop) {
     window.closePackSheet?.();
     if (!fromPop) syncHistory(id);
     if (id === 'view-map' && map) setTimeout(() => map.invalidateSize(), 60);
-    if (id === 'view-map' || id === 'view-activities') requestUserLocation();
+    if (id === 'view-map' || id === 'view-activities' || id === 'view-dayplan') requestUserLocation();
+    if (id === 'view-dayplan') healHotelGeo();
     if (id === 'view-budget') renderBudget();
     if (id === 'view-dayplan') requestAnimationFrame(scrollDayPlanToToday);
     if (id === 'view-phrases') renderPhrases();
@@ -5790,7 +5791,7 @@ function renderDayPlan() {
             addCard(fmtDayLong(day), entries, 'Stationswechsel', () => planLegRoute(leg, dayEntries(day).map(e => e.ref)), day, clean(places[leg + 1].name), label);
             return;
         }
-        addCard(fmtDayLong(day), entries, cs, () => planDayRoute(city, dayEntries(day).map(e => e.ref), true), day, city);
+        addCard(fmtDayLong(day), entries, cs, () => planDayRoute(city, dayEntries(day).map(e => e.ref), true, day), day, city);
     });
     // Vergangene Tage einklappen – unterwegs zählt heute und was noch kommt
     const today = todayISO();
@@ -6048,12 +6049,33 @@ function setDayOrderManual(day, on) {
 }
 // Start/Ziel eines Tages: Wechseltag von alter zu neuer Unterkunft, sonst offener Weg ab der Unterkunft
 // (erst das Nahe, dann weiter weg – ohne den Rückweg einzurechnen, der zieht sonst weite Punkte nach vorn)
+// Ist man heute schon in der Stadt, zählt der eigene Standort als Start (dann startet auch
+// Google Maps dort). Sonst die Unterkunft – ohne deren Koordinaten wäre die Stationsmitte
+// (oft das Rathaus) ein falscher Start, der die Reihenfolge verdreht.
+function hereFor(day, place) {
+    if (day !== todayISO() || !userLocation || !place || place.lat == null) return null;
+    return distanceKm(userLocation.lat, userLocation.lng, place.lat, place.lng) <= 30 ? { lat: userLocation.lat, lng: userLocation.lng, here: true } : null;
+}
 function dayRouteEnds(day, open) {
     const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
     const cityOf = e => e.kind === 'act' ? e.ref.topPlace : e.ref.city;
     const base = leg >= 0 ? places[leg] : places.find(p => clean(p.name) === cityOf(open[0]));
     const stay = p => p && (p.hotelLat != null ? { lat: p.hotelLat, lng: p.hotelLng } : p.lat != null ? { lat: p.lat, lng: p.lng } : null);
-    return { leg, start: stay(base), end: leg >= 0 ? stay(places[leg + 1]) : null };
+    return { leg, start: (leg < 0 && hereFor(day, base)) || stay(base), end: leg >= 0 ? stay(places[leg + 1]) : null };
+}
+// Unterkünfte ohne Koordinaten (Suche damals fehlgeschlagen, offline …) still nachträglich verorten
+const hotelGeoTried = new Set();
+async function healHotelGeo() {
+    for (const p of places) {
+        if (!p.hotel || p.hotelLat != null || hotelGeoTried.has(p.id + '|' + p.hotel) || navigator.onLine === false) continue;
+        hotelGeoTried.add(p.id + '|' + p.hotel);
+        const name = p.hotel, geo = await lookupHotelGeo(name, clean(p.name));
+        const cur = places.find(x => x.id === p.id);
+        if (!geo || !cur || cur.hotel !== name || cur.hotelLat != null) continue;
+        if (cur.lat != null && distanceKm(cur.lat, cur.lng, geo.lat, geo.lng) > 40) continue; // Treffer in einer anderen Stadt
+        cur.hotelLat = geo.lat; cur.hotelLng = geo.lng;
+        saveData();
+    }
 }
 // Offene Punkte mit Standort in die kürzeste Reihenfolge bringen (ohne Ortssuche, synchron).
 // Liefert null, wenn nichts zu tun ist, sonst Infos für Meldung und Rückgängig.
@@ -6139,12 +6161,13 @@ function planLegRoute(i, items) {
     if (stops.length) url += `&waypoints=${stops.slice(0, MAPS_MAX_WAYPOINTS).map(enc).join('%7C')}`;
     openMapsLink(url);
 }
-function planDayRoute(city, items, keepOrder) {
+function planDayRoute(city, items, keepOrder, day) {
     const root = places.find(p => clean(p.name) === city);
     let stops = (items || acts.filter(a => a.topPlace === city && a.favorite)).map(x => routeStop(x, city)).filter(Boolean);
     if (!stops.length) { showToast(`Keine Einträge für ${city || 'diesen Tag'}`); return; }
 
-    let origin = root ? stayStop(root) : null;
+    const here = day ? hereFor(day, root) : null;
+    let origin = here ? { ...here, key: '' } : root ? stayStop(root) : null;
     if (!origin) { origin = stops[0]; stops = stops.slice(1); }
     if (!stops.length) { showToast('Nur ein Eintrag – nutze dafür die Navigation.'); return; }
 
@@ -6158,7 +6181,8 @@ function planDayRoute(city, items, keepOrder) {
     const waypoints = stops.slice(0, -1);
     if (waypoints.length > MAPS_MAX_WAYPOINTS) showToast(`Google Maps zeigt höchstens ${MAPS_MAX_WAYPOINTS} Zwischenstopps – die ersten ${MAPS_MAX_WAYPOINTS} sind dabei.`, 4500);
     const enc = x => encodeURIComponent(x.key);
-    let url = `https://www.google.com/maps/dir/?api=1&origin=${enc(origin)}&destination=${enc(destination)}&travelmode=${waypoints.length ? 'walking' : 'transit'}`;
+    // Start am eigenen Standort: origin weglassen, dann nimmt Google Maps „Mein Standort“
+    let url = `https://www.google.com/maps/dir/?api=1${origin.here ? '' : `&origin=${enc(origin)}`}&destination=${enc(destination)}&travelmode=${waypoints.length ? 'walking' : 'transit'}`;
     if (waypoints.length) url += `&waypoints=${waypoints.slice(0, MAPS_MAX_WAYPOINTS).map(enc).join('%7C')}`;
     openMapsLink(url);
 }

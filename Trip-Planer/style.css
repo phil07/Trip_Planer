@@ -1890,3 +1890,14 @@ body .settings-card .theme-btn.active, body .settings-card .theme-btn[data-theme
     background: var(--primary-fill); color: var(--on-primary); box-shadow: none !important;
 }
 body .settings-card .theme-btn:not(.active):active { background: var(--bg-secondary-press); }
+
+/* Ohne feste Menüleiste unten: Meldungen sitzen tief am Rand. Ein Plus-Knopf rückt währenddessen nach oben. */
+#toast, .sys-toast, .update-progress { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+.app-container .view .fab, .app-container .view .fab-add-act, .fab, .fab-add-act { transition: transform .5s var(--ease-out), translate .25s var(--ease-out); }
+body:has(#toast.show) .fab, body:has(#toast.show) .fab-add-act,
+body:has(.sys-toast) .fab, body:has(.sys-toast) .fab-add-act,
+body:has(.update-progress:not([hidden])) .fab { translate: 0 -64px; }
+
+/* Seitenmenü: farbige Emojis wie früher – auf einen Blick unterscheidbar */
+.menu-icon i[data-fb]::before { content: attr(data-fb); font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-style: normal; }
+body .menu-icon i[data-fb] { font-size: 20px; line-height: 1; }
