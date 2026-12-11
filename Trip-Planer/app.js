@@ -5967,14 +5967,15 @@ function nearestNeighborOrder(start, points) {
 }
 
 // ─── Reihenfolge optimieren ────────────────────────────────────────────────
-// Kürzester Weg (Luftlinie) von start über alle Punkte zu end. Bis 8 Punkte werden alle
-// Reihenfolgen geprüft (exakt), darüber Nächster-Nachbar plus 2-opt (nahe am Optimum).
+// Kürzester Weg (Luftlinie) von start über alle Punkte zu end. Ohne end (null) ist es ein
+// offener Weg: kein Rückweg zur Unterkunft, man läuft von nah nach fern weiter. Bis 8 Punkte
+// werden alle Reihenfolgen geprüft (exakt), darüber Nächster-Nachbar plus 2-opt (nahe am Optimum).
 // Liefert die neue Reihenfolge als Indizes in pts.
 function shortestOrder(start, end, pts) {
     const n = pts.length;
     if (n < 2) return pts.map((_, i) => i);
     const d = (a, b) => distanceKm(a.lat, a.lng, b.lat, b.lng);
-    const cost = ord => { let c = d(start, pts[ord[0]]); for (let k = 1; k < n; k++) c += d(pts[ord[k - 1]], pts[ord[k]]); return c + d(pts[ord[n - 1]], end); };
+    const cost = ord => { let c = d(start, pts[ord[0]]); for (let k = 1; k < n; k++) c += d(pts[ord[k - 1]], pts[ord[k]]); return c + (end ? d(pts[ord[n - 1]], end) : 0); };
     if (n <= 8) {
         let best = null, bestC = Infinity;
         const perm = (arr, used) => {
@@ -6032,13 +6033,14 @@ async function optimizeDay(day) {
     const entries = dayEntries(day);
     const open = entries.filter(e => !e.done);
     if (open.length < 2) return;
-    // Start/Ziel: Wechseltag von alter zu neuer Unterkunft, sonst Rundweg ab der Unterkunft
+    // Start/Ziel: Wechseltag von alter zu neuer Unterkunft, sonst offener Weg ab der Unterkunft
+    // (erst das Nahe, dann weiter weg – ohne den Rückweg einzurechnen, der zieht sonst weite Punkte nach vorn)
     const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
     const cityOf = e => e.kind === 'act' ? e.ref.topPlace : e.ref.city;
     const base = leg >= 0 ? places[leg] : places.find(p => clean(p.name) === cityOf(open[0]));
     const stay = p => p && (p.hotelLat != null ? { lat: p.hotelLat, lng: p.hotelLng } : p.lat != null ? { lat: p.lat, lng: p.lng } : null);
-    const start = stay(base), end = leg >= 0 ? stay(places[leg + 1]) : start;
-    if (!start || !end) { showToast('Für diese Station fehlt der Standort – Optimieren nicht möglich'); return; }
+    const start = stay(base), end = leg >= 0 ? stay(places[leg + 1]) : null;
+    if (!start || (leg >= 0 && !end)) { showToast('Für diese Station fehlt der Standort – Optimieren nicht möglich'); return; }
     const missing = open.filter(e => e.kind === 'pt' && e.ref.lat == null && !geoTriedPts.has(e.ref.id));
     if (missing.length) {
         showToast(`Suche ${missing.length === 1 ? 'Standort' : 'Standorte'} der Punkte …`, 2500 + missing.length * 1200);
@@ -6051,7 +6053,7 @@ async function optimizeDay(day) {
     if (slots.length < 2) { showToast('Zu wenige Punkte mit Standort zum Optimieren'); renderDayPlan(); return; }
     const pts = slots.map(i => ({ lat: Number(open[i].ref.lat), lng: Number(open[i].ref.lng) }));
     const ord = shortestOrder(start, end, pts);
-    const pathKm = seq => { let c = distanceKm(start.lat, start.lng, seq[0].lat, seq[0].lng); for (let k = 1; k < seq.length; k++) c += distanceKm(seq[k - 1].lat, seq[k - 1].lng, seq[k].lat, seq[k].lng); return c + distanceKm(seq[seq.length - 1].lat, seq[seq.length - 1].lng, end.lat, end.lng); };
+    const pathKm = seq => { let c = distanceKm(start.lat, start.lng, seq[0].lat, seq[0].lng); for (let k = 1; k < seq.length; k++) c += distanceKm(seq[k - 1].lat, seq[k - 1].lng, seq[k].lat, seq[k].lng); return c + (end ? distanceKm(seq[seq.length - 1].lat, seq[seq.length - 1].lng, end.lat, end.lng) : 0); };
     const before = pathKm(pts), after = pathKm(ord.map(i => pts[i]));
     const unplaced = open.length - slots.length;
     if (ord.every((v, k) => v === k)) {
@@ -6071,8 +6073,9 @@ async function optimizeDay(day) {
 
 // Route in Google Maps ab der Unterkunft durch alle Einträge. Einträge mit Koordinaten exakt,
 // alle anderen (eigene Einträge, Aktivitäten ohne Standort) über "Name, Ort" – Google Maps sucht sie.
-// Maps-Links nehmen auf dem Handy höchstens 3 Zwischenstopps; mehr werden abgeschnitten.
-const MAPS_MAX_WAYPOINTS = 3;
+// Google Maps (App) nimmt bis zu 9 Zwischenstopps; mehr werden abgeschnitten. ÖPNV kann Maps
+// nicht mit Zwischenstopps – Tagesrouten in der Stadt laufen daher zu Fuß.
+const MAPS_MAX_WAYPOINTS = 9;
 function routeStop(x, city) {
     if (x && Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng)) && x.lat !== null && x.lng !== null)
         return { lat: Number(x.lat), lng: Number(x.lng), key: `${Number(x.lat)},${Number(x.lng)}` };
@@ -6121,7 +6124,7 @@ function planDayRoute(city, items, keepOrder) {
     const waypoints = stops.slice(0, -1);
     if (waypoints.length > MAPS_MAX_WAYPOINTS) showToast(`Google Maps zeigt höchstens ${MAPS_MAX_WAYPOINTS} Zwischenstopps – die ersten ${MAPS_MAX_WAYPOINTS} sind dabei.`, 4500);
     const enc = x => encodeURIComponent(x.key);
-    let url = `https://www.google.com/maps/dir/?api=1&origin=${enc(origin)}&destination=${enc(destination)}&travelmode=transit`;
+    let url = `https://www.google.com/maps/dir/?api=1&origin=${enc(origin)}&destination=${enc(destination)}&travelmode=${waypoints.length ? 'walking' : 'transit'}`;
     if (waypoints.length) url += `&waypoints=${waypoints.slice(0, MAPS_MAX_WAYPOINTS).map(enc).join('%7C')}`;
     openMapsLink(url);
 }

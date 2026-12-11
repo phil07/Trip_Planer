@@ -1368,6 +1368,28 @@ t('Tagesplan: Reihenfolge optimieren (Wechseltag, eigene Punkte werden verortet,
     assert.deepEqual(errors, []);
 });
 
+t('Tagesplan: normaler Tag optimiert als offener Weg (nah zuerst), Route mit allen Stopps zu Fuß', async () => {
+    const seed = FIXTURE(); // Hotel Tokio 35.6955,139.7006
+    const P = (id, text, lat, lng, o) => ({ id, day: day(3), city: 'Tokio', text, lat, lng, dayOrder: o, done: false });
+    // Weit weg zuerst eingetragen, nah zuletzt
+    seed.tp_plan = JSON.stringify([
+        P(801, 'Fern 3', 35.6955, 139.80, 0), P(802, 'Fern 2', 35.6955, 139.78, 1), P(803, 'Mitte', 35.6955, 139.76, 2),
+        P(804, 'Nah 2', 35.6955, 139.74, 3), P(805, 'Nah 1', 35.6955, 139.72, 4)]);
+    await open(seed);
+    await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+    await go('view-dayplan', 'Tagesplan');
+    const card = () => page.locator('.dayplan-card', { hasText: 'Fern 3' }).first();
+    await card().locator('.dayplan-optimize').click();
+    await page.waitForFunction(() => /optimiert/.test(document.getElementById('toast')?.textContent || ''));
+    assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Nah 1', 'Nah 2', 'Mitte', 'Fern 2', 'Fern 3']);
+    await card().locator('button.btn-accent').click();
+    const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.74\|35\.6955,139\.76\|35\.6955,139\.78$/);
+    assert.match(url, /destination=35\.6955,139\.8&/);
+    assert.match(url, /travelmode=walking/);
+    assert.deepEqual(errors, []);
+});
+
 t('Mietwagen-Bestätigung: Prüfdialog mit Mietwagen-Feldern, Notiz zur Rückgabe, Anzeige ohne „Sitz“', async () => {
     await open();
     await go('view-places', 'Stationen');
