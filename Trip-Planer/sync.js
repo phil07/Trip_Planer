@@ -189,6 +189,9 @@ async function silentToken() {
 }
 // interactive: vom Nutzer angestoßen (darf Kontoauswahl/Popup zeigen)
 let interactiveDepth = 0;
+// Fingerabdruck-Sperre (features/vault.js): nur bei Nutzer-Aktionen nach dem Finger fragen
+window.tripVaultPromptGate = () => interactiveDepth > 0;
+let lockedHintShown = false;
 async function obtainToken() {
   if (window.Capacitor?.isNativePlatform?.()) {
     try { return await silentToken(); } catch (e) { if (!interactiveDepth) throw e; }
@@ -602,7 +605,7 @@ async function syncDocsNow() {
       failed++;
       if (b) next[id] = b;
       console.warn('Dokument-Sync', id, e);
-      if (e.code === 'need-password') throw e;
+      if (e.code === 'need-password' || e.code === 'locked') throw e;
     }
   }
   Object.keys(base).forEach(id => { if (!seen.has(id) && !(id in next)) next[id] = base[id]; });
@@ -649,6 +652,15 @@ async function autoSync(reason) {
     await syncDocs();
   } catch (e) {
     console.warn('Auto-Sync (' + reason + '):', e && e.message);
+    // Gesperrt: einmal pro Sitzung dezent anbieten, statt ungefragt den Finger zu verlangen
+    if (e && e.code === 'locked' && !lockedHintShown && typeof window.showUndoToast === 'function') {
+      lockedHintShown = true;
+      window.showUndoToast('Cloud-Sync wartet – Verschlüsselung ist gesperrt', () => {
+        window.TripPlannerSync.syncNow({ interactive: true })
+          .then(() => window.TripPlannerSync.syncDocs()).then(() => window.updateSyncUI?.())
+          .catch(err => notify('Sync fehlgeschlagen: ' + err.message, 'err'));
+      }, 7000, 'Entsperren');
+    }
   } finally {
     autoBusy = false;
     try { window.updateSyncUI?.(); } catch (e) {}

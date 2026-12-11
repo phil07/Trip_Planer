@@ -167,7 +167,13 @@
     }
     async function need() {
         let k = await getKey();
-        if (!k && await bioEnabled()) k = await unlockBio();
+        // Gesperrt: nur bei vom Nutzer angestoßenen Aktionen nach dem Finger fragen – der
+        // automatische Abgleich (Start, Intervall) wartet stattdessen (sync.js setzt das Tor).
+        if (!k && await bioEnabled()) {
+            const gate = window.tripVaultPromptGate;
+            if (typeof gate !== 'function' || gate()) k = await unlockBio();
+            else { const e = new Error('Verschlüsselung gesperrt – zum Abgleichen mit dem Fingerabdruck entsperren.'); e.code = 'locked'; throw e; }
+        }
         if (!k) { const e = new Error('Sync-Passwort fehlt auf diesem Gerät.'); e.code = 'need-password'; throw e; }
         return k;
     }
@@ -315,5 +321,5 @@
 
     window.tripVault = { supported, hasKey, create, unlock, forget, encryptJson, decryptJson, encryptBytes, decryptBytes,
         packDoc, unpackDoc, buildBackup, openBackup, isBackup, askPassword,
-        bioAvailable, bioEnabled, enableBiometric, disableBiometric, lock };
+        bioAvailable, bioEnabled, enableBiometric, disableBiometric, lock, isUnlocked: () => !!memKey };
 })();

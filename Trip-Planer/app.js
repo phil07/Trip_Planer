@@ -6074,6 +6074,77 @@ function scrollDayPlanToToday() {
 // Gewählter Tag in der Tagesleiste (null = heute bzw. erster Reisetag)
 let dayPlanSel = null;
 let dpKeepScroll = false;
+const dpContent = list => [...list.children].filter(el => !el.matches('.dp-sub, .dp-days, .cal-dayplan-bar, .dp-ghost'));
+const dpMotion = () => !!document.body.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// Tageswechsel sichtbar machen: Kreis wandert zum neuen Tag, Inhalt gleitet in Richtung des
+// Tages (später von rechts, früher von links). startDx: aktueller Versatz beim Wischen.
+function goDayPlanDay(day, startDx = 0) {
+    const list = document.getElementById('dayPlanList');
+    const strip = list?.querySelector('.dp-days');
+    if (!list || !strip || !day || day === dayPlanSel) return;
+    const dir = day > dayPlanSel ? 1 : -1;
+    const oldSel = strip.querySelector('.dp-d.sel .dp-n'), fromX = oldSel ? dpPos(oldSel).x : null;
+    const left = strip.scrollLeft;
+    const motion = dpMotion();
+    const oldNodes = motion ? dpContent(list) : [];
+    oldNodes.forEach(n => n.remove());
+    dayPlanSel = day;
+    dpKeepScroll = true;
+    try { renderDayPlan(); } finally { dpKeepScroll = false; }
+    const s2 = list.querySelector('.dp-days');
+    if (!s2) return;
+    s2.scrollLeft = left;
+    if (motion) dayPlanTransition(list, s2, fromX, oldNodes, dir, startDx);
+    s2.querySelector('.dp-d.sel')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: motion ? 'smooth' : 'auto' });
+}
+// Wischen über den Tagesinhalt: folgt dem Finger, ab ca. 70 px (oder schnell) zum Nachbartag.
+function initDayPlanSwipe(list) {
+    if (list.dataset.swipe) return;
+    list.dataset.swipe = '1';
+    let st = null, swallowClick = 0;
+    const days = () => [...list.querySelectorAll('.dp-days .dp-d')].map(b => b.dataset.day);
+    const neighbour = d => { const ds = days(), i = ds.indexOf(dayPlanSel); return ds[i + d] || null; };
+    const setX = x => dpContent(list).forEach(el => { el.style.transform = x ? `translateX(${x}px)` : ''; });
+    list.addEventListener('pointerdown', e => {
+        if (st || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (e.target.closest('.dp-days, .cal-dayplan-bar, input, textarea, select, details[open]')) return;
+        st = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), lock: null, dx: 0 };
+    });
+    list.addEventListener('pointermove', e => {
+        if (!st || e.pointerId !== st.id) return;
+        const dx = e.clientX - st.x, dy = e.clientY - st.y;
+        if (!st.lock) {
+            if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+            st.lock = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : 'y';
+            if (st.lock === 'y') { st = null; return; }
+            try { list.setPointerCapture(e.pointerId); } catch (err) {}
+            dpContent(list).forEach(el => { el.getAnimations?.().forEach(a => a.cancel()); el.style.transition = 'none'; });
+        }
+        // Am ersten/letzten Tag nur mit Widerstand
+        const has = neighbour(dx < 0 ? 1 : -1);
+        st.dx = has ? dx : dx / 4;
+        setX(st.dx);
+    });
+    const end = e => {
+        if (!st || e.pointerId !== st.id) return;
+        const s0 = st; st = null;
+        if (s0.lock !== 'x') return;
+        swallowClick = Date.now();
+        const fast = Math.abs(s0.dx) > 30 && Date.now() - s0.t < 250;
+        const target = (Math.abs(s0.dx) > 70 || fast) && e.type !== 'pointercancel' ? neighbour(s0.dx < 0 ? 1 : -1) : null;
+        if (target) { haptic(); goDayPlanDay(target, s0.dx); return; }
+        // Zurückfedern
+        dpContent(list).forEach(el => {
+            el.style.transition = '';
+            el.style.transform = '';
+            if (s0.dx && el.animate) el.animate([{ transform: `translateX(${s0.dx}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
+        });
+    };
+    list.addEventListener('pointerup', end);
+    list.addEventListener('pointercancel', end);
+    // Nach einem Wisch keinen versehentlichen Tipp auf einen Knopf auslösen
+    list.addEventListener('click', e => { if (Date.now() - swallowClick < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+}
 // Auswahlkreis der Tagesleiste: eigenes Element hinter den Tagen, damit er wandern kann.
 const dpPos = n => { const d = n.closest('.dp-d'); return { x: d.offsetLeft + n.offsetLeft, y: d.offsetTop + n.offsetTop }; };
 function placeDayPill(strip) {
@@ -6086,7 +6157,7 @@ function placeDayPill(strip) {
     const p = dpPos(n);
     pill.style.transform = `translate(${p.x}px, ${p.y}px)`;
 }
-function dayPlanTransition(list, strip, fromX, oldNodes, dir) {
+function dayPlanTransition(list, strip, fromX, oldNodes, dir, startDx = 0) {
     const ease = 'cubic-bezier(.22,1,.36,1)';
     const pill = strip.querySelector('.dp-pill'), n = strip.querySelector('.dp-d.sel .dp-n');
     if (pill && n && fromX != null) {
@@ -6108,7 +6179,8 @@ function dayPlanTransition(list, strip, fromX, oldNodes, dir) {
     ghost.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
     ghost.querySelectorAll('.is-today').forEach(x => x.classList.remove('is-today'));
     list.appendChild(ghost);
-    const a = ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-dir * 60}%)`, opacity: 0 }], { duration: 280, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    oldNodes.forEach(x => { x.style.transform = ''; x.style.transition = ''; });
+    const a = ghost.animate([{ transform: `translateX(${startDx}px)`, opacity: 1 }, { transform: `translateX(${-dir * 60}%)`, opacity: 0 }], { duration: startDx ? 220 : 280, easing: startDx ? 'cubic-bezier(.2,.6,.4,1)' : 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
     a.finished.then(() => ghost.remove(), () => ghost.remove());
 }
 function tripDayList() {
@@ -6202,24 +6274,10 @@ function renderDayPlan() {
             const b = e.target.closest('[data-day]');
             if (!b || b.dataset.day === dayPlanSel) return;
             haptic();
-            // Tageswechsel sichtbar machen: Kreis wandert zum neuen Tag, Inhalt gleitet in
-            // Richtung des Tages (später von rechts, früher von links).
-            const dir = b.dataset.day > dayPlanSel ? 1 : -1;
-            const oldSel = strip.querySelector('.dp-d.sel .dp-n'), fromX = oldSel ? dpPos(oldSel).x : null;
-            const left = strip.scrollLeft;
-            const motion = !!list.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-            const oldNodes = motion ? [...list.children].filter(el => !el.matches('.dp-sub, .dp-days, .cal-dayplan-bar, .dp-ghost')) : [];
-            oldNodes.forEach(n => n.remove());
-            dayPlanSel = b.dataset.day;
-            dpKeepScroll = true;
-            try { renderDayPlan(); } finally { dpKeepScroll = false; }
-            const s2 = list.querySelector('.dp-days');
-            if (!s2) return;
-            s2.scrollLeft = left;
-            if (motion) dayPlanTransition(list, s2, fromX, oldNodes, dir);
-            s2.querySelector('.dp-d.sel')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: motion ? 'smooth' : 'auto' });
+            goDayPlanDay(b.dataset.day);
         });
         if (dpKeepScroll) strip.dataset.keep = '1';
+        initDayPlanSwipe(list);
         list.appendChild(strip);
         placeDayPill(strip);
         // Beim Zeichnen im Hintergrund (Ansicht unsichtbar) gibt es noch keine Maße – sobald die

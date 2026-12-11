@@ -467,3 +467,5 @@ body .fab svg { width: 26px; height: 26px; padding: 0; background: none; border-
 .dp-days.has-pill .dp-d.sel .dp-n { background: none; box-shadow: none; }
 #dayPlanList .dp-ghost { position: absolute; left: 0; right: 0; pointer-events: none; order: 9; }
 @media (prefers-reduced-motion: reduce) { .dp-ghost { display: none; } }
+/* Wischen zwischen den Tagen: waagerecht übernimmt die App, senkrecht scrollt die Seite */
+#dayPlanList > :not(.dp-days) { touch-action: pan-y; }
