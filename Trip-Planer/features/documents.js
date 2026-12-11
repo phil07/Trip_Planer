@@ -476,6 +476,7 @@
                 docs.push(normDoc(rec));
                 changedRef = !!presetRef;
                 if (presetRef) hotelRead = { id: rec.id, ref: presetRef };
+                else if (cat === 'hotel') hotelRead = { id: rec.id, ref: '' };
                 showToast('✅ Dokument gespeichert');
                 askPersist();
             }
@@ -484,7 +485,8 @@
             render();
             if (changedRef) refsChanged();
             localChanged();
-            if (hotelRead) setTimeout(() => window.bookingRead?.suggest(hotelRead.id, hotelRead.ref), 300);
+            if (hotelRead) setTimeout(() => hotelRead.ref ? window.bookingRead?.suggest(hotelRead.id, hotelRead.ref)
+                : window.bookingRead?.autoLink?.(hotelRead.id), 300);
         } catch (e) {
             console.warn('Dokument speichern fehlgeschlagen', e);
             showToast('⚠️ ' + (e && e.message ? e.message : 'Speichern fehlgeschlagen'), 5000);
@@ -631,7 +633,16 @@
         if (state === 'idle') await load(); else if (loadP) await loadP;
         return state === 'ready';
     }
-    window.documentsFeature = { render, openAdd: () => openAdd(), attach: openAdd, byRef, whenLoaded, open: openDoc, sync: syncApi, remove: id => del(id) };
+    // Verknüpfung nachträglich setzen (Hotelbuchung über das Anreisedatum einer Station zugeordnet)
+    async function setRef(id, ref) {
+        const d = docs.find(x => x.id === id);
+        if (!d || !REF_RE.test(ref)) return false;
+        await dbPut(await sealRecord(Object.assign({}, d, { ref })));
+        d.ref = ref;
+        render(); refsChanged(); localChanged();
+        return true;
+    }
+    window.documentsFeature = { render, setRef, openAdd: () => openAdd(), attach: openAdd, byRef, whenLoaded, open: openDoc, sync: syncApi, remove: id => del(id) };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();

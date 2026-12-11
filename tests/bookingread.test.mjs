@@ -238,3 +238,43 @@ KMI 6J NGO20600JPY20600END`;
     assert.equal(r.to, 'NGO');
     assert.equal(ctx.window.bookingRead.mergeTransit(r, null, null, null).value.from, 'Miyazaki (KMI)');
 });
+
+// Booking.com-Beleg: Wörter in Buchstabenstücke zerlegt, Beschriftung und Wert in Spalten (erfundene Daten)
+const item = (str, x, y, width, size = 10.5) => ({ str, transform: [size, 0, 0, size, x, y], width });
+test('PDF-Textstücke: zerlegte Wörter werden zusammengesetzt, Spaltenlücke bleibt', () => {
+    const items = [
+        item('Na', 0.5, 600, 12), item('m', 12.5, 600, 8.5), item('e', 21, 600, 5.7), item(' ', 26.7, 600, 2.9),
+        item('de', 29.6, 600, 11.6), item('r', 41.2, 600, 3.7), item(' ', 44.9, 600, 2.9),
+        item('U', 47.8, 600, 7.6), item('nt', 55.4, 600, 9.4), item('e', 64.8, 600, 5.7), item('rkunft', 70.5, 600, 30),
+        item(' ', 100.5, 600, 197.7),
+        item('Sa', 298.2, 600, 12), item('kur', 310.2, 600, 16), item('a', 326.2, 600, 5.6), item(' ', 331.8, 600, 2.9),
+        item('H', 334.7, 600, 7.6), item('ot', 342.3, 600, 9.2), item('e', 351.5, 600, 5.7), item('l', 357.2, 600, 2.4),
+        item('', 0.5, 580, 0), item('A', 0.5, 580, 7), item('nr', 7.5, 580, 10), item('e', 17.5, 580, 5.7), item('is', 23.2, 580, 7.3), item('e', 30.5, 580, 5.7),
+        item(' ', 36.2, 580, 262), item('Mittwoch,', 298.2, 580, 45), item(' ', 343.2, 580, 2.9), item('2.', 346.1, 580, 8),
+        item(' ', 354.1, 580, 2.9), item('Dezember', 357, 580, 44), item(' ', 401, 580, 2.9), item('2026', 403.9, 580, 22)
+    ];
+    const t = ctx.window.bookingRead.joinTextItems(items);
+    assert.equal(t, 'Name der Unterkunft   Sakura Hotel\nAnreise   Mittwoch, 2. Dezember 2026');
+    assert.equal(extract(t), 'Sakura Hotel');
+});
+test('Stücke ohne Breitenangabe: wie bisher mit Leerzeichen', () => {
+    const t = ctx.window.bookingRead.joinTextItems([{ str: 'Hotel', transform: [10, 0, 0, 10, 0, 5] }, { str: 'Gracery', transform: [10, 0, 0, 10, 30, 5] }]);
+    assert.equal(t, 'Hotel Gracery');
+});
+test('Beschriftung ohne Doppelpunkt (Booking.com)', () => {
+    assert.equal(extract('BUCHUNGSINFORMATIONEN\nName der Unterkunft   Ryokan Sakura Hakone\nAdresse der Unterkunft   Hakone 1-2'), 'Ryokan Sakura Hakone');
+    assert.equal(extract('Name der Unterkunft Hotel Kita Sapporo'), 'Hotel Kita Sapporo');
+    assert.equal(extract('Property name\nRoyal Park Kyoto\nCheck-in Sat 12 Dec'), 'Royal Park Kyoto');
+});
+test('An- und Abreisedatum aus der Bestätigung', () => {
+    const d = ctx.window.bookingRead.extractStayDates('Anreise   Mittwoch, 2. Dezember 2026\nAbreise   Freitag, 4. Dezember 2026');
+    assert.equal(d.checkin, '2026-12-02'); assert.equal(d.checkout, '2026-12-04');
+    const e = ctx.window.bookingRead.extractStayDates('Check-in: Sat, 12 Dec 2026\nCheck-out\nDecember 14, 2026');
+    assert.equal(e.checkin, '2026-12-12'); assert.equal(e.checkout, '2026-12-14');
+    assert.equal(ctx.window.bookingRead.extractStayDates('Check-in 03.11.2026').checkin, '2026-11-03');
+    assert.equal(ctx.window.bookingRead.extractStayDates('Flug LH 716').checkin, '');
+});
+test('Redaktion: Name ohne Doppelpunkt wird vor der KI entfernt', () => {
+    const r = ctx.window.bookingRead.redact('Name   Erika Muster\nName der Unterkunft   Sakura Hotel');
+    assert.ok(!r.includes('Erika')); assert.ok(r.includes('Sakura Hotel'));
+});

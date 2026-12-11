@@ -23,6 +23,12 @@
     const KEYWORD = /\b(hotel|ryokan|minshuku|inn|hostel|resort|guest ?house|guesthouse|apartment|lodge|villa|pension|gasthof)\b/i;
     const GENERIC_TITLE = /\b(unterkunft|accommodation|booking|buchung|reise|trip plan|in (tokyo|japan|kyoto|osaka))\b/i;
     const LABEL = /^\s*(hotel(\s*name)?|property( name)?|unterkunft|accommodation( name)?|name of (the )?(hotel|property))\s*[:：]\s*(.+)$/i;
+    // Booking.com & Co. ohne Doppelpunkt: "Name der Unterkunft   Hotel X" (Spaltenlücke) oder – bei eindeutigen
+    // Beschriftungen – auch mit einfachem Leerzeichen ("Name der Unterkunft Hotel X", "Property name Hotel X").
+    const LABEL_WORDS = 'name der unterkunft|unterkunftsname|hotelname|hotel name|property name|name of (?:the )?(?:hotel|property)|accommodation name|unterkunft|hotel|property|accommodation';
+    const LABEL_COL = new RegExp(`^\\s*(${LABEL_WORDS})\\s{3,}(.+)$`, 'i');
+    const LABEL_LONG = /^\s*(name der unterkunft|unterkunftsname|hotel ?name|property name|name of (?:the )?(?:hotel|property)|accommodation name)\s+(?!der\b|of\b)(.+)$/i;
+    const LABEL_ONLY = new RegExp(`^\\s*(${LABEL_WORDS})\\s*[:：]?\\s*$`, 'i');
     const NOISE = /(check[- ]?in|check[- ]?out|reservation|confirmation|booking|buchung|price|total|preis|guest|gast|room|zimmer|www\.|https?:|@|\d{2}[./-]\d{2})/i;
 
     // Ganz in Großbuchstaben geschriebene Wörter (ab 4 Buchstaben) normal schreiben: "HOTEL Tokyo" -> "Hotel Tokyo".
@@ -42,12 +48,46 @@
         if (m[4] && /a/i.test(m[4]) && h === 12) h = 0;
         return h < 24 && Number(m[3]) < 60 ? `${String(h).padStart(2, '0')}:${m[3]}` : '';
     }
-    function findName(text) {
+    // An- und Abreisedatum einer Unterkunft: "Anreise   Samstag, 12. Dezember 2026", "Check-in: Sat, 12 Dec 2026",
+    // "Check-out 14.12.2026", "Arrival December 12, 2026". Liefert { checkin, checkout } als YYYY-MM-DD ('' wenn unbekannt).
+    const STAY_MONTHS = { jan: 1, januar: 1, january: 1, jän: 1, feb: 2, februar: 2, february: 2, mär: 3, mar: 3, märz: 3, march: 3, apr: 4, april: 4,
+        mai: 5, may: 5, jun: 6, juni: 6, june: 6, jul: 7, juli: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9,
+        okt: 10, oct: 10, oktober: 10, october: 10, nov: 11, november: 11, dez: 12, dec: 12, dezember: 12, december: 12 };
+    function parseDateText(s) {
+        const iso = (y, m, d) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 2000 && y < 2100) ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
+        let m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(s);
+        if (m) return iso(+m[1], +m[2], +m[3]);
+        m = /\b(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\b/.exec(s);
+        if (m) return iso(+m[3], +m[2], +m[1]);
+        m = /\b(\d{1,2})\.?\s+([a-zäé]{3,9})\.?,?\s+(\d{4})\b/i.exec(s);
+        if (m && STAY_MONTHS[m[2].toLowerCase()]) return iso(+m[3], STAY_MONTHS[m[2].toLowerCase()], +m[1]);
+        m = /\b([a-zäé]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b/i.exec(s);
+        if (m && STAY_MONTHS[m[1].toLowerCase()]) return iso(+m[3], STAY_MONTHS[m[1].toLowerCase()], +m[2]);
+        return '';
+    }
+    function extractStayDates(text) {
         const lines = String(text || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        const find = re => {
+            for (let i = 0; i < lines.length; i++) {
+                const m = re.exec(lines[i]);
+                if (!m) continue;
+                const d = parseDateText(lines[i].slice(m.index + m[0].length)) || parseDateText(lines[i + 1] || '');
+                if (d) return d;
+            }
+            return '';
+        };
+        return { checkin: find(/\b(anreise|check[- ]?in|einchecken|arrival|ankunft)\b/i), checkout: find(/\b(abreise|check[- ]?out|auschecken|departure)\b/i) };
+    }
+    function findName(text) {
+        const raw = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const lines = raw.map(l => l.replace(/\s+/g, ' '));
         const clean = s => s.replace(/^[\s"'„“*•\-–:]+|[\s"'“”*•\-–:,.;]+$/g, '').slice(0, MAX_LEN).trim();
-        for (const l of lines) {
-            const m = LABEL.exec(l);
-            if (m) { const v = clean(m[m.length - 1]); if (v && !NOISE.test(v) && v.length >= 3) return v; }
+        const ok = v => v && !NOISE.test(v) && v.length >= 3;
+        for (let i = 0; i < lines.length; i++) {
+            const m = LABEL.exec(lines[i]) || LABEL_COL.exec(raw[i]) || LABEL_LONG.exec(lines[i]);
+            if (m) { const v = clean(m[m.length - 1].split(/\s{3,}/)[0]); if (ok(v)) return v; }
+            // Beschriftung allein in der Zeile, Name darunter
+            if (LABEL_ONLY.test(lines[i]) && lines[i + 1]) { const v = clean(lines[i + 1]); if (ok(v) && !LABEL_ONLY.test(v)) return v; }
         }
         for (const l of lines) {
             if (!KEYWORD.test(l) || NOISE.test(l) || GENERIC_TITLE.test(l) || l.length > MAX_LEN + 20) continue;
@@ -495,19 +535,45 @@
         try { extra = labelLinesFromWords(data.words); } catch (e) {}
         return (data.text || '') + '\n' + extra.join('\n');
     }
+    // Textstücke einer PDF-Seite zu Zeilen zusammensetzen. Manche PDFs (z. B. Booking.com-Belege) zerlegen
+    // Wörter in einzelne Buchstabengruppen ("H" "ot" "e" "l"); deshalb entscheidet der Abstand, ob ein
+    // Leerzeichen dazwischen gehört. Eine breite Lücke (Tabellenspalte) wird zu drei Leerzeichen,
+    // damit Beschriftung und Wert getrennt bleiben ("Name der Unterkunft   Hotel X").
+    function joinTextItems(items) {
+        let text = '', last = null;
+        for (const it of items || []) {
+            if (!it || typeof it.str !== 'string') continue;
+            const tr = it.transform || [];
+            const size = Math.abs(tr[3]) || Math.abs(tr[0]) || 10;
+            const x = Number(tr[4]), y = Number(tr[5]);
+            const w = Number(it.width), known = Number.isFinite(x) && Number.isFinite(w);
+            if (last && Number.isFinite(y) && Number.isFinite(last.y) && Math.abs(y - last.y) > size * 0.3) {
+                text = text.replace(/[ ]+$/, '') + '\n'; last = null;
+            }
+            if (!it.str.trim()) {
+                // Leerzeichen-Stück: breit = Spaltenlücke
+                if (it.str || w) text += known && w > size * 1.5 ? '   ' : ' ';
+                last = { y, end: known ? x + w : null, space: true };
+                continue;
+            }
+            if (last && !last.space) {
+                const gap = known && last.end != null ? x - last.end : null;
+                text += gap == null ? ' ' : gap > size * 1.5 ? '   ' : gap > size * 0.2 ? ' ' : '';
+            } else if (last && last.space && known && last.end != null && x - last.end > size * 1.5 && !/ {3}$/.test(text)) {
+                text += '  ';
+            }
+            text += it.str;
+            last = { y, end: known ? x + w : null, space: /\s$/.test(it.str) };
+        }
+        return text.replace(/[ ]+$/gm, '');
+    }
     async function pdfRead(blob, wantCodes) {
         const lib = await loadPdfJs();
         const pdf = await lib.getDocument(pdfSource(new Uint8Array(await blob.arrayBuffer()))).promise;
         let text = '';
         for (let p = 1; p <= Math.min(pdf.numPages, 3); p++) {
             const content = await (await pdf.getPage(p)).getTextContent();
-            let lastY = null;
-            for (const it of content.items) {
-                const y = it.transform ? Math.round(it.transform[5]) : null;
-                text += (lastY !== null && y !== lastY ? '\n' : ' ') + it.str;
-                lastY = y;
-            }
-            text += '\n';
+            text += joinTextItems(content.items) + '\n';
         }
         // Seite 1 als Bild: für den Barcode und für gescannte PDFs ohne Textebene
         const noText = text.replace(/\s+/g, '').length < 20;
@@ -547,7 +613,7 @@
         return String(text || '')
             .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[E-Mail]')
             .replace(/(\+|\b00)\d[\d ()\/-]{7,}\d/g, '[Telefon]')
-            .replace(/^.*\b(e-?mail|telefon|phone|tel\.?|mobil|passagier|passenger|reisende[rn]?|traveller|traveler|gast|guest name|name)\b\s*[:：].*$/gim, '')
+            .replace(/^.*\b(e-?mail|telefon|phone|tel\.?|mobil|passagier|passenger|reisende[rn]?|traveller|traveler|gast|guest name|name)\b\s*([:：]|\s{3,}).*$/gim, '')
             .replace(/^M[1-4].{20}/gm, '') // Barcode-Inhalt beginnt mit dem Namen
             .replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);
     }
@@ -835,6 +901,36 @@
         return true;
     }
     // Eine Bestätigung neu lesen (Aktualisieren-Teil der Pille); ohne docId alle Bestätigungen der Unterkunft.
+    // Hotelbuchung ohne Verknüpfung (unter Dokumente abgelegt): Station über das Anreisedatum finden,
+    // Dokument dort anhängen und den Hotelnamen eintragen. Liefert die Verknüpfung oder ''.
+    function stationForStay(checkin, checkout) {
+        if (!checkin || typeof places === 'undefined' || typeof computedData === 'undefined') return null;
+        let best = null;
+        places.forEach((p, i) => {
+            const cd = computedData[i];
+            if (!cd?.isoStart) return;
+            const score = cd.isoStart === checkin ? 3 : (checkout && cd.isoEnd === checkout && checkin >= cd.isoStart) ? 2
+                : (checkin >= cd.isoStart && checkin < (cd.isoEnd || cd.isoStart)) ? 1 : 0;
+            if (score && (!best || score > best.score)) best = { p, score };
+        });
+        return best ? best.p : null;
+    }
+    async function autoLink(docId) {
+        const toast = msg => (typeof showResultToast === 'function' ? showResultToast(msg, 'ok') : showToast(msg));
+        let read;
+        try { read = await readDocument(docId, false); } catch (e) { console.warn('Buchung lesen:', e); return ''; }
+        const text = String(read.text || '');
+        const { checkin, checkout } = extractStayDates(text);
+        const p = stationForStay(checkin, checkout);
+        if (!p) {
+            if (checkin) toast(`Buchung ab ${checkin.split('-').reverse().slice(0, 2).join('.')}. passt zu keiner Station – bitte an der Station anhängen`);
+            return '';
+        }
+        const ref = `hotel:${Number(p.id)}`;
+        if (!(await window.documentsFeature?.setRef?.(docId, ref))) return '';
+        await applyHotel(Number(p.id), text, toast, false, read.canvas);
+        return ref;
+    }
     async function scanRef(ref, docId) {
         const docs = (window.documentsFeature?.byRef?.(ref) || []).filter(d => !docId || d.id === docId);
         if (!docs.length) return;
@@ -843,7 +939,7 @@
     }
     // Einmalig nach dem Update: alle schon vorhandenen Bestätigungen auslesen.
     // Erledigte IDs stehen in tp_booking_scanned; gelesen wird nur, was dort noch fehlt.
-    const SCANNED_KEY = 'tp_booking_scanned', RESCAN_KEY = 'tp_booking_rescan_v5';
+    const SCANNED_KEY = 'tp_booking_scanned', RESCAN_KEY = 'tp_booking_rescan_v5', RESCAN_HOTEL_KEY = 'tp_booking_rescan_hotel_v1';
     function scannedIds() { try { return new Set(JSON.parse(localStorage.getItem(SCANNED_KEY) || '[]')); } catch (e) { return new Set(); } }
     async function scanExisting() {
         const api = window.documentsFeature?.sync;
@@ -864,6 +960,15 @@
             const ok = await suggest(d.id, d.ref, true);
             if (ok) { again.add(d.id); try { localStorage.setItem(RESCAN_KEY, JSON.stringify([...again])); } catch (e) {} }
         }
+        // Hotelnamen-Erkennung verbessert (zerlegte Wörter in Booking.com-PDFs): Bestätigungen an Stationen
+        // ohne Hotel einmalig erneut lesen. Eingetragen wird nur in leere Felder.
+        let hot; try { hot = new Set(JSON.parse(localStorage.getItem(RESCAN_HOTEL_KEY) || '[]')); } catch (e) { hot = new Set(); }
+        const noHotel = (await api.all()).filter(d => /^hotel:/.test(d.ref || '') && !hot.has(d.id)
+            && places.some(p => `hotel:${Number(p.id)}` === d.ref && !p.hotel));
+        for (const d of noHotel) {
+            const ok = await suggest(d.id, d.ref, true);
+            if (ok) { hot.add(d.id); try { localStorage.setItem(RESCAN_HOTEL_KEY, JSON.stringify([...hot])); } catch (e) {} }
+        }
     }
     // Nach dem Start, wenn Reisedaten und Dokumente geladen sind. Ohne Netz einfach später erneut.
     if (typeof window.document !== 'undefined' && typeof setTimeout === 'function')
@@ -883,6 +988,6 @@
     if (typeof document !== 'undefined' && document.getElementById) {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindVisionSwitch); else bindVisionSwitch();
     }
-    window.bookingRead = { extractHotelName, extractTransit, pdfSource, labelLinesFromWords, suggest, scanRef, loadPdfJs, parseBCBP, redact, mergeTransit, airportLabel, extractCheckout, visionEnabled, setVisionEnabled, visionFields, prepareForOcr, decodeBarcodes,
+    window.bookingRead = { extractHotelName, joinTextItems, extractStayDates, stationForStay, autoLink, extractTransit, pdfSource, labelLinesFromWords, suggest, scanRef, loadPdfJs, parseBCBP, redact, mergeTransit, airportLabel, extractCheckout, visionEnabled, setVisionEnabled, visionFields, prepareForOcr, decodeBarcodes,
         applyTransit: (ref, text, codeInfo, quiet, canvas) => applyTransit(ref, text, codeInfo, msg => (typeof showResultToast === 'function' ? showResultToast(msg, 'ok') : showToast(msg)), quiet, canvas) };
 })();

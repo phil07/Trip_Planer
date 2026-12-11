@@ -2601,3 +2601,17 @@ t('Start während der Reise: klassische Startseite mit Statistik und aktueller S
     assert.match(await page.locator('#homeNext').innerText(), /Tokio/);
     assert.deepEqual(errors, []);
 });
+
+t('Hotelbuchung unter Dokumente: Station über das Anreisedatum gefunden', async () => {
+    await open();
+    const r = await page.evaluate(() => {
+        const i = 1, cd = computedData[i];
+        const pick = (a, b) => window.bookingRead.stationForStay(a, b)?.id ?? null;
+        return { id: places[i].id, exact: pick(cd.isoStart, cd.isoEnd), none: pick('1999-01-01', ''), empty: pick('', '') };
+    });
+    assert.equal(r.exact, r.id);
+    assert.equal(r.none, null);
+    assert.equal(r.empty, null);
+    assert.equal(await page.evaluate(() => typeof window.documentsFeature.setRef), 'function');
+    assert.deepEqual(errors, []);
+});
