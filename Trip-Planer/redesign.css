@@ -452,3 +452,7 @@ body .fab svg { width: 26px; height: 26px; padding: 0; background: none; border-
 #dayPlanList .plan-check:checked { border-color: var(--label); background: var(--label); }
 #dayPlanList .plan-check:checked::after { content: ""; width: 10px; height: 6px; margin-top: -2px; border: solid var(--bg-elevated); border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
 #dayPlanList .dayplan-item.is-done .plan-check-hit { opacity: 1; }
+
+/* v384: In der Flex-Spalte darf nichts schrumpfen – sonst drückt viel Inhalt die waagerecht
+   scrollbare Tagesleiste (min-height 0) auf Höhe 0 und sie verschwindet. */
+#dayPlanList > * { flex-shrink: 0; }
