@@ -280,9 +280,9 @@
             if (!d) {
                 box.innerHTML = `<div class="wx-note">${!navigator.onLine ? 'Offline – kein Wetter gespeichert' : 'Wetter wird geladen …'}</div>`;
             } else {
-                const [icon, fb, label] = wxInfo(d.code);
+                const [, , label] = wxInfo(d.code);
                 box.innerHTML = `<div class="wx-line">
-                        <span class="wx-ico" aria-hidden="true">${ico(icon, fb)}</span>
+                        <span class="wx-ico" aria-hidden="true">${wxIcon(d.code, false)}</span>
                         <span class="wx-line-txt"><b>${esc(label)}</b> · ${fmtT(d.tmax)} / ${fmtT(d.tmin)}</span>
                         <span class="wx-pop">${ico('drop', '💧')}${d.pop === null ? '–' : esc(String(Math.round(d.pop))) + ' %'}</span>
                     </div>${isRain(d) ? rainHint('Regentag – Indoor-Aktivitäten einplanen') : ''}`;

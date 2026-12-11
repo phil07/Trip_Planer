@@ -60,7 +60,7 @@
             <label class="todo-check"><input type="checkbox" data-todo-toggle="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="${esc(x.t)} ${x.done ? 'wieder öffnen' : 'abhaken'}"></label>
             <button type="button" class="todo-main" data-todo-edit="${esc(x.id)}" aria-label="${esc(x.t)} bearbeiten">
                 <span class="todo-text">${esc(x.t)}</span>
-                ${dueTxt || x.note ? `<span class="todo-meta">${dueTxt ? `<span class="todo-due${overdue ? ' overdue' : ''}">${icon('calendar-blank', '📅')} ${overdue ? 'Überfällig · ' : ''}${esc(dueTxt)}</span>` : ''}${x.note ? `<span class="todo-note">${esc(x.note.split('\n')[0])}</span>` : ''}</span>` : ''}
+                ${dueTxt || x.note ? `<span class="todo-meta">${dueTxt ? `<span class="todo-due${!x.done ? ' open' : ''}${overdue ? ' overdue' : ''}">${icon('calendar-blank', '📅')} ${overdue ? 'Überfällig · ' : 'bis '}${esc(dueTxt)}</span>` : ''}${x.note ? `<span class="todo-note">${icon('note-pencil', '')} ${esc(x.note.split('\n')[0])}</span>` : ''}</span>` : ''}
             </button>
             <button type="button" class="todo-del" data-todo-del="${esc(x.id)}" aria-label="${esc(x.t)} entfernen">${icon('x', '✕')}</button>
         </div>`;
@@ -79,10 +79,10 @@
             <button type="submit" class="todo-add-btn" aria-label="Aufgabe hinzufügen">${icon('plus', '+')}</button>
         </form>
         ${items.length ? '' : '<div class="empty-acts">Noch keine Aufgaben.<br>Zum Beispiel: Visum prüfen, JR Pass bestellen, Reiseversicherung abschließen.</div>'}
-        ${open.length ? `<div class="todo-list" aria-label="Offene Aufgaben">${open.map(row).join('')}</div>`
+        ${open.length ? `<p class="todo-sect">Offen · ${open.length}</p><div class="todo-list" aria-label="Offene Aufgaben">${open.map(row).join('')}</div>`
             : items.length ? '<p class="todo-alldone">Alles erledigt.</p>' : ''}
         ${done.length ? `<div class="todo-done-head">
-                <button type="button" class="todo-done-toggle" id="todoDoneToggle" aria-expanded="${showDone}">${icon(showDone ? 'caret-down' : 'caret-right', showDone ? '▾' : '▸')} Erledigt (${done.length})</button>
+                <button type="button" class="todo-done-toggle" id="todoDoneToggle" aria-expanded="${showDone}">Erledigt · ${done.length} ${icon(showDone ? 'caret-down' : 'caret-right', showDone ? '▾' : '▸')}</button>
                 ${showDone ? '<button type="button" class="link-btn todo-clear" id="todoClearDone">Erledigte löschen</button>' : ''}
             </div>
             ${showDone ? `<div class="todo-list" aria-label="Erledigte Aufgaben">${done.map(row).join('')}</div>` : ''}` : ''}`;
@@ -203,6 +203,7 @@
             if (e.target.id !== 'todoAddForm') return;
             e.preventDefault();
             const inp = document.getElementById('todoAddInput');
+            if (!inp.value.trim()) { inp.focus(); return; } // Plus-Knopf bei leerem Feld: ins Feld springen
             if (add(inp.value)) { inp.value = ''; render(); }
         });
         view?.addEventListener('change', e => {

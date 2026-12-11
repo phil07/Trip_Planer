@@ -3079,19 +3079,19 @@ function renderJournal() {
     const sorted = journal.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
     const days = [];
     sorted.forEach(e => { const last = days[days.length - 1]; if (last && last.date === e.date) last.items.push(e); else days.push({ date: e.date, items: [e] }); });
+    const jDay = iso => iso ? parseISODate(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace(',', '') : 'Ohne Datum';
     list.innerHTML = days.map(d => `
-        <div class="dayplan-card">
-            <div class="dayplan-header">
-                <h3>${d.date === today ? 'Heute' : fmtDateLong(d.date)}</h3>
-                <span class="dayplan-count">${d.items.length} ${d.items.length === 1 ? 'Eintrag' : 'Einträge'}</span>
-            </div>
+        <section class="journal-day">
+            <h3 class="journal-day-head"><span>${d.date === today ? 'Heute' : esc(jDay(d.date))}</span>${[...new Set(d.items.map(e => e.place).filter(Boolean))].map(p => `<span class="journal-day-chip">${esc(p)}</span>`).join('')}</h3>
             ${d.items.map(e => `
-            <div class="journal-entry">
-                <div class="journal-body">${e.place ? `<span class="journal-place">${esc(e.place)}</span>` : ''}<div class="journal-text">${esc(e.text)}</div>${window.journalPlus?.entryHtml(e) || ''}</div>
-                <button class="edit-btn" data-id="${esc(e.id)}" onclick="openJournalEdit(this.dataset.id)" aria-label="Eintrag bearbeiten">✏️</button>
-                <button class="del-btn" data-id="${esc(e.id)}" onclick="delJournalEntry(this.dataset.id)" aria-label="Eintrag löschen">✕</button>
-            </div>`).join('')}
-        </div>`).join('');
+            <article class="journal-entry">
+                <div class="journal-body"><div class="journal-text">${esc(e.text)}</div>${window.journalPlus?.entryHtml(e) || ''}</div>
+                <div class="journal-actions">
+                    <button type="button" class="journal-act" data-id="${esc(e.id)}" onclick="openJournalEdit(this.dataset.id)" aria-label="Eintrag bearbeiten">${ico('pencil-simple')}</button>
+                    <button type="button" class="journal-act" data-id="${esc(e.id)}" onclick="delJournalEntry(this.dataset.id)" aria-label="Eintrag löschen">${ico('trash')}</button>
+                </div>
+            </article>`).join('')}
+        </section>`).join('');
     window.journalPlus?.afterRender(list);
 }
 function openJournalModal() {
@@ -5774,7 +5774,7 @@ function dayEntryHtml(e, inDay, entries, i) {
             ? `<img src="${escHtml(wmThumb(a.imgUrl))}" class="dayplan-thumb" alt="" onerror="this.remove()">`
             : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico(typeIcon(a.type))}</div>`)
         : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
-    const sub = a ? `${escHtml(String(a.type || '').replace(/^[^\p{L}]+/u, ''))}${a.day ? ` · ${escHtml(a.topPlace)}` : ''}` : escHtml(e.city);
+    const sub = a ? escHtml(String(a.type || '').replace(/^[^\p{L}]+/u, '')) : 'Eigener Punkt';
     // Uhrzeit vorne und groß – sie ist unterwegs die wichtigste Angabe
     const time = a && isHHMM(a.time) ? `<span class="dayplan-time">${escHtml(a.time)}</span>` : '';
     const item = (cls, attrs, icon, fb, label) => `<button type="button" class="${cls}" ${attrs}>${ico(icon, fb)}<span>${label}</span></button>`;
@@ -5782,6 +5782,7 @@ function dayEntryHtml(e, inDay, entries, i) {
     const menu = inDay ? `<details class="act-more place-more dayplan-more">
             <summary class="dayplan-more-btn" aria-label="Weitere Aktionen für ${safeTitle}">${ico('dots-three', '⋯')}</summary>
             <div class="att-menu-list">
+                ${item('dp-done', `data-kind="${e.kind}" data-id="${id}" data-done="${e.done ? '' : '1'}" onclick="toggleDayDone(this.dataset.kind, +this.dataset.id, !!this.dataset.done)"`, e.done ? 'arrow-counter-clockwise' : 'check', '✓', e.done ? 'Nicht erledigt' : 'Erledigt')}
                 ${a ? item('dp-day', `data-id="${id}" onclick="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', 'Tag oder Uhrzeit ändern') : ''}
                 ${canUp ? item('reorder-btn dp-up', `data-kind="${e.kind}" data-id="${id}" data-d="-1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach oben"`, 'arrow-up', '↑', 'Nach oben') : ''}
                 ${canDown ? item('reorder-btn dp-down', `data-kind="${e.kind}" data-id="${id}" data-d="1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach unten"`, 'arrow-down', '↓', 'Nach unten') : ''}
@@ -5792,7 +5793,6 @@ function dayEntryHtml(e, inDay, entries, i) {
         </details>` : '';
     return `
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
-            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} onchange="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} erledigt"></label>` : ''}
             ${time || thumb}
             <div class="dayplan-item-text">
                 <div class="dayplan-item-title">${safeTitle}</div>
@@ -5812,18 +5812,36 @@ function navToDayEntry(kind, id) {
     const pt = planPoints.find(p => p.id === id);
     if (pt) openNav(navUrl(pt.lat, pt.lng, `${pt.text}, ${pt.city || ''}`));
 }
-let dayPlanPastOpen = false;
 // Beim Öffnen des Tagesplans direkt zum heutigen Tag springen
 function scrollDayPlanToToday() {
     const card = document.querySelector('#dayPlanList .dayplan-card.is-today');
     if (card) card.scrollIntoView({ block: 'start' });
+}
+// Gewählter Tag in der Tagesleiste (null = heute bzw. erster Reisetag)
+let dayPlanSel = null;
+function tripDayList() {
+    if (!places.length || !computedData[0]) return [];
+    const out = [], d = parseISODate(computedData[0].isoStart), end = parseISODate(computedData[computedData.length - 1].isoEnd);
+    for (; d <= end && out.length < 120; d.setDate(d.getDate() + 1)) out.push(localISO(d));
+    return out;
+}
+// Station eines Reisetags (am Wechseltag die neue Station)
+function cityOfDay(day) {
+    let i = computedData.findIndex(c => c && c.isoStart <= day && day < c.isoEnd);
+    if (i < 0) i = computedData.length - 1;
+    return places[i] ? clean(places[i].name) : '';
+}
+function dayPlanFab() {
+    const day = dayPlanSel || todayISO();
+    openPlanModal(null, tripDayList().includes(day) ? { day, city: cityOfDay(day) } : null);
 }
 function renderDayPlan() {
     const list = document.getElementById('dayPlanList');
     if (!list) return;
 
     const favs = acts.filter(a => a.favorite);
-    if (!favs.length && !planPoints.length) {
+    const tripDays = tripDayList();
+    if (!tripDays.length && !favs.length && !planPoints.length) {
         list.innerHTML = `<div class="empty-acts">Noch nichts eingeplant.<br>Tippe bei einer Aktivität auf „Einplanen“, um sie einem Reisetag zuzuordnen.<br><button type="button" class="btn empty-cta" onclick="switchView('view-activities','Aktivitäten')">Aktivitäten entdecken</button></div>`;
         window.calendarExport?.decorateDayPlan(list);
         return;
@@ -5831,31 +5849,29 @@ function renderDayPlan() {
     const daysOf = {};
     const cityDays = city => (daysOf[city] ??= placeDays(city));
     const isPlanned = a => a.day && cityDays(a.topPlace).includes(a.day);
-    const planned = [...new Set([...favs.filter(isPlanned).map(a => a.day), ...planPoints.map(p => p.day)])].sort();
     const cities = [...new Set([...places.map(p => clean(p.name)), ...favs.map(a => a.topPlace)])];
     const loose = cities.map(city => ({ city, favs: favs.filter(a => a.topPlace === city && !isPlanned(a)) })).filter(g => g.favs.length);
+    const today = todayISO();
+    if (!dayPlanSel || !tripDays.includes(dayPlanSel)) dayPlanSel = tripDays.includes(today) ? today : tripDays[0] || null;
+    const sel = dayPlanSel;
 
     list.innerHTML = '';
-    const addCard = (title, entries, sub, onRoute, isDay, city, routeLabel = 'Route planen') => {
+    const addCard = (title, entries, sub, onRoute, isDay, city, routeLabel = 'Route') => {
         const nStops = entries.filter(e => !e.done).length; // Abgehakte Punkte gehören nicht mehr in die Route
         const card = document.createElement('div');
-        card.className = 'dayplan-card' + (isDay && isDay === todayISO() ? ' is-today' : '');
-        if (isDay) { card.dataset.wxDay = isDay; card.dataset.wxCity = city; } // Wetter-Hook (features/weather.js)
-        if (isDay) card.dataset.day = isDay;
+        card.className = 'dayplan-card' + (isDay ? ' dp-day' : ' dp-loose') + (isDay && isDay === today ? ' is-today' : '');
+        if (isDay) { card.dataset.wxDay = isDay; card.dataset.wxCity = city; card.dataset.day = isDay; } // Wetter-Hook (features/weather.js)
         card.innerHTML = `
             <div class="dayplan-header">
-                <h3>${isDay && isDay === todayISO() ? '<span class="dates-badge dayplan-today">Heute</span>' : ''}${escHtml(title)}</h3>
+                <h3>${escHtml(title)}</h3>
                 <span class="dayplan-count">${escHtml(sub)}</span>
             </div>
             <div class="dayplan-items">
-                ${entries.map((e, i) => dayEntryHtml(e, !!isDay, entries, i)).join('')}
+                ${entries.length ? entries.map((e, i) => dayEntryHtml(e, !!isDay, entries, i)).join('') : '<p class="dayplan-empty">Noch keine Punkte an diesem Tag – über den Plus-Knopf oder bei einer Aktivität „Einplanen“.</p>'}
             </div>
-            ${isDay ? `<div class="dayplan-tools">
-                <button type="button" class="dayplan-add">${ico('plus')}<span>Punkt hinzufügen</span></button>
-                ${entries.filter(e => !e.done).length >= 2 ? `<button type="button" class="dayplan-optimize">${ico('shuffle')}<span>Reihenfolge optimieren</span></button>` : ''}
-            </div>` : ''}
-            <button class="btn btn-accent" ${nStops < 1 ? 'disabled' : ''}>${escHtml(routeLabel)} (${nStops} Stopp${nStops === 1 ? '' : 's'})</button>`;
-        card.querySelector('button.btn-accent').addEventListener('click', () => {
+            ${isDay && entries.filter(e => !e.done).length >= 2 ? `<button type="button" class="dp-btn dayplan-optimize">${ico('shuffle')}<span>Reihenfolge optimieren</span></button>` : ''}
+            ${nStops ? `<button type="button" class="dp-btn dp-route">${ico('navigation-arrow')}<span>${escHtml(routeLabel)}</span></button>` : ''}`;
+        card.querySelector('.dp-route')?.addEventListener('click', () => {
             // Ohne eigene Reihenfolge immer den kürzesten Weg ab der Unterkunft nehmen (nah zuerst)
             const r = isDay && !dayOrderManual()[isDay] ? applyShortestDayOrder(isDay) : null;
             onRoute();
@@ -5864,7 +5880,6 @@ function renderDayPlan() {
                 showUndoToast(`Für die Route nach kürzestem Weg sortiert – ca. ${fmtKm(r.saved)} km kürzer`, r.undo, 6000);
             }
         });
-        card.querySelector('.dayplan-add')?.addEventListener('click', () => openPlanModal(null, { day: isDay, city }));
         const opt = card.querySelector('.dayplan-optimize');
         opt?.addEventListener('click', async () => {
             if (opt.disabled) return;
@@ -5872,47 +5887,66 @@ function renderDayPlan() {
             try { await optimizeDay(isDay); } finally { opt.disabled = false; }
         });
         list.appendChild(card);
+        return card;
     };
-    if (planned.length) {
-        const h = document.createElement('div'); h.className = 'dayplan-section'; h.textContent = 'Reisetage';
-        list.appendChild(h);
-    }
-    planned.forEach(day => {
-        const entries = dayEntries(day);
-        const cs = [...new Set(entries.map(e => e.city))].join(', ');
-        const city = entries.find(e => e.kind === 'act')?.ref.topPlace || entries[0]?.city || '';
+    if (sel) {
+        // Ort · Datum, Tagesleiste mit Punkten für Tage mit Einträgen
+        const city = cityOfDay(sel);
+        const head = document.createElement('p');
+        head.className = 'dp-sub';
+        head.textContent = `${city} · ${fmtDayLong(sel)}`;
+        list.appendChild(head);
+        const strip = document.createElement('div');
+        strip.className = 'dp-days';
+        strip.setAttribute('role', 'tablist');
+        strip.setAttribute('aria-label', 'Reisetag wählen');
+        strip.innerHTML = tripDays.map(d => {
+            const dt = parseISODate(d), n = dayEntries(d).length;
+            const wd = dt.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+            return `<button type="button" role="tab" class="dp-d${d < today ? ' past' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-day="${d}" aria-selected="${d === sel}" aria-label="${escHtml(fmtDayLong(d))}${n ? `, ${n} Punkte` : ''}">
+                <span class="dp-wd">${escHtml(wd)}</span><span class="dp-n">${dt.getDate()}</span><span class="dp-dot${n ? ' on' : ''}"></span></button>`;
+        }).join('');
+        strip.addEventListener('click', e => {
+            const b = e.target.closest('[data-day]');
+            if (!b || b.dataset.day === dayPlanSel) return;
+            haptic(); dayPlanSel = b.dataset.day;
+            const left = strip.scrollLeft; renderDayPlan();
+            const s2 = list.querySelector('.dp-days'); if (s2) s2.scrollLeft = left;
+        });
+        list.appendChild(strip);
+        requestAnimationFrame(() => { const b = strip.querySelector('.sel'); if (b && !strip.dataset.keep) strip.scrollLeft = b.offsetLeft - strip.clientWidth / 2 + b.offsetWidth / 2; });
+
+        const entries = dayEntries(sel);
+        const label = `${sel === today ? 'Heute' : fmtDayShort(sel)} · ${entries.length} ${entries.length === 1 ? 'Punkt' : 'Punkte'}`;
         // Wechseltag: die Punkte liegen auf der Fahrt – Route von der alten zur neuen Unterkunft
-        const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
-        if (leg >= 0) {
-            const label = `Route ${clean(places[leg].name)} → ${clean(places[leg + 1].name)}`;
-            addCard(fmtDayLong(day), entries, 'Stationswechsel', () => planLegRoute(leg, dayEntries(day).filter(e => !e.done).map(e => e.ref)), day, clean(places[leg + 1].name), label);
-            return;
+        const leg = computedData.findIndex((c, i) => c && c.isoEnd === sel && places[i + 1]);
+        if (leg >= 0) addCard(label, entries, 'Stationswechsel', () => planLegRoute(leg, dayEntries(sel).filter(e => !e.done).map(e => e.ref)), sel, clean(places[leg + 1].name), `Route ${clean(places[leg].name)} → ${clean(places[leg + 1].name)}`);
+        else addCard(label, entries, '', () => planDayRoute(city, dayEntries(sel).filter(e => !e.done).map(e => e.ref), true, sel), sel, city);
+
+        // Vorschlag in der Nähe: nächste noch nicht eingeplante Aktivität dieser Station
+        const anchor = entries.map(e => e.ref).find(r => typeof r.lat === 'number' && typeof r.lng === 'number');
+        const cand = acts.filter(x => x.topPlace === city && !(x.favorite && x.day) && typeof x.lat === 'number' && typeof x.lng === 'number');
+        if (anchor && cand.length) {
+            const km = x => distanceKm(anchor.lat, anchor.lng, x.lat, x.lng);
+            const best = cand.sort((x, y) => km(x) - km(y))[0];
+            const box = document.createElement('div');
+            box.className = 'dp-sugg';
+            box.innerHTML = `<p class="dayplan-section">Vorschlag in der Nähe</p>
+                <div class="dp-sugg-card"><span class="dp-sugg-ic">${ico(typeIcon(best.type))}</span>
+                <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(String(best.type || '').replace(/^[^\p{L}]+/u, ''))} · ${fmtKm(km(best))} km von ${escHtml(actTitle(anchor) || anchor.text || '')}</small></span>
+                <button type="button" class="dp-sugg-btn" aria-label="${escHtml(actTitle(best))} einplanen" onclick="openActDayPicker(${Number(best.id)})">${ico('calendar-plus')}</button></div>`;
+            list.appendChild(box);
         }
-        addCard(fmtDayLong(day), entries, cs, () => planDayRoute(city, dayEntries(day).filter(e => !e.done).map(e => e.ref), true, day), day, city);
-    });
-    // Vergangene Tage einklappen – unterwegs zählt heute und was noch kommt
-    const today = todayISO();
-    const past = [...list.querySelectorAll('.dayplan-card[data-day]')].filter(c => c.dataset.day < today);
-    if (past.length) {
-        const box = document.createElement('details');
-        box.className = 'dayplan-past';
-        box.open = dayPlanPastOpen;
-        box.addEventListener('toggle', () => { dayPlanPastOpen = box.open; });
-        box.innerHTML = `<summary>Vergangene Tage (${past.length})${ico('caret-down')}</summary>`;
-        past[0].before(box);
-        past.forEach(c => box.appendChild(c));
     }
     if (loose.length) {
         const h = document.createElement('div'); h.className = 'dayplan-section';
-        h.textContent = planned.length ? 'Noch keinem Tag zugeordnet' : 'Gemerkt – wähle einen Tag, um sie einzuplanen';
+        h.textContent = sel ? 'Gemerkt, noch ohne Tag' : 'Gemerkt – wähle einen Tag, um sie einzuplanen';
         list.appendChild(h);
     }
     loose.forEach(g => addCard(g.city, g.favs.map(a => ({ kind: 'act', id: a.id, ref: a, city: a.topPlace, order: 0, done: false })),
         `${g.favs.length} ohne Tag`, () => planDayRoute(g.city, g.favs, false), null, g.city));
     window.calendarExport?.decorateDayPlan(list);
     window.weatherFeature?.renderDayPlan(list);
-    // Keine vorgefertigten Einträge (z. B. „Weiter nach …“ an Wechseltagen): der Tagesplan zeigt nur,
-    // was man selbst eingeplant hat. Die Verbindungen stehen unter Stationen.
 }
 // Einplanen direkt von der Aktivität aus: Tag (der Station) und optional Uhrzeit wählen.
 // Merkt die Aktivität dabei automatisch als Favorit (der Tagesplan zeigt Favoriten).

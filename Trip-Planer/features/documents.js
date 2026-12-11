@@ -307,11 +307,8 @@
         }
         const groups = CATS.map(c => ({ c, items: docs.filter(d => d.cat === c[0]).sort((a, b) => b.created - a.created) })).filter(g => g.items.length);
         list.innerHTML = note + groups.map(({ c, items }) => `
-        <div class="dayplan-card doc-group">
-            <div class="dayplan-header">
-                <h3>${icon(c[2], c[3])} ${esc(c[1])}</h3>
-                <span class="dayplan-count">${items.length}</span>
-            </div>
+        <h3 class="doc-sect">${esc(c[1])} <span>${items.length}</span></h3>
+        <div class="doc-group">
             ${items.map(d => {
                 let thumb;
                 if (d.thumb || d.kind === 'image') {
@@ -326,8 +323,8 @@
                     ${thumb}
                     <span class="doc-text"><span class="doc-title">${esc(d.title)}</span><span class="doc-meta">${d.kind === 'pdf' ? 'PDF' : d.kind === 'mail' ? 'Mail' : 'Bild'} · ${esc(fmtSize(d.blob.size))}${d.created ? ' · ' + esc(new Date(d.created).toLocaleDateString('de-DE')) : ''}</span></span>
                 </button>
-                <button type="button" class="edit-btn" data-doc-edit="${esc(d.id)}" aria-label="${esc(d.title)} umbenennen">✏️</button>
-                <button type="button" class="del-btn" data-doc-del="${esc(d.id)}" aria-label="${esc(d.title)} löschen">✕</button>
+                <button type="button" class="doc-act" data-doc-edit="${esc(d.id)}" aria-label="${esc(d.title)} umbenennen">${icon('pencil-simple', '✏️')}</button>
+                <button type="button" class="doc-act" data-doc-del="${esc(d.id)}" aria-label="${esc(d.title)} löschen">${icon('trash', '✕')}</button>
             </div>`;
             }).join('')}
         </div>`).join('');
