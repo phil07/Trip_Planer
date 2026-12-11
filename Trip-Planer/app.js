@@ -4768,6 +4768,7 @@ function buildTransportLeg(target, isArrival, from, now = false) {
     const tr = clean((isArrival ? arrivalTransport : returnTransport) || '');
     const set = tr && tr !== 'Ausstehend';
     const booking = isArrival ? places[0]?.transit : returnBooking;
+    const booked = !!(booking && (booking.train || booking.dep || booking.seat)) || attachCount(kind) > 0;
     const title = isArrival ? `Anreise nach ${clean(from.name)}` : `Rückreise ab ${clean(from.name)}`;
     const conn = booking ? [booking.train, booking.dep ? `ab ${booking.dep} Uhr` : ''].filter(Boolean).join(' · ') : '';
     const small = [set ? tr : '', conn].filter(Boolean).join(' · ');
@@ -4776,7 +4777,7 @@ function buildTransportLeg(target, isArrival, from, now = false) {
     el.open = openEnds.has(kind);
     el.addEventListener('toggle', () => { el.open ? openEnds.add(kind) : openEnds.delete(kind); });
     el.innerHTML = `
-        <summary>${ico(set ? transportMode(tr).icon : (isArrival ? 'airplane-landing' : 'airplane-takeoff'))}<span class="transit-sum-text"><b>${escHtml(title)}</b><small>${small ? escHtml(small) : '<span class="is-open">Transport offen</span>'}</small></span>${ico('caret-down')}</summary>
+        <summary>${ico(set ? transportMode(tr).icon : (isArrival ? 'airplane-landing' : 'airplane-takeoff'))}<span class="transit-sum-text"><b>${escHtml(title)}</b><small>${!set || !booked ? `<span class="open-flag"><span class="is-open">${!set ? 'Transport offen' : 'Buchung offen'}</span>${small ? ' · ' : ''}</span>` : ''}${escHtml(small)}</small></span>${ico('caret-down')}</summary>
         <div class="transit-body">
             ${window.transit?.connectionHtml?.(booking) || ''}
             <div class="transit-actions"></div>

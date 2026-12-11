@@ -2647,6 +2647,16 @@ t('Stationen: offene Unterkunft und offener Transport in der Akzentfarbe', async
     });
     assert.ok(r.open.includes('Unterkunft offen'));
     assert.ok(r.open.includes('Transport offen'));
+    // Verkehrsmittel gewählt, aber nichts gebucht → „Buchung offen“; mit Buchung verschwindet es
+    const booked = await page.evaluate(() => {
+        places.forEach(p => { if (p.transport === 'Ausstehend') p.transport = 'Zug'; p.transit = null; }); renderPlaces();
+        const before = [...document.querySelectorAll('#placesList .transit-leg:not(.is-past) .is-open')].filter(e => e.textContent === 'Buchung offen').length;
+        places.forEach(p => { p.transit = { train: 'Nozomi 1', dep: '09:00' }; }); renderPlaces();
+        const after = [...document.querySelectorAll('#placesList .transit-leg:not(.transit-leg--end) .is-open')].length;
+        return { before, after };
+    });
+    assert.ok(booked.before >= 1);
+    assert.equal(booked.after, 0);
     assert.equal(r.open.filter(x => x === 'Unterkunft offen').length, 1 + (await page.evaluate(() => places.filter((p, i) => i !== 1 && !p.hotel).length)));
     assert.ok(r.color && r.color !== 'rgb(0, 0, 0)');
     assert.deepEqual(errors, []);

@@ -198,9 +198,14 @@
         return [summaryText(info), short].filter(Boolean).join(' · ');
     }
     // Verkehrsmittel der Etappe noch nicht gewählt: „Transport offen“ in der Akzentfarbe voran
+    // Ohne gebuchte Verbindung und ohne angehängte Bestätigung: „Buchung offen“.
     function isOpenLeg(info) { const tr = String(info.to.transport || '').trim(); return !tr || /^ausstehend$/i.test(tr); }
+    function isBooked(t, ref) {
+        return !!(t && (t.train || t.dep || t.seat)) || !!(window.documentsFeature?.byRef?.(ref) || []).length;
+    }
     function lineHtml(info) {
-        return (isOpenLeg(info) ? '<span class="is-open">Transport offen</span> · ' : '') + esc(lineText(info));
+        const flag = isOpenLeg(info) ? 'Transport offen' : !isBooked(info.to.transit, `leg:${Number(info.to.id)}`) ? 'Buchung offen' : '';
+        return (flag ? `<span class="open-flag"><span class="is-open">${flag}</span> · </span>` : '') + esc(lineText(info));
     }
     // Angaben der gebuchten Verbindung als Liste; Gate heißt bei Flügen "Gate", sonst "Gleis".
     function bookedParts(t) {
@@ -428,7 +433,7 @@
         showUndoToast('Verbindung entfernt.', () => { setBooking(kind, editIdx, prev); saveData(); });
     }
 
-    window.transit = { legEl, legInfo, openEditor, bookingOf, connectionHtml };
+    window.transit = { isBooked, legEl, legInfo, openEditor, bookingOf, connectionHtml };
     // Skript lädt nach app.js – evtl. schon gerenderte Listen einmal nachziehen.
     if (typeof places !== 'undefined' && places.length) {
         try { window.renderPlaces?.(); window.renderDayPlan?.(); } catch (e) { console.warn('transit:', e); }

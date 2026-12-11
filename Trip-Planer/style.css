@@ -1959,3 +1959,4 @@ body .menu-icon i[data-fb] { font-size: 20px; line-height: 1; }
 .meta-chip.is-open, .meta-chip.is-open .ph, .meta-chip.is-open i { color: var(--primary); }
 .station-leg.is-unset span { color: var(--primary); font-weight: 600; }
 .place-card.station.is-past .is-open { color: inherit; font-weight: inherit; }
+.transit-leg.is-past .open-flag { display: none; }
