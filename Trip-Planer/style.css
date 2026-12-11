@@ -2,13 +2,13 @@
         :root {
             color-scheme: light;
             --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-            /* Farbbedeutung: Rot (--brand) nur für SOS, den Plus-Knopf und die aktuelle Station; --danger für
-               Löschen/Fehler/Überschreitung. Hauptknöpfe, Auswahl, Fortschritt, Häkchen, Badges: neutrale Tinte. */
+            /* Rot ist das Markenzeichen der App: Hauptknöpfe, Auswahl, Badges, Fortschritt.
+               --brand/--danger benennen dasselbe Rot für SOS, Plus-Knopf bzw. Löschen/Fehler. */
             --brand: #D70015; --on-brand: #FFFFFF; --danger: #C40013;
-            --primary: #16181D; --primary-soft: rgba(17,19,24,.06);
+            --primary: #D70015; --primary-soft: rgba(215,0,21,.08);
             /* Flächen/Text mit ≥4.5:1 (--on-primary auf --primary-fill) */
-            --primary-fill: #16181D; --primary-fill-end: #16181D; --primary-text: #16181D; --on-primary: #FFFFFF;
-            --accent: #16181D; --accent-soft: rgba(17,19,24,.06); --accent-text: #16181D;
+            --primary-fill: #D70015; --primary-fill-end: #D70015; --primary-text: #C40013; --on-primary: #FFFFFF;
+            --accent: #D70015; --accent-soft: rgba(215,0,21,.08); --accent-text: #C40013;
             --hero-grad: none;
             --bg: #EEF0F3; --bg-elevated: #FFFFFF; --bg-secondary: #F1F2F5; --bg-secondary-press: #E4E6EB;
             --glass: #FFFFFF; --glass-border: rgba(15,23,42,.06);
@@ -38,15 +38,14 @@
             --z-grain: 99990;          /* Korn-Overlay, pointer-events:none */
             --z-system-toast: 99999;   /* Update-/Ergebnis-Toast */
             /* Füllfarben für weiße Toast-Schrift (AA ≥ 4.5:1, in beiden Themes gleich) */
-            --accent-fill: #16181D; --ok-fill: #1E7B34; --err-fill: #A3000F;
+            --accent-fill: #C40013; --ok-fill: #1E7B34; --err-fill: #A3000F;
         }
         :root[data-theme="dark"] {
             color-scheme: dark;
             --brand: #FF4D5E; --on-brand: #1A0003; --danger: #FF6B7A;
-            --primary: #F3F4F6; --primary-soft: rgba(255,255,255,.08);
-            --primary-fill: #F3F4F6; --primary-fill-end: #F3F4F6; --primary-text: #F3F4F6; --on-primary: #111318;
-            --accent: #F3F4F6; --accent-soft: rgba(255,255,255,.08); --accent-text: #F3F4F6;
-            --accent-fill: #2A2D34;
+            --primary: #FF4D5E; --primary-soft: rgba(255,77,94,.13);
+            --primary-fill: #FF4D5E; --primary-fill-end: #FF4D5E; --primary-text: #FF6B7A; --on-primary: #1A0003;
+            --accent: #FF4D5E; --accent-soft: rgba(255,77,94,.13); --accent-text: #FF7A87;
             --bg: #0B0C0F; --bg-elevated: #16181D; --bg-secondary: #1F2228; --bg-secondary-press: #292C33;
             --glass: #16181D; --glass-border: rgba(255,255,255,.08);
             --border: rgba(255,255,255,.08); --handle: #3A3E46; --scrim: rgba(22,24,29,.78);
@@ -1847,19 +1846,13 @@ dialog::backdrop { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px
 .act-img-placeholder { height: 56px; font-size: 24px; background: var(--bg-secondary); color: var(--label-tertiary, var(--muted)); }
 .dayplan-thumb-ph { background: var(--bg-secondary); color: var(--muted); font-size: var(--fs-title3); }
 
-/* ═══ Farbbedeutung (Design-System): Rot nur noch, wo es etwas bedeutet ═══ */
+/* ═══ Farben: Rot bleibt Markenzeichen; --brand/--danger für SOS, Plus-Knopf, Löschen ═══ */
 .fab { background: var(--brand); color: var(--on-brand); box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--brand) 55%, transparent); }
 #placesList.timeline .place-card.station.is-current::before { background: var(--brand); box-shadow: 0 0 0 2px var(--brand), 0 0 0 6px color-mix(in srgb, var(--brand) 18%, transparent); }
 .budget-progress-fill.over, #view-budget .budget-progress-fill.over { background: var(--err-fill); }
 .att-menu-list .danger, .btn-danger, .del-btn, .act-menu-del, .dp-del, .dp-unplan { color: var(--danger) !important; }
 .del-btn { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .over-text { color: var(--danger); }
-/* Ausgewähltes/aktives: Tinte statt Rosa */
-.dayplan-card.is-today { box-shadow: 0 0 0 2px var(--label), 0 10px 24px -16px rgba(30,41,59,.18); }
-.btn-favorite-act[aria-pressed="true"] { color: var(--brand) !important; background: var(--bg-secondary) !important; }
-.act-idea-fav[aria-pressed="true"] { color: var(--brand); background: var(--bg-secondary); }
-.act-btns .btn-nav-act, .dayplan-plan { background: var(--bg-secondary); color: var(--label); }
-.act-btns .btn-plan-act.is-planned { color: var(--label); }
 .sc-entry-chip.sc-missing { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
 .notify-ask .btn:not(.btn-secondary) { box-shadow: none; }
 
@@ -1872,8 +1865,7 @@ body .btn { min-height: 48px; border-radius: 999px; box-shadow: none; padding-le
 .dialog-actions .btn:not(.btn-secondary)::after, .empty-cta::after, .home-next .btn::after, .dayplan-card .btn-accent::after { content: none; display: none; }
 body .btn-secondary, body .btn.btn-secondary { background: var(--bg-secondary); color: var(--label); box-shadow: none; }
 .btn:hover { filter: none; opacity: .92; }
-/* Tagesplan: „Route planen“ ist Sekundär, „Punkt hinzufügen“/„Reihenfolge optimieren“ sind Text-Knöpfe */
-.dayplan-card .btn-accent { background: var(--bg-secondary); color: var(--label); }
+/* Tagesplan: „Punkt hinzufügen“/„Reihenfolge optimieren“ sind Text-Knöpfe */
 .dayplan-tools { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .dayplan-tools .dayplan-add, .dayplan-tools .dayplan-optimize { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important;
     min-height: 44px; width: auto; color: var(--label); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
@@ -1885,9 +1877,9 @@ body::after { content: none; display: none; }
 .act-type, .menu-group-label, .tt-dir, .phrase-group h4, .dayplan-section, .station-num, .station-status, .st-title, .settings-sub,
 .jp-rv-dayno, .sc-sub-title, .hero-eyebrow, .eyebrow, .home-card-label { text-transform: none !important; letter-spacing: 0 !important; }
 .dayplan-section, .menu-group-label, .settings-sub, .sc-sub-title, .phrase-group h4 { font-size: var(--fs-footnote); font-weight: var(--fw-strong); color: var(--muted); }
-/* Fortschritt: dünn und neutral (der Countdown steht schon in der Überschrift) */
-.hero-progress { height: 3px; }
-.hero-progress-fill { background: var(--label); opacity: .55; }
+/* Fortschritt: schlanker (der Countdown steht schon in der Überschrift) */
+.hero-progress { height: 4px; }
+.hero-progress-fill { background: var(--primary-fill); }
 /* Schatten: drei Stufen – keiner, --shadow-sm (Karten), --shadow-md (Tafeln, schwebende Knöpfe) */
 .pack-handle { box-shadow: var(--shadow-md), inset 0 0 0 .5px rgba(255,255,255,.3); }
 .pack-handle:hover { box-shadow: var(--shadow-md), inset 0 0 0 .5px rgba(255,255,255,.3); }
