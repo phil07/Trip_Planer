@@ -2479,30 +2479,12 @@ t('Tagesplan-Zeile: Haken, Uhrzeit, Titel, Navigation und „⋯“ – Rest im 
     assert.deepEqual(errors, []);
 });
 
-t('Start während der Reise: „Heute“ statt Statistik – Punkte mit Uhrzeit, Route zum nächsten, nächste Fahrt, Schnellzugriffe', async () => {
+t('Start während der Reise: klassische Startseite mit Statistik und aktueller Station', async () => {
     const seed = FIXTURE();
-    seed.tp_start = day(-3); // Tokio 4 Nächte → morgen weiter nach Kyoto
-    const acts = JSON.parse(seed.tp_acts);
-    acts[0].day = day(0); acts[0].time = '09:00';
-    acts[1].day = day(0); acts[1].favorite = true; acts[1].time = '19:00';
-    seed.tp_acts = JSON.stringify(acts);
+    seed.tp_start = day(-3);
     await open(seed);
-    const today = page.locator('#homeToday');
-    await today.waitFor();
-    assert.equal(await page.locator('#homeStats').isHidden(), true, 'Statistik während der Reise ausgeblendet');
-    assert.deepEqual(await today.locator('.today-time').allInnerTexts(), ['09:00', '19:00']);
-    assert.match(await today.locator('.today-go').innerText(), /Route zu Senso-ji Tempel/);
-    assert.match(await today.locator('.today-ride').innerText(), /Morgen weiter nach Kyoto[\s\S]*Nozomi 215 · 09:33 · Sitz 12A/);
-    assert.equal(await page.locator('#homeHeadline').innerText(), 'Tag 4 von 10');
-    await page.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
-    await today.locator('.today-go').click();
-    assert.match(decodeURIComponent(await page.evaluate(() => window.__opened[0] || '')), /destination=35\.7148,139\.7967/);
-    await today.locator('.today-quick button', { hasText: 'Ausgabe' }).click();
-    await page.locator('#modal-budget[open]').waitFor();
-    assert.deepEqual(errors, []);
-    await ctx.close();
-    // Vor der Reise: Statistik wie bisher, kein „Heute“
-    await open();
-    assert.equal(await page.locator('#homeToday').isHidden(), true);
+    assert.equal(await page.locator('#homeToday').count(), 0);
     assert.equal(await page.locator('#homeStats').isHidden(), false);
+    assert.match(await page.locator('#homeNext').innerText(), /Tokio/);
+    assert.deepEqual(errors, []);
 });
