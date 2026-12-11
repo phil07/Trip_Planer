@@ -440,3 +440,15 @@ body .fab svg { width: 26px; height: 26px; padding: 0; background: none; border-
 #notifySettings .rem-perm .settings-hint + .settings-hint { margin-top: 6px; }
 #notifySettings .rem-time-row[hidden] { display: none; }
 #notifySettings .set-row .set-t { min-width: 0; }
+
+/* v380: Pfeil am Reisenamen im Menü (Reise bearbeiten / neu anlegen) */
+.menu-title-btn { display: inline-flex; align-items: center; gap: 10px; }
+.menu-title-chev { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--bg-secondary); color: var(--label-tertiary); display: grid; place-items: center; font-size: 16px; }
+.menu-title-btn:active .menu-title-chev { background: var(--border); }
+
+/* v380: Tagesplan – Kreis vorne zum Abhaken (wie bei den ToDos) */
+#dayPlanList .plan-check-hit { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -8px -10px -8px -10px; padding: 0; }
+#dayPlanList .plan-check { -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin: 0; border-radius: 50%; border: 2px solid var(--label-tertiary); background: none; display: grid; place-items: center; cursor: pointer; }
+#dayPlanList .plan-check:checked { border-color: var(--label); background: var(--label); }
+#dayPlanList .plan-check:checked::after { content: ""; width: 10px; height: 6px; margin-top: -2px; border: solid var(--bg-elevated); border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
+#dayPlanList .dayplan-item.is-done .plan-check-hit { opacity: 1; }

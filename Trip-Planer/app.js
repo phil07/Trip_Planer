@@ -5981,17 +5981,17 @@ function dayEntryHtml(e, inDay, entries, i) {
     const menu = inDay ? `<details class="act-more place-more dayplan-more">
             <summary class="dayplan-more-btn" aria-label="Weitere Aktionen für ${safeTitle}">${ico('dots-three', '⋯')}</summary>
             <div class="att-menu-list">
-                ${item('dp-done', `data-kind="${e.kind}" data-id="${id}" data-done="${e.done ? '' : '1'}" onclick="toggleDayDone(this.dataset.kind, +this.dataset.id, !!this.dataset.done)"`, e.done ? 'arrow-counter-clockwise' : 'check', '✓', e.done ? 'Nicht erledigt' : 'Erledigt')}
                 ${a ? item('dp-day', `data-id="${id}" onclick="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', 'Tag oder Uhrzeit ändern') : ''}
                 ${canUp ? item('reorder-btn dp-up', `data-kind="${e.kind}" data-id="${id}" data-d="-1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach oben"`, 'arrow-up', '↑', 'Nach oben') : ''}
                 ${canDown ? item('reorder-btn dp-down', `data-kind="${e.kind}" data-id="${id}" data-d="1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach unten"`, 'arrow-down', '↓', 'Nach unten') : ''}
-                ${a ? item('dp-unplan danger', `data-id="${id}" onclick="setActDay(+this.dataset.id, ''); renderActs()"`, 'calendar-x', '✕', 'Aus dem Plan nehmen')
+                ${a ? item('dp-unplan danger', `data-id="${id}" onclick="unplanAct(+this.dataset.id)"`, 'calendar-x', '✕', 'Aus dem Plan nehmen')
                     : item('dp-edit', `data-id="${id}" onclick="openPlanModal(+this.dataset.id)"`, 'pencil-simple', '✏️', 'Bearbeiten')
                       + item('dp-del danger', `data-id="${id}" onclick="delPlanPoint(+this.dataset.id)"`, 'trash', '✕', 'Entfernen')}
             </div>
         </details>` : '';
     return `
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
+            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} onchange="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? 'wieder öffnen' : 'abhaken'}"></label>` : ''}
             ${time || thumb}
             <div class="dayplan-item-text">
                 <div class="dayplan-item-title">${safeTitle}</div>
@@ -6188,11 +6188,8 @@ function openActDayPicker(id) {
     const rm = dlg.querySelector('#actday-remove');
     rm.hidden = !planned;
     rm.onclick = () => {
-        a.favorite = false; a.time = '';
-        setActDay(a.id, '');
-        renderActs(); drawMap();
         dlg.close();
-        showToast(`${actTitle(a)} aus dem Plan genommen`);
+        unplanAct(a.id);
     };
     dlg.querySelector('#actday-save').onclick = () => {
         const sel = dlg.querySelector('#actday-days [data-day].active, #actday-days [data-day][aria-checked="true"]');
@@ -6215,6 +6212,16 @@ function setActDay(id, day) {
     a.day = day || '';
     a.dayOrder = day ? Math.max(0, ...dayEntries(day).filter(x => !(x.kind === 'act' && x.id === id)).map(x => x.order + 1)) : 0;
     persist(); renderDayPlan();
+}
+// „Aus dem Plan nehmen“: weder Tag noch Uhrzeit noch Merken bleibt – der Punkt
+// taucht auch nicht unter „Gemerkt, noch ohne Tag“ wieder auf.
+function unplanAct(id) {
+    const a = acts.find(x => x.id === id);
+    if (!a) return;
+    a.favorite = false; a.time = ''; a.dayDone = false;
+    setActDay(id, '');
+    renderActs(); drawMap();
+    showToast(`${actTitle(a)} aus dem Plan genommen`);
 }
 function findDayEntry(kind, id) {
     return kind === 'act' ? acts.find(a => a.id === id) : planPoints.find(p => p.id === id);
