@@ -206,40 +206,55 @@
     // ─── Mietwagen ─────────────────────────────────────────────────────────
     // Bestätigungen von Autovermietungen (Toyota, Times, Nippon, Europcar …) haben feste Beschriftungen:
     // Abholort, Mietzeitraum/Abholung, Fahrzeugklasse, Reservierungsnummer, Rückgabeort.
-    const RENTAL_RE = /\b(abholort|abholstation|mietzeitraum|mietbeginn|fahrzeugklasse|rückgabeort|pick[- ]?up (location|station|date|time)|rental period|vehicle class|car class|return location|drop[- ]?off)\b/i;
+    // Nissan Rent a Car (maschinell übersetzt): "Abreisedatum und -zeit", "Rückgabedatum und -uhrzeit",
+    // "Abflughafen" (= Abholfiliale), "Rücksendeadresse" (= Rückgabefiliale), "Allradantrieb", "Einweggebühr".
+    const RENTAL_RE = /\b(abholort|abholstation|abholfiliale|mietzeitraum|mietbeginn|fahrzeugklasse|rückgabeort|rückgabefiliale|rückgabedatum|rücksendeadresse|einweggebühr|allradantrieb|winterreifen|rent[- ]?a[- ]?car|rentacar|autovermietung|pick[- ]?up (location|station|date|time)|rental period|vehicle class|car class|return location|drop[- ]?off)\b/i;
     // Wert hinter einer Beschriftung; umbrochene Folgezeilen ohne eigene Beschriftung gehören dazu
     // ("Mietzeitraum: Montag, 30. November 2026, 9:30" + "Uhr - Freitag, 4. Dezember 2026, 19:00 Uhr").
-    const IS_LABEL = /^[^:：]{2,40}[:：](\s|$)/;
-    const labeled = (lines, re) => {
+    const IS_LABEL = /^[^:：\d]{2,40}[:：]/;
+    // Adresszeile oder Telefonnummer unter einem Ortsnamen gehört nicht mehr zum Namen ("1-11-28 Higashiodori")
+    const ADDR_LINE = /(^|\s)\d{1,4}-\d|\d-\s*$|^\W*\(?0\d{1,4}[-\s]\d|\b\d{3}-\d{4}\b|\bjapan\b/i;
+    const labeled = (lines, re, addr = false) => {
         const head = new RegExp(`^\\s*(?:${re.source})\\s*[:：]\\s*(.+)$`, 'i');
         for (let i = 0; i < lines.length; i++) {
             const m = head.exec(lines[i]);
             if (!m) continue;
             let v = m[m.length - 1].trim();
-            for (let k = 1; k <= 2 && lines[i + k] && !IS_LABEL.test(lines[i + k]) && !/^[-–=_]{4,}/.test(lines[i + k]); k++) v += ' ' + lines[i + k];
+            for (let k = 1; k <= 2 && lines[i + k] && !IS_LABEL.test(lines[i + k]) && !/^[-–=_]{4,}/.test(lines[i + k])
+                && !(addr && ADDR_LINE.test(lines[i + k])); k++) v += ' ' + lines[i + k];
             return v.trim();
         }
         return '';
     };
     function extractRental(lines) {
+        // Texterkennung verliert Umlaute am Zeilenanfang: "Ruckgabedatum", "Riicksendeadresse" -> "Rück…"
+        lines = lines.map(l => l.replace(/^R(?:ii|ü|ue|u)ck/i, 'Rück'));
         if (lines.filter(l => RENTAL_RE.test(l)).length < 2) return null;
-        const from = labeled(lines, /abholort|abholstation|abholung(?:sort)?|pick[- ]?up(?: location| station)?/);
-        const back = labeled(lines, /rückgabeort|rückgabestation|rückgabe|return(?: location| station)?|drop[- ]?off(?: location)?/);
+        const from = labeled(lines, /abholort|abholstation|abholfiliale|abholung(?:sort)?|abflughafen|pick[- ]?up(?: location| station)?/, true);
+        const back = labeled(lines, /rückgabeort|rückgabestation|rückgabefiliale|rücksendeadresse|rückgabe|return(?: location| station)?|drop[- ]?off(?: location)?/, true);
+        const backTime = labeled(lines, /rückgabedatum(?: und -?(?:uhr)?zeit)?|rückgabezeit|return (?:date|time)(?: and time)?/);
         const period = labeled(lines, /mietzeitraum|mietdauer|rental period|zeitraum/);
-        const pickTime = labeled(lines, /abholung(?:szeit| am)?|abholdatum|mietbeginn|pick[- ]?up(?: date| time)?/);
+        const pickTime = labeled(lines, /abholung(?:szeit| am)?|abholdatum(?: und -?(?:uhr)?zeit)?|abreisedatum(?: und -?(?:uhr)?zeit)?|mietbeginn|pick[- ]?up(?: date| time)?(?: and time)?/);
         const car = labeled(lines, /fahrzeugklasse|fahrzeug|fahrzeugtyp|vehicle(?: class)?|car class|car type/);
         const resNo = labeled(lines, /reservierungsnummer|reservierungsnr\.?|buchungsnummer|buchungsnr\.?|reservation (?:number|no\.?)|booking (?:number|no\.?)|confirmation (?:number|no\.?)/);
         // Zeit: erste Uhrzeit im Mietzeitraum bzw. bei der Abholung ("9:30 Uhr", "09.30")
         const T = new RegExp(`(?:^|[^\\d])${TIME}(?!\\d)`, 'g');
-        const times = str => [...String(str || '').matchAll(T)].map(m => normTime(m[1]));
+        // Datumsangaben vorher entfernen, sonst wird "12.12.2026" als 12:12 gelesen
+        const times = str => [...String(str || '').replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{2,4}\b/g, ' ').matchAll(T)].map(m => normTime(m[1]));
         const periodParts = period.split(/\s+[-–]\s+|\s+bis\s+|\s+to\s+/i);
         const dep = times(periodParts[0])[0] || times(pickTime)[0] || '';
-        const backWhen = periodParts.length > 1 ? periodParts.slice(1).join(' ').replace(/\s*Uhr\b/i, ' Uhr').trim() : '';
-        const shortCar = car.split(/\s*\(/)[0].trim().slice(0, 60);
+        const backWhen = periodParts.length > 1 ? periodParts.slice(1).join(' ').replace(/\s*Uhr\b/i, ' Uhr').trim()
+            : backTime.replace(/^(\d{1,2}[:.]\d{2})$/, '$1 Uhr').replace(/(\d{1,2}:\d{2})(?!\s*Uhr)\s*$/, '$1 Uhr').trim();
+        // Klassen-Kürzel vorn weg ("(PH2) Note e-POWER"); "HINWEIS e-POWER" ist der übersetzte Nissan Note
+        const shortCar = car.replace(/^\s*\([^)]{1,8}\)\s*/, '').replace(/\bHINWEIS(?=\s*e-?\s?POWER)/i, 'Note').replace(/e-\s+POWER/i, 'e-POWER')
+            .split(/\s*\(/)[0].trim().slice(0, 60);
         const note = back ? `Rückgabe: ${back}${backWhen ? `, ${backWhen}` : ''}`.slice(0, 200) : '';
         if (!from && !dep && !shortCar) return null;
+        // Mietzeitraum als Datum: damit der Wagen in alle Etappen bis zur Rückgabe kommt
+        const start = parseDateText(periodParts[0] || '') || parseDateText(pickTime);
+        const until = (periodParts.length > 1 ? parseDateText(periodParts.slice(1).join(' ')) : '') || parseDateText(backTime);
         return { kind: 'rental', train: shortCar || 'Mietwagen', dep, arr: '', from: from.slice(0, 60), terminal: '', gate: '',
-            seat: resNo ? `Nr. ${resNo}`.slice(0, 40) : '', note };
+            seat: resNo ? `Nr. ${resNo}`.slice(0, 40) : '', note, start, until };
     }
     // ─── E-Ticket / Reiseplan der Fluglinie (IATA-Format) ─────────────────────
     // "1 MIYAZAKI" / "6J110" / "H(Y) 07DEC2026 MON 1755 OK" / "13B" / "NAGOYA (CHUBU) 1 SOLASEED 07DEC2026 1905 MON":
@@ -894,11 +909,50 @@
         if (!value) return true;
         slot.set(value);
         if (pick.kind === 'rental') setRentalMode(ref);
+        // Nur nach Bestätigung im Prüfdialog, nie beim stillen Nachlesen
+        const more = !quiet && pick.kind === 'rental' && rules?.kind === 'rental' ? spreadRental(ref, value, rules.start, rules.until) : 0;
         saveData();
+        if (more) { try { window.renderPlaces?.(); window.renderDayPlan?.(); } catch (e) {} }
         const found = [value.train, value.from && `ab ${value.from}`, value.dep && `Abfahrt ${value.dep}`, value.arr && `Ankunft ${value.arr}`, value.terminal && `Terminal ${value.terminal}`,
             value.gate && `Gate ${value.gate}`, value.seat && `Sitz ${value.seat}`].filter(Boolean).join(' · ');
-        toast(`Eingetragen: ${found}`);
+        toast(`Eingetragen: ${found}${more ? ` · auch in ${more} weitere${more === 1 ? ' Etappe' : ' Etappen'} bis ${rules.until.split('-').reverse().slice(0, 2).join('.')}.` : ''}`);
         return true;
+    }
+    // Reisetag einer Verbindung: Anreise = Ankunft an Station 1, Etappe = Ankunft an der Zielstation, Rückreise = Ende.
+    function legDate(ref) {
+        if (typeof computedData === 'undefined') return '';
+        if (ref === 'arrival') return computedData[0]?.isoStart || '';
+        if (ref === 'return') return computedData[places.length - 1]?.isoEnd || '';
+        const m = /^leg:(-?\d+(?:\.\d+)?)$/.exec(ref || '');
+        const i = m ? places.findIndex(x => Number(x.id) === Number(m[1])) : -1;
+        return i >= 0 ? computedData[i]?.isoStart || '' : '';
+    }
+    // Mietwagen bis zur Rückgabe: in alle späteren Etappen eintragen, deren Reisetag im Mietzeitraum liegt
+    // und die noch kein anderes Verkehrsmittel haben. Liefert die Zahl der zusätzlich belegten Etappen.
+    function spreadRental(ref, value, start, until) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(until || '')) return 0;
+        const from = legDate(ref) || start || '';
+        if (!from || from > until) return 0;
+        const free = tr => { const label = typeof transportMode === 'function' ? transportMode(tr || '').label : '';
+            return !tr || /^ausstehend$/i.test(String(tr).trim()) || label === 'Mietwagen' || /mietwagen|rental|auto/i.test(String(tr)); };
+        const norm = x => String(x || '').replace(/\s+/g, '').toUpperCase();
+        const copy = normTransit({ train: value.train, seat: value.seat, note: value.note });
+        let n = 0;
+        const refs = places.slice(1).map(p => `leg:${Number(p.id)}`).concat(['return']);
+        for (const r of refs) {
+            if (r === ref) continue;
+            const d = legDate(r);
+            if (!d || d <= from || d > until) continue;
+            const tr = r === 'return' ? (typeof returnTransport !== 'undefined' ? returnTransport : '') : places.find(x => `leg:${Number(x.id)}` === r)?.transport;
+            if (!free(tr)) continue;
+            const slot = transitSlot(r), cur = slot?.get();
+            if (!slot || (cur && cur.train && norm(cur.train) !== norm(value.train))) continue;
+            if (cur && norm(cur.train) === norm(value.train) && cur.seat === copy.seat) continue;
+            slot.set(normTransit({ ...(cur || {}), ...copy }));
+            if (r === 'return') { if (!returnTransport) returnTransport = 'Mietwagen'; } else setRentalMode(r);
+            n++;
+        }
+        return n;
     }
     // Eine Bestätigung neu lesen (Aktualisieren-Teil der Pille); ohne docId alle Bestätigungen der Unterkunft.
     // Hotelbuchung ohne Verknüpfung (unter Dokumente abgelegt): Station über das Anreisedatum finden,
@@ -988,6 +1042,6 @@
     if (typeof document !== 'undefined' && document.getElementById) {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindVisionSwitch); else bindVisionSwitch();
     }
-    window.bookingRead = { extractHotelName, joinTextItems, extractStayDates, stationForStay, autoLink, extractTransit, pdfSource, labelLinesFromWords, suggest, scanRef, loadPdfJs, parseBCBP, redact, mergeTransit, airportLabel, extractCheckout, visionEnabled, setVisionEnabled, visionFields, prepareForOcr, decodeBarcodes,
+    window.bookingRead = { spreadRental, extractHotelName, joinTextItems, extractStayDates, stationForStay, autoLink, extractTransit, pdfSource, labelLinesFromWords, suggest, scanRef, loadPdfJs, parseBCBP, redact, mergeTransit, airportLabel, extractCheckout, visionEnabled, setVisionEnabled, visionFields, prepareForOcr, decodeBarcodes,
         applyTransit: (ref, text, codeInfo, quiet, canvas) => applyTransit(ref, text, codeInfo, msg => (typeof showResultToast === 'function' ? showResultToast(msg, 'ok') : showToast(msg)), quiet, canvas) };
 })();

@@ -278,3 +278,32 @@ test('Redaktion: Name ohne Doppelpunkt wird vor der KI entfernt', () => {
     const r = ctx.window.bookingRead.redact('Name   Erika Muster\nName der Unterkunft   Sakura Hotel');
     assert.ok(!r.includes('Erika')); assert.ok(r.includes('Sakura Hotel'));
 });
+
+test('Mietwagen: Nissan-Rent-a-Car-Mail (maschinell übersetzt, erfundene Daten)', () => {
+    const br = ctx.window.bookingRead;
+    const mail = '【Reservierungsdetails】\nName: Erika Muster\nTelefonnummer: 01701234567\nReservierungsnummer: 26120000001\n'
+        + 'Abreisedatum und -zeit: 02.12.2026 09:30\nRückgabedatum und -uhrzeit:08.12.2026 19:00 Uhr\n'
+        + 'Abflughafen: Bahnhof Sendai\n1-1-1 Chuo, Aoba-ku,\nSendai, Miyagi 980-0021\nJapan\n022-000-0000\n'
+        + 'Rücksendeadresse: Westausgang des Bahnhofs Morioka\n1-2 Ekimae, Morioka 020-0000 Japan\n019-000-0000\n'
+        + 'Fahrzeugklasse: (PH2) HINWEIS e-\nPOWER\nKlassenaufwertung: WAHR\nAllradantrieb: Brauchen\nGesamtkosten: 100.000 Yen';
+    const t = br.extractTransit(mail);
+    assert.equal(t.kind, 'rental');
+    assert.equal(t.dep, '09:30');
+    assert.equal(t.from, 'Bahnhof Sendai');
+    assert.equal(t.train, 'Note e-POWER');
+    assert.equal(t.seat, 'Nr. 26120000001');
+    assert.equal(t.note, 'Rückgabe: Westausgang des Bahnhofs Morioka, 08.12.2026 19:00 Uhr');
+});
+test('Mietwagen: Texterkennung ohne Umlaute ("Riicksendeadresse", "Ruckgabedatum")', () => {
+    const t = ctx.window.bookingRead.extractTransit('Abreisedatum und -zeit: 02.12.2026 09:30\nRuckgabedatum und -uhrzeit:08.12.2026 19:00 Uhr\n'
+        + 'Abflughafen: Bahnhof Sendai\n9 1-1-1 Chuo,\nRiicksendeadresse: Ostausgang des\nBahnhofs Morioka\nQ4-\nFahrzeugklasse: Kompakt');
+    assert.equal(t.note, 'Rückgabe: Ostausgang des Bahnhofs Morioka, 08.12.2026 19:00 Uhr');
+    assert.equal(t.from, 'Bahnhof Sendai');
+});
+test('Mietwagen: Mietzeitraum als Datum (für alle Etappen bis zur Rückgabe)', () => {
+    const br = ctx.window.bookingRead;
+    const a = br.extractTransit('Abreisedatum und -zeit: 02.12.2026 09:30\nRückgabedatum und -uhrzeit:08.12.2026 19:00 Uhr\nAbflughafen: Bahnhof Sendai\nFahrzeugklasse: Kompakt');
+    assert.equal(a.start, '2026-12-02'); assert.equal(a.until, '2026-12-08');
+    const b = br.extractTransit('Abholort: Hakata\nRückgabeort: Miyazaki\nMietzeitraum: Montag, 30. November 2026, 9:30\nUhr - Freitag, 4. Dezember 2026, 19:00 Uhr\nFahrzeugklasse: EA');
+    assert.equal(b.start, '2026-11-30'); assert.equal(b.until, '2026-12-04');
+});

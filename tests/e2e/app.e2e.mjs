@@ -2615,3 +2615,24 @@ t('Hotelbuchung unter Dokumente: Station über das Anreisedatum gefunden', async
     assert.equal(await page.evaluate(() => typeof window.documentsFeature.setRef), 'function');
     assert.deepEqual(errors, []);
 });
+
+t('Mietwagen: in alle Etappen bis zur Rückgabe eingetragen', async () => {
+    await open();
+    const r = await page.evaluate(() => {
+        places.forEach(p => { p.transport = ''; p.transit = null; });
+        const v = { train: 'Note e-POWER', seat: 'Nr. 1', note: 'Rückgabe: Bahnhof' };
+        const ref = 'leg:' + places[1].id;
+        const none = window.bookingRead.spreadRental(ref, v, '', computedData[1].isoStart);
+        const n = window.bookingRead.spreadRental(ref, v, '', computedData[2].isoStart);
+        const res = { none, n, train: places[2].transit?.train, mode: places[2].transport };
+        places[2].transit = null; places[2].transport = 'Zug';
+        res.train2 = window.bookingRead.spreadRental(ref, v, '', computedData[2].isoStart);
+        return res;
+    });
+    assert.equal(r.none, 0);
+    assert.equal(r.n, 1);
+    assert.equal(r.train, 'Note e-POWER');
+    assert.equal(r.mode, 'Mietwagen');
+    assert.equal(r.train2, 0);
+    assert.deepEqual(errors, []);
+});
