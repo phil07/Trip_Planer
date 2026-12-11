@@ -2636,3 +2636,18 @@ t('Mietwagen: in alle Etappen bis zur Rückgabe eingetragen', async () => {
     assert.equal(r.train2, 0);
     assert.deepEqual(errors, []);
 });
+
+t('Stationen: offene Unterkunft und offener Transport in der Akzentfarbe', async () => {
+    await open();
+    await page.evaluate(() => { places[1].hotel = ''; places[1].transport = 'Ausstehend'; places[2].hotel = 'Hotel X'; places[2].transport = 'Zug'; saveData(); renderPlaces(); });
+    const r = await page.evaluate(() => {
+        const open = [...document.querySelectorAll('#placesList .is-open')].map(e => e.textContent.trim());
+        const el = document.querySelector('#placesList .is-open');
+        return { open, color: el && getComputedStyle(el).color, primary: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() };
+    });
+    assert.ok(r.open.includes('Unterkunft offen'));
+    assert.ok(r.open.includes('Transport offen'));
+    assert.equal(r.open.filter(x => x === 'Unterkunft offen').length, 1 + (await page.evaluate(() => places.filter((p, i) => i !== 1 && !p.hotel).length)));
+    assert.ok(r.color && r.color !== 'rgb(0, 0, 0)');
+    assert.deepEqual(errors, []);
+});

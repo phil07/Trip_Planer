@@ -2311,7 +2311,7 @@ function renderHome() {
                 <div class="dates-badge">${current ? 'Aktuell' : pos.inRet ? 'Unterwegs' : pos.inArr ? 'Unterwegs nach' : pos.leg >= 0 ? 'Unterwegs nach' : 'Als Nächstes'}</div>
                 <div class="home-card-title">${esc(displayName(p.name, idx))}</div>
                 <div class="home-card-meta">${cd.strStart} – ${cd.strEnd}${transportInto(idx) && transportInto(idx) !== 'Ausstehend' ? `<br>${idx === 0 ? 'Anreise' : 'Transport'}: ${esc(transportInto(idx))}` : ''}</div>
-                <div class="chip-line"><span class="meta-chip">${ico('moon')}<span>${n} ${nightsWord(n)}</span></span><span class="meta-chip">${ico('bed')}<span>${esc(p.hotel) || 'Unterkunft offen'}</span></span></div>`;
+                <div class="chip-line"><span class="meta-chip">${ico('moon')}<span>${n} ${nightsWord(n)}</span></span><span class="meta-chip${p.hotel ? '' : ' is-open'}">${ico('bed')}<span>${esc(p.hotel) || 'Unterkunft offen'}</span></span></div>`;
             window.taxiCard?.homeHook(next);
         } else if (!tripName && !tripCountry) {
             // Ganz neue Installation, noch nichts eingerichtet -> zum Loslegen einladen.
@@ -4605,7 +4605,7 @@ function renderPlaces() {
                         <span class="station-name" role="heading" aria-level="3">${escHtml(clean(p.name))}${role ? `<em class="station-role">${role}</em>` : ''}</span>
                         <span class="place-dates">${dates}${isPast && p.hotel ? ` · ${escHtml(p.hotel)}` : ''}</span>
                         ${here ? stayBarHtml(here, cd) : ''}
-                        <span class="station-sub">${ico('bed', '🛏')}<span>${escHtml(p.hotel) || 'Unterkunft offen'}</span>${nDocs ? `<span class="station-count">${nDocs} ${nDocs === 1 ? 'Dokument' : 'Dokumente'}</span>` : ''}${p.notes ? `<span class="station-count">Notiz</span>` : ''}</span>
+                        <span class="station-sub">${ico('bed', '🛏')}<span${p.hotel ? '' : ' class="is-open"'}>${escHtml(p.hotel) || 'Unterkunft offen'}</span>${nDocs ? `<span class="station-count">${nDocs} ${nDocs === 1 ? 'Dokument' : 'Dokumente'}</span>` : ''}${p.notes ? `<span class="station-count">Notiz</span>` : ''}</span>
                     </span>
                     ${ico('caret-down')}
                 </button>
@@ -4770,13 +4770,13 @@ function buildTransportLeg(target, isArrival, from, now = false) {
     const booking = isArrival ? places[0]?.transit : returnBooking;
     const title = isArrival ? `Anreise nach ${clean(from.name)}` : `Rückreise ab ${clean(from.name)}`;
     const conn = booking ? [booking.train, booking.dep ? `ab ${booking.dep} Uhr` : ''].filter(Boolean).join(' · ') : '';
-    const small = [set ? tr : '', conn].filter(Boolean).join(' · ') || 'Noch nicht festgelegt';
+    const small = [set ? tr : '', conn].filter(Boolean).join(' · ');
     const el = document.createElement('details');
     el.className = 'transit-leg transit-leg--end' + (now ? ' is-current' : '');
     el.open = openEnds.has(kind);
     el.addEventListener('toggle', () => { el.open ? openEnds.add(kind) : openEnds.delete(kind); });
     el.innerHTML = `
-        <summary>${ico(set ? transportMode(tr).icon : (isArrival ? 'airplane-landing' : 'airplane-takeoff'))}<span class="transit-sum-text"><b>${escHtml(title)}</b><small>${escHtml(small)}</small></span>${ico('caret-down')}</summary>
+        <summary>${ico(set ? transportMode(tr).icon : (isArrival ? 'airplane-landing' : 'airplane-takeoff'))}<span class="transit-sum-text"><b>${escHtml(title)}</b><small>${small ? escHtml(small) : '<span class="is-open">Transport offen</span>'}</small></span>${ico('caret-down')}</summary>
         <div class="transit-body">
             ${window.transit?.connectionHtml?.(booking) || ''}
             <div class="transit-actions"></div>

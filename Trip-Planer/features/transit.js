@@ -197,6 +197,11 @@
         const short = t ? [t.train, t.dep ? `ab ${t.dep}` : ''].filter(Boolean).join(' · ') : '';
         return [summaryText(info), short].filter(Boolean).join(' · ');
     }
+    // Verkehrsmittel der Etappe noch nicht gewählt: „Transport offen“ in der Akzentfarbe voran
+    function isOpenLeg(info) { const tr = String(info.to.transport || '').trim(); return !tr || /^ausstehend$/i.test(tr); }
+    function lineHtml(info) {
+        return (isOpenLeg(info) ? '<span class="is-open">Transport offen</span> · ' : '') + esc(lineText(info));
+    }
     // Angaben der gebuchten Verbindung als Liste; Gate heißt bei Flügen "Gate", sonst "Gleis".
     function bookedParts(t) {
         const gateLbl = /^[A-Z]{2} \d/.test(t.train || '') ? 'Gate' : 'Gleis';
@@ -253,7 +258,7 @@
         el.open = openLegs.has(key);
         el.addEventListener('toggle', () => { el.open ? openLegs.add(key) : openLegs.delete(key); });
         el.innerHTML = `
-            <summary>${legIcon(info)}<span class="transit-sum-text"><b>Weiter nach ${esc(info.toName)}</b><small>${esc(lineText(info))}</small></span>${ico('caret-down')}</summary>
+            <summary>${legIcon(info)}<span class="transit-sum-text"><b>Weiter nach ${esc(info.toName)}</b><small>${lineHtml(info)}</small></span>${ico('caret-down')}</summary>
             <div class="transit-body">${bodyHtml(info, i)}</div>`;
         wire(el);
         return el;

@@ -1953,3 +1953,9 @@ body .menu-icon i[data-fb] { font-size: 20px; line-height: 1; }
 .places-sum { font-size: var(--fs-subhead, 15px); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .places-bar .fab-suggest { white-space: nowrap; flex: none; }
 .places-sum:empty { display: none; }
+
+/* Offene Unterkunft / offener Transport: in der Akzentfarbe, damit sofort klar ist, was noch zu buchen ist (v372) */
+.is-open { color: var(--primary); font-weight: 600; }
+.meta-chip.is-open, .meta-chip.is-open .ph, .meta-chip.is-open i { color: var(--primary); }
+.station-leg.is-unset span { color: var(--primary); font-weight: 600; }
+.place-card.station.is-past .is-open { color: inherit; font-weight: inherit; }
