@@ -670,7 +670,8 @@ t('Cloud: Sync-Passwort verschlüsselt Reisedaten und Dokumente, zweites Gerät 
     await page.click('#docSaveBtn');
     await page.locator('.doc-item').waitFor();
     await go('view-settings', 'Einstellungen');
-    await page.evaluate(() => document.getElementById('btnVaultSetup').click()); // liegt in einem eingeklappten Abschnitt
+    await page.click('[data-expand="set-p-cloud"]'); // Abschnitt „Cloud (Google Drive)“ aufklappen
+    await page.click('#btnVaultSetup');
     await enterPw('korrekt-pferd-batterie', true);
     await page.waitForFunction(() => /Dokument verschlüsselt gesichert/.test(document.getElementById('sync-status').textContent));
     const body = tripFile().body.toString();
@@ -715,6 +716,7 @@ t('Vollständiges Backup: verschlüsselte Datei enthält Dokumente und lässt si
     await page.locator('.doc-item').waitFor();
     await go('view-settings', 'Einstellungen');
     const dl = page.waitForEvent('download');
+    await page.click('[data-expand="set-p-full"]'); // Abschnitt „Alles sichern, verschlüsselt“ aufklappen
     await page.click('#btnFullBackup');
     await enterPw('backup-passwort', true);
     const file = await (await dl).path();
