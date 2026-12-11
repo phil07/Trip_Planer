@@ -943,7 +943,7 @@ function renderPuterSettings() {
     const st = document.getElementById('puter-status'), btn = document.getElementById('puter-connect');
     if (!st || !btn) return;
     const on = puterReady();
-    st.textContent = on ? 'Verbunden – Puter schreibt die Kurzinfos zu Aktivitäten.' : 'Nicht verbunden – Kurzinfos schreibt die freie KI (Pollinations).';
+    st.textContent = on ? 'Verbunden – Puter schreibt die Kurzinfos' : 'Nicht verbunden – Kurzinfos schreibt die freie KI';
     btn.textContent = on ? 'Verbunden' : 'Mit Puter verbinden';
     btn.disabled = on;
 }
@@ -2237,27 +2237,26 @@ function calculateDates() {
     const dl = document.getElementById('s-tripcountry-list');
     if (dl && !dl.childElementCount) dl.innerHTML = Object.keys(COUNTRY_LANG).map(c => `<option value="${esc(c)}">`).join('');
 
-    // Hero-Countdown (Karte): Tage bis Reisebeginn + Route-Fortschritt
     const diffDays = Math.round((parseISODate(startDate) - parseISODate(todayISO())) / 864e5);
-    document.getElementById('hero-num').innerText = Math.abs(diffDays);
-    const heroUnit = document.getElementById('hero-unit');
-    if (heroUnit) heroUnit.textContent = diffDays > 0 ? `${diffDays === 1 ? 'Tag' : 'Tage'} bis zum Start`
-        : diffDays === 0 ? "Tage – heute geht's los!" : `${diffDays === -1 ? 'Tag' : 'Tage'} seit Reisebeginn`;
-    document.getElementById('hero-sub').innerText = diffDays >= 0
-        ? `${total} ${nightsWord(total)}, ${places.length} Orte, ${acts.length} Aktivitäten`
-        : `Reise startete vor ${-diffDays} Tagen`;
     const dCount = document.getElementById('drawer-countdown');
     if (dCount) dCount.textContent = diffDays === 0 ? "Heute geht's los" : diffDays > 0
         ? `Noch ${diffDays} ${diffDays === 1 ? 'Tag' : 'Tage'} bis zum Start`
         : `Reise läuft seit ${-diffDays} Tag${-diffDays === 1 ? '' : 'en'}`;
-    // Restzeit-Balken: voll vor Reisebeginn, leert sich bis zum Reiseende
-    const daysLeft = Math.round((cur - parseISODate(todayISO())) / 864e5);
-    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(daysLeft / total * 100))) : 0;
-    const pf = document.getElementById('hero-progress-fill');
-    if (pf) pf.style.width = pct + '%';
-    let route = places.map((p,i) => `${i+1}. ${clean(p.name)}`).join(' • ');
-    if (!route) route = 'Noch keine Route geplant';
-    document.getElementById('hero-route').innerText = route;
+    // Reisetage als Segmente: vergangene grau, heute rot, kommende dunkel.
+    const bar = document.getElementById('homeDaysBar');
+    if (bar) {
+        const days = places.length ? total + 1 : 0;
+        const todayIdx = -diffDays;
+        document.getElementById('heroCard').hidden = !days;
+        bar.innerHTML = Array.from({ length: Math.min(days, 60) }, (_, i) =>
+            `<span class="${i < todayIdx ? 'past' : i === todayIdx ? 'now' : ''}"></span>`).join('');
+        const dm = d => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+        document.getElementById('homeDaysFrom').textContent = days ? dm(parseISODate(startDate)) : '';
+        document.getElementById('homeDaysTo').textContent = days ? dm(cur) : '';
+        const nowLbl = document.getElementById('homeDaysNow');
+        nowLbl.textContent = todayIdx >= 0 && todayIdx < days ? 'Heute' : '';
+        nowLbl.style.left = days ? `${(todayIdx + 0.5) / days * 100}%` : '';
+    }
     renderHome();
 }
 
@@ -2271,27 +2270,37 @@ function renderHome() {
     const totalNights = places.reduce((s, p) => s + (parseInt(p.nights) || 0), 0);
     const favCount = acts.filter(a => a.favorite && a.day).length;
     statsBox.innerHTML = [
-        ['map-pin', places.length, 'Orte', "switchView('view-places','')"],
-        ['moon', totalNights, 'Nächte', "switchView('view-places','')"],
-        ['bowl-food', acts.length, 'Aktivitäten', "switchView('view-activities','Aktivitäten'); setFilter('Alle', false)"],
-        ['calendar-check', favCount, 'Eingeplant', "switchView('view-dayplan','Tagesplan')"]
-    ].map(([icon, num, lbl, action]) =>
-        `<div class="stat-card" role="button" tabindex="0" onclick="${action}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${action}}"><div class="stat-ico">${ico(icon, STAT_FB[icon])}</div><div><div class="stat-num">${num}</div><div class="stat-lbl">${lbl}</div></div></div>`
+        [places.length, 'Orte', "switchView('view-places','')"],
+        [totalNights, nightsWord(totalNights), "switchView('view-places','')"]
+    ].map(([num, lbl, action]) =>
+        `<div class="stat-card" role="button" tabindex="0" onclick="${action}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${action}}"><div class="stat-num">${num}</div><div class="stat-lbl">${lbl}</div></div>`
     ).join('');
 
-    // Eyebrow + Headline aus echten Reisedaten (keine erfundenen Inhalte)
-    const eb = document.getElementById('homeEyebrow'), hl = document.getElementById('homeHeadline');
+    // Kopf: Land · Zeitraum, groß „Tag X von Y“ (während der Reise) bzw. Countdown, darunter das Datum.
+    const eb = document.getElementById('homeEyebrow'), hl = document.getElementById('homeHeadline'), hd = document.getElementById('homeDate');
+    const dd = Math.round((parseISODate(startDate) - parseISODate(todayISO())) / 864e5);
+    const tripDays = places.length ? totalNights + 1 : 0;
     if (eb) {
         const nm = (tripName || '').trim(), ct = (tripCountry || '').trim();
         const hasCountry = !!ct && nm.toLowerCase().includes(ct.toLowerCase());
-        eb.textContent = !nm ? ct : (hasCountry || !ct ? nm : `${ct} · ${nm}`);
+        const label = !nm ? ct : (hasCountry || !ct ? nm : `${ct} · ${nm}`);
+        let range = '';
+        if (places.length) {
+            const s0 = parseISODate(startDate), e0 = parseISODate(startDate); e0.setDate(e0.getDate() + totalNights);
+            range = `${s0.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}. – ${e0.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}`.replace('.. –', '. –');
+        }
+        eb.textContent = [label, range].filter(Boolean).join(' · ');
     }
     if (hl) {
-        const dd = Math.round((parseISODate(startDate) - parseISODate(todayISO())) / 864e5);
         const first = places[0] ? clean(places[0].name) : '';
+        const during = places.length && dd <= 0 && -dd < tripDays;
         hl.textContent = !places.length ? (tripName || 'Deine Reise')
-            : dd > 0 ? `Noch ${dd} ${dd === 1 ? 'Tag' : 'Tage'} bis ${first}.`
-            : dd === 0 ? `Heute geht's los nach ${first}.`
+            : during ? `Tag ${-dd + 1} von ${tripDays}`
+            : dd > 0 ? `Noch ${dd} ${dd === 1 ? 'Tag' : 'Tage'}`
+            : 'Reise beendet';
+        if (hd) hd.textContent = !places.length ? ''
+            : during ? new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
+            : dd > 0 ? `bis ${first} · Start am ${parseISODate(startDate).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}`
             : `${places.length} ${places.length === 1 ? 'Station' : 'Stationen'}${tripCountry ? ` in ${tripCountry}` : ''}`;
     }
     const next = document.getElementById('homeNext');
@@ -2307,11 +2316,15 @@ function renderHome() {
             const p = places[idx];
             const cd = computedData[idx] || { strStart: '–', strEnd: '–' };
             const n = clampNights(p.nights);
-            next.innerHTML = `<div class="home-next-ico">${ico('airplane-tilt')}</div>
-                <div class="dates-badge">${current ? 'Aktuell' : pos.inRet ? 'Unterwegs' : pos.inArr ? 'Unterwegs nach' : pos.leg >= 0 ? 'Unterwegs nach' : 'Als Nächstes'}</div>
+            const tr = transportInto(idx);
+            const meta = [`${cd.strStart} – ${cd.strEnd}`, tr && tr !== 'Ausstehend' ? `${idx === 0 ? 'Anreise' : 'Transport'}: ${esc(tr)}` : '',
+                p.hotel ? esc(p.hotel) : '<span class="is-open">Unterkunft offen</span>'].filter(Boolean).join(' · ');
+            const tag = current ? 'Du bist hier' : pos.inRet ? 'Unterwegs' : pos.inArr || pos.leg >= 0 ? 'Unterwegs nach' : 'Als Nächstes';
+            next.classList.toggle('is-current', current);
+            next.innerHTML = `<div class="dates-badge${current ? ' is-now' : ''}">${tag}</div>
                 <div class="home-card-title">${esc(displayName(p.name, idx))}</div>
-                <div class="home-card-meta">${cd.strStart} – ${cd.strEnd}${transportInto(idx) && transportInto(idx) !== 'Ausstehend' ? `<br>${idx === 0 ? 'Anreise' : 'Transport'}: ${esc(transportInto(idx))}` : ''}</div>
-                <div class="chip-line"><span class="meta-chip">${ico('moon')}<span>${n} ${nightsWord(n)}</span></span><span class="meta-chip${p.hotel ? '' : ' is-open'}">${ico('bed')}<span>${esc(p.hotel) || 'Unterkunft offen'}</span></span></div>`;
+                <div class="home-card-meta">${meta} · ${n} ${nightsWord(n)}</div>
+                ${p.hotel ? `<div class="home-next-btns"><button type="button" class="home-route-btn${current ? ' primary' : ''}" onclick="navigateToHotel(${Number(p.id)})">${ico('navigation-arrow')} Route</button></div>` : ''}`;
             window.taxiCard?.homeHook(next);
         } else if (!tripName && !tripCountry) {
             // Ganz neue Installation, noch nichts eingerichtet -> zum Loslegen einladen.
@@ -3759,10 +3772,23 @@ function renderFullBackupBox() {
     const box = document.getElementById('fullBackupBox');
     if (!box || box.dataset.ready || !window.tripVault?.supported()) return;
     box.dataset.ready = '1';
-    box.innerHTML = `<div class="settings-field"><p class="settings-hint">Das vollständige Backup enthält zusätzlich alle Dokumente dieser Reise und ist mit einem Passwort verschlüsselt. Wiederherstellen erkennt beide Arten.</p>
-        <button type="button" class="settings-row" id="btnFullBackup">${ico('lock-simple', '🔒')}<span>Vollständiges Backup (mit Dokumenten)</span>${ico('download-simple')}</button></div>`;
+    document.getElementById('set-row-full')?.removeAttribute('hidden');
+    document.getElementById('set-p-full')?.removeAttribute('hidden');
+    box.innerHTML = `<p class="settings-hint">Enthält zusätzlich alle Dokumente dieser Reise. Das Passwort legst du beim Sichern fest.</p>
+        <button type="button" class="set-btn" id="btnFullBackup">${ico('lock-simple', '🔒')} Verschlüsselt sichern</button>`;
     box.querySelector('#btnFullBackup').onclick = exportFullBackup;
 }
+// Einstellungen: Zeilen mit data-expand klappen ihren Bereich direkt auf der Seite auf.
+document.addEventListener('click', e => {
+    const row = e.target.closest('#view-settings [data-expand]');
+    if (!row) return;
+    const panel = document.getElementById(row.dataset.expand);
+    if (!panel) return;
+    const open = !panel.classList.contains('open');
+    panel.classList.toggle('open', open);
+    row.classList.toggle('open', open);
+    row.setAttribute('aria-expanded', String(open));
+});
 
 function syncNowUi() {
     if (!window.TripPlannerSync) { showToast('Sync noch nicht geladen'); return; }
@@ -4227,7 +4253,7 @@ function switchView(id, title, fromPop) {
     if (id === 'view-documents') window.documentsFeature?.render();
     if (id === 'view-todos') window.todos?.render();
     if (id === 'view-logs') renderLogs();
-    if (id === 'view-settings') { updateSyncUI(); updateUndoImportBtn(); window.reminders?.renderSettings(); }
+    if (id === 'view-settings') { updateSyncUI(); updateUndoImportBtn(); window.reminders?.renderSettings(); const tc = document.getElementById('set-trip-count'); if (tc) tc.textContent = String(Math.max(1, tripsLoad().length)); }
     if (id === 'view-emergency') window.emergency?.render();
     try { localStorage.setItem('tp_lastview', JSON.stringify({ id, title: title || document.getElementById('pageTitle').innerText })); } catch (e) {}
 }
@@ -7140,7 +7166,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.dialog-body').forEach(b => { b.addEventListener('scroll', () => syncDialogEdge(b), { passive: true }); dialogRO?.observe(b); });
     if (window.matchMedia?.('(pointer: coarse)').matches)
         document.querySelectorAll('dialog > h3').forEach(h => { h.tabIndex = -1; h.autofocus = true; });
-    document.getElementById('appVersion').innerText = 'Version ' + APP_VERSION;
+    document.getElementById('appVersion').innerText = APP_VERSION;
     // Onboarding nur bis zum ersten erfolgreichen Speichern der Einstellungen. Bestandsnutzer
     // (Reisename oder Stationen vorhanden) gelten einmalig migriert als eingerichtet.
     // Eine Reise mit Namen oder Stationen gilt als eingerichtet – auch wenn der Schalter früher

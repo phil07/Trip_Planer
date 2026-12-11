@@ -85,6 +85,7 @@
     <link rel="stylesheet" href="features/reminders.css">
     <link rel="stylesheet" href="features/packcategories.css">
     <link rel="stylesheet" href="features/todos.css">
+    <link rel="stylesheet" href="redesign.css">
     </head>
 <body>
 <div class="app-container" id="app">
@@ -100,18 +101,15 @@
     <!-- HOME (Dashboard) -->
     <div class="view active" id="view-home">
         <div class="scroll-content home-scroll">
-            <div class="home-intro"><span class="eyebrow" id="homeEyebrow"></span><h2 class="home-headline" id="homeHeadline"></h2></div>
-            <div class="hero-card home" id="heroCard">
-                <div class="hero-eyebrow">Deine Reise</div>
-                <div class="hero-num-row"><span class="hero-num" id="hero-num">–</span><span class="hero-unit" id="hero-unit"></span></div>
-                <div class="hero-sub" id="hero-sub">–</div>
-                <div class="hero-progress"><div class="hero-progress-fill" id="hero-progress-fill"></div></div>
-                <div class="hero-route" id="hero-route">–</div>
-            </div>
+            <div class="home-intro"><span class="eyebrow" id="homeEyebrow"></span><h2 class="home-headline" id="homeHeadline"></h2><p class="home-date" id="homeDate"></p></div>
             <div class="home-stats" id="homeStats"></div>
+            <div class="home-days" id="heroCard" aria-hidden="true">
+                <div class="home-days-bar" id="homeDaysBar"></div>
+                <div class="home-days-lbl"><span id="homeDaysFrom"></span><span id="homeDaysNow"></span><span id="homeDaysTo"></span></div>
+            </div>
+            <div class="home-weather" id="homeWeather" hidden></div>
             <div class="home-next" id="homeNext"></div>
             <div class="home-steps" id="homeSteps" hidden></div>
-            <div class="home-weather" id="homeWeather" hidden></div>
         </div>
     </div>
 
@@ -127,7 +125,7 @@
         <div class="pack-items" id="packItems"></div>
     </div>
     <div class="pack-handle" id="packHandle" role="button" tabindex="0" aria-label="Packliste öffnen" aria-expanded="false">
-        <span class="pack-handle-icon">▲</span>
+        <i class="ph ph-suitcase-rolling pack-handle-icon" aria-hidden="true"></i>
         <span id="packHandleLabel" class="pack-handle-label">Packliste</span>
         <span class="pack-count" id="packHandleCount">0/0</span>
     </div>
@@ -276,85 +274,90 @@
 
     <!-- EINSTELLUNGEN (Design, Cloud, Backup, App) -->
     <div class="view" id="view-settings">
-        <div class="scroll-content settings-list">
-            <section class="settings-card" aria-labelledby="set-trip">
-                <h3 id="set-trip">Reise</h3>
-                <button type="button" class="settings-row" onclick="openSettings()"><i class="ph ph-suitcase-rolling" aria-hidden="true"></i><span>Reisedaten bearbeiten</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>
-                <button type="button" class="settings-row" onclick="tripsOpen()"><i class="ph ph-stack" aria-hidden="true"></i><span>Meine Reisen und neue Reise</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>
-            </section>
-            <section class="settings-card" aria-labelledby="set-data">
-                <h3 id="set-data">Daten und Sync</h3>
-                <h4 class="settings-sub" id="set-cloud">Cloud (Google Drive)</h4>
-                <p class="settings-hint" id="sync-status"></p>
-                <div class="btn-row">
-                    <button type="button" class="btn-icon js-sync" id="btnSync" onclick="toggleSync()"><i class="ph ph-cloud-arrow-up" aria-hidden="true"></i> <span id="sync-label">Cloud verbinden</span></button>
-                    <button type="button" class="btn-icon" id="btnSyncNow" onclick="syncNowUi()" style="display:none"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i> Jetzt synchronisieren</button>
-                </div>
-                <div id="vaultBox"></div>
-                <h4 class="settings-sub">Teilen</h4>
-                <div class="btn-row" id="shareSlot"></div>
-                <h4 class="settings-sub" id="set-backup">Backup</h4>
-                <p class="settings-hint">Das Backup enthält die Reisedaten dieser Reise als Datei.</p>
-                <div class="btn-row">
-                    <button type="button" class="btn-icon" onclick="exportTripData()"><i class="ph ph-download-simple" aria-hidden="true"></i> Backup</button>
-                    <button type="button" class="btn-icon" onclick="document.getElementById('importFileInput').click()"><i class="ph ph-upload-simple" aria-hidden="true"></i> Wiederherstellen</button>
+        <div class="scroll-content settings-list set-page">
+            <h3 class="set-head" id="set-trip">Reise</h3>
+            <div class="set-group" role="group" aria-labelledby="set-trip">
+                <button type="button" class="set-row" onclick="openSettings()"><span class="set-ic"><i class="ph ph-pencil-simple" aria-hidden="true"></i></span><span class="set-t">Reisedaten bearbeiten</span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+                <button type="button" class="set-row" onclick="tripsOpen()"><span class="set-ic"><i class="ph ph-stack" aria-hidden="true"></i></span><span class="set-t">Meine Reisen</span><span class="set-val" id="set-trip-count"></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+            </div>
+
+            <h3 class="set-head" id="set-data">Daten und Sync</h3>
+            <div class="set-group" role="group" aria-labelledby="set-data">
+                <button type="button" class="set-row" data-expand="set-p-cloud" aria-expanded="false" aria-controls="set-p-cloud"><span class="set-ic"><i class="ph ph-cloud" aria-hidden="true"></i></span><span class="set-t" id="set-cloud">Cloud (Google Drive)<small id="sync-status"></small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+                <div class="set-panel" id="set-p-cloud"><div><div class="set-pin">
+                    <button type="button" class="set-btn js-sync" id="btnSync" onclick="toggleSync()"><i class="ph ph-cloud-arrow-up" aria-hidden="true"></i> <span id="sync-label">Cloud verbinden</span></button>
+                    <div id="vaultBox"></div>
+                </div></div></div>
+                <button type="button" class="set-row" id="btnSyncNow" onclick="syncNowUi()" style="display:none"><span class="set-ic"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i></span><span class="set-t">Jetzt synchronisieren</span></button>
+                <button type="button" class="set-row" id="btnShareTrip" onclick="window.featureShare && featureShare.open()"><span class="set-ic"><i class="ph ph-share-network" aria-hidden="true"></i></span><span class="set-t">Reise teilen</span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+            </div>
+
+            <h3 class="set-head" id="set-backup">Backup</h3>
+            <div class="set-group" role="group" aria-labelledby="set-backup">
+                <button type="button" class="set-row" data-expand="set-p-backup" aria-expanded="false" aria-controls="set-p-backup"><span class="set-ic"><i class="ph ph-archive" aria-hidden="true"></i></span><span class="set-t">Reisedaten sichern<small>Stationen, Aktivitäten, ToDos und Kosten als Datei</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+                <div class="set-panel" id="set-p-backup"><div><div class="set-pin">
+                    <div class="set-two">
+                        <button type="button" class="set-btn" onclick="exportTripData()"><i class="ph ph-download-simple" aria-hidden="true"></i> Sichern</button>
+                        <button type="button" class="set-btn" onclick="document.getElementById('importFileInput').click()"><i class="ph ph-upload-simple" aria-hidden="true"></i> Wiederherstellen</button>
+                    </div>
                     <input type="file" id="importFileInput" accept="application/json,.json,.tpbackup" hidden onchange="importTripData(this.files[0])">
-                </div>
-                <div id="fullBackupBox"></div>
-                <button type="button" id="btnUndoImport" class="link-btn undo-import-btn" hidden onclick="restorePreImportBackup()">Letzten Import rückgängig machen</button>
-            </section>
-            <section class="settings-card" aria-labelledby="set-notify">
-                <h3 id="set-notify">Benachrichtigungen</h3>
+                    <p class="settings-hint set-after">Wiederherstellen erkennt beide Arten von Sicherungen.</p>
+                    <button type="button" id="btnUndoImport" class="link-btn undo-import-btn" hidden onclick="restorePreImportBackup()">Letzten Import rückgängig machen</button>
+                </div></div></div>
+                <button type="button" class="set-row" id="set-row-full" data-expand="set-p-full" aria-expanded="false" aria-controls="set-p-full" hidden><span class="set-ic"><i class="ph ph-lock-simple" aria-hidden="true"></i></span><span class="set-t">Alles sichern, verschlüsselt<small>Mit Dokumenten, mit Passwort geschützt</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+                <div class="set-panel" id="set-p-full" hidden><div><div class="set-pin" id="fullBackupBox"></div></div></div>
+            </div>
+
+            <h3 class="set-head" id="set-notify">Benachrichtigungen</h3>
+            <div class="set-group set-notify" role="group" aria-labelledby="set-notify">
                 <div id="notifySettings"></div>
-            </section>
-            <section class="settings-card" aria-labelledby="set-design">
-                <h3 id="set-design">Design</h3>
+            </div>
+
+            <h3 class="set-head" id="set-design">Design</h3>
+            <div class="set-group set-pad" role="group" aria-labelledby="set-design">
                 <div class="theme-switcher" id="themeSwitcher" role="group" aria-label="Design">
-                    <button type="button" class="theme-btn" data-theme="light" onclick="setTheme('light')" title="Helles Design" aria-pressed="false"><i class="ph ph-sun" aria-hidden="true"></i><span>Hell</span></button>
-                    <button type="button" class="theme-btn" data-theme="dark" onclick="setTheme('dark')" title="Dunkles Design" aria-pressed="false"><i class="ph ph-moon" aria-hidden="true"></i><span>Dunkel</span></button>
-                    <button type="button" class="theme-btn" data-theme="auto" onclick="setTheme('auto')" title="Wie Handy-Einstellung" aria-pressed="false"><i class="ph ph-circle-half" aria-hidden="true"></i><span>Auto</span></button>
+                    <button type="button" class="theme-btn" data-theme="light" onclick="setTheme('light')" title="Helles Design" aria-pressed="false"><span>Hell</span></button>
+                    <button type="button" class="theme-btn" data-theme="dark" onclick="setTheme('dark')" title="Dunkles Design" aria-pressed="false"><span>Dunkel</span></button>
+                    <button type="button" class="theme-btn" data-theme="auto" onclick="setTheme('auto')" title="Wie Handy-Einstellung" aria-pressed="false"><span>Auto</span></button>
                 </div>
-            </section>
-            <details class="settings-advanced" id="set-advanced">
-                <summary><span><b>Erweitert</b><small>KI, Bestätigungen per Bild lesen, eigene Schlüssel – brauchst du normalerweise nicht</small></span><i class="ph ph-caret-down" aria-hidden="true"></i></summary>
-            <section class="settings-card" aria-labelledby="set-booking">
-                <h3 id="set-booking">Bestätigungen lesen</h3>
-                <label class="settings-switch"><input type="checkbox" id="vision-ai-on"><span>Per Bild-KI auswerten<small>Wenn Text-Erkennung und Text-KI Flug, Zug, Mietwagen oder Hotel nicht finden, liest eine Bild-KI das Foto oder die PDF-Seite.</small></span></label>
-                <p class="settings-hint">Das Bild geht dabei unverändert an Puter (wenn du dort angemeldet bist) bzw. an Cloudflare – mit allem, was darauf steht, auch Name, E-Mail und Telefonnummer. Die Angaben prüfst du vor dem Eintragen.</p>
-            </section>
-            <section class="settings-card" aria-labelledby="set-puter">
-                <h3 id="set-puter">KI (Puter)</h3>
-                <p class="settings-hint" id="puter-status">Nicht verbunden – Kurzinfos schreibt die freie KI (Pollinations).</p>
-                <button type="button" class="btn-icon" id="puter-connect" onclick="connectPuter()">Mit Puter verbinden</button>
-                <p class="settings-hint">Mit kostenlosem Puter-Konto fasst ein stärkeres Modell die Texte aus Wikipedia, Wikivoyage, Wikidata, OpenStreetMap und OpenTripMap zu Kurzinfos zusammen – nur aus deren Fakten. Die Anfragen zählen gegen dein Puter-Kontingent.</p>
-            </section>
-            <section class="settings-card" aria-labelledby="set-keys">
-                <h3 id="set-keys">Eigene Schlüssel (optional)</h3>
-                <p class="settings-hint">Für mehr Bewertungen und Fotos. Ohne Eintrag nutzt die App ihren eigenen Google-Schlüssel (kleines Kontingent) und freie Quellen. Die Schlüssel bleiben auf diesem Gerät.</p>
-                <div class="form-group"><label for="key-google">Google-Maps-Schlüssel (Places API New)</label><div class="input-row"><input type="text" id="key-google" class="input-grow" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-describedby="key-google-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('google')">Testen</button></div><p class="key-result" id="key-google-result" role="status" hidden></p></div>
-                <div class="form-group"><label for="key-ta">Tripadvisor Content API</label><div class="input-row"><input type="text" id="key-ta" class="input-grow" autocomplete="off" spellcheck="false" aria-describedby="key-ta-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('ta')">Testen</button></div><p class="key-result" id="key-ta-result" role="status" hidden></p></div>
-                <div class="form-group"><label for="key-mapillary">Mapillary-Zugangstoken (Straßenansicht)</label><div class="input-row"><input type="text" id="key-mapillary" class="input-grow" autocomplete="off" spellcheck="false" placeholder="MLY|…" aria-describedby="key-mapillary-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('mapillary')">Testen</button></div><p class="key-result" id="key-mapillary-result" role="status" hidden></p></div>
-                <button type="button" class="btn-icon" id="keys-save" onclick="saveKeySettings()">Speichern</button>
-                <p class="settings-hint">Google: console.cloud.google.com → „Places API (New)“ aktivieren, Schlüssel auf deine App-Adresse beschränken (ca. 1.000 Bewertungen/Monat frei). Tripadvisor: tripadvisor.com/developers (5.000 Abrufe/Monat frei). Mapillary: mapillary.com/developer → „Client Token“.</p>
-            </section>
-            </details>
-            <section class="settings-card" aria-labelledby="set-app">
-                <h3 id="set-app">App</h3>
-                <div class="drawer-version-row">
-                    <button type="button" id="appVersion" class="link-btn version-btn" onclick="tapVersionForLogs()">–</button>
-                    <button type="button" id="btnCheckUpdate" onclick="checkForUpdate()" aria-label="Auf Update prüfen">Prüfen</button>
-                </div>
-                <div class="legal-links">
-                    <a href="datenschutz.html">Datenschutz</a>
-                    <a href="nutzungsbedingungen.html">Nutzungsbedingungen</a>
-                    <a href="impressum.html">Impressum</a>
-                </div>
-            </section>
-            <section class="settings-card" aria-labelledby="set-reset">
-                <h3 id="set-reset">Zurücksetzen</h3>
-                <p class="settings-hint">Die Reisedaten liegen auf diesem Gerät.</p>
-                <button type="button" class="settings-row danger" onclick="appReset()"><i class="ph ph-trash" aria-hidden="true"></i><span>Alles zurücksetzen</span></button>
-            </section>
+            </div>
+
+            <h3 class="set-head" id="set-advanced">Erweitert</h3>
+            <div class="set-group" role="group" aria-labelledby="set-advanced">
+                <label class="set-row set-switch-row" id="set-booking"><span class="set-ic"><i class="ph ph-scan" aria-hidden="true"></i></span><span class="set-t">Bild-KI für Bestätigungen<small>Liest Foto oder PDF, wenn die Text-Erkennung nichts findet. Das Bild geht dabei unverändert an Puter bzw. Cloudflare.</small></span><input type="checkbox" class="set-sw" id="vision-ai-on"></label>
+                <button type="button" class="set-row" data-expand="set-p-puter" aria-expanded="false" aria-controls="set-p-puter"><span class="set-ic"><i class="ph ph-plugs-connected" aria-hidden="true"></i></span><span class="set-t" id="set-puter">KI (Puter)<small id="puter-status">Nicht verbunden</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+                <div class="set-panel" id="set-p-puter"><div><div class="set-pin">
+                    <p class="settings-hint">Mit kostenlosem Puter-Konto fasst ein stärkeres Modell die Texte aus Wikipedia, Wikivoyage, Wikidata, OpenStreetMap und OpenTripMap zu Kurzinfos zusammen – nur aus deren Fakten. Die Anfragen zählen gegen dein Puter-Kontingent.</p>
+                    <button type="button" class="set-btn" id="puter-connect" onclick="connectPuter()">Mit Puter verbinden</button>
+                </div></div></div>
+                <button type="button" class="set-row" data-expand="set-p-keys" aria-expanded="false" aria-controls="set-p-keys"><span class="set-ic"><i class="ph ph-key" aria-hidden="true"></i></span><span class="set-t" id="set-keys">Eigene Schlüssel<small>Optional – für mehr Bewertungen und Fotos</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+                <div class="set-panel" id="set-p-keys"><div><div class="set-pin">
+                    <p class="settings-hint">Ohne Eintrag nutzt die App ihren eigenen Google-Schlüssel (kleines Kontingent) und freie Quellen. Die Schlüssel bleiben auf diesem Gerät.</p>
+                    <div class="form-group"><label for="key-google">Google-Maps-Schlüssel (Places API New)</label><div class="input-row"><input type="text" id="key-google" class="input-grow" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-describedby="key-google-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('google')">Testen</button></div><p class="key-result" id="key-google-result" role="status" hidden></p></div>
+                    <div class="form-group"><label for="key-ta">Tripadvisor Content API</label><div class="input-row"><input type="text" id="key-ta" class="input-grow" autocomplete="off" spellcheck="false" aria-describedby="key-ta-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('ta')">Testen</button></div><p class="key-result" id="key-ta-result" role="status" hidden></p></div>
+                    <div class="form-group"><label for="key-mapillary">Mapillary-Zugangstoken (Straßenansicht)</label><div class="input-row"><input type="text" id="key-mapillary" class="input-grow" autocomplete="off" spellcheck="false" placeholder="MLY|…" aria-describedby="key-mapillary-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('mapillary')">Testen</button></div><p class="key-result" id="key-mapillary-result" role="status" hidden></p></div>
+                    <button type="button" class="set-btn" id="keys-save" onclick="saveKeySettings()">Speichern</button>
+                    <p class="settings-hint set-after">Google: console.cloud.google.com → „Places API (New)“ aktivieren, Schlüssel auf deine App-Adresse beschränken (ca. 1.000 Bewertungen/Monat frei). Tripadvisor: tripadvisor.com/developers (5.000 Abrufe/Monat frei). Mapillary: mapillary.com/developer → „Client Token“.</p>
+                </div></div></div>
+            </div>
+
+            <h3 class="set-head" id="set-app">App</h3>
+            <div class="set-group" role="group" aria-labelledby="set-app">
+                <button type="button" class="set-row" onclick="tapVersionForLogs()"><span class="set-ic"><i class="ph ph-info" aria-hidden="true"></i></span><span class="set-t">Version</span><span class="set-val" id="appVersion">–</span></button>
+                <button type="button" class="set-row" id="btnCheckUpdate" onclick="checkForUpdate()" aria-label="Nach Updates suchen"><span class="set-ic"><i class="ph ph-arrow-clockwise" aria-hidden="true"></i></span><span class="set-t">Nach Updates suchen</span></button>
+                <button type="button" class="set-row" data-expand="set-p-legal" aria-expanded="false" aria-controls="set-p-legal"><span class="set-ic"><i class="ph ph-scales" aria-hidden="true"></i></span><span class="set-t">Rechtliches</span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+                <div class="set-panel" id="set-p-legal"><div><div class="set-pin set-links">
+                    <a class="set-row" href="datenschutz.html"><span class="set-t">Datenschutz</span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></a>
+                    <a class="set-row" href="nutzungsbedingungen.html"><span class="set-t">Nutzungsbedingungen</span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></a>
+                    <a class="set-row" href="impressum.html"><span class="set-t">Impressum</span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></a>
+                </div></div></div>
+            </div>
+
+            <h3 class="set-head" id="set-reset">Zurücksetzen</h3>
+            <div class="set-group set-pad" role="group" aria-labelledby="set-reset">
+                <p class="settings-hint">Die Reisedaten liegen nur auf diesem Gerät. Nach dem Zurücksetzen sind sie weg.</p>
+                <button type="button" class="set-btn danger" onclick="appReset()"><i class="ph ph-trash" aria-hidden="true"></i> Alles zurücksetzen</button>
+            </div>
         </div>
     </div>
 
@@ -595,6 +598,7 @@
 <script src="features/calendar.js" defer></script>
 <script src="features/taxicard.js" defer></script>
 <script src="features/share.js" defer></script>
+<script src="features/wxicons.js" defer></script>
 <script src="features/weather.js" defer></script>
 <script src="features/transit.js" defer></script>
 <script src="features/emergency.js" defer></script>
@@ -916,7 +920,7 @@
   }
   window.__updateProgress = { box: updateProgressBox, set: setUpdateProgress }; // für Tests
   async function checkApkUpdateNow(btn) {
-    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    if (btn) { btn.disabled = true; btn.classList.add('busy'); }
     try {
       const rel = await fetchApkRelease();
       if (rel.url && isNewerVersion(rel.version, self.APP_VERSION)) showApkUpdateToast(rel.version, rel.url);
@@ -924,7 +928,7 @@
     } catch (e) {
       showResultToast('Update-Prüfung fehlgeschlagen: ' + String(e && e.message || e).slice(0, 120), 'err');
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Prüfen'; }
+      if (btn) { btn.disabled = false; btn.classList.remove('busy'); }
     }
   }
   // Bei jedem Start (und beim Zurückkehren in die App) still prüfen; meldet sich nur, wenn es eine
@@ -949,7 +953,7 @@
     var btn = document.getElementById('btnCheckUpdate');
     if (btn && btn.disabled) return;
     if (isNativeApp()) return checkApkUpdateNow(btn);
-    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    if (btn) { btn.disabled = true; btn.classList.add('busy'); }
     try {
       if (!('serviceWorker' in navigator)) {
         showResultToast('Updates nicht verfügbar', 'err');
@@ -976,7 +980,7 @@
       console.error('Update-Prüfung:', e);
       showResultToast('Update-Prüfung fehlgeschlagen: ' + String(e && e.message || e).slice(0, 120), 'err');
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Prüfen'; }
+      if (btn) { btn.disabled = false; btn.classList.remove('busy'); }
     }
   }
 

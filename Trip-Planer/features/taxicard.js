@@ -212,10 +212,10 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'btn-icon taxi-home';
-        b.innerHTML = `${ico('taxi', '🚕')} Zum Hotel <span class="taxi-home-sub">${esc(p.hotel)}</span>`;
+        b.innerHTML = `${ico('taxi', '🚕')} Taxi`;
         b.setAttribute('aria-label', `Taxi-Karte zum Hotel ${p.hotel} öffnen`);
         b.addEventListener('click', () => open('place', p.id));
-        container.appendChild(b);
+        (container.querySelector('.home-next-btns') || container).appendChild(b);
     }
 
     // Taxi-Karten offline bereit machen: solange Netz da ist, die Adressen aller Unterkünfte (und den

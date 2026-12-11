@@ -36,6 +36,11 @@
         if (!isObj(d) || typeof d.d !== 'string' || !ISO_RE.test(d.d)) return null;
         return { d: d.d, code: num(d.code, 0, 99), tmin: num(d.tmin, -90, 70), tmax: num(d.tmax, -90, 70), pop: num(d.pop, 0, 100) };
     }
+    const HOUR_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+    function normHour(h) {
+        if (!isObj(h) || typeof h.h !== 'string' || !HOUR_RE.test(h.h)) return null;
+        return { h: h.h, code: num(h.code, 0, 99), t: num(h.t, -90, 70), pop: num(h.pop, 0, 100) };
+    }
     function loadCache() {
         const raw = readJsonKey(CACHE_KEY, isObj, {});
         const out = { geo: {}, fc: {} };
@@ -50,7 +55,8 @@
             if (!isObj(f) || !Array.isArray(f.days)) return;
             const t = num(f.t, 0, 1e15);
             const days = f.days.slice(0, 20).map(normDay).filter(Boolean);
-            if (t !== null && days.length) out.fc[String(k).slice(0, 40)] = { t, days };
+            const hours = Array.isArray(f.hours) ? f.hours.slice(0, 48).map(normHour).filter(Boolean) : [];
+            if (t !== null && days.length) out.fc[String(k).slice(0, 40)] = { t, days, hours };
         });
         return out;
     }
@@ -96,12 +102,13 @@
     async function fetchForecast(g) {
         const key = fcKey(g);
         const cached = loadCache().fc[key];
-        if (cached && Date.now() - cached.t < TTL_MS) return cached;
+        if (cached && Date.now() - cached.t < TTL_MS && cached.hours && cached.hours.length) return cached;
         if (!navigator.onLine) return cached || null;
         if (!fcInflight[key]) fcInflight[key] = (async () => {
             try {
                 const url = `https://api.open-meteo.com/v1/forecast?latitude=${g.lat.toFixed(4)}&longitude=${g.lng.toFixed(4)}`
-                    + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=${FORECAST_DAYS}`;
+                    + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`
+                    + `&hourly=temperature_2m,precipitation_probability,weather_code&timezone=auto&forecast_days=${FORECAST_DAYS}`;
                 const r = await fetchWithTimeout(url, 10000);
                 if (!r.ok) throw new Error('http ' + r.status);
                 const j = await r.json();
@@ -112,7 +119,11 @@
                     tmin: at(dl.temperature_2m_min, i), tmax: at(dl.temperature_2m_max, i),
                     pop: at(dl.precipitation_probability_max, i) })).filter(Boolean);
                 if (!days.length) throw new Error('leere Vorhersage');
-                const c = loadCache(); c.fc[key] = { t: Date.now(), days }; saveCache(c);
+                // Stündlich nur heute und morgen (Ortszeit der Station) – hält den Cache klein.
+                const hl = isObj(j.hourly) ? j.hourly : {};
+                const hours = (Array.isArray(hl.time) ? hl.time : []).slice(0, 48).map((h, i) => normHour({ h, code: at(hl.weather_code, i),
+                    t: at(hl.temperature_2m, i), pop: at(hl.precipitation_probability, i) })).filter(Boolean);
+                const c = loadCache(); c.fc[key] = { t: Date.now(), days, hours }; saveCache(c);
                 warned = false;
                 return c.fc[key];
             } catch (e) {
@@ -161,6 +172,19 @@
     }
 
     // ── Startseite ──
+    // Farbiges Symbol (features/wxicons.js); Schnee/Gewitter/Unbekannt als graues Phosphor-Symbol.
+    function wxIcon(code, night) {
+        const [icon, fb] = wxInfo(code);
+        const key = icon === 'sun' ? (night ? 'moon' : 'sun') : icon === 'cloud-sun' ? (night ? 'cloud' : 'cloud-sun')
+            : icon === 'cloud' ? 'cloud' : icon === 'cloud-fog' ? 'fog' : icon === 'cloud-rain' ? 'rain' : '';
+        const svg = key && window.wxSvg ? window.wxSvg(key) : '';
+        return svg ? `<span class="wx-svg">${svg}</span>` : `<span class="wx-svg wx-glyph">${ico(icon, fb)}</span>`;
+    }
+    const fmtPop = v => v === null ? '–' : `${Math.round(v)} %`;
+    const hourOf = h => parseInt(h.slice(11, 13), 10);
+    const isNight = h => { const x = hourOf(h); return x < 6 || x >= 20; };
+    let homeSel = null; // gewählte Stunde (ISO) im Streifen; null = jetzt
+
     function renderHomeCard() {
         const box = document.getElementById('homeWeather');
         if (!box) return;
@@ -169,32 +193,64 @@
         box.hidden = false;
         const today = todayISO();
         const from = st.cd.isoStart > today ? st.cd.isoStart : today;
-        const title = `Wetter · ${esc(clean(st.p.name))}`;
+        const name = esc(clean(st.p.name));
         const lead = dayDiff(from);
-        const head = (meta) => `<div class="wx-head"><span class="wx-title">${ico('cloud-sun', '⛅')}<span>${title}</span></span><span class="wx-meta">${meta}</span></div>`;
+        const note = txt => `<div class="wx-top"><span class="wx-place">${ico('cloud-sun', '⛅')} Wetter · ${name}</span></div><div class="wx-note">${txt}</div>`;
         if (lead >= FORECAST_DAYS) {
-            box.innerHTML = head('') + `<div class="wx-note">Vorhersage ab ${FORECAST_DAYS} Tage vorher – noch ${lead - FORECAST_DAYS + 1} ${lead - FORECAST_DAYS + 1 === 1 ? 'Tag' : 'Tage'} warten.</div>`;
+            box.innerHTML = note(`Vorhersage ab ${FORECAST_DAYS} Tage vorher – noch ${lead - FORECAST_DAYS + 1} ${lead - FORECAST_DAYS + 1 === 1 ? 'Tag' : 'Tage'} warten.`);
             return;
         }
         const f = cachedForecast(st.p);
-        // Ab Ankunft bzw. heute bis zum Abreisetag, höchstens HOME_DAYS Tage.
-        const days = f ? f.days.filter(d => d.d >= from && d.d <= st.cd.isoEnd).slice(0, HOME_DAYS) : [];
-        if (!days.length) {
-            box.innerHTML = head('') + `<div class="wx-note">${!navigator.onLine ? 'Offline – noch keine Wetterdaten gespeichert.' : 'Wetter wird geladen …'}</div>`;
+        const hours = lead === 0 && f && f.hours ? f.hours.filter(h => h.h.slice(0, 10) === today) : [];
+        if (hours.length >= 12) {
+            // Stunden-Streifen für heute: aktuelle Stunde rot markiert, Antippen zeigt die Stunde oben.
+            const nowH = new Date().getHours();
+            let cur = hours.findIndex(h => hourOf(h.h) === nowH);
+            if (cur < 0) cur = 0;
+            let sel = homeSel ? hours.findIndex(h => h.h === homeSel) : -1;
+            if (sel < 0) sel = cur;
+            const hs = hours[sel];
+            const label = sel === cur ? `Jetzt · ${hourOf(hs.h)} Uhr` : `${hourOf(hs.h)} Uhr`;
+            box.innerHTML = `<div class="wx-top">
+                    <span class="wx-big">${fmtT(hs.t)}</span>
+                    <span class="wx-now">${wxIcon(hs.code, isNight(hs.h))}<b>${esc(label)}</b></span>
+                    <span class="wx-rain">Regen ${fmtPop(hs.pop)}</span>
+                </div>
+                <div class="wx-strip" role="list" aria-label="Wetter heute in ${name}, stündlich">${hours.map((h, i) => {
+                    const [, , txt] = wxInfo(h.code);
+                    return `<button type="button" role="listitem" class="wx-h${i === cur ? ' is-now' : ''}${i === sel ? ' is-sel' : ''}" data-h="${esc(h.h)}" aria-label="${hourOf(h.h)} Uhr: ${esc(txt)}, ${fmtT(h.t)}, Regen ${fmtPop(h.pop)}">
+                        <span class="wx-h-lbl">${hourOf(h.h)}</span>${wxIcon(h.code, isNight(h.h))}<b>${fmtT(h.t)}</b><small>${fmtPop(h.pop)}</small></button>`; }).join('')}</div>
+                <div class="wx-foot">${name} · ${standHtml(f)}</div>`;
+            const strip = box.querySelector('.wx-strip');
+            strip.addEventListener('click', e => {
+                const b = e.target.closest('.wx-h');
+                if (!b) return;
+                homeSel = b.dataset.h === hours[cur].h ? null : b.dataset.h;
+                const left = strip.scrollLeft;
+                renderHomeCard();
+                const s2 = box.querySelector('.wx-strip'); if (s2) s2.scrollLeft = left;
+            });
+            if (!box.dataset.scrolled || box.dataset.scrolled !== today) {
+                box.dataset.scrolled = today;
+                requestAnimationFrame(() => { const el = strip.children[Math.max(0, cur - 2)]; if (el) strip.scrollLeft = el.offsetLeft - strip.offsetLeft; });
+            }
         } else {
-            const rainy = days.filter(isRain);
-            box.innerHTML = head(standHtml(f)) + `<div class="wx-days">${days.map(d => {
-                const [icon, fb, label] = wxInfo(d.code);
-                const lbl = d.d === today ? 'Heute' : fmtWd(d.d);
-                return `<div class="wx-day${isRain(d) ? ' wx-day-rain' : ''}" title="${esc(label)}">
-                    <span class="wx-day-lbl">${esc(lbl)}</span>
-                    <span class="wx-ico" role="img" aria-label="${esc(label)}">${ico(icon, fb)}</span>
-                    <span class="wx-temp"><b>${fmtT(d.tmax)}</b> <span>${fmtT(d.tmin)}</span></span>
-                    <span class="wx-pop">${ico('drop', '💧')}${d.pop === null ? '–' : esc(String(Math.round(d.pop))) + ' %'}</span>
-                </div>`; }).join('')}</div>`
-                + (rainy.length ? rainHint(`Regentag${rainy.length > 1 ? 'e' : ''} (${rainy.map(d => d.d === today ? 'heute' : fmtWd(d.d)).join(', ')}) – Indoor-Aktivitäten einplanen`) : '');
+            // Vor der Ankunft: Tage ab Ankunft bis Abreise im gleichen Kachel-Stil.
+            const days = f ? f.days.filter(d => d.d >= from && d.d <= st.cd.isoEnd).slice(0, 7) : [];
+            if (!days.length) {
+                box.innerHTML = note(!navigator.onLine ? 'Offline – noch keine Wetterdaten gespeichert.' : 'Wetter wird geladen …');
+            } else {
+                const rainy = days.filter(isRain);
+                box.innerHTML = `<div class="wx-top"><span class="wx-place">Wetter · ${name}</span><span class="wx-meta">${standHtml(f)}</span></div>
+                    <div class="wx-strip wx-days-strip" role="list">${days.map(d => {
+                        const [, , txt] = wxInfo(d.code);
+                        const lbl = d.d === today ? 'Heute' : fmtWd(d.d);
+                        return `<div role="listitem" class="wx-h${d.d === today ? ' is-now' : ''}" aria-label="${esc(lbl)}: ${esc(txt)}, ${fmtT(d.tmax)} bis ${fmtT(d.tmin)}, Regen ${fmtPop(d.pop)}">
+                            <span class="wx-h-lbl">${esc(lbl)}</span>${wxIcon(d.code, false)}<b>${fmtT(d.tmax)}</b><small>${fmtPop(d.pop)}</small></div>`; }).join('')}</div>`
+                    + (rainy.length ? rainHint(`Regentag${rainy.length > 1 ? 'e' : ''} (${rainy.map(d => d.d === today ? 'heute' : fmtWd(d.d)).join(', ')}) – Indoor-Aktivitäten einplanen`) : '');
+            }
         }
-        if (!isFresh(f)) loadFor(st.p);
+        if (!isFresh(f) || (lead === 0 && !(f.hours && f.hours.length))) loadFor(st.p);
     }
 
     // ── Tagesplan: Wetterzeile in jede Reisetag-Karte ──

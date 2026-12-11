@@ -10,12 +10,12 @@ const PRECACHE = ['./', './index.html', './style.css', './app.js', './sync.js', 
   './vendor/leaflet/images/marker-icon-2x.png', './vendor/leaflet/images/marker-shadow.png',
   './vendor/phosphor/style.css', './vendor/phosphor/Phosphor.woff2',
   './features/calendar.js', './features/calendar.css', './features/taxicard.js', './features/taxicard.css',
-  './features/share.js', './features/share.css', './vendor/qrcode-generator/qrcode.js', './features/weather.js',
+  './features/share.js', './features/share.css', './vendor/qrcode-generator/qrcode.js', './features/wxicons.js', './features/weather.js',
   './features/weather.css', './features/transit.js', './features/transit.css', './features/emergency.js',
   './features/emergency.css', './features/splitcosts.js', './features/splitcosts.css', './features/openinghours.js',
   './features/openinghours.css', './features/documents.js', './features/vault.js', './features/extract-prompt.js', './features/bookingread.js', './features/documents.css', './features/journalplus.js',
   './features/journalplus.css', './features/reminders.js', './features/reminders.css', './features/reminders-sw.js',
-  './features/packcategories.css', './features/todos.js', './features/todos.css', './features/actsources.js', './datenschutz', './nutzungsbedingungen', './impressum'];
+  './features/packcategories.css', './features/todos.js', './features/todos.css', './redesign.css', './features/actsources.js', './datenschutz', './nutzungsbedingungen', './impressum'];
 const TILE_CACHE = 'trip-planer-tiles';
 const TILE_CACHE_MAX = 300;
 // Fremd-Hosts, deren Dateien (versioniert, CSS/Fonts) offline aus dem Cache kommen dürfen.

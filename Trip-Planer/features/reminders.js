@@ -294,23 +294,22 @@
         if (!box) return;
         const s = loadSettings();
         const rows = (typeof places !== 'undefined' ? places : []).map((p, i) => ({ p, i, cd: computedData[i] })).filter(r => r.cd && clampNights(r.p.nights) >= 1);
-        const sw = (id, on, title, sub) => `<label class="rem-switch"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span>${title}<small>${sub}</small></span></label>`;
+        const sw = (id, on, title, sub, icon, extra = '') => `<label class="set-row set-switch-row rem-switch" for="${id}"><span class="set-ic">${ico(icon, '')}</span><span class="set-t">${title}<small>${sub}</small></span>${extra}<input type="checkbox" class="set-sw" id="${id}" ${on ? 'checked' : ''}></label>`;
         box.innerHTML = `
-            <p class="settings-hint" id="rem-perm-text"></p>
-            <button type="button" class="btn-icon rem-perm-btn" id="rem-perm-btn" hidden>${ico('bell-ringing', '🔔')} Benachrichtigungen erlauben</button>
-            ${sw('rem-eve-on', s.eveOn, 'Vorabend eines Stationswechsels', 'Auch am Abend vor Reisebeginn')}
-            <div class="form-group rem-eve-time"><label for="rem-eve">Uhrzeit am Vorabend</label><input type="time" id="rem-eve" step="60" value="${esc(s.eve)}" ${s.eveOn ? '' : 'disabled'}></div>
-            ${sw('rem-day-on', s.dayOn, 'Check-out am Abreisetag', 'Morgens, spätestens 30 Minuten vor dem Check-out')}
-            ${sw('rem-todo-on', s.todoOn, 'Fällige ToDos', '24 Stunden vorher (ohne Uhrzeit: morgens am Tag) und mit Uhrzeit nochmals zur Fälligkeit')}
-            <p class="settings-hint" id="rem-bg-text"></p>
-            <details class="rem-checkouts"${rows.length ? '' : ' hidden'}>
-                <summary>${ico('caret-down', '▾')}<span>Check-out-Zeiten pro Station</span></summary>
-                <p class="settings-hint">Ohne Angabe gilt ${DEFAULT_CHECKOUT}. Ab dem Check-out zeigt die App dich am Abreisetag als unterwegs.</p>
+            <div class="set-pin rem-perm"><p class="settings-hint" id="rem-perm-text"></p>
+            <button type="button" class="set-btn rem-perm-btn" id="rem-perm-btn" hidden>${ico('bell-ringing', '🔔')} Benachrichtigungen erlauben</button></div>
+            ${sw('rem-eve-on', s.eveOn, 'Vor Stationswechsel', 'Am Vorabend, auch vor Reisebeginn', 'train', `<input type="time" class="set-time" id="rem-eve" step="60" aria-label="Uhrzeit am Vorabend" value="${esc(s.eve)}" ${s.eveOn ? '' : 'disabled'}>`)}
+            ${sw('rem-day-on', s.dayOn, 'Check-out am Abreisetag', 'Morgens, spätestens 30 Minuten vorher', 'door-open')}
+            ${sw('rem-todo-on', s.todoOn, 'Fällige ToDos', '24 Stunden vorher und zur Fälligkeit', 'check-square')}
+            <div class="set-pin rem-bg"><p class="settings-hint" id="rem-bg-text"></p></div>
+            <button type="button" class="set-row" data-expand="set-p-checkout" aria-expanded="false" aria-controls="set-p-checkout"${rows.length ? '' : ' hidden'}><span class="set-ic">${ico('clock', '')}</span><span class="set-t">Check-out-Zeiten pro Station<small>Ohne Angabe gilt ${DEFAULT_CHECKOUT}</small></span>${ico('caret-right', '').replace('class="ph ', 'class="set-chev ph ')}</button>
+            <div class="set-panel rem-checkouts" id="set-p-checkout"${rows.length ? '' : ' hidden'}><div><div class="set-pin">
+                <p class="settings-hint">Ab dem Check-out zeigt die App dich am Abreisetag als unterwegs.</p>
                 ${rows.map(({ p, i, cd }) => `<div class="form-group rem-place">
                     <label for="rem-co-${i}">${esc(clean(String(p.name)))} <span class="rem-date">· ${esc(fmtDate(cd.isoEnd))}</span></label>
                     <input type="time" id="rem-co-${i}" data-id="${esc(String(p.id))}" step="60" value="${validHHMM(p.checkout) ? p.checkout : ''}" placeholder="${DEFAULT_CHECKOUT}">
                 </div>`).join('')}
-            </details>`;
+            </div></div></div>`;
         const save = () => {
             const cur = loadSettings();
             const eve = box.querySelector('#rem-eve').value.trim();
