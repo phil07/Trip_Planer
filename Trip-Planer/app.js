@@ -3033,6 +3033,17 @@ function nativeSpeak(text, lang, langName) {
     return true;
 }
 window.nativeSpeak = nativeSpeak;
+function speakGerman(text) {
+    if (nativeSpeak(text, 'de-DE', 'Deutsch')) return;
+    try {
+        if (!('speechSynthesis' in window)) { showToast('Vorlesen wird auf diesem Gerät nicht unterstützt.'); return; }
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE'; u.rate = 0.95;
+        const v = window.speechSynthesis.getVoices().find(x => x.lang.toLowerCase().replace('_', '-').startsWith('de'));
+        if (v) u.voice = v;
+        window.speechSynthesis.speak(u);
+    } catch (e) { showToast('Vorlesen fehlgeschlagen.'); }
+}
 function speakPhrase(text) {
     try {
         const base = tripLangCode.split('-')[0].toLowerCase();
@@ -3069,7 +3080,7 @@ function translateLive() {
     const cacheKey = targetLang + '|' + (ttRev ? 'r|' : '') + inp;
     if (ttCache.has(cacheKey)) { showTrans(ttCache.get(cacheKey)); return; }
     const my = ++ttSeq;
-    if (targetLang === 'de') { showTrans({ native: inp, de: inp, dir: 'DE' }); return; }
+    if (targetLang === 'de') { showTrans({ native: inp, de: inp, dir: 'Deutsch' }); return; }
     // dt=rm fordert zusätzlich zur Übersetzung die Umschrift in lateinischen Buchstaben an
     // (z. B. Romaji bei Japanisch, Pinyin bei Chinesisch) – steht dann pro Satzabschnitt an
     // Index 2, direkt neben dem übersetzten Text an Index 0.
@@ -3091,27 +3102,32 @@ function translateLive() {
             // die Umschrift der eigenen (bereits fremdsprachigen) Eingabe kommt hier über
             // Index 3 (Umschrift der Quellsprache), sofern vorhanden.
             const translit2 = segs2.map(x => x[3] || '').join(' ').replace(/\s+/g, ' ').trim();
-            r = { native: inp, translit: translit2, de: text2 || inp, dir: `${tripLangName} → DE` };
+            r = { native: inp, translit: translit2, de: text2 || inp, dir: 'Deutsch', toDe: true };
         } else {
-            r = { native: text || inp, translit, de: inp, dir: `DE → ${tripLangName}` };
+            r = { native: text || inp, translit, de: inp, dir: tripLangName };
         }
         ttCache.set(cacheKey, r);
         showTrans(r);
-    }).catch(() => { if (my === ttSeq) { out.hidden = false; document.getElementById('ttJa').textContent = ''; document.getElementById('ttRo').textContent = ''; document.getElementById('ttDe').textContent = '⚠️ Keine Verbindung zum Übersetzer.'; document.getElementById('ttDir').textContent = 'offline'; } });
+    }).catch(() => { if (my === ttSeq) { out.hidden = false; document.getElementById('ttJa').textContent = ''; document.getElementById('ttRo').textContent = ''; document.getElementById('ttDe').style.display = ''; document.getElementById('ttDe').textContent = 'Keine Verbindung zum Übersetzer.'; document.getElementById('ttDir').textContent = 'offline'; } });
 }
 function showTrans(r) {
     const out = document.getElementById('ttOut');
     out.hidden = false;
+    // Nur die Zielsprache zeigen: Deutsch eingegeben → Fremdsprache (mit Umschrift zum
+    // Aussprechen), Fremdsprache eingegeben → nur Deutsch. Die Eingabe steht ja schon oben.
     document.getElementById('ttDir').textContent = r.dir;
     const roEl = document.getElementById('ttRo');
-    const translit = r.translit && r.translit !== r.native ? r.translit : '';
+    const translit = !r.toDe && r.translit && r.translit !== r.native ? r.translit : '';
     roEl.textContent = translit;
     roEl.style.display = translit ? '' : 'none';
-    document.getElementById('ttJa').textContent = r.native;
-    document.getElementById('ttDe').textContent = r.de;
-    document.getElementById('ttSpeak').onclick = () => speakPhrase(r.native);
+    const outText = r.toDe ? r.de : r.native;
+    document.getElementById('ttJa').textContent = outText;
+    const deEl = document.getElementById('ttDe');
+    deEl.textContent = '';
+    deEl.style.display = 'none';
+    document.getElementById('ttSpeak').onclick = () => r.toDe ? speakGerman(r.de) : speakPhrase(r.native);
     document.getElementById('ttCopy').onclick = async () => {
-        const txt = ttRev ? r.de : r.native;
+        const txt = outText;
         try { await navigator.clipboard.writeText(txt); showToast('Kopiert'); } catch (e) { showToast('Kopieren nicht möglich'); }
     };
     const hint = document.getElementById('ttHint'); if (hint) hint.hidden = true;
