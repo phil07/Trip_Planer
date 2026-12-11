@@ -4777,7 +4777,7 @@ function buildTransportLeg(target, isArrival, from, now = false) {
     el.open = openEnds.has(kind);
     el.addEventListener('toggle', () => { el.open ? openEnds.add(kind) : openEnds.delete(kind); });
     el.innerHTML = `
-        <summary>${ico(set ? transportMode(tr).icon : (isArrival ? 'airplane-landing' : 'airplane-takeoff'))}<span class="transit-sum-text"><b>${escHtml(title)}</b><small>${!set || !booked ? `<span class="open-flag"><span class="is-open">${!set ? 'Transport offen' : 'Buchung offen'}</span>${small ? ' · ' : ''}</span>` : ''}${escHtml(small)}</small></span>${ico('caret-down')}</summary>
+        <summary>${ico(set ? transportMode(tr).icon : (isArrival ? 'airplane-landing' : 'airplane-takeoff'))}<span class="transit-sum-text"><b>${escHtml(title)}</b><small>${!set || !booked ? `<span class="open-flag"><span class="is-open">Transport offen</span>${small ? ' · ' : ''}</span>` : ''}${escHtml(small)}</small></span>${ico('caret-down')}</summary>
         <div class="transit-body">
             ${window.transit?.connectionHtml?.(booking) || ''}
             <div class="transit-actions"></div>

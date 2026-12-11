@@ -143,7 +143,7 @@
             id: d.id.slice(0, 60),
             title: cleanTitle(d.title) || 'Dokument',
             cat: CAT_IDS.has(d.cat) ? d.cat : 'other',
-            kind: d.kind === 'pdf' ? 'pdf' : 'image',
+            kind: d.kind === 'pdf' ? 'pdf' : d.kind === 'mail' ? 'mail' : 'image',
             created: Number.isFinite(d.created) ? d.created : 0,
             // Verknüpfung mit Unterkunft (hotel:<Stations-ID>), Etappe (leg:<ID der Zielstation>), Anreise oder Rückreise
             ref: typeof d.ref === 'string' && REF_RE.test(d.ref) ? d.ref : '',
@@ -242,8 +242,15 @@
         if (String.fromCharCode(...head) !== '%PDF-') throw new Error('Datei ist kein gültiges PDF.');
         return { blob: file.slice(0, file.size, 'application/pdf'), thumb: null };
     }
+    // Buchungsmails: .eml, gespeicherte HTML-Seite oder Text. Gespeichert als reiner Text-Blob (nie als HTML angezeigt).
+    const MAX_MAIL = 5 * 1024 * 1024;
+    async function processMail(file) {
+        if (file.size > MAX_MAIL) throw new Error('Mail ist zu groß (max. 5 MB).');
+        return { blob: file.slice(0, file.size, 'text/plain'), thumb: null };
+    }
     function kindOf(file) {
         if (!file) return null;
+        if (/^(message\/rfc822|text\/html|text\/plain)$/.test(file.type) || /\.(eml|html?|txt|mht)$/i.test(file.name || '')) return 'mail';
         if (file.type === 'application/pdf' || (!file.type && /\.pdf$/i.test(file.name || ''))) return 'pdf';
         if (/^image\//.test(file.type) && file.type !== 'image/svg+xml') return 'image';
         if (!file.type && /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(file.name || '')) return 'image';
@@ -311,12 +318,13 @@
                     const u = URL.createObjectURL(d.thumb || d.blob);
                     listUrls.push(u);
                     thumb = `<img class="doc-thumb" src="${esc(u)}" alt="" loading="lazy" decoding="async">`;
-                } else thumb = `<span class="doc-thumb doc-thumb-pdf">${icon('file-pdf', '📄')}<span>PDF</span></span>`;
+                } else thumb = d.kind === 'mail' ? `<span class="doc-thumb doc-thumb-pdf">${icon('envelope-simple', '✉️')}<span>Mail</span></span>`
+                    : `<span class="doc-thumb doc-thumb-pdf">${icon('file-pdf', '📄')}<span>PDF</span></span>`;
                 return `
             <div class="doc-item">
                 <button type="button" class="doc-open" data-doc-open="${esc(d.id)}" aria-label="${esc(d.title)} öffnen">
                     ${thumb}
-                    <span class="doc-text"><span class="doc-title">${esc(d.title)}</span><span class="doc-meta">${d.kind === 'pdf' ? 'PDF' : 'Bild'} · ${esc(fmtSize(d.blob.size))}${d.created ? ' · ' + esc(new Date(d.created).toLocaleDateString('de-DE')) : ''}</span></span>
+                    <span class="doc-text"><span class="doc-title">${esc(d.title)}</span><span class="doc-meta">${d.kind === 'pdf' ? 'PDF' : d.kind === 'mail' ? 'Mail' : 'Bild'} · ${esc(fmtSize(d.blob.size))}${d.created ? ' · ' + esc(new Date(d.created).toLocaleDateString('de-DE')) : ''}</span></span>
                 </button>
                 <button type="button" class="edit-btn" data-doc-edit="${esc(d.id)}" aria-label="${esc(d.title)} umbenennen">✏️</button>
                 <button type="button" class="del-btn" data-doc-del="${esc(d.id)}" aria-label="${esc(d.title)} löschen">✕</button>
@@ -336,6 +344,18 @@
         const pdfBox = document.getElementById('docViewerPdf');
         document.getElementById('docViewerTitle').textContent = d.title;
         pdfBox.replaceChildren();
+        if (d.kind === 'mail') {
+            // Mail als lesbarer Text (textContent – HTML der Mail wird nie ausgeführt oder gerendert)
+            img.hidden = true; pdfBox.hidden = false;
+            const pre = document.createElement('pre');
+            pre.className = 'doc-viewer-text';
+            pre.textContent = 'Wird geladen …';
+            pdfBox.appendChild(pre);
+            dlg.showModal();
+            (window.bookingRead?.mailRead ? window.bookingRead.mailRead(d.blob) : d.blob.text().then(text => ({ text })))
+                .then(r => { pre.textContent = r.text || '(leer)'; }).catch(() => { pre.textContent = 'Mail konnte nicht gelesen werden.'; });
+            return;
+        }
         if (d.kind === 'pdf') {
             // PDF in der App anzeigen (Seiten als Bilder über pdf.js). Ein neuer Tab funktioniert
             // in der Android-App nicht; er bleibt nur als Ausweg, wenn pdf.js nicht geladen werden kann.
@@ -405,14 +425,15 @@
         pending = null;
         if (!file) { box.hidden = true; box.replaceChildren(); return; }
         const kind = kindOf(file);
-        if (!kind) { showToast('⚠️ Nur Bilder oder PDFs möglich'); box.hidden = true; return; }
+        if (!kind) { showToast('⚠️ Nur Bilder, PDFs oder Mails (.eml, .html, Text) möglich'); box.hidden = true; return; }
         if (kind === 'pdf' && file.size > MAX_FILE) { showToast('⚠️ PDF ist zu groß (max. 15 MB)'); box.hidden = true; return; }
         pending = { file, kind };
         let prev;
         if (kind === 'image') {
             pendingUrl = URL.createObjectURL(file);
             prev = `<img class="doc-thumb" src="${esc(pendingUrl)}" alt="">`;
-        } else prev = `<span class="doc-thumb doc-thumb-pdf">${icon('file-pdf', '📄')}<span>PDF</span></span>`;
+        } else prev = kind === 'mail' ? `<span class="doc-thumb doc-thumb-pdf">${icon('envelope-simple', '✉️')}<span>Mail</span></span>`
+            : `<span class="doc-thumb doc-thumb-pdf">${icon('file-pdf', '📄')}<span>PDF</span></span>`;
         box.innerHTML = `${prev}<span class="doc-text"><span class="doc-title">${esc(file.name || 'Foto')}</span><span class="doc-meta">${esc(fmtSize(file.size))}</span></span>`;
         box.hidden = false;
         const t = document.getElementById('doc-title');
@@ -432,9 +453,12 @@
         document.getElementById('docFileCamera').value = '';
         const pre = preset && typeof preset === 'object' && typeof preset.ref === 'string' && REF_RE.test(preset.ref) ? preset : null;
         document.getElementById('modal-doc-title').textContent = pre ? 'Bestätigung anhängen' : 'Dokument hinzufügen';
-        document.getElementById('doc-title').value = pre ? cleanTitle(pre.title) : '';
+        document.getElementById('doc-title').value = pre ? cleanTitle(pre.title) : typeof preset?.title === 'string' ? cleanTitle(preset.title) : '';
         document.getElementById('doc-cat').value = pre && CAT_IDS.has(pre.cat) ? pre.cat : 'passport';
         setPending(null);
+        document.getElementById('docPasteBox').hidden = true;
+        document.getElementById('docPasteText').value = typeof preset?.text === 'string' ? preset.text.slice(0, 60000) : '';
+        if (preset?.text) document.getElementById('docPasteBox').hidden = false;
         presetRef = pre ? pre.ref : '';
         dlg.showModal();
     }
@@ -445,6 +469,7 @@
         setPending(null);
         document.getElementById('modal-doc-title').textContent = 'Dokument umbenennen';
         document.getElementById('docPick').hidden = true;
+        document.getElementById('docPasteBox').hidden = true;
         document.getElementById('docSizeHint').hidden = true;
         document.getElementById('doc-title').value = d.title;
         document.getElementById('doc-cat').value = d.cat;
@@ -469,14 +494,16 @@
                 changedRef = !!d.ref;
                 showToast('✅ Dokument aktualisiert');
             } else {
-                if (!pending) { showToast('⚠️ Bitte zuerst ein Foto oder PDF wählen'); return; }
-                const { blob, thumb } = pending.kind === 'pdf' ? await processPdf(pending.file) : await processImage(pending.file);
+                const pasted = document.getElementById('docPasteText');
+                if (!pending && pasted && pasted.value.trim()) pending = { file: new File([pasted.value], 'Buchung.txt', { type: 'text/plain' }), kind: 'mail' };
+                if (!pending) { showToast('⚠️ Bitte zuerst ein Foto, PDF oder eine Mail wählen'); return; }
+                const { blob, thumb } = pending.kind === 'pdf' ? await processPdf(pending.file) : pending.kind === 'mail' ? await processMail(pending.file) : await processImage(pending.file);
                 const rec = { id: 'doc' + Date.now() + Math.random().toString(36).slice(2, 7), title, cat, kind: pending.kind, created: Date.now(), ref: presetRef, blob, thumb };
                 await dbPut(await sealRecord(rec));
                 docs.push(normDoc(rec));
                 changedRef = !!presetRef;
                 if (presetRef) hotelRead = { id: rec.id, ref: presetRef };
-                else if (cat === 'hotel') hotelRead = { id: rec.id, ref: '' };
+                else if (cat === 'hotel' || rec.kind === 'mail') hotelRead = { id: rec.id, ref: '' };
                 showToast('✅ Dokument gespeichert');
                 askPersist();
             }
@@ -525,8 +552,11 @@
                 <button type="button" class="btn btn-secondary doc-pick-btn" data-doc-pick="docFileCamera">${icon('camera', '📷')} Kamera</button>
                 <button type="button" class="btn btn-secondary doc-pick-btn" data-doc-pick="docFileInput">${icon('folder-open', '📁')} Datei / PDF</button>
                 <input type="file" id="docFileCamera" accept="image/*" capture="environment" hidden>
-                <input type="file" id="docFileInput" accept="image/*,application/pdf" hidden>
+                <button type="button" class="btn btn-secondary doc-pick-btn" id="docPasteBtn">${icon('clipboard-text', '📋')} Text einfügen</button>
+                <input type="file" id="docFileInput" accept="image/*,application/pdf,.eml,message/rfc822,.html,.htm,text/html,.txt,text/plain" hidden>
             </div>
+            <div class="form-group" id="docPasteBox" hidden><label for="docPasteText">Text der Buchungsmail</label>
+                <textarea id="docPasteText" rows="6" maxlength="60000" placeholder="Mail öffnen, Text kopieren und hier einfügen"></textarea></div>
             <div class="doc-picked" id="docPicked" hidden></div>
             <div class="form-group"><label for="doc-title">Titel</label><input type="text" id="doc-title" maxlength="${TITLE_MAX}" placeholder="z. B. Reisepass, Flug FRA–HND" autocomplete="off"></div>
             <div class="form-group"><label for="doc-cat">Kategorie</label><select id="doc-cat">${CATS.map(c => `<option value="${esc(c[0])}">${esc(c[3] + ' ' + c[1])}</option>`).join('')}</select></div>
@@ -554,8 +584,27 @@
         });
         ['docFileInput', 'docFileCamera'].forEach(id => document.getElementById(id).addEventListener('change', ev => setPending(ev.target.files && ev.target.files[0])));
         document.getElementById('docSaveBtn').addEventListener('click', save);
+        document.getElementById('docPasteBtn').addEventListener('click', () => {
+            const box = document.getElementById('docPasteBox');
+            box.hidden = !box.hidden;
+            if (!box.hidden) {
+                setPending(null);
+                const t = document.getElementById('doc-title');
+                if (!t.value.trim()) t.value = 'Buchungsmail';
+                document.getElementById('docPasteText').focus();
+            }
+        });
         document.getElementById('doc-title').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
         dlg.addEventListener('close', () => { setPending(null); editId = null; presetRef = ''; });
+        // Mail mit der installierten App geteilt (Web Share Target, manifest.json): Text als Dokument anlegen
+        try {
+            const q = new URLSearchParams(location.search);
+            if (q.has('share-target')) {
+                const text = [q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
+                history.replaceState(null, '', location.pathname + location.hash);
+                if (text) setTimeout(() => openAdd({ text, title: q.get('title') || 'Buchungsmail' }), 600);
+            }
+        } catch (e) {}
 
         viewer.addEventListener('click', e => {
             if (e.target.closest('[data-doc-close]') || e.target === viewer) { viewer.close(); return; }

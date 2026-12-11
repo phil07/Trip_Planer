@@ -2647,10 +2647,10 @@ t('Stationen: offene Unterkunft und offener Transport in der Akzentfarbe', async
     });
     assert.ok(r.open.includes('Unterkunft offen'));
     assert.ok(r.open.includes('Transport offen'));
-    // Verkehrsmittel gewählt, aber nichts gebucht → „Buchung offen“; mit Buchung verschwindet es
+    // Verkehrsmittel gewählt, aber nichts gebucht → ebenfalls „Transport offen“; mit Buchung verschwindet es
     const booked = await page.evaluate(() => {
         places.forEach(p => { if (p.transport === 'Ausstehend') p.transport = 'Zug'; p.transit = null; }); renderPlaces();
-        const before = [...document.querySelectorAll('#placesList .transit-leg:not(.is-past) .is-open')].filter(e => e.textContent === 'Buchung offen').length;
+        const before = [...document.querySelectorAll('#placesList .transit-leg:not(.is-past) .is-open')].filter(e => e.textContent === 'Transport offen').length;
         places.forEach(p => { p.transit = { train: 'Nozomi 1', dep: '09:00' }; }); renderPlaces();
         const after = [...document.querySelectorAll('#placesList .transit-leg:not(.transit-leg--end) .is-open')].length;
         return { before, after };
@@ -2659,5 +2659,44 @@ t('Stationen: offene Unterkunft und offener Transport in der Akzentfarbe', async
     assert.equal(booked.after, 0);
     assert.equal(r.open.filter(x => x === 'Unterkunft offen').length, 1 + (await page.evaluate(() => places.filter((p, i) => i !== 1 && !p.hotel).length)));
     assert.ok(r.color && r.color !== 'rgb(0, 0, 0)');
+    assert.deepEqual(errors, []);
+});
+
+t('Buchungsmail (.eml) an Unterkunft: strukturierte Daten im Prüfdialog, Mail als Text lesbar', async () => {
+    await open();
+    await go('view-places', 'Stationen');
+    const card = page.locator('#placesList .place-card.station >> nth=0');
+    await card.locator('.station-head').click();
+    await card.locator('.att-add').click();
+    await page.waitForFunction(() => document.getElementById('modal-doc').open);
+    const eml = fs.readFileSync(new URL('../fixtures/bookings/booking-hotel.eml', import.meta.url));
+    await page.setInputFiles('#docFileInput', { name: 'buchung.eml', mimeType: 'message/rfc822', buffer: eml });
+    await page.fill('#doc-title', 'Buchungsmail');
+    await page.click('#docSaveBtn');
+    const review = page.locator('#modal-booking-review');
+    await review.locator('[data-br="ok"]').waitFor({ timeout: 15000 });
+    assert.equal(await review.locator('#br-hotel').inputValue(), 'Hotel Sakura Sendai');
+    assert.equal(await review.locator('#br-checkout').inputValue(), '11:00');
+    assert.match(await review.innerText(), /Mail-Daten/);
+    await review.locator('[data-br="ok"]').click();
+    await page.waitForFunction(() => places[0].hotel === 'Hotel Sakura Sendai');
+    const chip = page.locator('#placesList .place-card.station >> nth=0').locator('.att-open[data-att-open]');
+    await chip.click();
+    await page.waitForFunction(() => /Hotel Sakura Sendai/.test(document.querySelector('#docViewerPdf .doc-viewer-text')?.textContent || ''));
+    assert.equal(await page.locator('#docViewerPdf script, #docViewerPdf table').count(), 0);
+    assert.deepEqual(errors, []);
+});
+
+t('Dokumente: Buchungstext einfügen statt Datei', async () => {
+    await open();
+    await page.evaluate(() => window.documentsFeature.openAdd());
+    await page.waitForFunction(() => document.getElementById('modal-doc').open);
+    await page.click('#docPasteBtn');
+    assert.equal(await page.inputValue('#doc-title'), 'Buchungsmail');
+    await page.fill('#docPasteText', 'Property name: Hotel Test Kyoto\nCheck-in: Wed, Dec 2, 2026');
+    await page.click('#docSaveBtn');
+    await page.waitForFunction(() => !document.getElementById('modal-doc').open);
+    const kinds = await page.evaluate(async () => (await window.documentsFeature.sync.all()).map(d => d.kind));
+    assert.ok(kinds.includes('mail'));
     assert.deepEqual(errors, []);
 });

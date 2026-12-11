@@ -1,0 +1,31 @@
+From: Buchungsportal <noreply@example.com>
+To: erika@example.com
+Subject: =?UTF-8?Q?Ihre_Buchung_ist_best=C3=A4tigt?=
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1_xyz"
+
+--b1_xyz
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+Unterkunft: Hotel Sakura Sendai
+Anreise: 02.12.2026
+
+--b1_xyz
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><script type=3D"application/ld+json">
+{"@context":"http://schema.org","@type":"LodgingReservation","reservationNu=
+mber":"1234567890",
+ "reservationFor":{"@type":"LodgingBusiness","name":"Hotel Sakura Sendai","=
+address":{"@type":"PostalAddress","addressLocality":"Sendai"}},
+ "checkinTime":"2026-12-02T15:00:00+09:00","checkoutTime":"2026-12-04T11:00=
+:00+09:00","underName":{"@type":"Person","name":"Erika Muster"}}
+</script></head><body><table><tr><td>Unterkunft</td><td>Hotel Sakura Sendai=
+</td></tr>
+<tr><td>Anreise</td><td>Mittwoch, 2. Dezember 2026</td></tr><tr><td>Abreise=
+</td><td>Freitag, 4. Dezember 2026</td></tr></table>
+<p>Wir freuen uns auf Ihren Aufenthalt &ndash; Gr&uuml;&szlig;e</p></body><=
+/html>
+--b1_xyz--

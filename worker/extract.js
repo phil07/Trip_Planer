@@ -1,5 +1,5 @@
 // Buchungsdaten aus dem Text einer Bestätigung lesen (Cloudflare Workers AI, Sprachmodell im JSON-Modus).
-// Die App ruft das nur auf, wenn ihre eigenen Regeln Felder nicht finden. Persönliche Angaben
+// Die App fragt bei jeder Bestätigung, die du anhängst, zusätzlich zu ihren eigenen Regeln. Persönliche Angaben
 // (E-Mail, Telefon, Namen hinter Beschriftungen) entfernt schon die App; hier wird zur Sicherheit
 // noch einmal gefiltert. Texte werden nicht gespeichert.
 // POST /api/extract  {"kind":"transit"|"hotel", "text":"…"}  →  {"data":{…}}
@@ -30,7 +30,13 @@ const SCHEMAS = {
             departure_place: { type: 'string' }, arrival_place: { type: 'string' },
             departure_terminal: { type: 'string' },
             departure_gate_or_platform: { type: 'string' },
-            seat: { type: 'string', description: 'Sitzplatz mit Reihennummer, z. B. "12A"' }
+            seat: { type: 'string', description: 'Sitzplatz mit Reihennummer, z. B. "12A"' },
+            booking_kind: { type: 'string', enum: ['flight', 'train', 'bus', 'ferry', 'rental', 'other'] },
+            vehicle: { type: 'string', description: 'nur Mietwagen: Fahrzeug bzw. Fahrzeugklasse' },
+            booking_number: { type: 'string', description: 'Reservierungs-/Buchungsnummer' },
+            return_place: { type: 'string', description: 'nur Mietwagen: Rückgabeort' },
+            return_date: { type: 'string', description: 'nur Mietwagen: Rückgabedatum YYYY-MM-DD' },
+            return_time: { type: 'string', description: 'nur Mietwagen: Rückgabe-Uhrzeit HH:MM' }
         },
         required: ['flight_or_train_number', 'departure_time']
     },
@@ -39,6 +45,7 @@ const SCHEMAS = {
         properties: {
             hotel: { type: 'string', description: 'Name der Unterkunft' },
             checkin: { type: 'string', description: 'Anreisedatum YYYY-MM-DD' },
+            checkout: { type: 'string', description: 'Abreisedatum YYYY-MM-DD' },
             checkout_time: { type: 'string', description: 'Check-out bis HH:MM (spätester Auszug)' }
         },
         required: ['hotel']
@@ -50,8 +57,11 @@ const PROMPTS = {
         + 'Terminal und Gate nur vom Abflugort, nicht vom Ankunftsort. Uhrzeit im 24-Stunden-Format HH:MM. '
         + 'Uhrzeiten stehen oft in der Zeile ÜBER der Beschriftung "Abflug"/"Abfahrt"; stehen Abflug und Ankunft nebeneinander '
         + '("15:25 uhr 17:55 uhr"), ist die erste Zeit der Abflug. Buchungsklassen wie "Economy (Q)" sind kein Sitzplatz – '
-        + 'ein Sitz hat eine Reihennummer (z. B. "12A"). Antworte nur mit JSON.',
-    hotel: 'Lies aus der Buchungsbestätigung den Namen der Unterkunft (Hotel, Ryokan, Apartment …), das Anreisedatum und die Check-out-Uhrzeit. '
+        + 'ein Sitz hat eine Reihennummer (z. B. "12A"). Bei einem Mietwagen: booking_kind "rental", Abholort als departure_place, '
+        + 'Abholdatum und -zeit als departure_date/departure_time, Fahrzeug als vehicle, Rückgabeort/-datum/-zeit in return_*; '
+        + 'flight_or_train_number bleibt dann leer. Maschinell übersetzte Beschriftungen sinngemäß lesen '
+        + '(z. B. "Abflughafen" = Abholfiliale, "Rücksendeadresse" = Rückgabeort). Antworte nur mit JSON.',
+    hotel: 'Lies aus der Buchungsbestätigung den Namen der Unterkunft (Hotel, Ryokan, Apartment …), An- und Abreisedatum und die Check-out-Uhrzeit. '
         + 'Nutze nur Angaben aus dem Text, erfinde nichts; unbekannte Felder bleiben leer. Antworte nur mit JSON.'
 };
 
@@ -82,12 +92,22 @@ function clean(kind, d) {
         if (d.hotel) out.hotel = str(d.hotel, 80);
         return out;
     }
+    const isoDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+    if (kind === 'transit' && d.booking_kind === 'rental') {
+        const dep = timeOf(d.departure_time), backT = timeOf(d.return_time), until = isoDate(d.return_date);
+        const back = str(d.return_place, 80);
+        const when = [until ? until.split('-').reverse().join('.') : '', backT ? `${backT} Uhr` : ''].filter(Boolean).join(' ');
+        const o = { kind: 'rental', number: str(d.vehicle, 60) || 'Mietwagen', dep, arr: '', date: isoDate(d.departure_date), from: str(d.departure_place, 60),
+            to: back.slice(0, 60), terminal: '', gate: '', seat: d.booking_number ? `Nr. ${str(d.booking_number, 30)}` : '',
+            note: back ? `Rückgabe: ${back}${when ? `, ${when}` : ''}`.slice(0, 200) : '', start: isoDate(d.departure_date), until };
+        return o.from || o.dep || o.until || d.vehicle ? o : null;
+    }
     if (kind === 'transit' && ('flight_or_train_number' in d || 'departure_time' in d)) {
         d = { number: d.flight_or_train_number, dep: d.departure_time, arr: d.arrival_time, date: d.departure_date, from: d.departure_place,
             to: d.arrival_place, terminal: d.departure_terminal, gate: d.departure_gate_or_platform, seat: d.seat };
     }
     if (kind === 'hotel') {
-        const o = { hotel: str(d.hotel, 80), checkin: /^\d{4}-\d{2}-\d{2}$/.test(d.checkin) ? d.checkin : '', checkout: timeOf(d.checkout_time) };
+        const o = { hotel: str(d.hotel, 80), checkin: isoDate(d.checkin), checkoutDate: isoDate(d.checkout), checkout: timeOf(d.checkout_time) };
         return o.hotel ? o : null;
     }
     const dep = timeOf(d.dep), arr = timeOf(d.arr);

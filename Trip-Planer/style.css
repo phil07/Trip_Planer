@@ -1960,3 +1960,7 @@ body .menu-icon i[data-fb] { font-size: 20px; line-height: 1; }
 .station-leg.is-unset span { color: var(--primary); font-weight: 600; }
 .place-card.station.is-past .is-open { color: inherit; font-weight: inherit; }
 .transit-leg.is-past .open-flag { display: none; }
+
+/* Buchungsmail im Dokument-Betrachter: nur Text */
+.doc-viewer-text { white-space: pre-wrap; word-break: break-word; margin: 0; padding: 16px; font: inherit; font-size: var(--fs-footnote, 14px); line-height: 1.5; color: var(--text); background: var(--surface, transparent); }
+#docPasteText { width: 100%; min-height: 120px; resize: vertical; }

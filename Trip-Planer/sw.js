@@ -232,6 +232,11 @@ self.addEventListener('fetch', e => {
   // Alles andere (fremde Skripte, unbekannte Hosts, Nicht-GET) geht ungecacht ans
   // Netz – eine einmal manipulierte Antwort kann sich so nicht im Cache festsetzen.
   // Bilder (z. B. Aktivitätsfotos) bleiben offline verfügbar; sie führen keinen Code aus.
+  // Geteilte Mail (Web Share Target): immer die App-Seite, auch offline – die Parameter liest die Seite selbst
+  if (e.request.mode === 'navigate' && url.origin === self.location.origin && url.searchParams.has('share-target')) {
+    e.respondWith(caches.match('./index.html').then(r => r || fetch('./index.html')));
+    return;
+  }
   const cacheable = e.request.method === 'GET' &&
     (url.origin === self.location.origin || CDN_HOSTS.includes(url.hostname) || e.request.destination === 'image');
   if (!cacheable) return;

@@ -22,7 +22,7 @@
     // stehen oft im Seitentitel („Unterkunft in Tokyo“) und zählen deshalb nur in beschrifteten Zeilen.
     const KEYWORD = /\b(hotel|ryokan|minshuku|inn|hostel|resort|guest ?house|guesthouse|apartment|lodge|villa|pension|gasthof)\b/i;
     const GENERIC_TITLE = /\b(unterkunft|accommodation|booking|buchung|reise|trip plan|in (tokyo|japan|kyoto|osaka))\b/i;
-    const LABEL = /^\s*(hotel(\s*name)?|property( name)?|unterkunft|accommodation( name)?|name of (the )?(hotel|property))\s*[:：]\s*(.+)$/i;
+    const LABEL = /^\s*(hotel(\s*name)?|property( name)?|unterkunft|accommodation( name)?|name of (the )?(hotel|property)|施設名|宿泊施設名?|宿名|ホテル名|宿泊先)\s*[:：]\s*(.+)$/i;
     // Booking.com & Co. ohne Doppelpunkt: "Name der Unterkunft   Hotel X" (Spaltenlücke) oder – bei eindeutigen
     // Beschriftungen – auch mit einfachem Leerzeichen ("Name der Unterkunft Hotel X", "Property name Hotel X").
     const LABEL_WORDS = 'name der unterkunft|unterkunftsname|hotelname|hotel name|property name|name of (?:the )?(?:hotel|property)|accommodation name|unterkunft|hotel|property|accommodation';
@@ -40,8 +40,15 @@
         return name ? normCase(name) : '';
     }
     // Check-out-Uhrzeit: "Check-out: bis 11:00", "Check-out until 10:00 AM", "Abreise bis 11.00 Uhr", "Auschecken bis 10:30"
+    // Datumsangaben entfernen, damit "04.12.2026" oder "Dec 4, 2026" nicht als Uhrzeit gelesen wird
+    const stripDates = l => l.replace(/\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\b|\d{4}年\d{1,2}月\d{1,2}日|\b\d{1,2}\.?\s+[a-zäé]{3,9}\.?,?\s+\d{4}\b|\b[a-zäé]{3,9}\.?\s+\d{1,2},?\s+\d{4}\b/gi, ' ');
     function extractCheckout(text) {
-        const m = /(check[- ]?out|auschecken|abreise)\b[^\n\d]{0,30}(\d{1,2})[:.](\d{2})\s*([ap]\.?m\.?)?/i.exec(String(text || ''));
+        let m = null;
+        for (const l of String(text || '').split(/\r?\n/)) {
+            if (!/(check[- ]?out|auschecken|abreise|チェックアウト)/i.test(l)) continue;
+            m = /(check[- ]?out|auschecken|abreise|チェックアウト)[^\n\d]{0,40}?(\d{1,2})[:.](\d{2})\s*([ap]\.?m\.?)?/i.exec(stripDates(l));
+            if (m) break;
+        }
         if (!m) return '';
         let h = Number(m[2]);
         if (m[4] && /p/i.test(m[4]) && h < 12) h += 12;
@@ -55,7 +62,7 @@
         okt: 10, oct: 10, oktober: 10, october: 10, nov: 11, november: 11, dez: 12, dec: 12, dezember: 12, december: 12 };
     function parseDateText(s) {
         const iso = (y, m, d) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 2000 && y < 2100) ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
-        let m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(s);
+        let m = /\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b/.exec(s) || /(\d{4})年\s?(\d{1,2})月\s?(\d{1,2})日/.exec(s);
         if (m) return iso(+m[1], +m[2], +m[3]);
         m = /\b(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\b/.exec(s);
         if (m) return iso(+m[3], +m[2], +m[1]);
@@ -76,7 +83,7 @@
             }
             return '';
         };
-        return { checkin: find(/\b(anreise|check[- ]?in|einchecken|arrival|ankunft)\b/i), checkout: find(/\b(abreise|check[- ]?out|auschecken|departure)\b/i) };
+        return { checkin: find(/\b(anreise|check[- ]?in|einchecken|arrival|ankunft)\b|チェックイン|宿泊日|到着日/i), checkout: find(/\b(abreise|check[- ]?out|auschecken|departure)\b|チェックアウト|出発日/i) };
     }
     function findName(text) {
         const raw = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -617,7 +624,122 @@
     async function readDocument(docId, wantCodes) {
         const d = await window.documentsFeature?.sync?.get(docId);
         if (!d) return { text: '', codes: [] };
-        return d.kind === 'pdf' ? pdfRead(d.blob, wantCodes) : imageRead(d.blob, wantCodes);
+        return d.kind === 'pdf' ? pdfRead(d.blob, wantCodes) : d.kind === 'mail' ? mailRead(d.blob) : imageRead(d.blob, wantCodes);
+    }
+
+    // ─── Buchungsmails (.eml, .html, eingefügter Text) ─────────────────────
+    // Viele Anbieter (Booking.com, Fluglinien, Bahn, Mietwagen) legen in ihre Mails maschinenlesbare
+    // Buchungsdaten nach schema.org (JSON-LD) – dieselben, aus denen Gmail seine Reisekarten baut.
+    // Sind sie da, sind Hotel, Daten und Flugnummer exakt; sonst zählt der lesbare Text (Regeln + KI).
+    const bytesOf = bin => Uint8Array.from(bin, c => c.charCodeAt(0) & 255);
+    function decodeBytes(bin, charset) {
+        try { return new TextDecoder(String(charset || 'utf-8').toLowerCase().replace(/^(x-)?(sjis|shift-jis)$/, 'shift_jis')).decode(bytesOf(bin)); }
+        catch (e) { try { return new TextDecoder('utf-8').decode(bytesOf(bin)); } catch (e2) { return bin; } }
+    }
+    const qpDecode = t => t.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/gi, (m, h) => String.fromCharCode(parseInt(h, 16)));
+    function b64Decode(t) { try { return atob(t.replace(/[^A-Za-z0-9+/=]/g, '')); } catch (e) { return ''; } }
+    function headerParam(h, name) { const m = new RegExp(`${name}\\s*=\\s*(?:"([^"]*)"|([^;\\s]+))`, 'i').exec(h || ''); return m ? (m[1] ?? m[2]) : ''; }
+    // MIME-Mail (als Binär-String) → Liste der Textteile { type, text }
+    function mimeParts(bin, depth = 0) {
+        const sep = /\r?\n\r?\n/.exec(bin);
+        if (!sep || depth > 6) return [];
+        const head = bin.slice(0, sep.index).replace(/\r?\n[ \t]+/g, ' '), body = bin.slice(sep.index + sep[0].length);
+        const hdr = n => (new RegExp(`^${n}:\\s*(.*)$`, 'im').exec(head) || [])[1] || '';
+        const ctype = hdr('Content-Type') || 'text/plain', cte = hdr('Content-Transfer-Encoding').trim().toLowerCase();
+        if (/^multipart\//i.test(ctype)) {
+            const b = headerParam(ctype, 'boundary');
+            if (!b) return [];
+            return body.split(new RegExp(`\r?\n?--${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:--)?[ \t]*\r?\n?`)).flatMap(part => part.trim() ? mimeParts(part, depth + 1) : []);
+        }
+        if (/^message\/rfc822/i.test(ctype)) return mimeParts(body, depth + 1);
+        if (!/^text\/(plain|html)/i.test(ctype)) return [];
+        const raw = cte === 'quoted-printable' ? qpDecode(body) : cte === 'base64' ? b64Decode(body) : body;
+        return [{ type: /html/i.test(ctype) ? 'html' : 'text', text: decodeBytes(raw, headerParam(ctype, 'charset')) }];
+    }
+    const ENT = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', euro: '€', yen: '¥', ndash: '–', mdash: '—' };
+    const decodeEntities = t => t.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => e[0] === '#'
+        ? String.fromCodePoint(parseInt(e[1] === 'x' || e[1] === 'X' ? e.slice(2) : e.slice(1), e[1] === 'x' || e[1] === 'X' ? 16 : 10) || 32)
+        : ENT[e] ?? m);
+    // HTML → lesbarer Text; Tabellenzellen mit Spaltenlücke, damit Beschriftung und Wert getrennt bleiben
+    function htmlToText(html) {
+        return decodeEntities(String(html || '')
+            .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1>/gi, ' ')
+            .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/<\/(p|div|tr|li|h[1-6]|table|section|header|footer)>/gi, '\n')
+            .replace(/<\/t[dh]>/gi, '   ')
+            .replace(/<[^>]+>/g, ''))
+            .replace(/[ \t ]*\n[ \t ]*/g, '\n').replace(/[ \t ]{4,}/g, '   ').replace(/\n{3,}/g, '\n\n').trim();
+    }
+    // JSON-LD-Blöcke einer HTML-Seite → flache Liste von Objekten (auch @graph und Listen)
+    function jsonLdObjects(html) {
+        const out = [];
+        const walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { out.push(o); if (o['@graph']) walk(o['@graph']); } };
+        for (const m of String(html || '').matchAll(/<script[^>]*type=["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
+            try { walk(JSON.parse(decodeEntities(m[1].trim()))); } catch (e) { /* kaputter Block: überspringen */ }
+        }
+        return out;
+    }
+    // Mail-Datei oder eingefügter Text → { text, ld }
+    function readMailText(bin) {
+        const isMime = /^(?:[\w-]+:.*\r?\n)+/m.test(bin.slice(0, 2000)) && /^(content-type|mime-version|received|from|subject):/im.test(bin.slice(0, 4000));
+        const parts = isMime ? mimeParts(bin) : [/<(html|body|table|div|script)\b/i.test(bin) ? { type: 'html', text: decodeBytes(bin) } : { type: 'text', text: decodeBytes(bin) }];
+        const html = parts.filter(p => p.type === 'html').map(p => p.text).join('\n');
+        const plain = parts.filter(p => p.type === 'text').map(p => p.text).join('\n');
+        const ld = structuredBooking(jsonLdObjects(html));
+        return { text: html ? htmlToText(html) : plain, ld };
+    }
+    async function mailRead(blob) {
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        const r = readMailText(bin);
+        return { text: r.text, codes: [], canvas: null, ld: r.ld };
+    }
+    // schema.org-Reservierung → Felder der App. Uhrzeiten so, wie sie im Datum stehen (Ortszeit des Anbieters).
+    const ldText = v => typeof v === 'string' ? v.trim() : v && typeof v === 'object' ? String(v.name || v['@id'] || '').trim() : '';
+    const ldDate = v => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v || '')); return m ? m[1] : ''; };
+    const ldTime = v => { const m = /T(\d{2}):(\d{2})/.exec(String(v || '')); return m ? `${m[1]}:${m[2]}` : ''; };
+    const ldType = o => [].concat(o?.['@type'] || []).map(String).join(' ');
+    function structuredBooking(objs) {
+        const res = (objs || []).filter(o => /Reservation\b/.test(ldType(o)) && o.reservationFor);
+        for (const r of res) {
+            const t = ldType(r), f = Array.isArray(r.reservationFor) ? r.reservationFor[0] : r.reservationFor;
+            const nr = ldText(r.reservationNumber || r.confirmationNumber);
+            const seatOf = () => ldText(r.airplaneSeat) || ldText(r.reservedTicket?.ticketedSeat?.seatNumber)
+                + (r.reservedTicket?.ticketedSeat?.seatSection ? ` (Wagen ${ldText(r.reservedTicket.ticketedSeat.seatSection)})` : '');
+            if (/LodgingReservation/.test(t)) {
+                const hotel = ldText(f).slice(0, 80);
+                if (!hotel) continue;
+                return { kind: 'hotel', hotel, checkin: ldDate(r.checkinTime || r.checkinDate), checkoutDate: ldDate(r.checkoutTime || r.checkoutDate),
+                    checkout: ldTime(r.checkoutTime), number: nr };
+            }
+            if (/RentalCarReservation/.test(t)) {
+                const back = ldText(r.dropoffLocation), until = ldDate(r.dropoffTime), bt = ldTime(r.dropoffTime);
+                const when = [until ? until.split('-').reverse().join('.') : '', bt ? `${bt} Uhr` : ''].filter(Boolean).join(' ');
+                return { kind: 'rental', train: (ldText(f) || ldText(f.model) || ldText(f.brand) || 'Mietwagen').slice(0, 60), from: ldText(r.pickupLocation).slice(0, 60),
+                    dep: ldTime(r.pickupTime), date: ldDate(r.pickupTime), start: ldDate(r.pickupTime), until,
+                    seat: nr ? `Nr. ${nr}`.slice(0, 40) : '', note: back ? `Rückgabe: ${back}${when ? `, ${when}` : ''}`.slice(0, 200) : '' };
+            }
+            if (/FlightReservation/.test(t)) {
+                const code = ldText(f.airline?.iataCode) || (typeof f.airline === 'object' ? '' : '');
+                const num = String(f.flightNumber || '').trim();
+                const train = /^(?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d/.test(num) ? num.replace(/^([A-Z0-9]{2})\s?/, '$1 ') : [code, num].filter(Boolean).join(' ');
+                const ap = a => a?.iataCode ? String(a.iataCode).toUpperCase() : ldText(a);
+                if (!train) continue;
+                return { kind: 'flight', train: train.slice(0, 60), dep: ldTime(f.departureTime), arr: ldTime(f.arrivalTime), date: ldDate(f.departureTime),
+                    from: ap(f.departureAirport), to: ap(f.arrivalAirport), terminal: ldText(f.departureTerminal), gate: ldText(f.departureGate), seat: seatOf() };
+            }
+            if (/(Train|Bus|Boat)Reservation/.test(t)) {
+                const name = [f.trainName || f.busName || f.name, f.trainNumber || f.busNumber].map(ldText).filter(Boolean).join(' ');
+                if (!name && !f.departureTime) continue;
+                return { kind: /Bus/.test(t) ? 'bus' : /Boat/.test(t) ? 'ferry' : 'train', train: (name || (/Bus/.test(t) ? 'Bus' : /Boat/.test(t) ? 'Fähre' : 'Zug')).slice(0, 60),
+                    dep: ldTime(f.departureTime), arr: ldTime(f.arrivalTime), date: ldDate(f.departureTime),
+                    from: ldText(f.departureStation || f.departureBusStop || f.departureBoatTerminal).slice(0, 60),
+                    to: ldText(f.arrivalStation || f.arrivalBusStop || f.arrivalBoatTerminal).slice(0, 60), terminal: '',
+                    gate: ldText(f.departurePlatform), seat: seatOf() };
+            }
+        }
+        return null;
     }
 
     // ─── KI-Ergänzung über den eigenen Worker ──────────────────────────────
@@ -647,8 +769,8 @@
 
     // Ergebnisse zusammenführen: Barcode ist verlässlich (Flugnummer, Sitz), die Regeln danach,
     // die KI füllt nur, was noch fehlt. sources merkt sich, woher etwas kam (für den Prüfdialog).
-    function mergeTransit(rules, codeInfo, ai, vision) {
-        const out = { train: '', dep: '', arr: '', terminal: '', gate: '', seat: '', from: '', to: '', date: '', note: '', kind: '' };
+    function mergeTransit(rules, codeInfo, ai, vision, structured) {
+        const out = { train: '', dep: '', arr: '', terminal: '', gate: '', seat: '', from: '', to: '', date: '', note: '', kind: '', start: '', until: '' };
         const sources = new Set();
         const take = (src, label) => {
             if (!src) return;
@@ -659,6 +781,7 @@
             }
             if (used) sources.add(label);
         };
+        take(structured && structured.kind !== 'hotel' ? structured : null, 'Mail-Daten');
         take(codeInfo, 'Barcode');
         take(rules, 'Text');
         take(ai, 'KI');
@@ -757,6 +880,8 @@
                     ${field('br-from', 'Abholort', value.from, 'maxlength="60"')}
                     ${field('br-dep', 'Abholzeit', value.dep, 'type="time"')}
                     ${field('br-seat', 'Buchungsnr.', value.seat, 'maxlength="40"')}
+                    ${field('br-until', 'Rückgabe am', value.until, 'type="date"')}
+                    <p class="form-hint">Mit Rückgabedatum kommt der Mietwagen auch in alle späteren Etappen bis zu diesem Tag.</p>
                     ${field('br-note', 'Notiz', value.note, 'maxlength="200"')}` : `
                     ${field('br-train', 'Flug / Zug', value.train, 'maxlength="60"')}
                     ${field('br-from', 'Abflughafen / Abfahrt von', value.from, 'maxlength="60" placeholder="z. B. Tokyo Narita (NRT)"')}
@@ -781,7 +906,8 @@
                 const v = id => (dlg.querySelector('#' + id)?.value || '').trim();
                 result = kind === 'hotel' ? { hotel: v('br-hotel'), checkout: v('br-checkout') }
                     : Object.assign({}, value, { train: v('br-train'), dep: v('br-dep'), arr: v('br-arr'), from: v('br-from'),
-                        terminal: v('br-terminal'), gate: v('br-gate'), seat: v('br-seat') }, dlg.querySelector('#br-note') ? { note: v('br-note') } : {});
+                        terminal: v('br-terminal'), gate: v('br-gate'), seat: v('br-seat') }, dlg.querySelector('#br-note') ? { note: v('br-note') } : {},
+                        dlg.querySelector('#br-until') ? { until: v('br-until') } : {});
                 dlg.close();
             };
             dlg.querySelector('[data-br="cancel"]').onclick = () => dlg.close();
@@ -804,15 +930,17 @@
         catch (e) { console.warn('Buchung lesen:', e); toast('Bestätigung konnte nicht gelesen werden – bitte selbst eintragen'); return false; }
         const text = String(read.text || '');
         const codeInfo = (read.codes || []).map(c => parseBCBP(c)).find(Boolean) || null;
-        if (!text.trim() && !codeInfo && !(read.canvas && visionEnabled())) { toast('Kein Text in der Bestätigung erkannt – bitte als PDF oder schärferes Foto anhängen'); return true; }
-        return hotel ? applyHotel(Number(hotel[1]), text, toast, quiet, read.canvas) : applyTransit(ref, text, codeInfo, toast, quiet, read.canvas);
+        if (!text.trim() && !codeInfo && !read.ld && !(read.canvas && visionEnabled())) { toast('Kein Text in der Bestätigung erkannt – bitte als PDF oder schärferes Foto anhängen'); return true; }
+        return hotel ? applyHotel(Number(hotel[1]), text, toast, quiet, read.canvas, read.ld) : applyTransit(ref, text, codeInfo, toast, quiet, read.canvas, read.ld);
     }
-    async function applyHotel(pid, text, toast, quiet, canvas) {
-        let name = extractHotelName(text), checkout = extractCheckout(text);
-        const sources = new Set(name || checkout ? ['Text'] : []);
-        if (!name || !checkout) {
+    async function applyHotel(pid, text, toast, quiet, canvas, ld, preAi) {
+        const sl = ld && ld.kind === 'hotel' ? ld : null;
+        let name = sl?.hotel || extractHotelName(text), checkout = sl?.checkout || extractCheckout(text);
+        const sources = new Set(sl ? ['Mail-Daten'] : name || checkout ? ['Text'] : []);
+        // KI liest bei jeder angehängten Bestätigung mit (nicht beim stillen Nachlesen, wenn schon alles da ist)
+        if (!sl && (!name || !checkout || !quiet)) {
             if (!quiet && !name) toast('Frage die KI nach dem Hotelnamen …');
-            const ai = text.trim() ? await aiExtract('hotel', text) : null;
+            const ai = preAi || (text.trim() ? await aiExtract('hotel', text) : null);
             if (!name && ai?.hotel) { name = ai.hotel; sources.add('KI'); }
             if (!checkout && /^\d{2}:\d{2}$/.test(ai?.checkout || '')) { checkout = ai.checkout; sources.add('KI'); }
         }
@@ -863,22 +991,24 @@
         const m = /^leg:(-?\d+(?:\.\d+)?)$/.exec(ref || '');
         if (m) { const p = places.find(x => Number(x.id) === Number(m[1])); if (p && unset(p.transport)) p.transport = 'Mietwagen'; }
     }
-    async function applyTransit(ref, text, codeInfo, toast, quiet, canvas) {
+    async function applyTransit(ref, text, codeInfo, toast, quiet, canvas, ld) {
         const rules = extractTransit(text);
-        let merged = mergeTransit(rules, codeInfo, null);
+        const sl = ld && ld.kind !== 'hotel' ? ld : null;
+        let merged = mergeTransit(rules, codeInfo, null, null, sl);
         const complete = m => !!(m && m.value.train && m.value.dep);
-        // KI nur, wenn Flug/Zug oder Abfahrt fehlen
+        // KI liest bei jeder angehängten Bestätigung mit und ergänzt, was Mail-Daten, Barcode und Regeln nicht hergeben.
+        // Beim stillen Nachlesen nur, wenn Flug/Zug oder Abfahrt fehlen.
         let ai = null;
-        if (!complete(merged)) {
-            if (!quiet) toast('Frage die KI nach den fehlenden Angaben …');
-            ai = text.trim() ? await aiExtract('transit', text) : null;
-            if (ai) merged = mergeTransit(rules, codeInfo, ai);
+        if (!(sl && complete(merged)) && (!complete(merged) || !quiet) && text.trim()) {
+            if (!quiet) toast(complete(merged) ? 'KI prüft die Bestätigung …' : 'Frage die KI nach den fehlenden Angaben …');
+            ai = await aiExtract('transit', text);
+            if (ai) merged = mergeTransit(rules, codeInfo, ai, null, sl);
         }
         // Bild-KI als letzte Stufe (nur wenn eingeschaltet)
         if (!complete(merged) && canvas && visionEnabled()) {
             if (!quiet) toast('Lasse die Bild-KI die Bestätigung lesen …');
             const v = await visionExtract(canvas, modeForRef(ref));
-            if (v) merged = mergeTransit(rules, codeInfo, ai, v);
+            if (v) merged = mergeTransit(rules, codeInfo, ai, v, sl);
         }
         const slot = transitSlot(ref);
         if (!slot) return true;
@@ -910,12 +1040,13 @@
         slot.set(value);
         if (pick.kind === 'rental') setRentalMode(ref);
         // Nur nach Bestätigung im Prüfdialog, nie beim stillen Nachlesen
-        const more = !quiet && pick.kind === 'rental' && rules?.kind === 'rental' ? spreadRental(ref, value, rules.start, rules.until) : 0;
+        const until = /^\d{4}-\d{2}-\d{2}$/.test(pick.until || '') ? pick.until : '';
+        const more = !quiet && pick.kind === 'rental' && until ? spreadRental(ref, value, pick.start, until) : 0;
         saveData();
         if (more) { try { window.renderPlaces?.(); window.renderDayPlan?.(); } catch (e) {} }
         const found = [value.train, value.from && `ab ${value.from}`, value.dep && `Abfahrt ${value.dep}`, value.arr && `Ankunft ${value.arr}`, value.terminal && `Terminal ${value.terminal}`,
             value.gate && `Gate ${value.gate}`, value.seat && `Sitz ${value.seat}`].filter(Boolean).join(' · ');
-        toast(`Eingetragen: ${found}${more ? ` · auch in ${more} weitere${more === 1 ? ' Etappe' : ' Etappen'} bis ${rules.until.split('-').reverse().slice(0, 2).join('.')}.` : ''}`);
+        toast(`Eingetragen: ${found}${more ? ` · auch in ${more} weitere${more === 1 ? ' Etappe' : ' Etappen'} bis ${until.split('-').reverse().slice(0, 2).join('.')}.` : ''}`);
         return true;
     }
     // Reisetag einer Verbindung: Anreise = Ankunft an Station 1, Etappe = Ankunft an der Zielstation, Rückreise = Ende.
@@ -974,7 +1105,10 @@
         let read;
         try { read = await readDocument(docId, false); } catch (e) { console.warn('Buchung lesen:', e); return ''; }
         const text = String(read.text || '');
-        const { checkin, checkout } = extractStayDates(text);
+        const sl = read.ld && read.ld.kind === 'hotel' ? read.ld : null;
+        let { checkin, checkout } = sl ? { checkin: sl.checkin, checkout: sl.checkoutDate } : extractStayDates(text);
+        let ai = null;
+        if (!checkin && text.trim()) { ai = await aiExtract('hotel', text); checkin = ai?.checkin || ''; checkout = checkout || ai?.checkoutDate || ''; }
         const p = stationForStay(checkin, checkout);
         if (!p) {
             if (checkin) toast(`Buchung ab ${checkin.split('-').reverse().slice(0, 2).join('.')}. passt zu keiner Station – bitte an der Station anhängen`);
@@ -982,7 +1116,7 @@
         }
         const ref = `hotel:${Number(p.id)}`;
         if (!(await window.documentsFeature?.setRef?.(docId, ref))) return '';
-        await applyHotel(Number(p.id), text, toast, false, read.canvas);
+        await applyHotel(Number(p.id), text, toast, false, read.canvas, read.ld, ai);
         return ref;
     }
     async function scanRef(ref, docId) {
@@ -1042,6 +1176,6 @@
     if (typeof document !== 'undefined' && document.getElementById) {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindVisionSwitch); else bindVisionSwitch();
     }
-    window.bookingRead = { spreadRental, extractHotelName, joinTextItems, extractStayDates, stationForStay, autoLink, extractTransit, pdfSource, labelLinesFromWords, suggest, scanRef, loadPdfJs, parseBCBP, redact, mergeTransit, airportLabel, extractCheckout, visionEnabled, setVisionEnabled, visionFields, prepareForOcr, decodeBarcodes,
+    window.bookingRead = { spreadRental, readMailText, htmlToText, structuredBooking, mailRead, extractHotelName, joinTextItems, extractStayDates, stationForStay, autoLink, extractTransit, pdfSource, labelLinesFromWords, suggest, scanRef, loadPdfJs, parseBCBP, redact, mergeTransit, airportLabel, extractCheckout, visionEnabled, setVisionEnabled, visionFields, prepareForOcr, decodeBarcodes,
         applyTransit: (ref, text, codeInfo, quiet, canvas) => applyTransit(ref, text, codeInfo, msg => (typeof showResultToast === 'function' ? showResultToast(msg, 'ok') : showToast(msg)), quiet, canvas) };
 })();

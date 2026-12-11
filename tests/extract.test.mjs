@@ -109,3 +109,17 @@ test('summarize: freie Anfrage (system + prompt) für Listen und Routen', async 
     assert.deepEqual(JSON.parse((await res.json()).text), { d: [{ i: 0, t: 'Ein Text.' }] });
     assert.match(seen.messages[0].content, /Antworte nur mit JSON/);
 });
+
+test('extract: Mietwagen mit Rückgabe (Text-KI)', async () => {
+    const env = { AI: { run: async () => ({ response: { booking_kind: 'rental', flight_or_train_number: '', departure_time: '9:30', departure_date: '2026-12-02',
+        departure_place: 'Bahnhof Sendai', vehicle: 'Note e-POWER', booking_number: '123', return_place: 'Bahnhof Morioka', return_date: '2026-12-08', return_time: '19:00' } }) } };
+    const { data } = await (await handleExtract(req({ kind: 'transit', text: 'Mietwagen Abholung Sendai Rückgabe Morioka' }), env, url)).json();
+    assert.equal(data.kind, 'rental'); assert.equal(data.number, 'Note e-POWER'); assert.equal(data.dep, '09:30');
+    assert.equal(data.from, 'Bahnhof Sendai'); assert.equal(data.seat, 'Nr. 123'); assert.equal(data.until, '2026-12-08');
+    assert.equal(data.note, 'Rückgabe: Bahnhof Morioka, 08.12.2026 19:00 Uhr');
+});
+test('extract: Hotel mit An- und Abreisedatum', async () => {
+    const env = { AI: { run: async () => ({ response: { hotel: 'Sakura Hotel', checkin: '2026-12-02', checkout: '2026-12-04', checkout_time: '10:00' } }) } };
+    const { data } = await (await handleExtract(req({ kind: 'hotel', text: 'Sakura Hotel Anreise Abreise' }), env, url)).json();
+    assert.equal(data.checkin, '2026-12-02'); assert.equal(data.checkoutDate, '2026-12-04'); assert.equal(data.checkout, '10:00');
+});
