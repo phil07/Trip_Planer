@@ -1877,3 +1877,25 @@ body:has(.update-progress:not([hidden])) .fab { translate: 0 -64px; }
 /* Seitenmenü: farbige Emojis wie früher – auf einen Blick unterscheidbar */
 .menu-icon i[data-fb]::before { content: attr(data-fb); font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-style: normal; }
 body .menu-icon i[data-fb] { font-size: 20px; line-height: 1; }
+
+/* Stationen: zurückgelegter Weg rot, aktuelle Station umrandet, „Du bist hier“ mit Tagesbalken */
+#placesList.timeline .place-card.station::after,
+#placesList.timeline .transit-leg::after { content: ""; position: absolute; left: -15px; top: -7px; bottom: -7px; width: 2px; background: var(--primary); display: none; z-index: 1; }
+#placesList.timeline .transit-leg::after { left: -15px; }
+#placesList.timeline .place-card.station.is-past::after,
+#placesList.timeline .transit-leg.is-past::after { display: block; }
+#placesList.timeline .place-card.station.is-current::after { display: block; bottom: auto; height: 35px; }
+#placesList.timeline .transit-leg.is-current::after { display: block; bottom: 50%; }
+#placesList.timeline .transit-leg:first-child::after { top: 0; }
+#placesList.timeline .transit-leg.is-past > summary::before { background: var(--primary); }
+#placesList.timeline .place-card.station.is-past::before { width: 16px; height: 16px; left: -23px; top: 20px; box-shadow: none; background: var(--primary);
+    content: "✓"; display: grid; place-items: center; color: var(--on-primary); font-size: 10px; font-weight: 800; line-height: 1; }
+#placesList .transit-leg.is-past > summary { opacity: .55; }
+#placesList .place-card.station.is-past .station-head-text { opacity: .5; }
+#placesList .place-card.station.is-current { box-shadow: inset 0 0 0 2px var(--primary); }
+.station-here { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 2px; padding: 0; background: none; text-transform: none; letter-spacing: 0;
+    font-size: var(--fs-footnote); font-weight: 700; color: var(--primary-text); }
+.station-here::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.stay-bar { height: 5px; margin: 10px 4px 2px 0; border-radius: 999px; background: var(--bg-secondary); overflow: hidden; }
+.stay-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.place-card.is-open .stay-bar { display: none; }

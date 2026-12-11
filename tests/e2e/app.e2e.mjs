@@ -457,7 +457,19 @@ t('Stationen: ein Dialog für Transportmittel und Buchung', async () => {
 t('Stationen: laufende Station markiert, Leerzustand mit nächstem Schritt', async () => {
     await open({ ...FIXTURE(), tp_start: day(-1) });
     await go('view-places', '');
-    assert.match(await page.locator('#placesList .place-card.station >> nth=0').locator('.station-status').innerText(), /Aktuell/i);
+    assert.match(await page.locator('#placesList .place-card.station >> nth=0').locator('.station-status').innerText(), /Du bist hier · Tag \d+ von \d+/i);
+    // Zurückgelegter Weg: Anreise rot nachgezogen, aktuelle Karte umrandet mit Tagesbalken, Rest offen
+    const tl = await page.evaluate(() => ({
+        arrPast: document.querySelector('#placesList .transit-leg--end').classList.contains('is-past'),
+        curRing: getComputedStyle(document.querySelector('#placesList .place-card.station.is-current')).boxShadow,
+        bar: document.querySelectorAll('#placesList .stay-bar').length,
+        pastLegs: document.querySelectorAll('#placesList .transit-leg.is-past').length,
+        pastStations: document.querySelectorAll('#placesList .place-card.station.is-past').length }));
+    assert.equal(tl.arrPast, true);
+    assert.match(tl.curRing, /inset/);
+    assert.equal(tl.bar, 1);
+    assert.equal(tl.pastLegs, 1);
+    assert.equal(tl.pastStations, 0);
     await page.evaluate(() => { places = []; saveData(); renderPlaces(); });
     assert.equal(await page.locator('#placesList .station-empty .empty-cta').count(), 1);
     assert.deepEqual(errors, []);

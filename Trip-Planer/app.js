@@ -2144,6 +2144,24 @@ function requestUserLocation() {
     );
 }
 
+// Standort frisch holen (Tagesplan: Optimieren und Route starten dort), ohne Rückfrage, wenn nicht freigegeben.
+let locRefreshing = null;
+function refreshLocationQuiet(timeout = 6000) {
+    if (!navigator.geolocation || !window.isSecureContext) return Promise.resolve(userLocation);
+    if (locRefreshing) return locRefreshing;
+    locRefreshing = new Promise(res => {
+        const done = () => { locRefreshing = null; res(userLocation); };
+        const t = setTimeout(done, timeout);
+        try {
+            navigator.geolocation.getCurrentPosition(
+                pos => { clearTimeout(t); userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude }; done(); },
+                () => { clearTimeout(t); done(); },
+                { enableHighAccuracy: false, timeout, maximumAge: 60000 });
+        } catch (e) { clearTimeout(t); done(); }
+    });
+    return locRefreshing;
+}
+
 // Beim Start nur still nachladen, wenn der Standort schon freigegeben ist – sonst
 // fragt die App erst, wenn Karte oder Aktivitäten (Entfernungen) geöffnet werden.
 function requestUserLocationIfGranted() {
@@ -4196,6 +4214,7 @@ function switchView(id, title, fromPop) {
     if (!fromPop) syncHistory(id);
     if (id === 'view-map' && map) setTimeout(() => map.invalidateSize(), 60);
     if (id === 'view-map' || id === 'view-activities' || id === 'view-dayplan') requestUserLocation();
+    if (id === 'view-dayplan' && userLocation) refreshLocationQuiet();
     if (id === 'view-dayplan') healHotelGeo();
     if (id === 'view-budget') renderBudget();
     if (id === 'view-dayplan') requestAnimationFrame(scrollDayPlanToToday);
@@ -4515,11 +4534,18 @@ function renderPlaces() {
     const today = todayISO();
     const pos = tripPosition();
     const curIdx = pos.cur, nextIdx = pos.next, legIdx = pos.leg;
-    lastTripPosKey = JSON.stringify(pos);
+    lastTripPosKey = tripPosKey(pos);
     const finePointer = window.matchMedia?.('(pointer: fine)').matches;
 
+    // Zurückgelegter Weg: vergangene Stationen und Etappen werden auf dem Zeitstrahl rot nachgezogen.
+    function isPastStation(i) { return i !== curIdx && (legIdx >= 0 ? i <= legIdx : !!(computedData[i] && computedData[i].isoEnd <= today)); }
+    const reached = i => i === curIdx || isPastStation(i);
     const frag = document.createDocumentFragment();
-    if (places.length) frag.appendChild(buildTransportLeg(null, true, places[0], pos.inArr));
+    if (places.length) {
+        const arr = buildTransportLeg(null, true, places[0], pos.inArr);
+        if (!pos.inArr && reached(0)) arr.classList.add('is-past');
+        frag.appendChild(arr);
+    }
     places.forEach((p, i) => {
         const cd = computedData[i] || { strStart: '', strEnd: '' };
         const card = document.createElement('div'); card.className = 'place-card station'; card.draggable = !!finePointer;
@@ -4538,11 +4564,12 @@ function renderPlaces() {
         const isOpen = openStations.has(pid);
         const nights = clampNights(p.nights);
         const nDocs = attachCount(`hotel:${pid}`);
-        const status = i === curIdx ? 'Aktuell' : i === nextIdx ? 'Als Nächstes' : '';
+        const status = i === curIdx ? '' : i === nextIdx ? 'Als Nächstes' : '';
+        const here = i === curIdx ? stayProgress(i) : null;
         card.dataset.pid = pid;
         card.classList.toggle('is-open', isOpen);
         card.classList.toggle('is-current', i === curIdx);
-        card.classList.toggle('is-past', i !== curIdx && (legIdx >= 0 ? i <= legIdx : !!(computedData[i] && computedData[i].isoEnd <= today)));
+        card.classList.toggle('is-past', isPastStation(i));
         const markerHint = p.hotel && !p.hotelLat ? `<span class="hotel-hint">Karte: Stationsmitte</span>` : '';
         const hotelOpen = !p.hotel;
 
@@ -4553,11 +4580,13 @@ function renderPlaces() {
                 <button type="button" class="station-head" aria-expanded="${isOpen}" aria-controls="st-det-${pid}" onclick="toggleStation(${pid})">
                     <span class="station-head-text">
                         <span class="station-name" role="heading" aria-level="3">${escHtml(displayName(p.name,i))}${status ? `<span class="station-status">${status}</span>` : ''}</span>
+                        ${here ? `<span class="station-status station-here">Du bist hier · Tag ${here.day} von ${here.days}</span>` : ''}
                         <span class="place-dates">${cd.strStart} – ${cd.strEnd} · ${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}</span>
                         <span class="station-sub">${ico('bed', '🛏')}<span>${escHtml(p.hotel) || 'Unterkunft offen'}</span>${nDocs ? `<span class="station-count">${nDocs} ${nDocs === 1 ? 'Dokument' : 'Dokumente'}</span>` : ''}${p.notes ? `<span class="station-count">Notiz</span>` : ''}</span>
                     </span>
                     ${ico('caret-down')}
                 </button>
+                ${here ? `<div class="stay-bar" role="progressbar" aria-label="Aufenthalt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(here.frac * 100)}"><i style="width:${(here.frac * 100).toFixed(1)}%"></i></div>` : ''}
                 <div class="station-details" id="st-det-${pid}" ${isOpen ? '' : 'hidden'}>
                     <div class="st-group st-nights">
                         <div class="nights-row">
@@ -4609,29 +4638,48 @@ function renderPlaces() {
         if (nxt && window.transit) {
             // Etappe: eine Zeile; Details (Transport und Buchung, Anhänge, Routen) nach Tipp.
             const legNode = window.transit.legEl(i);
+            if (i !== legIdx && reached(i + 1)) legNode.classList.add('is-past');
             if (i === legIdx) {
                 legNode.classList.add('is-current');
                 legNode.querySelector('.transit-sum-text b')?.insertAdjacentHTML('beforeend', ' <span class="station-status leg-now">Unterwegs</span>');
             }
             frag.appendChild(legNode);
         } else if (nxt) frag.appendChild(buildLegButton(nxt, false, nxt));
-        else frag.appendChild(buildTransportLeg(null, false, p, pos.inRet));
+        else {
+            const ret = buildTransportLeg(null, false, p, pos.inRet);
+            if (!pos.inRet && isPastStation(i)) ret.classList.add('is-past');
+            frag.appendChild(ret);
+        }
     });
     list.appendChild(frag);
 }
 
+// Aufenthalt an der laufenden Station: Tag X von Y (Kalendertage inkl. Abreisetag) und Anteil der verstrichenen Zeit.
+function stayProgress(i) {
+    const cd = computedData[i];
+    if (!cd?.isoStart || !cd?.isoEnd) return null;
+    const start = new Date(cd.isoStart + 'T00:00:00'), end = new Date(cd.isoEnd + 'T00:00:00');
+    const days = Math.max(1, Math.round((end - start) / 864e5) + 1);
+    const now = new Date(Date.now());
+    const day = Math.min(days, Math.max(1, Math.floor((now - start) / 864e5) + 1));
+    const frac = Math.min(1, Math.max(0, (now - start) / (end - start + 864e5)));
+    return { day, days, frac };
+}
+
 // Ändert sich mit der Uhrzeit, wo man gerade ist (Check-out vorbei, angekommen), neu zeichnen.
 let lastTripPosKey = '';
+// Mit Datum: um Mitternacht springt „Tag X von Y“ weiter, auch wenn die Station gleich bleibt.
+function tripPosKey(pos = tripPosition()) { return JSON.stringify(pos) + todayISO(); }
 setInterval(() => {
     if (document.visibilityState !== 'visible' || !places.length) return;
     try {
-        if (JSON.stringify(tripPosition()) === lastTripPosKey) return;
+        if (tripPosKey() === lastTripPosKey) return;
         renderPlaces(); renderHome?.();
     } catch (e) {}
 }, 60000);
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !places.length) return;
-    try { if (JSON.stringify(tripPosition()) !== lastTripPosKey) { renderPlaces(); renderHome?.(); } } catch (e) {}
+    try { if (tripPosKey() !== lastTripPosKey) { renderPlaces(); renderHome?.(); } } catch (e) {}
 });
 // Aufgeklappte Stationen und Anreise/Rückreise überstehen das Neu-Rendern (nicht dauerhaft gespeichert).
 const openStations = new Set(), openEnds = new Set();
@@ -6009,8 +6057,9 @@ function setDayOrderManual(day, on) {
 // Ist man heute schon in der Stadt, zählt der eigene Standort als Start (dann startet auch
 // Google Maps dort). Sonst die Unterkunft – ohne deren Koordinaten wäre die Stationsmitte
 // (oft das Rathaus) ein falscher Start, der die Reihenfolge verdreht.
+// Ist man in der Nähe der Station (30 km), startet Optimieren und Route am eigenen Standort statt an der Unterkunft.
 function hereFor(day, place) {
-    if (day !== todayISO() || !userLocation || !place || place.lat == null) return null;
+    if (!userLocation || !place || place.lat == null) return null;
     return distanceKm(userLocation.lat, userLocation.lng, place.lat, place.lng) <= 30 ? { lat: userLocation.lat, lng: userLocation.lng, here: true } : null;
 }
 function dayRouteEnds(day, open) {
@@ -6018,7 +6067,7 @@ function dayRouteEnds(day, open) {
     const cityOf = e => e.kind === 'act' ? e.ref.topPlace : e.ref.city;
     const base = leg >= 0 ? places[leg] : places.find(p => clean(p.name) === cityOf(open[0]));
     const stay = p => p && (p.hotelLat != null ? { lat: p.hotelLat, lng: p.hotelLng } : p.lat != null ? { lat: p.lat, lng: p.lng } : null);
-    return { leg, start: (leg < 0 && hereFor(day, base)) || stay(base), end: leg >= 0 ? stay(places[leg + 1]) : null };
+    return { leg, start: hereFor(day, base) || stay(base), end: leg >= 0 ? stay(places[leg + 1]) : null };
 }
 // Unterkünfte ohne Koordinaten (Suche damals fehlgeschlagen, offline …) still nachträglich verorten
 const hotelGeoTried = new Set();
@@ -6063,6 +6112,7 @@ async function optimizeDay(day) {
     const entries = dayEntries(day);
     const open = entries.filter(e => !e.done);
     if (open.length < 2) return;
+    await refreshLocationQuiet();
     const { leg, start, end } = dayRouteEnds(day, open);
     if (!start || (leg >= 0 && !end)) { showToast('Für diese Station fehlt der Standort – Optimieren nicht möglich'); return; }
     const missing = open.filter(e => e.kind === 'pt' && e.ref.lat == null && !geoTriedPts.has(e.ref.id));
@@ -6081,7 +6131,7 @@ async function optimizeDay(day) {
     }
     if (!r.undo) return;
     haptic(15); renderDayPlan();
-    showUndoToast(`Reihenfolge optimiert – ca. ${fmtKm(r.saved)} km kürzer${r.unplaced ? ` · ${r.unplaced} ohne Standort unverändert` : ''}`, r.undo, 6000);
+    showUndoToast(`Reihenfolge ${start.here ? 'ab deinem Standort ' : ''}optimiert – ca. ${fmtKm(r.saved)} km kürzer${r.unplaced ? ` · ${r.unplaced} ohne Standort unverändert` : ''}`, r.undo, 6000);
 }
 
 // Route in Google Maps ab der Unterkunft durch alle Einträge. Einträge mit Koordinaten exakt,
@@ -6105,7 +6155,8 @@ function stayStop(p) {
 // Wechseltag: von der Unterkunft der Station i über die Tagespunkte (in Plan-Reihenfolge) zur
 // Unterkunft der Station i+1, mit dem Verkehrsmittel der Etappe (Mietwagen → Auto usw.).
 function planLegRoute(i, items) {
-    const origin = stayStop(places[i]), destination = stayStop(places[i + 1]);
+    const here = hereFor(null, places[i]);
+    const origin = here ? { ...here, key: '' } : stayStop(places[i]), destination = stayStop(places[i + 1]);
     if (!origin || !destination) return;
     const city = clean(places[i + 1].name);
     const stops = (items || []).map(x => routeStop(x, x?.city || x?.topPlace || city)).filter(Boolean);
@@ -6114,7 +6165,7 @@ function planLegRoute(i, items) {
     if (stops.length > MAPS_MAX_WAYPOINTS) showToast(`Google Maps zeigt höchstens ${MAPS_MAX_WAYPOINTS} Zwischenstopps – die ersten ${MAPS_MAX_WAYPOINTS} sind dabei.`, 4500);
     haptic();
     const enc = x => encodeURIComponent(x.key);
-    let url = `https://www.google.com/maps/dir/?api=1&origin=${enc(origin)}&destination=${enc(destination)}&travelmode=${mode}`;
+    let url = `https://www.google.com/maps/dir/?api=1${origin.key ? `&origin=${enc(origin)}` : ''}&destination=${enc(destination)}&travelmode=${mode}`;
     if (stops.length) url += `&waypoints=${stops.slice(0, MAPS_MAX_WAYPOINTS).map(enc).join('%7C')}`;
     openMapsLink(url);
 }
@@ -6123,7 +6174,7 @@ function planDayRoute(city, items, keepOrder, day) {
     let stops = (items || acts.filter(a => a.topPlace === city && a.favorite)).map(x => routeStop(x, city)).filter(Boolean);
     if (!stops.length) { showToast(`Keine Einträge für ${city || 'diesen Tag'}`); return; }
 
-    const here = day ? hereFor(day, root) : null;
+    const here = hereFor(day, root);
     let origin = here ? { ...here, key: '' } : root ? stayStop(root) : null;
     if (!origin) { origin = stops[0]; stops = stops.slice(1); }
     if (!stops.length) { showToast('Nur ein Eintrag – nutze dafür die Navigation.'); return; }
