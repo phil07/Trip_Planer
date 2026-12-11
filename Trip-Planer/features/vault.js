@@ -63,7 +63,52 @@
     // Android-App) liegt stattdessen das Passwort im Android-Keystore hinter dem Fingerabdruck;
     // der daraus abgeleitete Schlüssel lebt nur im Speicher und wird nach einer Pause wieder
     // verworfen („gesperrt“). Ver- und Entschlüsseln fragen dann erneut nach dem Finger.
-    let keyP = null, memKey = null, bioMeta, bioP = null, lockTimer = null;
+    // Schlüsselpaar (seit v387): Hochladen verschlüsselt mit dem öffentlichen Schlüssel – dafür
+    // braucht es weder Passwort noch Finger. Lesen braucht den geheimen Schlüssel, der in der
+    // Tresor-Datei mit dem Passwort-Schlüssel verschlüsselt liegt (privIv/privCt).
+    let keyP = null, memKey = null, memPriv = null, bioMeta, bioP = null, lockTimer = null, pubP = null, privP = null;
+    const RSA = { name: 'RSA-OAEP', hash: 'SHA-256' };
+    function getPub() {
+        if (!supported()) return Promise.resolve(null);
+        if (!pubP) pubP = kv('readonly', st => st.get('pub')).then(r => r || null).catch(() => null);
+        return pubP;
+    }
+    function getPrivStored() {
+        if (memPriv) return Promise.resolve(memPriv);
+        if (!privP) privP = kv('readonly', st => st.get('priv')).then(r => (r && r.key) || null).catch(() => null);
+        return privP;
+    }
+    async function importPub(spki) {
+        return crypto.subtle.importKey('spki', unb64(spki), RSA, true, ['encrypt', 'wrapKey']);
+    }
+    async function storePub(spki) {
+        const key = await importPub(spki);
+        const rec = { id: 'pub', key, spki };
+        await kv('readwrite', st => st.put(rec));
+        pubP = Promise.resolve(rec);
+    }
+    // Geheimen Schlüssel aus der Tresor-Datei holen (braucht den Passwort-Schlüssel)
+    async function privFrom(meta, symKey) {
+        if (!meta || !meta.privCt || !symKey) return null;
+        const pk = await decWith(symKey, unb64(meta.privIv), unb64(meta.privCt));
+        return crypto.subtle.importKey('pkcs8', pk, RSA, false, ['decrypt', 'unwrapKey']);
+    }
+    async function storePriv(priv) {
+        if (!priv) return;
+        if (await bioEnabled()) { memPriv = priv; return; }
+        await kv('readwrite', st => st.put({ id: 'priv', key: priv }));
+        privP = Promise.resolve(priv);
+    }
+    // Neues Schlüsselpaar; der geheime Teil wird mit dem Passwort-Schlüssel verschlüsselt.
+    async function newKeypair(symKey) {
+        const kp = await crypto.subtle.generateKey(Object.assign({ modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]) }, RSA), true, ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey']);
+        const spki = b64(await crypto.subtle.exportKey('spki', kp.publicKey));
+        const pk = new Uint8Array(await crypto.subtle.exportKey('pkcs8', kp.privateKey));
+        const c = await encWith(symKey, pk);
+        const priv = await crypto.subtle.importKey('pkcs8', pk, RSA, false, ['decrypt', 'unwrapKey']);
+        pk.fill(0);
+        return { add: { pub: spki, privIv: b64(c.iv), privCt: b64(c.ct) }, priv };
+    }
     const LOCK_AFTER_MS = 5 * 60 * 1000;
     function getKey() {
         if (!supported()) return Promise.resolve(null);
@@ -94,11 +139,12 @@
         if (!ok) { const e = new Error('Falsches Passwort.'); e.code = 'bad-key'; throw e; }
         return key;
     }
-    function keepUnlocked(key) {
+    function keepUnlocked(key, priv) {
         memKey = key;
+        if (priv) memPriv = priv;
         clearTimeout(lockTimer);
     }
-    function lock() { if (bioMeta) memKey = null; }
+    function lock() { if (bioMeta) { memKey = null; memPriv = null; } }
     document.addEventListener('visibilitychange', () => {
         clearTimeout(lockTimer);
         if (document.hidden && memKey && bioMeta) lockTimer = setTimeout(lock, LOCK_AFTER_MS);
@@ -116,14 +162,14 @@
                 try { pw = (await P.load({ id: 'sync', title: 'Mit Fingerabdruck entsperren' })).secret || null; }
                 catch (e) { reason = (e && (e.code || e.message)) || ''; }
             }
-            if (pw) { try { const k = await checkKey(pw, meta); keepUnlocked(k); return k; } catch (e) { pw = null; } }
+            const open = async word => { const k = await checkKey(word, meta); keepUnlocked(k, await privFrom(meta, k).catch(() => null)); return k; };
+            if (pw) { try { return await open(pw); } catch (e) { pw = null; } }
             for (;;) {
                 const typed = await askPassword({ title: 'Sync-Passwort eingeben', action: 'Entsperren', bio: false,
                     hint: /INVALIDATED/.test(reason) ? 'Die Fingerabdrücke auf diesem Gerät haben sich geändert. Gib einmal dein Sync-Passwort ein, danach entsperrt wieder der Fingerabdruck.' : 'Zum Ver- und Entschlüsseln deiner Cloud-Daten.' });
                 if (!typed) return null;
                 try {
-                    const k = await checkKey(typed, meta);
-                    keepUnlocked(k);
+                    const k = await open(typed);
                     if (P && /INVALIDATED|NOT_FOUND/.test(reason)) P.save({ id: 'sync', secret: typed, title: 'Fingerabdruck neu hinterlegen' }).catch(() => {});
                     return k;
                 } catch (e) { reason = ''; }
@@ -138,20 +184,26 @@
         if (!P) throw new Error('Fingerabdruck gibt es nur in der Android-App.');
         if (!meta || !meta.salt || !meta.check) throw new Error('Tresor-Datei in Google Drive ist ungültig.');
         const key = await checkKey(password, meta);
+        const priv = await privFrom(meta, key).catch(() => null);
         await P.save({ id: 'sync', secret: password, title: 'Fingerabdruck für die Verschlüsselung' });
         const rec = { id: 'bio', salt: meta.salt, iv: meta.iv, check: meta.check };
+        if (meta.privCt) Object.assign(rec, { pub: meta.pub, privIv: meta.privIv, privCt: meta.privCt });
         await kv('readwrite', st => st.put(rec));
         bioMeta = rec;
-        await kv('readwrite', st => st.delete('key')).catch(() => {});
-        keyP = Promise.resolve(null);
-        keepUnlocked(key);
+        if (meta.pub) await storePub(meta.pub);
+        await kv('readwrite', st => { st.delete('key'); return st.delete('priv'); }).catch(() => {});
+        keyP = Promise.resolve(null); privP = Promise.resolve(null);
+        keepUnlocked(key, priv);
     }
     // Fingerabdruck ausschalten: Schlüssel wieder dauerhaft auf dem Gerät ablegen.
     async function disableBiometric() {
         const key = await need();
-        await storeKey(key);
+        const priv = await getPrivStored();
         await kv('readwrite', st => st.delete('bio')).catch(() => {});
-        bioMeta = null; memKey = null;
+        bioMeta = null;
+        await storeKey(key);
+        if (priv) { await kv('readwrite', st => st.put({ id: 'priv', key: priv })); privP = Promise.resolve(priv); }
+        memKey = null; memPriv = null;
         const P = bioPlugin(); if (P) await P.remove({ id: 'sync' }).catch(() => {});
     }
     // Passwort per Fingerabdruck holen (z. B. für das vollständige Backup); null bei Abbruch.
@@ -177,36 +229,105 @@
         if (!k) { const e = new Error('Sync-Passwort fehlt auf diesem Gerät.'); e.code = 'need-password'; throw e; }
         return k;
     }
+    // Geheimer Schlüssel zum Lesen (Schlüsselpaar-Dateien); entsperrt bei Bedarf wie need()
+    async function needPriv() {
+        let p = await getPrivStored();
+        if (!p) { await need(); p = await getPrivStored(); }
+        if (!p) { const e = new Error('Schlüssel zum Entschlüsseln fehlt auf diesem Gerät – bitte einmal das Sync-Passwort eingeben.'); e.code = 'need-password'; throw e; }
+        return p;
+    }
+    // Abgleich mit der Tresor-Datei in Drive (sync.js, einmal pro Sitzung): öffentlichen Schlüssel
+    // übernehmen, geheimen Teil ablegen, sobald der Passwort-Schlüssel ohne Rückfrage da ist. Fehlt
+    // in Drive noch ein Schlüsselpaar, wird es erzeugt – Rückgabe ist dann die neue Tresor-Datei.
+    async function ensureKeypair(meta) {
+        if (!supported() || !meta || !meta.salt) return null;
+        const sym = await getKey();
+        if (meta.pub) {
+            const have = await getPub();
+            if (!have || have.spki !== meta.pub) await storePub(meta.pub);
+            if (sym && !(await getPrivStored())) await storePriv(await privFrom(meta, sym).catch(() => null));
+            const b = await getBio();
+            if (b && !b.privCt && meta.privCt) {
+                const rec = Object.assign({}, b, { pub: meta.pub, privIv: meta.privIv, privCt: meta.privCt });
+                await kv('readwrite', st => st.put(rec)); bioMeta = rec;
+            }
+            return null;
+        }
+        if (!sym) return null; // gesperrt: später
+        const kp = await newKeypair(sym);
+        await storePub(kp.add.pub);
+        await storePriv(kp.priv);
+        const b = await getBio();
+        if (b) { const rec = Object.assign({}, b, kp.add); await kv('readwrite', st => st.put(rec)); bioMeta = rec; }
+        return Object.assign({}, meta, kp.add, { v: 2 });
+    }
     const hasKey = async () => !!(await getKey()) || await bioEnabled();
     // Neues Passwort: liefert die Tresor-Datei (Salt + Prüfwert) für Google Drive.
     async function create(password) {
         const salt = rand(16), key = await derive(password, salt);
         const c = await encWith(key, te.encode(CHECK));
         await storeKey(key);
-        return { app: 'trip-planer-vault', v: 1, iter: ITER, salt: b64(salt), iv: b64(c.iv), check: b64(c.ct) };
+        const kp = await newKeypair(key);
+        await storePub(kp.add.pub);
+        await storePriv(kp.priv);
+        return Object.assign({ app: 'trip-planer-vault', v: 2, iter: ITER, salt: b64(salt), iv: b64(c.iv), check: b64(c.ct) }, kp.add);
     }
     // Weiteres Gerät: Passwort gegen die Tresor-Datei prüfen und Schlüssel merken.
     async function unlock(password, meta) {
         if (!meta || meta.app !== 'trip-planer-vault' || !meta.salt || !meta.check) throw new Error('Tresor-Datei in Google Drive ist ungültig.');
-        await storeKey(await checkKey(password, meta));
+        const key = await checkKey(password, meta);
+        await storeKey(key);
+        if (meta.pub) { await storePub(meta.pub); await storePriv(await privFrom(meta, key).catch(() => null)); }
     }
     async function forget() {
-        await kv('readwrite', st => st.delete('key')).catch(() => {});
-        await kv('readwrite', st => st.delete('bio')).catch(() => {});
+        for (const id of ['key', 'bio', 'pub', 'priv']) await kv('readwrite', st => st.delete(id)).catch(() => {});
         const P = bioPlugin(); if (P && bioMeta) P.remove({ id: 'sync' }).catch(() => {});
-        keyP = Promise.resolve(null); memKey = null; bioMeta = null;
+        keyP = Promise.resolve(null); pubP = Promise.resolve(null); privP = Promise.resolve(null);
+        memKey = null; memPriv = null; bioMeta = null;
     }
 
     // ─── Ver-/Entschlüsseln mit dem Geräteschlüssel ───────────────────────
+    // Mit Schlüsselpaar: zufälliger AES-Schlüssel je Datei, eingewickelt mit dem öffentlichen
+    // Schlüssel – kein Passwort, kein Finger. Ohne Schlüsselpaar (alter Tresor): wie bisher.
+    async function sealHybrid(bytes) {
+        const pub = await getPub();
+        if (!pub) return null;
+        const aes = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+        const wrapped = new Uint8Array(await crypto.subtle.wrapKey('raw', aes, pub.key, RSA));
+        const c = await encWith(aes, bytes);
+        return { wrapped, iv: c.iv, ct: c.ct };
+    }
+    async function openHybrid(wrapped, iv, ct) {
+        const priv = await needPriv();
+        let aes;
+        try { aes = await crypto.subtle.unwrapKey('raw', wrapped, priv, RSA, { name: 'AES-GCM' }, false, ['decrypt']); }
+        catch (e) { const err = new Error('Entschlüsseln fehlgeschlagen – falscher Schlüssel oder beschädigte Datei.'); err.code = 'bad-key'; throw err; }
+        return decWith(aes, iv, ct);
+    }
+    const canSealSilently = async () => !!(await getPub());
     async function encryptJson(obj) {
-        const c = await encWith(await need(), te.encode(JSON.stringify(obj)));
+        const plain = te.encode(JSON.stringify(obj));
+        const h = await sealHybrid(plain);
+        if (h) return { v: 2, k: b64(h.wrapped), iv: b64(h.iv), ct: b64(h.ct) };
+        const c = await encWith(await need(), plain);
         return { iv: b64(c.iv), ct: b64(c.ct) };
     }
     async function decryptJson(box) {
-        return JSON.parse(td.decode(await decWith(await need(), unb64(box.iv), unb64(box.ct))));
+        const u = box.v === 2
+            ? await openHybrid(unb64(box.k), unb64(box.iv), unb64(box.ct))
+            : await decWith(await need(), unb64(box.iv), unb64(box.ct));
+        return JSON.parse(td.decode(u));
     }
-    // Binär: 12 Byte IV, danach der Geheimtext.
+    // Binär alt: 12 Byte IV + Geheimtext. Neu: "TPE2" + 2 Byte Länge + eingewickelter Schlüssel + IV + Geheimtext.
+    const MAGIC2 = te.encode('TPE2');
     async function encryptBytes(bytes) {
+        const h = await sealHybrid(bytes);
+        if (h) {
+            const out = new Uint8Array(6 + h.wrapped.length + 12 + h.ct.length);
+            out.set(MAGIC2); new DataView(out.buffer).setUint16(4, h.wrapped.length);
+            out.set(h.wrapped, 6); out.set(h.iv, 6 + h.wrapped.length); out.set(h.ct, 18 + h.wrapped.length);
+            return out;
+        }
         const c = await encWith(await need(), bytes);
         const out = new Uint8Array(12 + c.ct.length);
         out.set(c.iv); out.set(c.ct, 12);
@@ -215,6 +336,13 @@
     async function decryptBytes(bytes) {
         const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
         if (u.length < 13) { const e = new Error('Datei ist leer oder beschädigt.'); e.code = 'bad-key'; throw e; }
+        if (u.length > 18 && MAGIC2.every((b, i) => u[i] === b)) {
+            const n = new DataView(u.buffer, u.byteOffset, u.byteLength).getUint16(4);
+            if (6 + n + 12 < u.length) {
+                try { return await openHybrid(u.subarray(6, 6 + n), u.subarray(6 + n, 18 + n), u.subarray(18 + n)); }
+                catch (e) { if (e.code !== 'bad-key') throw e; } // sehr selten: alte Datei, deren IV zufällig so beginnt
+            }
+        }
         return decWith(await need(), u.subarray(0, 12), u.subarray(12));
     }
 
@@ -321,5 +449,6 @@
 
     window.tripVault = { supported, hasKey, create, unlock, forget, encryptJson, decryptJson, encryptBytes, decryptBytes,
         packDoc, unpackDoc, buildBackup, openBackup, isBackup, askPassword,
-        bioAvailable, bioEnabled, enableBiometric, disableBiometric, lock, isUnlocked: () => !!memKey };
+        bioAvailable, bioEnabled, enableBiometric, disableBiometric, lock, isUnlocked: () => !!memKey,
+        ensureKeypair, canSealSilently };
 })();

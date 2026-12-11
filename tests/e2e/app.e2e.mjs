@@ -670,12 +670,12 @@ t('Cloud: Sync-Passwort verschlüsselt Reisedaten und Dokumente, zweites Gerät 
     await page.click('#docSaveBtn');
     await page.locator('.doc-item').waitFor();
     await go('view-settings', 'Einstellungen');
-    await page.click('#btnVaultSetup');
+    await page.evaluate(() => document.getElementById('btnVaultSetup').click()); // liegt in einem eingeklappten Abschnitt
     await enterPw('korrekt-pferd-batterie', true);
     await page.waitForFunction(() => /Dokument verschlüsselt gesichert/.test(document.getElementById('sync-status').textContent));
     const body = tripFile().body.toString();
     assert.doesNotMatch(body, /Tokio/);
-    assert.match(body, /"enc":1/);
+    assert.match(body, /"enc":2/); // Schlüsselpaar (seit v387)
     const docFile = [...drive.files.values()].find(f => f.name.startsWith('tp-doc-main-'));
     assert.ok(docFile && docFile.body.length > 50);
     assert.equal(docFile.body.includes(Buffer.from('Reisepass Geheim')), false);
@@ -2384,6 +2384,7 @@ t('Cloud: ToDos werden mit synchronisiert und beim Übernehmen eines Stands ohne
     // Anderes Gerät mit älterer Version lädt einen Stand OHNE ToDos hoch
     const remote = JSON.parse(file.body.toString());
     delete remote.data.tp_todos;
+    delete remote.rev; // ältere Versionen schreiben keine Kennung
     remote.data.tp_tripname = 'Japan im Winter';
     file.body = Buffer.from(JSON.stringify(remote)); file.modifiedTime = new Date(Date.now() + 60000).toISOString();
     await page.evaluate(() => TripPlannerSync.syncNow().catch(() => {}));

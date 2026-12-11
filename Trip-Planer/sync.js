@@ -100,8 +100,34 @@ function setLocalChangedAt(tripId, iso) {
 // Zeitstempel eines Cloud-Stands: changedAt, bei älteren Dateien exportedAt
 const remoteChangedAt = remote => (remote && (remote.changedAt || remote.exportedAt)) || '';
 
-// Fingerabdruck der Daten: zeigt, ob sich etwas geändert hat
+// Was die App selbst ergänzt (Bilder, Übersetzungen, Bewertungen, gefundene Orte …), zählt nicht als
+// Änderung – sonst gälte jeder App-Start als neuer Stand. Gezählt wird nur, was der Nutzer anfasst.
+const ACT_AUTO = ['imgUrl', 'imgTried', 'titleDe', 'descDe', 'descSrc', 'descPuter', 'wikidata', 'srcV', 'badges',
+  'rating', 'ratingTried', 'ideas', 'ideasTried'];
+const ACT_CRAWLED = ['desc', 'hours', 'voyage', 'site', 'type'];
+const PLACE_AUTO = ['notable', 'wikidata', 'stayHint'];
+const omit = (o, keys) => { const r = Object.assign({}, o); keys.forEach(k => delete r[k]); return r; };
+function userView(data) {
+  const out = Object.assign({}, data);
+  delete out.tp_fx_ccy; // Währungsrichtung dreht die App pro Gerät selbst – reine Ansichtssache
+  try {
+    const acts = JSON.parse(data.tp_acts || '[]');
+    if (Array.isArray(acts)) {
+      out.tp_acts = JSON.stringify(acts
+        .filter(a => a && (a.manual || a.favorite || a.day || a.descEdited || a.notes || a.tripOf))
+        .map(a => { let r = omit(a, ACT_AUTO); if (!a.manual) r = omit(r, a.descEdited ? ACT_CRAWLED.filter(k => k !== 'desc') : ACT_CRAWLED); return r; })
+        .sort((x, y) => String(x.id).localeCompare(String(y.id))));
+    }
+  } catch (e) {}
+  try {
+    const places = JSON.parse(data.tp_places || '[]');
+    if (Array.isArray(places)) out.tp_places = JSON.stringify(places.map(p => (p && typeof p === 'object') ? omit(p, PLACE_AUTO) : p));
+  } catch (e) {}
+  return out;
+}
+// Fingerabdruck der Nutzerdaten: zeigt, ob sich wirklich etwas geändert hat
 function hashData(data) {
+  data = userView(data || {});
   const s = JSON.stringify(Object.keys(data).sort().map(k => [k, data[k]]));
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
@@ -190,7 +216,10 @@ async function silentToken() {
 // interactive: vom Nutzer angestoßen (darf Kontoauswahl/Popup zeigen)
 let interactiveDepth = 0;
 // Fingerabdruck-Sperre (features/vault.js): nur bei Nutzer-Aktionen nach dem Finger fragen
-window.tripVaultPromptGate = () => interactiveDepth > 0;
+// Beim Öffnen der App (Start, Zurückkehren) darf direkt nach dem Finger gefragt werden, wenn ein anderes
+// Gerät etwas geändert hat; der Abgleich alle 90 s zeigt dann nur einen Hinweis.
+let autoPrompt = false;
+window.tripVaultPromptGate = () => interactiveDepth > 0 || autoPrompt;
 let lockedHintShown = false;
 async function obtainToken() {
   if (window.Capacitor?.isNativePlatform?.()) {
@@ -274,15 +303,22 @@ async function fileModified(fileId) {
 }
 
 // Reisedaten vor dem Hochladen verschlüsseln, sobald ein Sync-Passwort eingerichtet ist.
+// Die Kennung (rev, changedAt, empty) bleibt lesbar: daran erkennt jedes Gerät ohne Schlüssel,
+// ob sich etwas getan hat und in welche Richtung abgeglichen werden muss.
+const newRev = () => { const b = new Uint8Array(9); crypto.getRandomValues(b); return Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); };
+const noPlaces = d => { try { return !(JSON.parse((d || {}).tp_places || '[]') || []).length; } catch (e) { return true; } };
 async function sealPayload(payload) {
-  if (!(await hasKey())) return payload;
+  const label = { app: 'trip-planer', version: payload.version, exportedAt: payload.exportedAt,
+    changedAt: payload.changedAt || payload.exportedAt, rev: payload.rev || newRev(), empty: noPlaces(payload.data) };
+  if (!(await hasKey())) return Object.assign(label, { data: payload.data });
   const box = await vault().encryptJson(payload.data);
-  return { app: 'trip-planer', version: payload.version, exportedAt: payload.exportedAt, enc: 1, iv: box.iv, ct: box.ct };
+  return Object.assign(label, { enc: box.v || 1 }, box);
 }
 async function openPayload(remote) {
   if (!remote || !remote.enc) return remote;
   if (!(await hasKey())) { const e = new Error('Die Cloud-Daten sind verschlüsselt. Bitte in den Einstellungen das Sync-Passwort eingeben.'); e.code = 'need-password'; throw e; }
-  return { app: 'trip-planer', version: remote.version, exportedAt: remote.exportedAt, data: await vault().decryptJson(remote) };
+  return { app: 'trip-planer', version: remote.version, exportedAt: remote.exportedAt, changedAt: remote.changedAt,
+    rev: remote.rev, data: await vault().decryptJson(remote) };
 }
 
 // Rohinhalt einer Datei (leer = null, z. B. wenn ein früherer Upload abgebrochen ist)
@@ -316,7 +352,10 @@ async function putFile(name, body, type, fileId) {
   return await r.json();
 }
 async function writeFile(tripId, payload, fileId) {
-  return putFile(fileNameFor(tripId), JSON.stringify(await sealPayload(payload)), 'application/json', fileId);
+  const sealed = await sealPayload(payload);
+  const r = await putFile(fileNameFor(tripId), JSON.stringify(sealed), 'application/json', fileId);
+  r.rev = sealed.rev;
+  return r;
 }
 // Alle Dateien im App-Ordner, deren Name den Text enthält (mit Blättern)
 async function listFiles(contains) {
@@ -334,9 +373,10 @@ async function listFiles(contains) {
 }
 
 // Merkt sich pro Reise: Datei-ID, zuletzt gesehene Änderungszeit in Drive, Fingerabdruck
-function rememberFile(tripId, fileId, modifiedTime, data) {
+function rememberFile(tripId, fileId, modifiedTime, data, rev) {
   const m = getMeta();
   setMeta({
+    syncedRev: Object.assign({}, m.syncedRev, { [tripId]: rev || '' }),
     fileIds: Object.assign({}, m.fileIds, { [tripId]: fileId }),
     remoteSeen: Object.assign({}, m.remoteSeen, { [tripId]: modifiedTime }),
     syncedHash: Object.assign({}, m.syncedHash, { [tripId]: hashData(data) }),
@@ -347,14 +387,14 @@ function rememberFile(tripId, fileId, modifiedTime, data) {
 async function pullRemote(tripId, fileId, remoteModified, remote) {
   if (!applyPayload(remote)) throw new Error('Ungültige Datei in Google Drive');
   setLocalChangedAt(tripId, remoteChangedAt(remote) || new Date().toISOString());
-  rememberFile(tripId, fileId, remoteModified, buildPayload().data);
+  rememberFile(tripId, fileId, remoteModified, buildPayload().data, remote.rev);
   reloadIfPulled();
   return { action: 'pulled' };
 }
 
 async function pushLocal(tripId, fileId, local) {
   const updated = await writeFile(tripId, local, fileId);
-  rememberFile(tripId, fileId, updated.modifiedTime, local.data);
+  rememberFile(tripId, fileId, updated.modifiedTime, local.data, updated.rev);
   return { action: 'pushed' };
 }
 
@@ -380,6 +420,7 @@ async function syncNowLocked(opts = {}) {
 async function syncNowInner({ interactive = false } = {}) {
   if (!TP_SYNC_CLIENT_ID) throw new Error('Client-ID nicht gesetzt');
 
+  await ensureKeypair();
   const tripId = activeTripId();
   const m = getMeta();
   const local = buildPayload();
@@ -392,7 +433,7 @@ async function syncNowInner({ interactive = false } = {}) {
     const found = await findFile(fileNameFor(tripId));
     if (!found) {
       const created = await writeFile(tripId, local, null);
-      rememberFile(tripId, created.id, created.modifiedTime, local.data);
+      rememberFile(tripId, created.id, created.modifiedTime, local.data, created.rev);
       return { action: 'created' };
     }
     fileId = found.id;
@@ -400,34 +441,37 @@ async function syncNowInner({ interactive = false } = {}) {
 
   const remoteModified = await fileModified(fileId);
   const remoteChanged = (m.remoteSeen || {})[tripId] !== remoteModified;
+  const seen = () => setMeta({ remoteSeen: Object.assign({}, getMeta().remoteSeen, { [tripId]: remoteModified }), lastSync: new Date().toISOString() });
 
-  const noPlaces = d => { try { return !(JSON.parse(d.tp_places || '[]') || []).length; } catch (e) { return true; } };
   if (!remoteChanged && !localChanged) return { action: 'unchanged' };
-  if (!remoteChanged) {
+  // Nur die lesbare Kennung holen – Entschlüsseln (Finger/Passwort) erst, wenn wirklich übernommen wird
+  const raw = await downloadJson(fileId);
+  if (!raw || raw.app !== 'trip-planer' || !(raw.enc || raw.data)) return pushLocal(tripId, fileId, local); // leere/kaputte Datei ersetzen
+  const rawEmpty = 'empty' in raw ? !!raw.empty : (raw.data ? noPlaces(raw.data) : false);
+  const pull = async () => {
+    const remote = await openPayload(raw);
+    if (!remote || !remote.data) return pushLocal(tripId, fileId, local);
+    // Inhaltlich gleich (z. B. nur neu verschlüsselt): nichts übernehmen
+    if (hashData(remote.data) === localHash) { rememberFile(tripId, fileId, remoteModified, local.data, remote.rev); return { action: 'unchanged' }; }
+    return pullRemote(tripId, fileId, remoteModified, remote);
+  };
+
+  // Datei in Drive ist noch genau der Stand, den dieses Gerät zuletzt abgeglichen hat
+  const sameRev = raw.rev && raw.rev === (m.syncedRev || {})[tripId];
+  if (!remoteChanged || sameRev) {
+    if (!localChanged) { seen(); return { action: 'unchanged' }; }
     // Lokal leer: nie einen leeren Stand über einen gefüllten in der Cloud schreiben
-    if (noPlaces(local.data)) {
-      const r = await downloadFile(fileId);
-      if (r && r.data && !noPlaces(r.data)) return pullRemote(tripId, fileId, remoteModified, r);
-    }
+    if (noPlaces(local.data) && !rawEmpty) return pull();
     return pushLocal(tripId, fileId, local);
   }
+  if (!localChanged) return pull();
 
-  const remote = await downloadFile(fileId);
-  if (!remote || !remote.data) return pushLocal(tripId, fileId, local); // leere/kaputte Datei ersetzen
-  if (!localChanged) return pullRemote(tripId, fileId, remoteModified, remote);
-
-  // Beide Seiten geändert: sind die Stände gleich, ist nichts zu tun
-  if (hashData(remote.data || {}) === localHash) {
-    rememberFile(tripId, fileId, remoteModified, local.data);
-    return { action: 'unchanged' };
-  }
-
-  // Beide Seiten geändert: der neuere Stand gewinnt (Zeitstempel der letzten Änderung).
+  // Beide Seiten geändert: der neuere Stand gewinnt (Zeitstempel der letzten Änderung, lesbar in der Kennung).
   // Leeres Gerät (keine Stationen) übernimmt immer den Cloud-Stand.
-  if (noPlaces(local.data) && !noPlaces(remote.data)) return pullRemote(tripId, fileId, remoteModified, remote);
+  if (noPlaces(local.data) && !rawEmpty) return pull();
   // Ohne gemerkte Änderungszeit (z. B. Stand von vor diesem Update) gilt der Cloud-Stand als neuer
-  const lt = Date.parse(localChangedAt(tripId)) || 0, rt = Date.parse(remoteChangedAt(remote)) || 0;
-  return lt > rt ? pushLocal(tripId, fileId, local) : pullRemote(tripId, fileId, remoteModified, remote);
+  const lt = Date.parse(localChangedAt(tripId)) || 0, rt = Date.parse(remoteChangedAt(raw)) || 0;
+  return lt > rt ? pushLocal(tripId, fileId, local) : pull();
 }
 
 // Reisen übernehmen, die es nur in Drive gibt (z. B. auf einem neuen Gerät)
@@ -438,22 +482,24 @@ async function importRemoteTrips() {
   try { trips = JSON.parse(localStorage.getItem(TRIPS_KEY) || '[]') || []; } catch (e) {}
   const known = new Set(trips.map(t => t.id));
 
-  let count = 0;
+  let count = 0, lockedLater = null;
   for (const f of files) {
     const tripId = tripIdFromFileName(f.name);
     if (!tripId || known.has(tripId)) continue;
     let remote = null;
-    try { remote = await downloadFile(f.id); } catch (e) { if (e.code !== 'need-password' && e.code !== 'bad-key') throw e; }
+    try { remote = await downloadFile(f.id); }
+    catch (e) { if (e.code === 'locked') { lockedLater = e; continue; } if (e.code !== 'need-password' && e.code !== 'bad-key') throw e; }
     if (!remote || remote.app !== 'trip-planer' || !remote.data) continue;
     const name = (remote.data.tp_tripname || '').trim() || 'Reise aus Drive';
     trips.push({ id: tripId, name, created: remote.exportedAt || new Date().toISOString() });
     // Der Stand aus Drive wird der gespeicherte Stand dieser Reise
     localStorage.setItem(SNAP_PREFIX + tripId, JSON.stringify(remote.data));
-    rememberFile(tripId, f.id, f.modifiedTime, remote.data);
+    rememberFile(tripId, f.id, f.modifiedTime, remote.data, remote.rev);
     known.add(tripId);
     count++;
   }
   if (count) localStorage.setItem(TRIPS_KEY, JSON.stringify(trips));
+  if (lockedLater) throw lockedLater;
   return count;
 }
 
@@ -466,9 +512,9 @@ async function deleteRemote(tripId) {
   if (!r.ok && r.status !== 404) throw await driveError(r, 'Löschen');
   const fileIds = Object.assign({}, m.fileIds);
   const remoteSeen = Object.assign({}, m.remoteSeen);
-  const syncedHash = Object.assign({}, m.syncedHash);
-  delete fileIds[tripId]; delete remoteSeen[tripId]; delete syncedHash[tripId];
-  setMeta({ fileIds, remoteSeen, syncedHash });
+  const syncedHash = Object.assign({}, m.syncedHash), syncedRev = Object.assign({}, m.syncedRev);
+  delete fileIds[tripId]; delete remoteSeen[tripId]; delete syncedHash[tripId]; delete syncedRev[tripId];
+  setMeta({ fileIds, remoteSeen, syncedHash, syncedRev });
   // Dokumente der Reise ebenfalls aus Drive entfernen
   try {
     for (const f of await listFiles(DOC_PREFIX + tripId + '-')) await drive(`${METADATA}${f.id}`, { method: 'DELETE' });
@@ -539,6 +585,21 @@ async function ensureVaultKey() {
   if (!vault() || await hasKey()) return;
   const found = await findFile(VAULT_FILE);
   if (found) await setupVault();
+}
+
+// Schlüsselpaar mit der Tresor-Datei abgleichen (einmal pro Sitzung): öffentlicher Schlüssel zum
+// Hochladen ohne Rückfrage. Ältere Tresore bekommen ihr Schlüsselpaar, sobald das Gerät entsperrt ist.
+let keypairDone = false;
+async function ensureKeypair() {
+  if (keypairDone || !vault() || !vault().ensureKeypair || !(await hasKey())) return;
+  try {
+    const found = await findFile(VAULT_FILE);
+    const meta = found ? await downloadJson(found.id) : null;
+    if (!meta || !meta.salt) return;
+    const updated = await vault().ensureKeypair(meta);
+    if (updated) await putFile(VAULT_FILE, JSON.stringify(updated), 'application/json', found.id);
+    keypairDone = await vault().canSealSilently();
+  } catch (e) { console.warn('Schlüsselpaar', e && e.message); }
 }
 
 // ─── Dokumente abgleichen (nur mit Sync-Passwort) ────────────────────────────
@@ -645,6 +706,7 @@ async function autoSync(reason) {
   // Android: nach wiederholt gescheiterter stiller Anmeldung seltener versuchen
   if (silentFails >= 3 && Date.now() - lastAuto < 10 * 60000) return;
   autoBusy = true; lastAuto = Date.now();
+  autoPrompt = reason === 'start' || reason === 'resume';
   try {
     await syncNow();
     const n = await importRemoteTrips();
@@ -662,7 +724,7 @@ async function autoSync(reason) {
       }, 7000, 'Entsperren');
     }
   } finally {
-    autoBusy = false;
+    autoBusy = false; autoPrompt = false;
     try { window.updateSyncUI?.(); } catch (e) {}
   }
 }
