@@ -50,7 +50,8 @@ self.addEventListener('install', e => {
     caches.open(CACHE).then(c => precacheWithProgress(c))
       .catch(err => console.warn('SW precache failed (install continues):', err))
   );
-  // Kein auto-skipWaiting – Nutzer tippt Update-Toast → SKIP_WAITING
+  // Kein auto-skipWaiting hier: die offene Seite übernimmt das Update selbst (SKIP_WAITING), sobald
+  // niemand gerade etwas eingibt. Ohne offene Seite gilt die neue Version beim nächsten Start.
 });
 
 // ─── MESSAGE ──────────────────────────────────────────────────────────────────

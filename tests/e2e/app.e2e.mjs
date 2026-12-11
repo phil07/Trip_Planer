@@ -110,10 +110,11 @@ t('Start: lädt ohne JavaScript-Fehler, Countdown und voller Restzeit-Balken', a
     assert.deepEqual(errors, []);
 });
 
-t('Start: Statistik zählt Orte, Nächte, Aktivitäten und Favoriten', async () => {
+t('Start: Statistik zählt Orte, Nächte, Aktivitäten und Eingeplantes', async () => {
     await open();
     const nums = await page.locator('#homeStats .stat-num').allInnerTexts();
-    assert.deepEqual(nums, ['3', '9', '3', '2']);
+    assert.deepEqual(nums, ['3', '9', '3', '1']);
+    assert.match(await page.locator('#homeStats').innerText(), /Eingeplant/);
 });
 
 t('Menü: jeder Menüpunkt zeigt seine Ansicht', async () => {
@@ -148,14 +149,11 @@ t('Stationen: Verbindung zeigt Zug ohne Shinkansen-Option', async () => {
     assert.doesNotMatch(text, /Shinkansen/);
 });
 
-t('Aktivitäten: Liste, Favoritenfilter', async () => {
+t('Aktivitäten: Liste, kein Favoriten-Filter mehr (dafür ist der Tagesplan da)', async () => {
     await open();
     await go('view-activities', 'Aktivitäten');
     assert.match(await page.locator('#view-activities').innerText(), /Senso-ji/);
-    await page.evaluate(() => setFilter('__favs__'));
-    const txt = await page.locator('#view-activities').innerText();
-    assert.match(txt, /Senso-ji/); assert.match(txt, /Fushimi/);
-    assert.doesNotMatch(txt, /Ichiran/);
+    assert.equal(await page.locator('#activityFilters .chip', { hasText: 'Favoriten' }).count(), 0);
 });
 
 t('Tagesplan: nur Favoriten – geplante unter ihrem Tag, ungeplante getrennt', async () => {
@@ -1455,6 +1453,29 @@ t('Tagesplan-Route: Unterkunft ohne Koordinaten wird nachverortet; heute vor Ort
     assert.deepEqual(errors, []);
 });
 
+t('Aktivitäten: öffnen an der aktuellen Station; „Mein Standort“ zeigt Nahes und bleibt gemerkt', async () => {
+    await open({ ...FIXTURE(), tp_start: day(-5) }); // Tokio 4 Nächte vorbei → jetzt in Kyoto
+    await page.evaluate(() => { window.geoOk = null; Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: ok => setTimeout(() => ok({ coords: { latitude: 35.66, longitude: 139.70 } }), 20) } }); });
+    await go('view-activities', 'Aktivitäten');
+    const active = () => page.locator('#activityFilters .chip.active').innerText();
+    assert.match(await active(), /Kyoto/);
+    const chips = (await page.locator('#activityFilters .chip').allInnerTexts()).map(x => x.replace(/\s+\d+$/, '').trim());
+    assert.deepEqual(chips, ['Alle', 'Mein Standort', 'Kyoto', 'Tokio', 'Osaka']);
+    await page.locator('#activityFilters .chip-here').click();
+    await page.waitForFunction(() => document.querySelectorAll('#activitiesList [data-act-id]').length > 0);
+    const ids = await page.evaluate(() => [...document.querySelectorAll('#activitiesList [data-act-id]')].map(e => e.dataset.actId));
+    assert.deepEqual(ids, ['12', '11']); // nur Tokio-Nahes, nächstes zuerst
+    await go('view-home', 'Start');
+    await go('view-activities', 'Aktivitäten');
+    assert.match(await active(), /Mein Standort/);
+    // Andere Auswahl löscht das Merken: nächstes Öffnen wieder an der aktuellen Station
+    await page.locator('#activityFilters .chip', { hasText: 'Alle' }).first().click();
+    await go('view-home', 'Start');
+    await go('view-activities', 'Aktivitäten');
+    assert.match(await active(), /Kyoto/);
+    assert.deepEqual(errors, []);
+});
+
 t('Karte: Standort-Knopf springt erst zum Standort, weiterer Tipp zoomt heran', async () => {
     await open();
     await go('view-map', 'Reiseroute Karte');
@@ -1868,7 +1889,7 @@ t('Ausflug: unter dem Ziel stehen die Sehenswürdigkeiten vor Ort (Wikivoyage), 
     assert.deepEqual(errors, []);
 });
 
-t('Ausflug: einzelne Ziele vor Ort favorisieren und wieder entfernen', async () => {
+t('Ausflug: einzelne Ziele vor Ort einplanen; Abbrechen hinterlässt nichts', async () => {
     const seed = FIXTURE();
     seed.tp_acts = JSON.stringify([{ id: 51, topPlace: 'Kyoto', type: '🏔️ Ausflug', title: 'Nara', desc: 'Alte Kaiserstadt.', lat: 34.6851, lng: 135.8048, ideasTried: Date.now(),
         ideas: [{ n: 'Todai-ji', d: 'Großer Buddha.', lat: 34.689, lng: 135.8398, src: 'Wikivoyage' }, { n: 'Nara Park', d: 'Hirsche.', lat: null, lng: null, src: 'Wikivoyage' }] }]);
@@ -1877,27 +1898,29 @@ t('Ausflug: einzelne Ziele vor Ort favorisieren und wieder entfernen', async () 
     await page.evaluate(() => { setFilter('Kyoto'); renderActs(); });
     const trip = () => page.locator('#activitiesList .act-card', { hasText: 'Das gibt es in Nara' });
     await trip().locator('.act-ideas > summary').click();
+    // Abbrechen: kein Eintrag bleibt zurück
+    await trip().locator('.act-idea-fav').nth(1).click();
+    await page.locator('#modal-actday[open]').waitFor();
+    await page.locator('#modal-actday .btn-secondary').click();
+    await page.waitForFunction(() => !acts.some(a => a.tripOf === 51), null, { timeout: 2000 });
+    // Einplanen: wird eigene Aktivität mit Tag
     await trip().locator('.act-idea-fav').first().click();
+    await page.locator('#modal-actday[open]').waitFor();
+    await page.click('#actday-save');
     assert.equal(await trip().locator('.act-ideas').evaluate(d => d.open), true, 'bleibt nach dem Neuzeichnen aufgeklappt');
-    assert.match(await trip().locator('.act-ideas > summary').innerText(), /♥ 1/);
-    const fav = await page.evaluate(() => acts.find(a => a.tripOf === 51));
-    assert.equal(fav.title, 'Todai-ji');
-    assert.equal(fav.favorite, true);
-    assert.equal(fav.topPlace, 'Kyoto');
-    assert.equal(fav.lat, 34.689);
+    assert.match(await trip().locator('.act-ideas > summary').innerText(), /1 eingeplant/);
+    const own = await page.evaluate(() => acts.find(a => a.tripOf === 51));
+    assert.equal(own.title, 'Todai-ji');
+    assert.equal(own.favorite, true);
+    assert.ok(own.day);
+    assert.equal(own.lat, 34.689);
     assert.equal(await trip().locator('.act-idea-fav').first().getAttribute('aria-pressed'), 'true');
-    assert.equal(await trip().locator('.act-idea-fav').nth(1).getAttribute('aria-pressed'), 'false');
-    // erscheint als eigene Karte mit Hinweis auf den Ausflug
     assert.match(await page.locator('#activitiesList .act-card', { hasText: 'Sehenswürdigkeit · Ausflug Nara' }).locator('.act-title').innerText(), /Todai-ji/);
-    // entfavorisieren entfernt den Eintrag wieder
+    // Aus dem Plan nehmen entfernt das Ziel wieder
     await trip().locator('.act-idea-fav').first().click();
-    assert.equal(await page.evaluate(() => acts.some(a => a.tripOf === 51)), false);
-    assert.equal(await trip().locator('.act-idea-fav').first().getAttribute('aria-pressed'), 'false');
-    // eingeplant: bleibt erhalten, nur kein Favorit mehr
-    await trip().locator('.act-idea-fav').nth(1).click();
-    await page.evaluate(() => { acts.find(a => a.tripOf === 51).day = '2030-01-01'; });
-    await trip().locator('.act-idea-fav').nth(1).click();
-    assert.deepEqual(await page.evaluate(() => acts.filter(a => a.tripOf === 51).map(a => [a.title, a.favorite])), [['Nara Park', false]]);
+    await page.locator('#actday-days [data-day=""]').click();
+    await page.click('#actday-save');
+    await page.waitForFunction(() => !acts.some(a => a.tripOf === 51), null, { timeout: 2000 });
     assert.deepEqual(errors, []);
 });
 
@@ -1924,6 +1947,26 @@ t('Android-Update: Download zeigt Fortschrittsbalken mit Prozent und MB, verschw
     await page.evaluate(() => window.__finish());
     await page.waitForFunction(() => /Download fertig/.test(document.getElementById('updateProgress')?.innerText || ''));
     await box.waitFor({ state: 'detached', timeout: 3000 });
+    assert.deepEqual(errors, []);
+});
+
+t('Web-Update: wird automatisch übernommen – nur während einer Eingabe wartet es', async () => {
+    await open();
+    const r = await page.evaluate(async () => {
+        const sent = [];
+        const reg = { waiting: { postMessage: m => sent.push(m.type) } };
+        showUpdateToast(reg);
+        const direct = sent.length;
+        sent.length = 0;
+        const inp = document.createElement('input'); document.body.appendChild(inp); inp.focus();
+        showUpdateToast(reg);
+        const whileTyping = sent.length;
+        inp.blur(); inp.remove();
+        await new Promise(r => setTimeout(r, 2300));
+        return { direct, whileTyping, after: sent.length, from: localStorage.getItem('pendingUpdateFrom') };
+    });
+    assert.deepEqual(r, { direct: 1, whileTyping: 0, after: 1, from: await page.evaluate(() => self.APP_VERSION) });
+    await page.evaluate(() => localStorage.removeItem('pendingUpdateFrom'));
     assert.deepEqual(errors, []);
 });
 
@@ -2212,12 +2255,10 @@ t('Aktivitäten: Kopfbereich klappt beim Herunterscrollen ein und beim Hochscrol
     assert.deepEqual(errors, []);
 });
 
-t('UX-Regeln: Favorit pulsiert, Dialog wächst aus dem Tipp, Tab-Wechsel nur kurz, Menü schnell', async () => {
+t('UX-Regeln: kein Herz mehr, Dialog wächst aus dem Tipp, Tab-Wechsel nur kurz, Menü schnell', async () => {
     await open();
     await go('view-activities', 'Aktivitäten');
-    const fav = page.locator('#activitiesList [data-act-id="12"] .btn-favorite-act');
-    await fav.click();
-    assert.ok(await page.locator('#activitiesList [data-act-id="12"] .btn-favorite-act').evaluate(e => e.classList.contains('ui-pulse')), 'Puls nach Favorit');
+    assert.equal(await page.locator('#activitiesList .btn-favorite-act').count(), 0);
     // Dialog: Ursprung = Tippstelle
     const box = await page.locator('#activitiesList [data-act-id="12"] .btn-plan-act').boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -2475,15 +2516,15 @@ t('Android-App: prüft beim Start still auf eine neue Version – Hinweis nur, w
     }
 });
 
-t('Aktivitätskarte: Route, Einplanen, Herz und „⋯“ – Einplanen setzt Tag, Uhrzeit und Favorit', async () => {
+t('Aktivitätskarte: Route, Einplanen und „⋯“ – Einplanen setzt Tag und Uhrzeit', async () => {
     const seed = FIXTURE();
     seed.tp_acts = JSON.stringify([...JSON.parse(seed.tp_acts), { id: 14, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Meiji-Schrein', desc: 'Schrein', lat: 35.676, lng: 139.699 }]);
     await open(seed);
     await go('view-activities', 'Aktivitäten');
     const card = page.locator('#activitiesList [data-act-id="13"]');
-    // sichtbar nur vier Bedienelemente, Löschen/Bearbeiten liegen im Menü
+    // sichtbar nur drei Bedienelemente (kein Herz mehr), Löschen/Bearbeiten liegen im Menü
     const visible = await card.locator('.act-btns > button, .act-btns > details > summary').evaluateAll(els => els.filter(e => e.offsetParent).length);
-    assert.equal(visible, 4);
+    assert.equal(visible, 3);
     assert.equal(await card.locator('.act-menu-del').isVisible(), false);
     await card.locator('.act-more > summary').click();
     assert.equal(await card.locator('.act-menu-del').isVisible(), true);
@@ -2500,10 +2541,12 @@ t('Aktivitätskarte: Route, Einplanen, Herz und „⋯“ – Einplanen setzt Ta
     assert.equal(a.time, '14:30');
     assert.ok(a.day);
     assert.match(await page.locator('#activitiesList [data-act-id="13"] .btn-plan-act').innerText(), /14:30/);
-    // Merken ohne Tag bietet „Tag wählen“ an
-    await page.locator('#activitiesList [data-act-id="14"] .btn-favorite-act').click();
-    await page.locator('#toast .toast-action', { hasText: 'Tag wählen' }).click();
+    // Aus dem Plan nehmen: weder Tag noch Merken bleibt
+    await page.locator('#activitiesList [data-act-id="13"] .btn-plan-act').click();
     await page.locator('#modal-actday[open]').waitFor();
+    await page.locator('#actday-days [data-day=""]').click();
+    await page.click('#actday-save');
+    assert.deepEqual(await page.evaluate(() => { const x = acts.find(x => x.id === 13); return [x.favorite, x.day || '']; }), [false, '']);
     assert.deepEqual(errors, []);
 });
 

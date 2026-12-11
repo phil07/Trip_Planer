@@ -709,7 +709,7 @@
   // ─── Web-Update: Fortschritt mit verbleibender Zeit ───
   // Phase 1 Herunterladen: der Service Worker meldet jede fertige Datei (precache-progress); daraus
   // ergibt sich Prozent und eine Schätzung der restlichen Zeit aus dem bisherigen Tempo.
-  // Phase 2 Anwenden: nach dem Tippen auf den Hinweis – kurze Zeitangabe bis zum Neuladen.
+  // Phase 2 Anwenden: automatisch (siehe applyWebUpdate) – kurze Zeitangabe bis zum Neuladen.
   function webBox() {
     let box = document.getElementById('webUpdateProgress');
     if (!box) {
@@ -759,9 +759,9 @@
     const box = webBox();
     box.querySelector('b').textContent = 'Update bereit';
     setWebBar(box, 100);
-    box.querySelector('.update-progress-size').textContent = 'Tippe auf den Hinweis, um es anzuwenden';
+    box.querySelector('.update-progress-size').textContent = 'Wird übernommen, sobald du mit der Eingabe fertig bist';
   }
-  // Nach dem Tippen: Zeit bis zum Neuladen (wird mit controllerchange beendet)
+  // Beim Anwenden: Zeit bis zum Neuladen (wird mit controllerchange beendet)
   function webApplyStart() {
     const box = webBox(), SECONDS = 3;
     box.querySelector('b').textContent = 'Update wird angewendet …';
@@ -786,22 +786,33 @@
   }
   window.__webUpdate = { start: webProgressStart, update: webProgressUpdate, ready: webProgressReady, apply: webApplyStart }; // für Tests
 
+  // Web-Updates werden automatisch übernommen (wie bei einer normalen Website): Ist die neue Version
+  // geladen, schaltet die Seite sofort um und lädt neu. Tippt man gerade etwas oder ist ein Dialog offen,
+  // wartet sie, bis man fertig ist oder die App in den Hintergrund geht – so geht keine Eingabe verloren.
+  function userBusy() {
+    if (document.querySelector('dialog[open]')) return true;
+    var a = document.activeElement;
+    return !!(a && (a.matches('input, textarea, select') || a.isContentEditable));
+  }
+  var updateTimer = null;
+  function applyWebUpdate(reg) {
+    if (!reg.waiting) return;
+    clearInterval(updateTimer); updateTimer = null;
+    localStorage.setItem('pendingUpdateFrom', self.APP_VERSION);
+    webApplyStart();
+    reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+  }
   function showUpdateToast(reg) {
+    if (!reg.waiting) return;
+    if (document.visibilityState === 'hidden' || !userBusy()) { applyWebUpdate(reg); return; }
     webProgressReady();
-    if (document.getElementById('updateToast')) return;
-    const t = document.createElement('div');
-    t.id = 'updateToast';
-    t.textContent = '🔄 Update verfügbar – tippen zum Aktualisieren';
-    t.className = 'sys-toast sys-toast--update';
-    t.addEventListener('click', () => {
-      // Aktuelle (alte) Version merken, um nach dem Reload den Erfolg zu prüfen
-      localStorage.setItem('pendingUpdateFrom', self.APP_VERSION);
-      // Wartenden SW aktivieren -> controllerchange -> reload
-      webApplyStart();
-      if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-      t.remove();
+    if (updateTimer) return;
+    updateTimer = setInterval(function () { if (!userBusy()) applyWebUpdate(reg); }, 2000);
+    document.addEventListener('visibilitychange', function onHide() {
+      if (document.visibilityState !== 'hidden') return;
+      document.removeEventListener('visibilitychange', onHide);
+      applyWebUpdate(reg);
     });
-    document.body.appendChild(t);
   }
 
   function waitInstalled(sw) {

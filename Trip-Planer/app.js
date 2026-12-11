@@ -2264,17 +2264,17 @@ function calculateDates() {
 // ─── HOME DASHBOARD ─────────────────────────────────────────────────────
 // Statistik-Grid, nächste Station und Schnellaktionen – kein Zusatz-Fetchen,
 // alles lebt aus Place/Act-State.
-const STAT_FB = { 'map-pin': '📍', moon: '🌙', 'bowl-food': '🍣', heart: '♥' };
+const STAT_FB = { 'map-pin': '📍', moon: '🌙', 'bowl-food': '🍣', 'calendar-check': '🗓️' };
 function renderHome() {
     const statsBox = document.getElementById('homeStats');
     if (!statsBox) return;
     const totalNights = places.reduce((s, p) => s + (parseInt(p.nights) || 0), 0);
-    const favCount = acts.filter(a => a.favorite).length;
+    const favCount = acts.filter(a => a.favorite && a.day).length;
     statsBox.innerHTML = [
         ['map-pin', places.length, 'Orte', "switchView('view-places','')"],
         ['moon', totalNights, 'Nächte', "switchView('view-places','')"],
-        ['bowl-food', acts.length, 'Aktivitäten', "switchView('view-activities','Aktivitäten'); setFilter('Alle')"],
-        ['heart', favCount, 'Favoriten', "switchView('view-activities','Aktivitäten'); setFilter('__favs__')"]
+        ['bowl-food', acts.length, 'Aktivitäten', "switchView('view-activities','Aktivitäten'); setFilter('Alle', false)"],
+        ['calendar-check', favCount, 'Eingeplant', "switchView('view-dayplan','Tagesplan')"]
     ].map(([icon, num, lbl, action]) =>
         `<div class="stat-card" role="button" tabindex="0" onclick="${action}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${action}}"><div class="stat-ico">${ico(icon, STAT_FB[icon])}</div><div><div class="stat-num">${num}</div><div class="stat-lbl">${lbl}</div></div></div>`
     ).join('');
@@ -4193,7 +4193,10 @@ function switchView(id, title, fromPop) {
     const prevIdx = cur ? VIEW_ORDER.indexOf(cur.id) : -1;
     const nextIdx = VIEW_ORDER.indexOf(id);
     haptic();
-    if (id === 'view-activities') window.showActsTop?.();
+    if (id === 'view-activities') {
+        window.showActsTop?.();
+        if (!fromPop && cur?.id !== id) { applyDefaultActsFilter(); renderActs(); }
+    }
     document.getElementById('pageTitle').innerText = title || `Stationen (${places.length})`;
     document.querySelectorAll('.view').forEach(v => { v.classList.remove('active', 'nav-forward', 'nav-back', 'nav-quick'); });
     const next = document.getElementById(id);
@@ -4331,8 +4334,9 @@ function clearLogs() {
 setInterval(() => { if (document.getElementById('view-logs')?.classList.contains('active')) renderLogs(); }, 1000);
 function jumpToActivities() {
     const raw = document.getElementById('bs-title').innerText;
+    switchView('view-activities','Aktivitäten');
     currentFilter = clean(raw.split('. ').slice(1).join('. ') || raw);
-    switchView('view-activities','Aktivitäten'); renderActs();
+    renderActs();
 }
 
 // ─── MAP ──────────────────────────────────────────────────────────────────
@@ -5166,28 +5170,45 @@ function renderActsNow() {
     const fBar = document.getElementById('activityFilters');
     if (!fBar) { console.warn('renderActs: #activityFilters nicht gefunden'); return; }
     const cities = [...new Set(places.map(p => clean(p.name)))];
-    if (currentFilter !== 'Alle' && currentFilter !== '__favs__' && !cities.includes(currentFilter)) currentFilter = 'Alle';
-    const favCount = acts.filter(a => a.favorite).length;
+    if ((isCityFilter(currentFilter) && !cities.includes(currentFilter)) || currentFilter === '__favs__') currentFilter = 'Alle';
 
+    // Reihenfolge: Alle, Mein Standort, die Station, an der man laut Plan gerade ist, die übrigen Stationen.
+    // (Kein Favoriten-Filter mehr – gemerkte Aktivitäten verwaltet der Tagesplan.)
     const fBarHtml = [
         `<button class="chip ${currentFilter==='Alle'?'active':''}" aria-pressed="${currentFilter==='Alle'}" onclick="setFilter('Alle')">Alle</button>`,
-        `<button class="chip ${currentFilter==='__favs__'?'active':''}" aria-pressed="${currentFilter==='__favs__'}" onclick="setFilter('__favs__')">♥ Favoriten${favCount ? ` <b style="opacity:.8">${favCount}</b>` : ''}</button>`
+        `<button class="chip chip-here ${currentFilter==='__here__'?'active':''}" aria-pressed="${currentFilter==='__here__'}" onclick="setFilter('__here__')">${ico('navigation-arrow')} Mein Standort</button>`
     ].join('');
+    const nowCity = currentStationCity();
+    if (nowCity && cities.includes(nowCity)) cities.splice(0, cities.length, nowCity, ...cities.filter(c => c !== nowCity));
     const citiesHtml = cities.map(c => {
         const cnt = acts.filter(a => a.topPlace === c).length;
         return `<button class="chip ${currentFilter===c?'active':''}" aria-pressed="${currentFilter===c}" data-city="${esc(c)}" onclick="setFilter(this.dataset.city)">${escHtml(c)}${cnt ? ` <b style="opacity:.8">${cnt}</b>` : ''}</button>`;
     }).join('');
     fBar.innerHTML = fBarHtml + citiesHtml;
+    // Gewählten Filter sichtbar halten (die Leiste scrollt seitlich)
+    if (fBar.dataset.shown !== currentFilter) {
+        fBar.dataset.shown = currentFilter;
+        requestAnimationFrame(() => {
+            const a = fBar.querySelector('.chip.active');
+            if (a) fBar.scrollLeft = Math.max(0, fBar.scrollLeft + a.getBoundingClientRect().left - fBar.getBoundingClientRect().left - 16);
+        });
+    }
 
     const list = document.getElementById('activitiesList');
     if (!list) { console.warn('renderActs: #activitiesList nicht gefunden'); return; }
     actResizeObs?.disconnect();
     list.replaceChildren();
+    if (currentFilter === '__here__' && !userLocation && !hereLocating) {
+        hereLocating = true;
+        refreshLocationQuiet(10000).then(() => { hereLocating = false; hereFailed = !userLocation; if (currentFilter === '__here__') renderActs(); });
+    }
+    const nearMe = a => userLocation && a.lat != null && a.lng != null && distanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng) <= HERE_RADIUS_KM;
     let filtered = currentFilter === 'Alle' ? acts
         : currentFilter === '__favs__' ? acts.filter(a => a.favorite)
+        : currentFilter === '__here__' ? acts.filter(nearMe)
         : acts.filter(a => a.topPlace === currentFilter);
 
-    const catBase = (currentFilter === '__favs__' || currentFilter === 'Alle') ? null : currentFilter;
+    const catBase = isCityFilter(currentFilter) ? currentFilter : null;
 
     // Kategorien sind immer sichtbar & klickbar (auch bei 0 Einträgen) –
     // Zähler füllen sich live, sobald loadCategory() den Ort+Kategorie füllt.
@@ -5202,6 +5223,7 @@ function renderActsNow() {
             const cnt = catBase ? acts.filter(a => a.topPlace === catBase && a.type === cat.t).length
                                 : (currentFilter === '__favs__'
                                     ? acts.filter(a => a.favorite && a.type === cat.t).length
+                                    : currentFilter === '__here__' ? acts.filter(a => nearMe(a) && a.type === cat.t).length
                                     : acts.filter(a => a.type === cat.t).length);
             tBarHtml += `<button class="chip chip-sm ${currentTypeFilter===cat.t?'active':''}" aria-pressed="${currentTypeFilter===cat.t}" data-type="${esc(cat.t)}" onclick="useType(this.dataset.type)">${esc(cat.t)}${busy ? ` <b class="chip-busy">…</b>` : (cnt ? ` <b style="opacity:.8">${cnt}</b>` : '')}</button>`;
         }
@@ -5211,7 +5233,7 @@ function renderActsNow() {
         console.warn('renderActs: #typeFilters nicht gefunden');
     }
     // Beim Öffnen eines Ortes: alle Kategorien für genau diesen Ort im Hintergrund füllen.
-    if (currentFilter && currentFilter !== 'Alle' && currentFilter !== '__favs__'
+    if (currentFilter && isCityFilter(currentFilter)
         && places.some(p => clean(p.name) === currentFilter) && !cityBooted[currentFilter]) {
         cityBooted[currentFilter] = true;
         // Erstes Laden bewusst klein (5 pro Kategorie) – schnell nutzbar, Rest kommt
@@ -5232,18 +5254,21 @@ function renderActsNow() {
     const stIndex = {}, origins = {};
     places.forEach((p, i) => { const c = clean(p.name); if (!(c in stIndex)) stIndex[c] = i; });
     const distOf = a => {
+        if (currentFilter === '__here__') return distanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng);
         if (!(a.topPlace in origins)) origins[a.topPlace] = actOrigin(a.topPlace);
         const o = origins[a.topPlace];
         return (o && a.lat != null && a.lng != null) ? distanceKm(o.lat, o.lng, a.lat, a.lng) : Infinity;
     };
-    filtered = filtered.map(a => ({ a, d: distOf(a), i: stIndex[a.topPlace] ?? 1e9 }))
+    filtered = filtered.map(a => ({ a, d: distOf(a), i: currentFilter === '__here__' ? 0 : stIndex[a.topPlace] ?? 1e9 }))
         .sort((x, y) => (x.i - y.i) || (x.d - y.d))
         .map(x => x.a);
 
     if (!filtered.length) {
-        const catBusy = currentFilter !== 'Alle' && currentFilter !== '__favs__' && catsLoading.has(currentFilter + '|' + currentTypeFilter);
+        const catBusy = isCityFilter(currentFilter) && catsLoading.has(currentFilter + '|' + currentTypeFilter);
         const msg = sq ? `Keine Treffer für „${esc(actSearch.trim())}“.`
             : currentFilter === '__favs__' ? '♡ Noch keine Favoriten markiert.'
+            : currentFilter === '__here__' ? (userLocation ? `Keine Aktivitäten im Umkreis von ${HERE_RADIUS_KM} km um deinen Standort.`
+                : hereFailed ? 'Standort nicht verfügbar – bitte die Standortfreigabe für die App erlauben.' : 'Standort wird ermittelt …')
             : catBusy ? `⏳ ${currentTypeFilter} wird geladen…`
             : crawlerDone ? 'Keine Aktivitäten gefunden.' : 'Wird geladen…';
         list.innerHTML = `<div class="empty-acts">${msg}</div>`;
@@ -5253,7 +5278,7 @@ function renderActsNow() {
     const frag = document.createDocumentFragment();
     filtered.forEach(a => {
         // Entfernung zum selben Bezugspunkt wie die Sortierung: Standort vor Ort, sonst Hotel, sonst Stationsmitte.
-        const dKm = distOf(a), o = origins[a.topPlace];
+        const dKm = distOf(a), o = currentFilter === '__here__' ? userLocation : origins[a.topPlace];
         const fromWhat = !o ? '' : o === userLocation ? ' von dir' : (stationOf(a.topPlace)?.hotelLat != null ? ' vom Hotel' : ' vom Zentrum');
         const liveDistance = isFinite(dKm) ? (dKm < 1 ? `${Math.round(dKm * 1000)} m` : `${dKm.toFixed(dKm < 10 ? 1 : 0).replace('.', ',')} km`) + fromWhat : '';
         // Kopfzeile kurz halten: Art ohne Emoji, Ort nur in der Gesamtansicht, dann die Entfernung.
@@ -5278,11 +5303,10 @@ function renderActsNow() {
                 <button class="act-desc-toggle" style="display:none">Mehr anzeigen</button>
                 ${puterReady() && !a.manual && !a.descPuter && a.type !== '🍣 Restaurant' ? `<button type="button" class="act-desc-improve" data-id="${escHtml(String(a.id))}">${ico('sparkle')}<span>Kurzinfo mit Puter verbessern</span></button>` : ''}
                 ${ratingHtmlFor(a)}
-                <!-- Sichtbar nur das Wichtigste: Route, Merken/Einplanen, „⋯“ für den Rest -->
+                <!-- Sichtbar nur das Wichtigste: Route, Einplanen, „⋯“ für den Rest -->
                 <div class="act-btns">
                     <button class="btn-icon btn-nav-act" title="Navigation ab aktuellem Standort (Google Maps)">${ico('navigation-arrow')}<span>Route</span></button>
                     <button class="btn-icon btn-plan-act${a.day ? ' is-planned' : ''}" aria-label="${a.day ? 'Eingeplant – Tag ändern' : 'Einem Tag zuordnen'}">${ico('calendar-plus', '🗓️')}<span>${a.day ? escHtml(parseISODate(a.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })) + (a.time ? ' · ' + escHtml(a.time) : '') : 'Einplanen'}</span></button>
-                    <button class="btn-icon btn-favorite-act act-btn-round" aria-pressed="${!!a.favorite}" aria-label="Favorit" title="Favorit">${ico('heart', a.favorite ? '♥' : '♡')}</button>
                     <details class="act-more place-more">
                         <summary class="btn-icon act-btn-round" aria-label="Weitere Aktionen für ${escHtml(actTitle(a))}">${ico('dots-three', '⋯')}</summary>
                         <div class="att-menu-list">
@@ -5329,7 +5353,6 @@ function renderActsNow() {
         div.querySelector('.act-menu-del').addEventListener('click', () => delAct(a.id));
         div.querySelector('.act-menu-edit').addEventListener('click', () => openEditActivity(a.id));
         div.querySelector('.btn-web-act').addEventListener('click', () => window.open(googleSearchDe(`${a.title} ${a.topPlace} ${tripCountry}`), '_blank'));
-        div.querySelector('.btn-favorite-act').addEventListener('click', () => toggleFavorite(a.id));
         div.querySelector('.btn-plan-act').addEventListener('click', () => openActDayPicker(a.id));
         div.querySelectorAll('.act-more .att-menu-list button').forEach(b => b.addEventListener('click', () => b.closest('details')?.removeAttribute('open')));
         if (a.lat && a.lng) {
@@ -5345,11 +5368,11 @@ function renderActsNow() {
         watchSeen(div, a);
     });
 
-    if (currentFilter !== 'Alle' && currentFilter !== '__favs__') {
+    if (filterCity()) {
         const footer = document.createElement('div');
         footer.style.cssText = 'padding:8px 12px 16px;text-align:center;';
         footer.innerHTML = `<button class="btn-icon load-more-footer">${ico('arrows-clockwise')} Weitere Aktivitäten laden</button>`;
-        footer.querySelector('.load-more-footer').addEventListener('click', () => loadMoreActs(currentFilter, false, currentTypeFilter));
+        footer.querySelector('.load-more-footer').addEventListener('click', () => loadMoreActs(filterCity(), false, currentTypeFilter));
         frag.appendChild(footer);
     } else if (currentFilter === 'Alle') {
         const notice = document.createElement('div');
@@ -5506,21 +5529,21 @@ function ideasHtml(a) {
         return `<li class="act-idea">
             <div class="act-idea-text"><b>${escHtml(x.n)}</b>${x.d ? `<span>${escHtml(x.d)}</span>` : ''}</div>
             <a class="act-idea-nav" href="${escHtml(nav)}" target="_blank" rel="noopener" aria-label="Route zu ${escHtml(x.n)}" title="Route (Google Maps)">${ico('navigation-arrow')}</a>
-            <button type="button" class="act-idea-fav" data-trip="${escHtml(String(a.id))}" data-i="${i}" aria-pressed="${!!ideaAct(a, x)?.favorite}"
-                aria-label="${escHtml(x.n)} als Favorit" title="Favorit">${ico('heart', ideaAct(a, x)?.favorite ? '♥' : '♡')}</button>
+            <button type="button" class="act-idea-fav" data-trip="${escHtml(String(a.id))}" data-i="${i}" aria-pressed="${!!ideaAct(a, x)?.day}"
+                aria-label="${escHtml(x.n)} einplanen" title="Einplanen">${ico(ideaAct(a, x)?.day ? 'calendar-check' : 'calendar-plus', '🗓️')}</button>
         </li>`;
     };
     // Aufklappbar; der Zustand übersteht das Neuzeichnen der Liste (z. B. nach dem Favorisieren).
-    const favs = list.filter(x => ideaAct(a, x)?.favorite).length;
+    const favs = list.filter(x => ideaAct(a, x)?.day).length;
     return `<details class="act-ideas" data-id="${escHtml(String(a.id))}"${ideasOpen.has(String(a.id)) ? ' open' : ''}>
-        <summary><span>Das gibt es in ${escHtml(actTitle(a))}</span><span class="act-ideas-count">${list.length}${favs ? ` · ♥ ${favs}` : ''}</span>${ico('caret-down')}</summary>
+        <summary><span>Das gibt es in ${escHtml(actTitle(a))}</span><span class="act-ideas-count">${list.length}${favs ? ` · ${favs} eingeplant` : ''}</span>${ico('caret-down')}</summary>
         <ul>${list.map(item).join('')}</ul>
         <p class="act-src">Quellen: ${escHtml([...new Set(list.map(x => x.src).filter(Boolean))].join(', ') || 'Wikivoyage')}</p>
     </details>`;
 }
-// Einzelne Ziele eines Ausflugs als Favorit: Sie werden zur eigenen Aktivität der Station
-// (Sehenswürdigkeit, „Teil von Aso“) und erscheinen damit unter Favoriten und im Tagesplan.
-// Entfavorisieren entfernt sie wieder, solange sie nicht eingeplant oder mit Notiz versehen sind.
+// Einzelne Ziele eines Ausflugs einplanen: Sie werden zur eigenen Aktivität der Station
+// (Sehenswürdigkeit, „Teil von Aso“) und erscheinen damit im Tagesplan. Bleibt ein solches Ziel
+// ohne Tag (Abbrechen oder „Aus dem Plan nehmen“) und ohne Notiz, verschwindet es wieder.
 function ideaAct(trip, x) { return acts.find(o => o.tripOf === trip.id && sameIdea(o.title, x.n)); }
 function sameIdea(p, q) { return String(p || '').trim().toLowerCase() === String(q || '').trim().toLowerCase(); }
 function toggleIdeaFavorite(tripId, i) {
@@ -5528,20 +5551,20 @@ function toggleIdeaFavorite(tripId, i) {
     const x = trip?.ideas?.[i];
     if (!x) return;
     haptic();
-    const own = ideaAct(trip, x);
-    if (own && own.favorite) {
-        if (own.day || (own.notes || '').trim()) own.favorite = false;
-        else acts.splice(acts.indexOf(own), 1);
-        showToast(`${x.n} aus Favoriten entfernt`);
-    } else if (own) {
-        own.favorite = true;
-        showToast(`♥ ${x.n} als Favorit gespeichert`);
-    } else {
-        acts.push({ id: Date.now() + Math.random(), topPlace: trip.topPlace, type: '🏯 Sehenswürdigkeit', title: x.n, titleDe: '',
-            desc: x.d || '', lat: x.lat ?? trip.lat, lng: x.lng ?? trip.lng, imgUrl: null, favorite: true, tripOf: trip.id, tripTitle: actTitle(trip) });
-        showToast(`♥ ${x.n} als Favorit gespeichert`);
+    let own = ideaAct(trip, x);
+    if (!own) {
+        own = { id: Date.now() + Math.random(), topPlace: trip.topPlace, type: '🏯 Sehenswürdigkeit', title: x.n, titleDe: '',
+            desc: x.d || '', lat: x.lat ?? trip.lat, lng: x.lng ?? trip.lng, imgUrl: null, favorite: false, tripOf: trip.id, tripTitle: actTitle(trip) };
+        acts.push(own);
     }
-    persist(); renderActs(); drawMap();
+    openActDayPicker(own.id);
+}
+function dropUnplannedIdea(a) {
+    if (!a?.tripOf || a.day || (a.notes || '').trim()) return false;
+    const i = acts.indexOf(a);
+    if (i < 0) return false;
+    acts.splice(i, 1); persist(); renderActs(); drawMap();
+    return true;
 }
 function renderIdeasInto(a) {
     const slot = document.querySelector(`.act-ideas-slot[data-id="${CSS.escape(String(a.id))}"]`);
@@ -5732,7 +5755,7 @@ function renderDayPlan() {
 
     const favs = acts.filter(a => a.favorite);
     if (!favs.length && !planPoints.length) {
-        list.innerHTML = `<div class="empty-acts">Noch keine Favoriten.<br>Markiere Aktivitäten mit ♡, dann kannst du sie Reisetagen zuordnen.<br><button type="button" class="btn empty-cta" onclick="switchView('view-activities','Aktivitäten')">Aktivitäten entdecken</button></div>`;
+        list.innerHTML = `<div class="empty-acts">Noch nichts eingeplant.<br>Tippe bei einer Aktivität auf „Einplanen“, um sie einem Reisetag zuzuordnen.<br><button type="button" class="btn empty-cta" onclick="switchView('view-activities','Aktivitäten')">Aktivitäten entdecken</button></div>`;
         window.calendarExport?.decorateDayPlan(list);
         return;
     }
@@ -5812,11 +5835,11 @@ function renderDayPlan() {
     }
     if (loose.length) {
         const h = document.createElement('div'); h.className = 'dayplan-section';
-        h.textContent = planned.length ? 'Noch keinem Tag zugeordnet' : 'Favoriten – wähle einen Tag, um sie einzuplanen';
+        h.textContent = planned.length ? 'Noch keinem Tag zugeordnet' : 'Gemerkt – wähle einen Tag, um sie einzuplanen';
         list.appendChild(h);
     }
     loose.forEach(g => addCard(g.city, g.favs.map(a => ({ kind: 'act', id: a.id, ref: a, city: a.topPlace, order: 0, done: false })),
-        `${g.favs.length} Favorit${g.favs.length === 1 ? '' : 'en'}`, () => planDayRoute(g.city, g.favs, false), null, g.city));
+        `${g.favs.length} ohne Tag`, () => planDayRoute(g.city, g.favs, false), null, g.city));
     window.calendarExport?.decorateDayPlan(list);
     window.weatherFeature?.renderDayPlan(list);
     // Keine vorgefertigten Einträge (z. B. „Weiter nach …“ an Wechseltagen): der Tagesplan zeigt nur,
@@ -5854,20 +5877,21 @@ function openActDayPicker(id) {
     const pick = a.day && days.includes(a.day) ? a.day : (days.includes(todayISO()) ? todayISO() : days[0]);
     dlg.querySelector('#actday-days').innerHTML = days.length
         ? days.map(d => `<button type="button" class="chip chip-sm${d === pick ? ' active' : ''}" role="radio" aria-checked="${d === pick}" data-day="${d}">${escHtml(fmtDayShort(d))}</button>`).join('')
-          + (a.day ? `<button type="button" class="chip chip-sm" role="radio" aria-checked="false" data-day="">Ohne Tag</button>` : '')
+          + (a.day || a.favorite ? `<button type="button" class="chip chip-sm" role="radio" aria-checked="false" data-day="">Aus dem Plan nehmen</button>` : '')
         : '<p class="settings-hint">Für diese Station gibt es noch keine Reisetage – lege zuerst Startdatum und Nächte fest.</p>';
     dlg.querySelector('#actday-time').value = a.time || '';
     dlg.querySelector('#actday-save').onclick = () => {
         const sel = dlg.querySelector('#actday-days [data-day].active, #actday-days [data-day][aria-checked="true"]');
         const day = sel ? sel.dataset.day : '';
         const t = dlg.querySelector('#actday-time').value;
-        a.favorite = true;
-        a.time = isHHMM(t) ? t : '';
+        a.favorite = !!day; // „Favorit“ heißt intern nur noch: steht im Tagesplan
+        a.time = day && isHHMM(t) ? t : '';
         setActDay(a.id, day);
         renderActs(); drawMap();
         dlg.close();
-        showToast(day ? `🗓️ ${actTitle(a)} am ${fmtDayShort(day)}${a.time ? ' um ' + a.time : ''} eingeplant` : `${actTitle(a)} keinem Tag mehr zugeordnet`);
+        showToast(day ? `🗓️ ${actTitle(a)} am ${fmtDayShort(day)}${a.time ? ' um ' + a.time : ''} eingeplant` : `${actTitle(a)} aus dem Plan genommen`);
     };
+    dlg.onclose = () => dropUnplannedIdea(a);
     dlg.showModal();
 }
 function setActDay(id, day) {
@@ -6222,9 +6246,7 @@ async function refreshActivities() {
     const btn = document.getElementById('activitiesFab');
     btn?.classList.add('spinning');
     haptic();
-    const cities = (currentFilter === 'Alle' || currentFilter === '__favs__')
-        ? [...new Set(places.map(p => clean(p.name)))]
-        : [currentFilter];
+    const cities = filterCity() ? [filterCity()] : [...new Set(places.map(p => clean(p.name)))];
 
     // Komplett neu: automatisch gefundene Einträge dieser Orte (und ggf. dieser Kategorie)
     // verwerfen und frisch aus allen Quellen laden. Eigene Einträge, Favoriten und
@@ -6250,20 +6272,42 @@ async function refreshActivities() {
 
 let actSearch = '', actSearchTimer = null;
 function setActSearch(v) { actSearch = String(v || ''); clearTimeout(actSearchTimer); actSearchTimer = setTimeout(renderActs, 150); }
-function setFilter(c) { currentFilter = c; window.showActsTop?.(); renderActs(); }
-function setTypeFilter(t) { currentTypeFilter = t; window.showActsTop?.(); renderActs(); }
-function toggleFavorite(id) {
-    const activity = acts.find(a => a.id === id);
-    if (!activity) return;
-    haptic();
-    activity.favorite = !activity.favorite;
-    persist(); renderActs(); drawMap();
-    uiPulse(document.querySelector(`#activitiesList [data-act-id="${CSS.escape(String(id))}"] .btn-favorite-act`));
-    // Gemerkt, aber noch keinem Tag zugeordnet: direkt „Tag wählen“ anbieten (statt Umweg über den Tagesplan)
-    if (activity.favorite && !activity.day && placeDays(activity.topPlace).length)
-        showUndoToast(`♥ ${actTitle(activity)} gemerkt`, () => openActDayPicker(id), 5000, 'Tag wählen');
-    else showToast(activity.favorite ? `♥ ${activity.title} als Favorit gespeichert` : `${activity.title} aus Favoriten entfernt`);
+function setFilter(c, remember = true) {
+    currentFilter = c;
+    // „Mein Standort“ merkt sich die App: dann öffnen Aktivitäten künftig dort, sonst an der aktuellen Station.
+    if (remember) try { c === '__here__' ? localStorage.setItem('tp_acts_here', '1') : localStorage.removeItem('tp_acts_here'); } catch (e) {}
+    window.showActsTop?.(); renderActs();
 }
+// Filter: Ort (Station) oder Sammelansicht (Alle, Favoriten, Mein Standort)
+const HERE_RADIUS_KM = 15;
+let hereLocating = false, hereFailed = false;
+function isCityFilter(f) { return !!f && f !== 'Alle' && f !== '__favs__' && f !== '__here__'; }
+// Ort zum Nachladen: gewählte Station, bei „Mein Standort“ die nächste Station in der Nähe
+function filterCity() {
+    if (isCityFilter(currentFilter)) return currentFilter;
+    if (currentFilter !== '__here__' || !userLocation) return null;
+    let best = null, bd = 60;
+    places.forEach(p => { if (p.lat == null) return; const d = distanceKm(userLocation.lat, userLocation.lng, p.lat, p.lng); if (d < bd) { bd = d; best = clean(p.name); } });
+    return best;
+}
+// Beim Öffnen der Aktivitäten: zuletzt gewählter Standort-Filter, sonst die Station, an der man gerade ist
+// (unterwegs die nächste). Vor und nach der Reise bleibt die bisherige Auswahl.
+function applyDefaultActsFilter() {
+    let here = false;
+    try { here = localStorage.getItem('tp_acts_here') === '1'; } catch (e) {}
+    if (here) { currentFilter = '__here__'; return; }
+    const c = currentStationCity();
+    if (c) currentFilter = c;
+}
+// Station, an der man laut Reiseplan gerade ist (unterwegs: die nächste); vor/nach der Reise keine
+function currentStationCity() {
+    try {
+        const pos = tripPosition();
+        const idx = pos.cur >= 0 ? pos.cur : pos.leg >= 0 ? pos.next : -1;
+        return idx >= 0 && places[idx] ? clean(places[idx].name) : null;
+    } catch (e) { return null; }
+}
+function setTypeFilter(t) { currentTypeFilter = t; window.showActsTop?.(); renderActs(); }
 function delAct(id) {
     const idx = acts.findIndex(a => a.id === id);
     if (idx < 0) return;
@@ -6296,7 +6340,7 @@ function openActivityDialog(a) {
     const cities = [...new Set(places.map(p => clean(p.name)))];
     if (a && a.topPlace && !cities.includes(a.topPlace)) cities.push(a.topPlace);
     sel.innerHTML = cities.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-    sel.value = a ? a.topPlace : (currentFilter !== 'Alle' && currentFilter !== '__favs__' ? currentFilter : cities[0] || '');
+    sel.value = a ? a.topPlace : (filterCity() || cities[0] || '');
     sel.disabled = !cities.length;
     document.getElementById('a-noplaces').hidden = !!cities.length;
     const typeSel = document.getElementById('a-type');
@@ -7037,8 +7081,8 @@ function setupActivityInfiniteScroll() {
         scrollTimer = setTimeout(() => {
             // Wirklich erst AM Ende der Liste laden (nicht schon vorzeitig kurz davor).
             const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
-            if (atEnd && currentFilter !== 'Alle' && currentFilter !== '__favs__' && !activityLoadInProgress) {
-                loadMoreActs(currentFilter, false, currentTypeFilter);
+            if (atEnd && filterCity() && !activityLoadInProgress) {
+                loadMoreActs(filterCity(), false, currentTypeFilter);
             }
         }, 100);
     }, { passive: true });
