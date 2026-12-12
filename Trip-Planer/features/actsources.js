@@ -14,7 +14,7 @@
     // Erhöhen, wenn neue Quellen dazukommen → alle Aktivitäten werden neu angereichert.
     // 2: erneut, nachdem gedrosselte Anfragen (429) früher als „nichts gefunden“ galten.
     // 3: dazu deutscher Name aus Wikidata statt Maschinenübersetzung.
-    const SRC_VERSION = 3;
+    const SRC_VERSION = 4; // 4: längere Kurzinfos (4–5 Sätze)
     const NEAR_KM = 3;     // Wikidata-Treffer muss so nah an der Aktivität liegen
     // Landessprache je Land (Wikidata-ID des Staates → Wikipedia-Sprachkürzel)
     const COUNTRY_LANG = {

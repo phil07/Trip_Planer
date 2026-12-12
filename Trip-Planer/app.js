@@ -703,8 +703,9 @@ function isProbablyGerman(t) {
 // kompletter Wikipedia-Artikel. Die Grenze ist bewusst satzbasiert (max. 10 Sätze,
 // siehe summarizeText) statt strikt zeichenbasiert – DESC_SUMMARY_LEN ist nur noch
 // ein großzügiges Sicherheitsnetz, falls einzelne Sätze extrem lang sind.
-const DESC_SUMMARY_LEN = 480;
-const DESC_MAX_SENTENCES = 3;
+// Aufgeklappt bis 5 Sätze; zugeklappt zeigt die Karte die ersten 3 (firstSentences).
+const DESC_SUMMARY_LEN = 700;
+const DESC_MAX_SENTENCES = 5;
 // Auch einzelne Sätze dürfen inhaltlich nicht ausufern (z. B. verschachtelte
 // Wikipedia-Sätze mit vielen Nebensätzen) – bei der Satzauswahl werden lange
 // Sätze benachteiligt, und übernommene Sätze werden zusätzlich hart gekappt.
@@ -761,6 +762,20 @@ function cleanAiDesc(raw, maxLen = DESC_SUMMARY_LEN) {
         out = out ? out + ' ' + s : s;
     }
     return out.length > maxLen ? trimSentenceLen(out, maxLen) : out;
+}
+// Die ersten n Sätze (für „Weniger anzeigen“). Satzende nur vor einem Großbuchstaben/Zitat und
+// nicht nach Abkürzungen (z. B., ca., Jh.), einzelnen Buchstaben oder Zahlen („im 17. Jahrhundert“).
+const ABBR_RE = /(?:^|[\s(])(?:z|B|bzw|ca|etc|Jh|Jhd|Nr|St|Str|usw|vgl|bzgl|evtl|inkl|u|a|d|h|o|v|Chr|Mio|Mrd|km|m|Min|Std|Dr|Prof|ggf|sog|insb|Mt)\.$|\d\.$|(?:^|\s)\p{L}\.$/u;
+function firstSentences(text, n) {
+    const t = String(text || '').trim();
+    const re = /[.!?…]["“»)]*\s+(?=[\p{Lu}\d„"»(])/gu;
+    let m, count = 0;
+    while ((m = re.exec(t))) {
+        const head = t.slice(0, m.index + 1);
+        if (/[.]$/.test(t.slice(0, m.index + 1)) && ABBR_RE.test(head)) continue;
+        if (++count === n) return t.slice(0, m.index + m[0].trimEnd().length).trim();
+    }
+    return t;
 }
 function summarizeText(text, maxLen = DESC_SUMMARY_LEN, maxSentences = DESC_MAX_SENTENCES) {
     const t = (text || '').trim();
@@ -839,7 +854,7 @@ function puterReady() {
     try { return !!puterFrame && !!puterState.signedIn; } catch (e) { return false; } // vor der Deklaration weiter unten: noch nicht bereit
 }
 function puterSummaryPrompt(text, name, place) {
-    return 'Du schreibst Kurzinfos für eine Reise-App. Schreibe auf Deutsch 2 bis 3 kurze Sätze (höchstens '
+    return 'Du schreibst Kurzinfos für eine Reise-App. Schreibe auf Deutsch 4 bis 5 kurze Sätze (höchstens '
         + `${DESC_SUMMARY_LEN - 80} Zeichen): was der Ort ist, was man dort sieht oder erlebt und warum sich ein Besuch lohnt. `
         + 'Verwende AUSSCHLIESSLICH Fakten aus dem Quelltext. Erfinde nichts – keine Öffnungszeiten, Preise, Jahreszahlen oder '
         + 'Superlative, die nicht im Text stehen. Keine Einleitung, keine Anführungszeichen, kein Kommentar. '
@@ -5632,7 +5647,7 @@ function renderActsNow() {
                 ${meta ? `<div class="act-type">${escHtml(meta)}</div>` : ''}
                 <h3 class="act-title">${escHtml(actTitle(a))}</h3>
                 ${Array.isArray(a.badges) && a.badges.length ? `<div class="act-badges">${a.badges.slice(0, 2).map(b => `<span class="act-badge">${escHtml(String(b))}</span>`).join('')}</div>` : ''}
-                <p class="act-desc clamped"${a.desc ? '' : ' hidden'}>${escHtml(a.desc)}</p>
+                <p class="act-desc"${a.desc ? '' : ' hidden'}>${escHtml(a.desc)}</p>
                 ${a.notes ? `<p class="act-notes">${escHtml(a.notes)}</p>` : ''}
                 <div class="act-ideas-slot" data-id="${escHtml(String(a.id))}">${ideasHtml(a)}</div>
                 ${Array.isArray(a.descSrc) && a.descSrc.length && a.desc ? `<p class="act-src">Quellen: ${escHtml(a.descSrc.slice(0, 5).join(', '))}</p>` : ''}
@@ -5657,30 +5672,31 @@ function renderActsNow() {
 
         const descEl = div.querySelector('.act-desc');
         const toggleEl = div.querySelector('.act-desc-toggle');
+        // Zugeklappt: die ersten 3 Sätze; „Mehr anzeigen“ nur, wenn danach noch etwas kommt.
         // Aufgeklappt bleibt aufgeklappt, auch wenn die Liste im Hintergrund neu aufgebaut wird
         // (nachgeladene Bilder, Kurzinfos, Bewertungen) – zu nur über „Weniger anzeigen“.
-        const descKey = String(a.id);
-        if (descOpen.has(descKey)) { descEl.classList.remove('clamped'); toggleEl.textContent = 'Weniger anzeigen'; }
-        // Nur einblenden, wenn der Text tatsächlich über 3 Zeilen hinausgeht (also wirklich
-        // abgeschnitten wird) – kurze Beschreibungen bleiben ohne Auf-/Zuklapp-Button.
-        requestAnimationFrame(() => {
-            if (descOpen.has(descKey) || descEl.scrollHeight > descEl.clientHeight + 1) {
-                toggleEl.style.display = 'inline-block';
-                toggleEl.addEventListener('click', () => {
-                    // Text wächst sichtbar auf/zu, statt hart umzuspringen
-                    const from = descEl.getBoundingClientRect().height;
-                    const expanded = descEl.classList.toggle('clamped') === false;
-                    toggleEl.textContent = expanded ? 'Weniger anzeigen' : 'Mehr anzeigen';
-                    expanded ? descOpen.add(descKey) : descOpen.delete(descKey);
-                    const to = descEl.getBoundingClientRect().height;
-                    if (descEl.animate && Math.abs(to - from) > 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                        descEl.classList.add('animating');
-                        descEl.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 240, easing: 'cubic-bezier(.32,.72,0,1)' })
-                            .finished.catch(() => {}).then(() => descEl.classList.remove('animating'));
-                    }
-                });
-            }
-        });
+        const descKey = String(a.id), fullDesc = a.desc || '', shortDesc = firstSentences(fullDesc, 3);
+        if (shortDesc.length < fullDesc.length) {
+            const show = open => {
+                descEl.textContent = open ? fullDesc : shortDesc;
+                toggleEl.textContent = open ? 'Weniger anzeigen' : 'Mehr anzeigen';
+            };
+            show(descOpen.has(descKey));
+            toggleEl.style.display = 'inline-block';
+            toggleEl.addEventListener('click', () => {
+                // Text wächst sichtbar auf/zu, statt hart umzuspringen
+                const from = descEl.getBoundingClientRect().height;
+                const open = !descOpen.has(descKey);
+                open ? descOpen.add(descKey) : descOpen.delete(descKey);
+                show(open);
+                const to = descEl.getBoundingClientRect().height;
+                if (descEl.animate && Math.abs(to - from) > 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    descEl.classList.add('animating');
+                    descEl.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 240, easing: 'cubic-bezier(.32,.72,0,1)' })
+                        .finished.catch(() => {}).then(() => descEl.classList.remove('animating'));
+                }
+            });
+        }
         div.querySelector('.act-desc-improve')?.addEventListener('click', () => improveActDesc(a.id));
         div.querySelector('.act-ideas-slot')?.addEventListener('toggle', e => {
             const d = e.target.closest?.('.act-ideas');

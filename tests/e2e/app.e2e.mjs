@@ -2250,10 +2250,12 @@ t('Mehr anzeigen bleibt offen, bis man Weniger anzeigen tippt; gekappte KI-Texte
     const seed = FIXTURE();
     const long = 'Die Samurai-Residenz ist ein für Besucher geöffneter Nachbau einer 1868 abgebrannten Residenz in der Burgstadt. '
         + 'Sie vermittelt Einblicke in den Alltag einer Samurai-Familie mit Wohnräumen, Küche und Bogenschießstand. '
-        + 'Im Garten stehen ein Teehaus und eine alte Reismühle, die man besichtigen kann.';
+        + 'Im Garten stehen ein Teehaus und eine alte Reismühle, die man besichtigen kann. '
+        + 'Ein Rundgang dauert etwa eine Stunde.';
+    const short = long.slice(0, long.indexOf(' Ein Rundgang'));
     seed.tp_acts = JSON.stringify([
         { id: 950, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Residenz', desc: long, descDe: true, srcV: 99, lat: 35.68, lng: 139.76, imgTried: Date.now() },
-        { id: 951, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Gekappt', desc: 'Ein Nachbau in der Burgstadt. Sie vermittelt Einblicke in die…', descDe: true, srcV: 3, lat: 35.69, lng: 139.76, imgTried: Date.now() }]);
+        { id: 951, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Gekappt', desc: 'Ein Nachbau in der Burgstadt. Sie vermittelt Einblicke in die…', descDe: true, srcV: 4, lat: 35.69, lng: 139.76, imgTried: Date.now() }]);
     await open(seed);
     const fixed = await page.evaluate(() => acts.find(a => a.id === 951));
     assert.equal(fixed.desc, 'Ein Nachbau in der Burgstadt.');
@@ -2265,19 +2267,19 @@ t('Mehr anzeigen bleibt offen, bis man Weniger anzeigen tippt; gekappte KI-Texte
     const card = page.locator('.act-card[data-act-id="950"]');
     const toggle = card.locator('.act-desc-toggle');
     await toggle.waitFor();
+    assert.equal(await card.locator('.act-desc').textContent(), short);
     await toggle.click();
     await assert.doesNotReject(card.getByText('Weniger anzeigen').waitFor());
     // Liste baut sich im Hintergrund neu auf (Bilder, Kurzinfos …): bleibt aufgeklappt
     await page.evaluate(() => renderActs());
     await page.waitForTimeout(100);
     assert.equal(await toggle.textContent(), 'Weniger anzeigen');
-    assert.equal(await card.locator('.act-desc').evaluate(e => e.classList.contains('clamped')), false);
-    assert.ok(await card.locator('.act-desc').evaluate(e => e.scrollHeight <= e.clientHeight + 1), 'ganzer Text sichtbar');
+    assert.equal(await card.locator('.act-desc').textContent(), long, 'ganzer Text sichtbar');
     await toggle.click();
     assert.equal(await toggle.textContent(), 'Mehr anzeigen');
     await page.evaluate(() => renderActs());
     await page.waitForTimeout(100);
-    assert.equal(await card.locator('.act-desc').evaluate(e => e.classList.contains('clamped')), true);
+    assert.equal(await card.locator('.act-desc').textContent(), short, 'zugeklappt: die ersten 3 Sätze');
     assert.deepEqual(errors, []);
 });
 
