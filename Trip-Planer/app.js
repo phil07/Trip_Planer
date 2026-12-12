@@ -4620,8 +4620,6 @@ function drawMap(keepView = false) {
     if (!layerGroup) return;
     layerGroup.clearLayers();
     const ll = [];
-    const hotelIcon = L.divIcon({className:'hotel-marker', html:'🏨', iconSize:[20,20], iconAnchor:[10,10]});
-
     const curIdx = tripPosition().cur;
     places.forEach((p, i) => {
         const cityIcon = L.divIcon({
@@ -4634,10 +4632,6 @@ function drawMap(keepView = false) {
             openPlaceSheet(i);
         });
 
-        if (p.hotelLat && p.hotelLng) {
-            L.marker([p.hotelLat, p.hotelLng], {icon: hotelIcon}).addTo(layerGroup)
-                .bindPopup(`<b>🏨 ${esc(p.hotel)}</b><br><small>${esc(displayName(p.name,i))}</small>`);
-        }
         ll.push([p.lat, p.lng]);
     });
     if (ll.length > 1) L.polyline(ll,{className:'map-line',weight:3,opacity:.75,dashArray:'6,10'}).addTo(layerGroup);
