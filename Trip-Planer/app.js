@@ -4603,17 +4603,6 @@ function drawMap(keepView = false) {
     });
     if (ll.length > 1) L.polyline(ll,{className:'map-line',weight:3,opacity:.75,dashArray:'6,10'}).addTo(layerGroup);
 
-    const favoriteIcon = L.divIcon({
-        className: '',
-        html: '<div class="map-fav"><i class="ph ph-heart" aria-hidden="true"></i></div>',
-        iconSize: [30,30], iconAnchor: [15,15]
-    });
-    acts.filter(a => a.favorite && a.lat && a.lng).forEach(a => {
-        L.marker([a.lat, a.lng], { icon: favoriteIcon, zIndexOffset: 500 })
-            .addTo(layerGroup)
-            .on('click', () => showOnMap(a.lat, a.lng, a.title, a.desc, a.id));
-    });
-
     if (userLocation) {
         const meIcon = L.divIcon({
             className: '',
