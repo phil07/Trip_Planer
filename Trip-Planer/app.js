@@ -548,6 +548,11 @@ function loadState() {
         }
     } catch (e) {}
     try {
+        // Neue Bildquellen (Commons „zeigt“, Wikivoyage, Openverse): Karten ohne Bild gleich neu suchen
+        if (!localStorage.getItem('tp_imgsrc_v2')) {
+            acts.forEach(a => { if (!a.imgUrl && a.imgTried) { delete a.imgTried; migrated = true; } });
+            localStorage.setItem('tp_imgsrc_v2', '1');
+        }
         if (!localStorage.getItem('tp_titlefix_v1')) {
             acts.forEach(a => { if (!a.manual && a.titleDe) { delete a.titleDe; migrated = true; } });
             localStorage.setItem('tp_titlefix_v1', '1');
@@ -5803,8 +5808,9 @@ async function fetchRestoPhoto(activity) {
 }
 
 // Bild-Fallbacks der Reihe nach, genau zugeordnet vor ungefähr:
-//   Sehenswürdigkeiten/Ausflüge: Wikidata-Bild → OSM-Verweis → Commons-Fotos an der Stelle → Namenssuche → Straßenansicht
-//   Restaurants/Geschäfte:       OSM-Verweis → Google-Foto → Straßenansicht (Mapillary, mit Token)
+//   Sehenswürdigkeiten/Ausflüge: Wikidata-Bild → OSM-Verweis → Commons „zeigt“ → Wikivoyage-Eintrag → Commons-Fotos
+//     an der Stelle → Namenssuche → Straßenansicht → Openverse
+//   Restaurants/Geschäfte:       OSM-Verweis → Wikivoyage-Eintrag → Google-Foto → Straßenansicht (Mapillary, mit Token)
 async function findActImage(a) {
     const S = window.actSources, business = isBusiness(a);
     try {
@@ -5818,6 +5824,8 @@ async function findActImage(a) {
         // Namenssuche nur bei lateinischen Namen: 橘橋 o. Ä. träfe auf de/en irgendeinen Artikel
         else if (!business && !S?.scriptLangs(a.title).length) { const c = await fetchCommonsImage(a.title, a.topPlace); if (c) return c; }
         if (S) { const v = await S.streetView(a); if (v.url) return v.url; }
+        // Letzte Notlösung: Openverse (freie Fotos, nur über den Namen zugeordnet)
+        if (S && !business) { const o = await S.openverse(a); if (o) return o; }
     } catch (e) { console.warn('Bild suchen:', a.title, e.message || e); }
     return null;
 }

@@ -197,27 +197,47 @@
     const wikiPlain = t => String(t || '').replace(/\{\{\s*(?:w|wikipedia)\s*\|([^{}|]*)(?:\|([^{}|]*))?\}\}/gi, (m, a, b) => (b || a).trim())
         .replace(/\{\{[^{}]*\}\}/g, '').replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, '$1')
         .replace(/\[https?:\/\/\S+\s([^\]]*)\]/g, '$1').replace(/'{2,}/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-    const voyageCache = new Map();
-    async function voyage(lang, title, qid, place) {
+    const voyageCache = new Map(), voyagePages = new Map();
+    // Wikitext einer Wikivoyage-Seite, pro Sitzung einmal (viele Aktivitäten derselben Stadt)
+    function voyageText(host, page) {
+        const key = `${host}|${page}`;
+        if (!voyagePages.has(key)) voyagePages.set(key, wiki(host, { action: 'parse', page, prop: 'wikitext', redirects: 1 })
+            .then(pd => pd?.parse?.wikitext || '').catch(() => ''));
+        return voyagePages.get(key);
+    }
+    // Eintrag (see/do/eat …) zu dieser Aktivität in der Stadt- bzw. Bezirksseite: { body, image }
+    async function voyageHit(lang, title, qid, place) {
         const host = `${lang}.wikivoyage.org`;
-        try {
-            const key = `${lang}|${title}|${place}`;
-            if (voyageCache.has(key)) return voyageCache.get(key);
+        const key = `${lang}|${title}|${place}`;
+        if (voyageCache.has(key)) return voyageCache.get(key);
+        const job = (async () => {
             const d = await wiki(host, { action: 'query', list: 'search', srsearch: `"${title}"`, srlimit: 3, srnamespace: 0 });
             const pages = (d?.query?.search || []).map(x => x.title);
             if (place && !pages.some(p => sameName(p, place))) pages.push(place);
-            let found = '';
             for (const page of pages.slice(0, 4)) {
-                const pd = await wiki(host, { action: 'parse', page, prop: 'wikitext', redirects: 1 }).catch(() => null);
-                const text = pd?.parse?.wikitext || '';
+                const text = await voyageText(host, page);
                 if (!text) continue;
-                const hit = templates(text).find(p => (qid && p.wikidata === qid)) || templates(text).find(p => sameName(p.name, title) || sameName(p.alt, title));
-                const body = hit && wikiPlain(hit.content || hit.description || hit.beschreibung || '');
-                if (body && body.length > 20) { found = body; break; }
+                const tpl = templates(text);
+                const hit = tpl.find(p => qid && p.wikidata === qid) || tpl.find(p => sameName(p.name, title) || sameName(p.alt, title));
+                if (!hit) continue;
+                const body = wikiPlain(hit.content || hit.description || hit.beschreibung || '');
+                const image = String(hit.image || hit.bild || '').replace(/^(File|Datei|Bild|Image):/i, '').trim();
+                if ((body && body.length > 20) || image) return { body: body.length > 20 ? body : '', image: NOT_PHOTO.test(image) ? '' : image };
             }
-            voyageCache.set(key, found);
-            return found;
-        } catch (e) { return ''; }
+            return { body: '', image: '' };
+        })().catch(() => ({ body: '', image: '' }));
+        voyageCache.set(key, job);
+        return job;
+    }
+    const voyage = (lang, title, qid, place) => voyageHit(lang, title, qid, place).then(h => h.body);
+    // Foto des Wikivoyage-Eintrags (genau zugeordnet: gleicher Name oder gleiche Wikidata-ID)
+    async function voyageImage(a, qid) {
+        const names = [...new Set([a.title, a.titleDe].filter(Boolean))];
+        for (const lang of ['de', 'en']) for (const n of names) {
+            const f = (await voyageHit(lang, n, qid, a.topPlace)).image;
+            if (f) return (await commonsThumb(f)) || filePath(f);
+        }
+        return '';
     }
 
     // ── 4. OpenStreetMap (über die Wikidata-Verknüpfung) ──────────────────
@@ -280,6 +300,45 @@
             pages.sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
             return pages[0]?.imageinfo?.[0]?.thumburl || '';
         } catch (e) { return ''; }
+    }
+    // Commons-Fotos, die laut strukturierten Daten genau dieses Objekt zeigen („zeigt“ = P180)
+    async function commonsDepicts(qid, hi = false) {
+        if (!qid) return '';
+        try {
+            const d = await wiki('commons.wikimedia.org', { action: 'query', generator: 'search', gsrsearch: `haswbstatement:P180=${qid} filetype:bitmap`,
+                gsrnamespace: 6, gsrlimit: 10, prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 960 }, hi);
+            const pages = (d?.query?.pages || []).filter(p => /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || '') && !NOT_PHOTO.test(p.title));
+            pages.sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
+            return pages[0]?.imageinfo?.[0]?.thumburl || '';
+        } catch (e) { return ''; }
+    }
+    // Openverse (freie Fotos u. a. von Flickr, ohne Schlüssel) – nur über den Namen zugeordnet, daher
+    // letzte Notlösung: Titel muss alle markanten Wörter des Namens enthalten, dazu die Stadt im Titel
+    // oder in den Schlagwörtern. Anonym stark gedrosselt → wenige Anfragen pro Sitzung, bei 429 Schluss.
+    let openverseCalls = 0, openverseOff = false;
+    const OPENVERSE_CAP = 25;
+    async function openverse(a) {
+        if (openverseOff || openverseCalls >= OPENVERSE_CAP || !a.title) return '';
+        const names = [...new Set([a.title, a.titleDe].filter(Boolean))];
+        const place = norm(a.topPlace);
+        for (const n of names) {
+            if (openverseCalls >= OPENVERSE_CAP) break;
+            openverseCalls++;
+            try {
+                const res = await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(`${n} ${a.topPlace || ''}`.trim())}&page_size=20&mature=false&category=photograph`, { signal: AbortSignal.timeout(8000) });
+                if (res.status === 429 || res.status === 401) { openverseOff = true; return ''; }
+                if (!res.ok) continue;
+                reached++;
+                const list = (await res.json())?.results || [];
+                const hit = list.find(r => {
+                    if (!r?.thumbnail || !fileFits(r.title || '', [n])) return false;
+                    const ctx = ' ' + norm([r.title, ...(r.tags || []).map(t => t?.name)].join(' ')) + ' ';
+                    return !place || ctx.includes(' ' + place.split(' ')[0] + ' ');
+                });
+                if (hit) return hit.thumbnail;
+            } catch (e) { /* nächster Name */ }
+        }
+        return '';
     }
     // Artikel in der Landessprache, der genau an dieser Stelle liegt und so heißt (橘橋 (宮崎市))
     async function wikiNear(lang, title, lat, lng, hi = false) {
@@ -451,6 +510,10 @@
             ['Wikidata', wdP],
             ['Wikipedia', wpImgP],
             ['OpenStreetMap', osmP],
+            // Commons-Fotos mit „zeigt: <Wikidata-ID>“ und das Foto des Wikivoyage-Eintrags: genau zugeordnet,
+            // aber erst gefragt, wenn die schnellen Quellen nichts haben
+            ['Wikimedia Commons', lazy(() => business ? Promise.resolve('') : soft(qidP.then(q => commonsDepicts(q, true)), 4000, ''))],
+            ['Wikivoyage', lazy(() => soft(qidP.then(q => voyageImage(a, q)), 6000, ''))],
             // Fotos „in der Nähe“ erst, wenn nichts genau Zugeordnetes da ist: Diese Umkreissuche lässt sich
             // nicht bündeln und würde sonst die Plätze der Drossel vor den genauen Abfragen belegen.
             ['Wikimedia Commons', lazy(() => !business && a.lat != null ? commonsNear(a.lat, a.lng, names, true) : Promise.resolve(''))]
@@ -716,5 +779,5 @@
     // Lohnt sich eine neue Zusammenfassung? Nur wenn deutlich mehr Stoff da ist als bisher.
     const richEnough = (info, oldDesc) => info.texts.length >= 2 || sourceText(info).length > Math.max(200, (oldDesc || '').length * 1.6);
 
-    window.actSources = { wikiLinks, wikiByTitle, gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, scriptLangs, fileFits, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
+    window.actSources = { openverse, commonsDepicts, voyageImage, wikiLinks, wikiByTitle, gather, sourceText, richEnough, templates, wikiPlain, imageFor, streetView, tripadvisor, osmImage, scriptLangs, fileFits, dayTrips, sectionLinks, tripIdeas, voyageIdeas, citySights, germanNames, TRIP_MIN_KM, TRIP_MAX_KM, SRC_VERSION };
 })();

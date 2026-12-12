@@ -1888,6 +1888,39 @@ t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von T
     assert.deepEqual(errors, []);
 });
 
+t('Bilder: Commons „zeigt“, Wikivoyage-Eintrag und zuletzt Openverse springen ein', async () => {
+    const seed = FIXTURE();
+    const sight = (id, title, extra = {}) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: 'Ort.', notes: 'merken', lat: 35.6 + id / 1000, lng: 139.7, ...extra });
+    seed.tp_acts = JSON.stringify([sight(41, 'Burg Alpha', { wikidata: 'Q111' }), sight(42, 'Beta Garden'), sight(43, 'Gamma Shrine', { imgTried: Date.now() })]);
+    await open(seed);
+    assert.equal(await page.evaluate(() => acts.find(x => x.id === 43).imgTried), undefined, 'neue Quellen: alte Fehlversuche vergessen');
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    const asked = [];
+    await page.route(/wikidata\.org|wikipedia\.org|wikivoyage\.org|overpass|commons\.wikimedia\.org\/w\/api|api\.openverse\.org/, r => {
+        const u = decodeURIComponent(r.request().url());
+        asked.push(u);
+        if (/haswbstatement:P180=Q111/.test(u)) return json(r, { query: { pages: [{ title: 'File:Alpha castle.jpg', index: 1, imageinfo: [{ mime: 'image/jpeg', thumburl: 'https://img.example/alpha.jpg' }] }] } });
+        if (/commons.*titles=File:Beta_Garden\.jpg/.test(u)) return json(r, { query: { normalized: [{ from: 'File:Beta_Garden.jpg', to: 'File:Beta Garden.jpg' }], pages: [{ title: 'File:Beta Garden.jpg', imageinfo: [{ mime: 'image/jpeg', thumburl: 'https://img.example/beta.jpg' }] }] } });
+        if (/wikivoyage.*list=search/.test(u)) return json(r, { query: { search: /Beta Garden/.test(u) ? [{ title: 'Tokio/Mitte' }] : [] } });
+        if (/wikivoyage.*action=parse/.test(u) && /page=Tokio\/Mitte/.test(u)) return json(r, { parse: { wikitext: '* {{see | name=Beta Garden | image=Beta_Garden.jpg | content=Garten.}}' } });
+        if (/openverse/.test(u)) return json(r, { results: /Gamma Shrine/.test(u) ? [
+            { title: 'Gamma Tower', thumbnail: 'https://img.example/wrong.jpg', tags: [{ name: 'tokio' }] },
+            { title: 'Gamma Shrine at dusk', thumbnail: 'https://img.example/gamma.jpg', tags: [{ name: 'Tokio' }, { name: 'japan' }] }] : [] });
+        return json(r, { query: { pages: [], search: [], geosearch: [] }, entities: {}, elements: [], parse: { wikitext: '' } });
+    });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await page.route(/img\.example|Special:FilePath/, r => r.fulfill({ contentType: 'image/png', headers: cors, body: png }));
+    await page.setViewportSize({ width: 390, height: 2400 }); // alle drei Karten im Sichtbereich (Bilder laden erst dort)
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { setFilter('Tokio'); renderActs(); });
+    await page.waitForFunction(() => [41, 42, 43].every(id => acts.find(x => x.id === id)?.imgUrl), null, { timeout: 20000 })
+        .catch(async e => { console.log(await page.evaluate(() => [...document.querySelectorAll('#activitiesList .act-card')].map(c => c.dataset.actId + ':' + c.querySelector('.act-title').innerText).join(' | ') + ' tried=' + acts.find(x => x.id === 41).imgTried + ' wd=' + acts.find(x => x.id === 41).wikidata), asked.filter(u => /Q111|Alpha/.test(u))); throw e; });
+    assert.deepEqual(await page.evaluate(() => [41, 42, 43].map(id => acts.find(x => x.id === id).imgUrl)),
+        ['https://img.example/alpha.jpg', 'https://img.example/beta.jpg', 'https://img.example/gamma.jpg']);
+    assert.deepEqual(errors, []);
+});
+
 t('Ausflug: Tagesausflüge aus Wikivoyage „Go next“ und KI, 12–200 km; Parks in der Stadt fliegen raus', async () => {
     const seed = FIXTURE();
     seed.tp_acts = JSON.stringify([
