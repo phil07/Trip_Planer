@@ -579,6 +579,10 @@ function loadState() {
     acts.forEach(a => {
         if (!a.manual && a.desc && badTranslation(a.desc)) { a.desc = ''; a.descDe = false; migrated = true; }
         if (a.titleDe && badTranslation(a.titleDe, a.title)) { delete a.titleDe; migrated = true; }
+        // Mitten im Satz gekappte KI-Kurzinfos (Fehler bis v389): neu aus den Quellen schreiben lassen
+        if (!a.manual && !a.descEdited && a.descDe && a.desc && /…$/.test(a.desc) && !a.descFix) {
+            a.desc = cleanAiDesc(a.desc.replace(/…$/, '')); a.srcV = 0; a.descFix = 1; migrated = true; // abgerissenen Satzrest weg, Quellen neu
+        }
     });
     // Alt-Cleanup: generische Restaurant-Tipps aus dem früheren Fallback entfernen –
     // Restaurant-Einträge sollen echte Orte mit Koordinaten sein, keine Text-Tipps.
@@ -743,6 +747,21 @@ function trimSentenceLen(s, maxLen) {
     const idx = lastComma > maxLen * 0.4 ? lastComma : lastSpace;
     return (idx > 0 ? cut.slice(0, idx) : cut).trim() + '…';
 }
+// KI-Kurzinfo säubern: nur ganze Sätze, zusammen höchstens maxLen Zeichen. Früher wurde der ganze
+// Text wie ein einzelner Satz auf 150 Zeichen gekappt – mitten im zweiten Satz („… Einblicke in die…“).
+// Ein unvollständiger Schluss (Antwort abgebrochen) fällt weg, sofern davor ein ganzer Satz steht.
+function cleanAiDesc(raw, maxLen = DESC_SUMMARY_LEN) {
+    const t = String(raw || '').replace(/^["„»]+|["“«]+$/g, '').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    const whole = t.match(/[^.!?]+[.!?]+["“»)]*(?=\s|$)/g) || [];
+    if (!whole.length) return trimSentenceLen(t, maxLen);
+    let out = '';
+    for (const s of whole.map(x => x.trim())) {
+        if (out && (out + ' ' + s).length > maxLen) break;
+        out = out ? out + ' ' + s : s;
+    }
+    return out.length > maxLen ? trimSentenceLen(out, maxLen) : out;
+}
 function summarizeText(text, maxLen = DESC_SUMMARY_LEN, maxSentences = DESC_MAX_SENTENCES) {
     const t = (text || '').trim();
     if (!t) return t;
@@ -829,7 +848,7 @@ function puterSummaryPrompt(text, name, place) {
 }
 async function puterSummary(text, name, place) {
     const raw = await queueAiSumRequest(() => puterChat(puterSummaryPrompt(text, name, place), 25000));
-    const out = trimSentenceLen(trimToSentence(String(raw || '').replace(/^["„»]+|["“«]+$/g, '').trim(), DESC_SUMMARY_LEN), DESC_MAX_SENTENCE_LEN);
+    const out = cleanAiDesc(raw);
     if (!out || out.length < 25 || AI_NOTICE_RE.test(out) || badTranslation(out)) throw new Error('Puter: unplausible Antwort');
     return out;
 }
@@ -984,7 +1003,7 @@ async function workerAi(body, ms = 25000) {
     return text;
 }
 async function workerSummary(text, name, place) {
-    const out = trimSentenceLen(trimToSentence((await workerAi({ name, place, text: String(text).slice(0, 3000) })).trim(), DESC_SUMMARY_LEN), DESC_MAX_SENTENCE_LEN);
+    const out = cleanAiDesc(await workerAi({ name, place, text: String(text).slice(0, 3000) }));
     if (out && out.length > 15 && !AI_NOTICE_RE.test(out) && !badTranslation(out)) return out;
     throw new Error('Worker-KI: unplausible Antwort');
 }
@@ -1004,7 +1023,7 @@ async function pollinationsSummary(text) {
         pollinationsTurn();
         const res = await fetchWithTimeout(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai&private=true`, 15000);
         if (!res.ok) throw new Error('Pollinations: ' + res.status);
-        return trimSentenceLen(trimToSentence((await res.text()).trim(), DESC_SUMMARY_LEN), DESC_MAX_SENTENCE_LEN);
+        return cleanAiDesc(await res.text());
     });
     if (out && out.length > 15 && out.length < DESC_SUMMARY_LEN * 1.2 && !AI_NOTICE_RE.test(out) && !badTranslation(out)) return out;
     throw new Error('Pollinations: leere/unplausible Antwort');
@@ -5449,6 +5468,7 @@ function scrollParentOf(el) {
 // darüber etwas ändert: Neuaufbau der Liste, Bild statt Platzhalter, „Mehr anzeigen“, nachgeladene
 // Ideen oder Bewertungen (ResizeObserver auf jeder Karte). Die Browser-Verankerung ist dafür aus.
 let actAnchor = null;
+const descOpen = new Set(); // Karten mit aufgeklappter Kurzinfo (Aktivitäten-ID)
 const actScroller = () => { const l = document.getElementById('activitiesList'); return l && scrollParentOf(l); };
 const actViewTop = sc => !sc || sc === document.scrollingElement || sc === document.documentElement ? 0 : sc.getBoundingClientRect().top;
 function captureActAnchor() {
@@ -5637,16 +5657,21 @@ function renderActsNow() {
 
         const descEl = div.querySelector('.act-desc');
         const toggleEl = div.querySelector('.act-desc-toggle');
+        // Aufgeklappt bleibt aufgeklappt, auch wenn die Liste im Hintergrund neu aufgebaut wird
+        // (nachgeladene Bilder, Kurzinfos, Bewertungen) – zu nur über „Weniger anzeigen“.
+        const descKey = String(a.id);
+        if (descOpen.has(descKey)) { descEl.classList.remove('clamped'); toggleEl.textContent = 'Weniger anzeigen'; }
         // Nur einblenden, wenn der Text tatsächlich über 3 Zeilen hinausgeht (also wirklich
         // abgeschnitten wird) – kurze Beschreibungen bleiben ohne Auf-/Zuklapp-Button.
         requestAnimationFrame(() => {
-            if (descEl.scrollHeight > descEl.clientHeight + 1) {
+            if (descOpen.has(descKey) || descEl.scrollHeight > descEl.clientHeight + 1) {
                 toggleEl.style.display = 'inline-block';
                 toggleEl.addEventListener('click', () => {
                     // Text wächst sichtbar auf/zu, statt hart umzuspringen
                     const from = descEl.getBoundingClientRect().height;
                     const expanded = descEl.classList.toggle('clamped') === false;
                     toggleEl.textContent = expanded ? 'Weniger anzeigen' : 'Mehr anzeigen';
+                    expanded ? descOpen.add(descKey) : descOpen.delete(descKey);
                     const to = descEl.getBoundingClientRect().height;
                     if (descEl.animate && Math.abs(to - from) > 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
                         descEl.classList.add('animating');

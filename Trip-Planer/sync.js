@@ -102,7 +102,7 @@ const remoteChangedAt = remote => (remote && (remote.changedAt || remote.exporte
 
 // Was die App selbst ergänzt (Bilder, Übersetzungen, Bewertungen, gefundene Orte …), zählt nicht als
 // Änderung – sonst gälte jeder App-Start als neuer Stand. Gezählt wird nur, was der Nutzer anfasst.
-const ACT_AUTO = ['imgUrl', 'imgTried', 'titleDe', 'descDe', 'descSrc', 'descPuter', 'wikidata', 'srcV', 'badges',
+const ACT_AUTO = ['imgUrl', 'imgTried', 'titleDe', 'descDe', 'descSrc', 'descPuter', 'wikidata', 'srcV', 'descFix', 'badges',
   'rating', 'ratingTried', 'ideas', 'ideasTried'];
 const ACT_CRAWLED = ['desc', 'hours', 'voyage', 'site', 'type'];
 const PLACE_AUTO = ['notable', 'wikidata', 'stayHint'];

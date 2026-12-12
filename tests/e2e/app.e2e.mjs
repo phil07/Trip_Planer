@@ -2246,6 +2246,41 @@ t('Aktivitäten: Liste bleibt beim Neuaufbau und beim Nachladen eines Bildes an 
     assert.deepEqual(errors, []);
 });
 
+t('Mehr anzeigen bleibt offen, bis man Weniger anzeigen tippt; gekappte KI-Texte werden repariert', async () => {
+    const seed = FIXTURE();
+    const long = 'Die Samurai-Residenz ist ein für Besucher geöffneter Nachbau einer 1868 abgebrannten Residenz in der Burgstadt. '
+        + 'Sie vermittelt Einblicke in den Alltag einer Samurai-Familie mit Wohnräumen, Küche und Bogenschießstand. '
+        + 'Im Garten stehen ein Teehaus und eine alte Reismühle, die man besichtigen kann.';
+    seed.tp_acts = JSON.stringify([
+        { id: 950, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Residenz', desc: long, descDe: true, srcV: 99, lat: 35.68, lng: 139.76, imgTried: Date.now() },
+        { id: 951, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Gekappt', desc: 'Ein Nachbau in der Burgstadt. Sie vermittelt Einblicke in die…', descDe: true, srcV: 3, lat: 35.69, lng: 139.76, imgTried: Date.now() }]);
+    await open(seed);
+    const fixed = await page.evaluate(() => acts.find(a => a.id === 951));
+    assert.equal(fixed.desc, 'Ein Nachbau in der Burgstadt.');
+    assert.equal(fixed.srcV, 0, 'wird aus den Quellen neu geschrieben');
+    assert.equal(await page.evaluate(() => cleanAiDesc('Erster Satz hier. Zweiter Satz ist ganz da. Dritter bricht ab in')), 'Erster Satz hier. Zweiter Satz ist ganz da.');
+    await page.setViewportSize({ width: 360, height: 800 });
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => setFilter('Tokio'));
+    const card = page.locator('.act-card[data-act-id="950"]');
+    const toggle = card.locator('.act-desc-toggle');
+    await toggle.waitFor();
+    await toggle.click();
+    await assert.doesNotReject(card.getByText('Weniger anzeigen').waitFor());
+    // Liste baut sich im Hintergrund neu auf (Bilder, Kurzinfos …): bleibt aufgeklappt
+    await page.evaluate(() => renderActs());
+    await page.waitForTimeout(100);
+    assert.equal(await toggle.textContent(), 'Weniger anzeigen');
+    assert.equal(await card.locator('.act-desc').evaluate(e => e.classList.contains('clamped')), false);
+    assert.ok(await card.locator('.act-desc').evaluate(e => e.scrollHeight <= e.clientHeight + 1), 'ganzer Text sichtbar');
+    await toggle.click();
+    assert.equal(await toggle.textContent(), 'Mehr anzeigen');
+    await page.evaluate(() => renderActs());
+    await page.waitForTimeout(100);
+    assert.equal(await card.locator('.act-desc').evaluate(e => e.classList.contains('clamped')), true);
+    assert.deepEqual(errors, []);
+});
+
 t('KI-Beschreibungen kommen von der eigenen Worker-KI, Pollinations wird nicht gefragt', async () => {
     const seed = FIXTURE();
     seed.tp_acts = JSON.stringify([{ id: 901, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Testtempel', desc: '', lat: 35.7, lng: 139.8 }]);
@@ -2593,6 +2628,7 @@ t('Aktivitätskarte: Route, Einplanen und „⋯“ – Einplanen setzt Tag und 
     await go('view-activities', 'Aktivitäten');
     await page.evaluate(() => setFilter(clean(acts.find(x => x.id === 13).topPlace)));
     const card = page.locator('#activitiesList [data-act-id="13"]');
+    await card.locator('.btn-plan-act').waitFor(); // Liste kann gerade neu aufgebaut werden
     // sichtbar nur drei Bedienelemente (kein Herz mehr), kein Löschen mehr im Menü
     const visible = await card.locator('.act-btns > button, .act-btns > details > summary').evaluateAll(els => els.filter(e => e.offsetParent).length);
     assert.equal(visible, 3);
