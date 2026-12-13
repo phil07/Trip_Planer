@@ -205,6 +205,27 @@ t('Tagesplan: eigene Punkte anlegen, abhaken – erledigte rutschen nach unten',
     assert.match(await page.locator('#dayPlanList').innerText(), /Frühstück am Bahnhof/);
 });
 
+t('Tagesplan: Neuzeichnen im Hintergrund springt nicht nach oben', async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 500 });
+    await go('view-dayplan', 'Tagesplan');
+    await page.evaluate(() => {
+        const d = dayPlanSel;
+        for (let i = 0; i < 12; i++) planPoints.push({ id: 9000 + i, text: `Punkt ${i}`, day: d, city: cityOfDay(d), order: i });
+        renderDayPlan();
+    });
+    const top = await page.evaluate(() => {
+        const l = document.getElementById('dayPlanList');
+        l.scrollTop = 300;
+        return l.scrollTop;
+    });
+    assert.ok(top > 100, 'Liste lässt sich scrollen');
+    // z. B. Bild, Route oder Standort kommt an und zeichnet den Plan neu
+    const after = await page.evaluate(() => { renderDayPlan(); return document.getElementById('dayPlanList').scrollTop; });
+    assert.equal(after, top);
+    await page.setViewportSize({ width: 390, height: 844 });
+});
+
 t('Tagesplan: eigener Punkt umbenennen', async () => {
     await open();
     await go('view-dayplan', 'Tagesplan');

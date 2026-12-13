@@ -6233,7 +6233,15 @@ function dayPlanFab() {
     const day = dayPlanSel || todayISO();
     openPlanModal(null, tripDayList().includes(day) ? { day, city: cityOfDay(day) } : null);
 }
+// Neuaufbau leert die Liste (innerHTML = ''), der Browser setzt die Scrollposition dabei auf 0.
+// Hintergrund-Updates (Bilder, Routen, Standort, Wetter) zeichnen den Tagesplan oft neu –
+// die Position deshalb merken und wiederherstellen. Beim Tageswechsel bleibt es beim Sprung nach oben.
 function renderDayPlan() {
+    const list = document.getElementById('dayPlanList');
+    const top = list && !dpKeepScroll ? list.scrollTop : 0;
+    try { renderDayPlanNow(); } finally { if (list && top) list.scrollTop = top; }
+}
+function renderDayPlanNow() {
     const list = document.getElementById('dayPlanList');
     if (!list) return;
 
