@@ -1967,10 +1967,14 @@ body .menu-icon i[data-fb] { font-size: 20px; line-height: 1; }
 /* Aktivitäten durchsuchen: Treffer von überall (Google, Wikipedia, OpenStreetMap) */
 .web-results { margin: 8px 12px 20px; padding-top: 12px; border-top: 1px solid var(--border); }
 .web-head { margin: 0 4px 8px; font-size: var(--fs-footnote); font-weight: 600; color: var(--muted); }
-.web-item { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 8px; background: var(--bg-elevated); color: var(--label); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+.web-item { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px; margin-bottom: 8px; background: var(--bg-elevated); color: var(--label); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
 .web-main { flex: 1 1 auto; min-width: 0; }
 .web-title { font-weight: 600; overflow-wrap: anywhere; }
+.web-orig { margin-top: 1px; font-weight: 500; color: var(--label); overflow-wrap: anywhere; }
 .web-meta { margin-top: 2px; font-size: var(--fs-footnote); color: var(--muted); overflow-wrap: anywhere; }
-.web-add { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+.web-actions { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.web-add, .web-map-btn { min-height: 44px; white-space: nowrap; }
+.web-map-btn[aria-expanded="true"] { background: var(--fill-secondary, var(--border)); }
+.web-map { flex: 1 0 100%; height: 220px; border-radius: var(--radius-sm, 8px); overflow: hidden; border: 1px solid var(--border); }
 .web-have { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-footnote); color: var(--ok-fill); white-space: nowrap; }
 .web-hint { margin: 4px; color: var(--muted); font-size: var(--fs-footnote); }

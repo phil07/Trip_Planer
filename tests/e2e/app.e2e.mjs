@@ -1544,7 +1544,7 @@ t('Aktivitäten: Standort an einer Station wählt diese, sonst „Mein Standort�
     await setGeo(35.66, 139.70); // in Tokio
     await go('view-activities', 'Aktivitäten');
     const chips = (await page.locator('#activityFilters .chip').allInnerTexts()).map(x => x.replace(/\s+\d+$/, '').trim());
-    assert.deepEqual(chips, ['Mein Standort', 'Kyoto', 'Tokio', 'Osaka']);
+    assert.deepEqual(chips, ['Mein Standort', 'Kyoto', 'Osaka', 'Tokio']); // aktuelle, folgende, dann die besuchten
     await page.waitForFunction(() => /Tokio/.test(document.querySelector('#activityFilters .chip.active')?.innerText || ''));
     // Standort fernab jeder Station → „Mein Standort“
     await go('view-home', 'Start');
@@ -2251,11 +2251,16 @@ t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reis
     // Suchwort wird zusätzlich auf Japanisch gesucht (Godaido → 五大堂): erst so taucht der Godaidō am Risshaku-ji auf
     await page.route(/translate\.googleapis\.com.*tl=ja/, r => json(r, [[['五大堂', 'Godaido', null, null, 3]], null, 'en']));
     await fakeWorker({ 'google.text': () => ({ places: [] }), 'google.photo': () => ({}), 'google.search': q => { googleCalls++; assert.equal(q.get('region'), 'JP'); assert.match(q.get('box'), /^[\d.,-]+$/);
+        // Suche vor Ort zusätzlich in der Landessprache: liefert die Namen wie in Google Maps (立石寺 五大堂)
+        if (q.get('q') === '五大堂' && q.get('lang') === 'ja') return { places: [
+            { id: 'P1', displayName: { text: '立石寺 五大堂' }, location: { latitude: 38.3125, longitude: 140.4387 }, primaryType: 'buddhist_temple', types: ['buddhist_temple'] },
+            { id: 'P2', displayName: { text: '五大堂' }, location: { latitude: 38.3726, longitude: 141.0611 }, primaryType: 'buddhist_temple', types: ['buddhist_temple'] }] };
+        assert.equal(q.get('lang'), null);
         if (q.get('q') === '五大堂') return { places: [
-            { displayName: { text: 'Godaidō (Pavilion of the Five Masters)' }, location: { latitude: 38.3125, longitude: 140.4387 }, formattedAddress: 'Yamadera, Yamagata, Japan', primaryType: 'buddhist_temple', types: ['buddhist_temple'] },
-            { displayName: { text: 'Godaidō' }, location: { latitude: 38.3726, longitude: 141.0611 }, formattedAddress: 'Matsushima', primaryType: 'buddhist_temple', types: ['buddhist_temple'] }] };
+            { id: 'P1', displayName: { text: 'Godaidō (Pavilion of the Five Masters)' }, location: { latitude: 38.3125, longitude: 140.4387 }, formattedAddress: 'Yamadera, Yamagata, Japan', primaryType: 'buddhist_temple', types: ['buddhist_temple'] },
+            { id: 'P2', displayName: { text: 'Godaidō' }, location: { latitude: 38.3726, longitude: 141.0611 }, formattedAddress: 'Matsushima', primaryType: 'buddhist_temple', types: ['buddhist_temple'] }] };
         return { places: [
-        { displayName: { text: 'Godaidō' }, location: { latitude: 38.3725, longitude: 141.0612 }, formattedAddress: 'Matsushima, Miyagi, Japan', primaryType: 'buddhist_temple', types: ['buddhist_temple', 'tourist_attraction'] },
+        { id: 'P2', displayName: { text: 'Godaidō' }, location: { latitude: 38.3725, longitude: 141.0612 }, formattedAddress: 'Matsushima, Miyagi, Japan', primaryType: 'buddhist_temple', types: ['buddhist_temple', 'tourist_attraction'] },
         { displayName: { text: 'Godaido Ramen' }, location: { latitude: 35.6900, longitude: 139.7000 }, formattedAddress: 'Shinjuku, Tokio', primaryType: 'ramen_restaurant', types: ['ramen_restaurant', 'restaurant'], rating: 4.26, userRatingCount: 80 },
         { displayName: { text: 'Miyagi' }, location: { latitude: 38.3, longitude: 140.9 }, primaryType: 'administrative_area_level_1', types: ['political'] }] }; } });
     // Derselbe Tempel in der englischen Wikipedia (wird zusammengeführt), Namensvetter im Ausland über OSM
@@ -2266,12 +2271,18 @@ t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reis
     await page.route(/ja\.wikipedia\.org\/w\/api\.php.*generator=search/, r => json(r, { query: { pages: [
         { index: 1, title: '立石寺', description: '山形県山形市にある天台宗の寺院', coordinates: [{ lat: 38.3122, lon: 140.4375 }], pageprops: { wikibase_item: 'Q1191380' } }] } }));
     await page.route(/de\.wikipedia\.org\/w\/api\.php.*generator=search/, r => json(r, { query: { pages: [] } }));
-    await page.route(/nominatim\.openstreetmap\.org\/search/, r => json(r, [
+    await page.route(/nominatim\.openstreetmap\.org\/search.*q=%E4%BA%94%E5%A4%A7%E5%A0%82/, r => json(r, [
+        // Namensvettern auf Japanisch: Nikkō weit von der Route, Daigo-ji nahe Kyoto (mit lesbarem Namen und Ort statt Straße)
+        { name: '五大堂', lat: '36.75', lon: '139.50', class: 'amenity', type: 'place_of_worship', display_name: '五大堂, 中禅寺足尾線, 日光市, 栃木県, 日本',
+          namedetails: { name: '五大堂' }, address: { road: '中禅寺足尾線', city: 'Nikkō', state: 'Präfektur Tochigi', country_code: 'jp' } },
+        { name: '五大堂', lat: '34.951', lon: '135.819', class: 'amenity', type: 'place_of_worship', display_name: '五大堂, 醍醐大津線, 伏見区, 京都市, 日本',
+          namedetails: { name: '五大堂', 'name:en': 'Godai-dō (Daigo-ji)' }, address: { road: '醍醐大津線', city: 'Kyōto', state: 'Präfektur Kyōto', country_code: 'jp' } }]));
+    await page.route(/nominatim\.openstreetmap\.org\/search.*q=Godaido/, r => json(r, [
         { name: 'Godaido Hall', lat: '25.03', lon: '121.56', class: 'amenity', type: 'place_of_worship', display_name: 'Godaido Hall, Taipei, Taiwan', address: { country_code: 'tw' } },
         { name: 'Godaido', lat: '38.2', lon: '140.8', class: 'place', type: 'village', display_name: 'Godaido, Miyagi, Japan', address: { country_code: 'jp' } }]));
     await go('view-activities', 'Aktivitäten');
     await page.fill('#actSearch', 'Godaido');
-    await page.waitForFunction(() => document.querySelectorAll('#webResults .web-item').length === 5, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('#webResults .web-item').length === 7, null, { timeout: 8000 });
     // Lesbar in Hell und Dunkel: Kartenhintergrund und Schrift aus dem Design, deutlicher Kontrast
     const lum = c => { const [r, g, b] = c.match(/\d+/g).map(Number).map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const contrast = async () => page.locator('#webResults .web-title').first().evaluate(el => [getComputedStyle(el).color, getComputedStyle(el.closest('.web-item')).backgroundColor]);
@@ -2284,33 +2295,71 @@ t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reis
     await page.evaluate(() => setTheme('light'));
     const items = await page.locator('#webResults .web-item').allInnerTexts();
     const titles = await page.locator('#webResults .web-title').allInnerTexts();
-    // Beide Godaidō-Hallen (Matsushima und Yamadera), das Ramen-Lokal, Risshaku-ji; Städte/Inseln/Präfektur fehlen, Ausland zuletzt
-    assert.deepEqual(titles, ['Godaidō', 'Godaidō (Pavilion of the Five Masters)', 'Godaido Ramen', '立石寺', 'Godaido Hall']);
-    assert.match(items[0], /Godaidō[\s\S]*Tagesausflug[\s\S]*km von Tokio[\s\S]*Google, Wikipedia \(en\)/);
-    assert.match(items[1], /Yamadera/);
-    assert.match(items[2], /Godaido Ramen[\s\S]*Restaurant[\s\S]*km von Tokio/);
-    assert.match(items[4], /Godaido Hall[\s\S]*OpenStreetMap/);
+    // Nach Entfernung zur nächsten Station (Tokio/Kyoto/Osaka): 4,7 km, 8 km, 120 km, 301 km, 301 km, 325 km;
+    // Städte/Inseln/Präfektur fehlen, Ausland zuletzt
+    assert.deepEqual(titles, ['Godaido Ramen', 'Godai-dō (Daigo-ji)', '五大堂', '立石寺', 'Godaidō (Pavilion of the Five Masters)', 'Godaidō', 'Godaido Hall']);
+    const item = t => items[titles.indexOf(t)];
+    // Name vor Ort in eigener Zeile unter dem lesbaren Namen – wie in Google Maps
+    assert.match(item('Godaidō (Pavilion of the Five Masters)'), /^Godaidō \(Pavilion of the Five Masters\)\n立石寺 五大堂\n/);
+    assert.match(item('Godaidō'), /^Godaidō\n五大堂\n/);
+    assert.match(item('Godai-dō (Daigo-ji)'), /^Godai-dō \(Daigo-ji\)\n五大堂\n[\s\S]*Kyōto, Präfektur Kyōto/);
+    assert.doesNotMatch(item('Godai-dō (Daigo-ji)'), /醍醐大津線/);
+    assert.match(item('五大堂'), /Nikkō, Präfektur Tochigi/);
+    assert.match(item('Godaidō'), /Tagesausflug[\s\S]*km von Tokio[\s\S]*Google, Wikipedia \(en\)/);
+    assert.match(item('Godaidō (Pavilion of the Five Masters)'), /Yamadera/);
+    assert.match(item('Godaido Ramen'), /Restaurant[\s\S]*km von Tokio/);
+    assert.match(item('Godaido Hall'), /OpenStreetMap/);
     // Tempel weit weg → Tagesausflug bei der nächsten Station, als Favorit gemerkt
-    await page.locator('#webResults .web-item').nth(0).locator('.web-add').click();
+    await page.locator('#webResults .web-item').nth(titles.indexOf('Godaidō')).locator('.web-add').click();
     const temple = await page.evaluate(() => acts.find(a => a.found && /Godaid/.test(a.title) && !/Ramen/.test(a.title)));
     assert.equal(temple.topPlace, 'Tokio');
     assert.equal(temple.type, '🏔️ Ausflug');
     assert.equal(temple.favorite, true);
     assert.equal(temple.wikidata, 'Q5576060');
-    await page.waitForFunction(() => /In deiner Liste/.test(document.querySelectorAll('#webResults .web-item')[0]?.innerText || ''));
+    await page.waitForFunction(i => /In deiner Liste/.test(document.querySelectorAll('#webResults .web-item')[i]?.innerText || ''), titles.indexOf('Godaidō'));
     // Restaurant in der Stadt → Restaurant mit Küche und Bewertung
-    await page.locator('#webResults .web-item').nth(2).locator('.web-add').click();
+    await page.locator('#webResults .web-item').nth(titles.indexOf('Godaido Ramen')).locator('.web-add').click();
     const ramen = await page.evaluate(() => acts.find(a => a.title === 'Godaido Ramen'));
     assert.equal(ramen.type, '🍣 Restaurant');
     assert.deepEqual(ramen.cuisine, ['Ramen']);
     assert.deepEqual(ramen.rating, { stars: 4.3, count: 80, source: 'Google' });
     // Eigene Treffer stehen oben, die Suche lief nur einmal
     assert.ok(await page.locator('#activitiesList .act-card', { hasText: 'Godaido Ramen' }).count() >= 1);
-    assert.equal(googleCalls, 2); // einmal „Godaido“, einmal „五大堂“ – auch nach dem Neuzeichnen nicht öfter
+    assert.equal(googleCalls, 3); // „Godaido“, „五大堂“ deutsch und japanisch – auch nach dem Neuzeichnen nicht öfter
+    // Karte: zeigt den Ort unter dem Treffer, ein zweiter Tipp schließt sie
+    const pav = () => page.locator('#webResults .web-item', { hasText: 'Pavilion' });
+    await pav().locator('.web-map-btn').click();
+    await page.waitForSelector('#webResults .web-map.leaflet-container');
+    assert.equal(await page.locator('#webResults .web-map').count(), 1);
+    assert.equal(await pav().locator('.web-map').count(), 1);
+    const c = await page.evaluate(() => webMapInst.getCenter());
+    assert.ok(Math.abs(c.lat - 38.3125) < 0.01 && Math.abs(c.lng - 140.4387) < 0.01);
+    await pav().locator('.web-map-btn').click();
+    assert.equal(await page.locator('#webResults .web-map').count(), 0);
+    // Mit Standort (in Yamadera): Entfernung und Reihenfolge ab dem eigenen Standort
+    await page.evaluate(() => { userLocation = { lat: 38.3130, lng: 140.4380 }; renderWebSlot(); });
+    const t2 = await page.locator('#webResults .web-title').allInnerTexts();
+    assert.deepEqual(t2.slice(0, 3), ['Godaidō (Pavilion of the Five Masters)', '立石寺', 'Godaidō']);
+    assert.match(await pav().innerText(), /\d+ m von dir · bei Tokio/);
+    assert.equal(t2.at(-1), 'Godaido Hall');
     // Zu kurzes Suchwort: keine allgemeine Suche
     await page.fill('#actSearch', 'Go');
     await page.waitForTimeout(300);
     assert.equal(await page.locator('#webResults').count(), 0);
+    assert.deepEqual(errors, []);
+});
+
+t('Aktivitäten: Stationen in Reise-Reihenfolge – Standort, aktuelle, folgende, zuletzt die besuchten', async () => {
+    // Vor der Reise: wie die Route
+    await open();
+    await go('view-activities', 'Aktivitäten');
+    const chips = () => page.locator('#activityFilters .chip').evaluateAll(els => els.map(e => e.dataset.city || e.textContent.trim()));
+    assert.deepEqual(await chips(), ['Mein Standort', 'Tokio', 'Kyoto', 'Osaka']);
+    // Unterwegs in Kyoto (Tokio liegt hinter uns): Kyoto, Osaka, dann Tokio
+    await open({ ...FIXTURE(), tp_start: day(-5) });
+    await go('view-activities', 'Aktivitäten');
+    assert.equal(await page.evaluate(() => currentStationCity()), 'Kyoto');
+    assert.deepEqual(await chips(), ['Mein Standort', 'Kyoto', 'Osaka', 'Tokio']);
     assert.deepEqual(errors, []);
 });
 

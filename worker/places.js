@@ -20,10 +20,10 @@ const num = (v, min, max) => { const n = Number(v); return v !== null && v !== '
 const str = (v, re, max) => typeof v === 'string' && v.length <= max && re.test(v) ? v : null;
 const lat = q => num(q.get('lat'), -90, 90), lng = q => num(q.get('lng'), -180, 180);
 
-export const GOOGLE_SEARCH_MASK = 'places.displayName,places.location,places.formattedAddress,places.types,places.primaryType,places.rating,places.userRatingCount,places.photos.name';
+export const GOOGLE_SEARCH_MASK = 'places.id,places.displayName,places.location,places.formattedAddress,places.types,places.primaryType,places.rating,places.userRatingCount,places.photos.name';
 export function googleSearchBody(p) {
     const b = p.box ? p.box.split(',').map(Number) : null;
-    return { textQuery: p.q, maxResultCount: 8, languageCode: 'de', ...(p.region ? { regionCode: p.region } : {}),
+    return { textQuery: p.q, maxResultCount: 20, languageCode: p.lang || 'de', ...(p.region ? { regionCode: p.region } : {}),
         ...(b ? { locationBias: { rectangle: { low: { latitude: b[0], longitude: b[1] }, high: { latitude: b[2], longitude: b[3] } } } } : {}) };
 }
 
@@ -61,7 +61,7 @@ const OPS = {
             const box = q.get('box') ? str(q.get('box'), /^-?\d{1,3}(\.\d+)?(,-?\d{1,3}(\.\d+)?){3}$/, 80) : '';
             const nums = box ? box.split(',').map(Number) : [];
             const okBox = !box || (nums[0] >= -90 && nums[2] <= 90 && nums[0] <= nums[2] && nums[1] >= -180 && nums[3] <= 180 && nums[1] <= nums[3]);
-            return { q: str(q.get('q'), /^[^<>]{2,120}$/u, 120), region: q.get('region') ? str(q.get('region'), /^[A-Z]{2}$/, 2) : '', box: okBox ? box : null };
+            return { q: str(q.get('q'), /^[^<>]{2,120}$/u, 120), lang: q.get('lang') ? str(q.get('lang'), /^[a-z]{2}$/, 2) : 'de', region: q.get('region') ? str(q.get('region'), /^[A-Z]{2}$/, 2) : '', box: okBox ? box : null };
         },
         req: (p, k) => ({ url: 'https://places.googleapis.com/v1/places:searchText', method: 'POST',
             headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': k, 'X-Goog-FieldMask': GOOGLE_SEARCH_MASK },

@@ -293,8 +293,8 @@ async function directPlaces(op, p) {
             { includedPrimaryTypes: ['restaurant'], maxResultCount: 20, rankPreference: 'DISTANCE', languageCode: 'de', locationRestriction: circle(p.lat, p.lng, p.radius) })
         : op === 'google.text' ? gPost('places:searchText', G_TEXT_MASK[p.want],
             { textQuery: p.q, maxResultCount: 1, languageCode: 'de', locationBias: circle(p.lat, p.lng, 2000) })
-        : op === 'google.search' ? gPost('places:searchText', 'places.displayName,places.location,places.formattedAddress,places.types,places.primaryType,places.rating,places.userRatingCount,places.photos.name',
-            (b => ({ textQuery: p.q, maxResultCount: 8, languageCode: 'de', ...(p.region ? { regionCode: p.region } : {}),
+        : op === 'google.search' ? gPost('places:searchText', 'places.id,places.displayName,places.location,places.formattedAddress,places.types,places.primaryType,places.rating,places.userRatingCount,places.photos.name',
+            (b => ({ textQuery: p.q, maxResultCount: 20, languageCode: /^[a-z]{2}$/.test(p.lang || '') ? p.lang : 'de', ...(p.region ? { regionCode: p.region } : {}),
                 ...(b ? { locationBias: { rectangle: { low: { latitude: b[0], longitude: b[1] }, high: { latitude: b[2], longitude: b[3] } } } } : {}) }))(p.box ? p.box.split(',').map(Number) : null))
         : op === 'google.photo' ? [`https://places.googleapis.com/v1/${p.name}/media?maxWidthPx=700&skipHttpRedirect=true&key=${enc(key)}`, {}]
         : op === 'otm.radius' ? [`https://api.opentripmap.com/0.1/en/places/radius?radius=${p.radius}&lon=${p.lng}&lat=${p.lat}&limit=${p.limit}&rate=2&format=json&apikey=${enc(key)}`, {}]
@@ -5575,13 +5575,13 @@ function renderActsNow() {
     const cities = [...new Set(places.map(p => clean(p.name)))];
     if ((isCityFilter(currentFilter) && !cities.includes(currentFilter)) || currentFilter === '__favs__' || currentFilter === 'Alle') currentFilter = defaultActsFilter();
 
-    // Reihenfolge: Alle, Mein Standort, die Station, an der man laut Plan gerade ist, die übrigen Stationen.
+    // Reihenfolge: Mein Standort, die Station, an der man laut Plan gerade ist, die folgenden, dann die schon besuchten.
     // (Kein Favoriten-Filter mehr – gemerkte Aktivitäten verwaltet der Tagesplan.)
     const fBarHtml = [
         `<button class="chip chip-here ${currentFilter==='__here__'?'active':''}" aria-pressed="${currentFilter==='__here__'}" onclick="setFilter('__here__')">${ico('navigation-arrow')} Mein Standort</button>`
     ].join('');
-    const nowCity = currentStationCity();
-    if (nowCity && cities.includes(nowCity)) cities.splice(0, cities.length, nowCity, ...cities.filter(c => c !== nowCity));
+    // Stationen wie die Reise: aktuelle, dann die folgenden, zuletzt die schon besuchten (vor/nach der Reise: Reihenfolge der Route)
+    cities.splice(0, cities.length, ...routeCityOrder());
     const citiesHtml = cities.map(c => {
         const cnt = acts.filter(a => a.topPlace === c).length;
         return `<button class="chip ${currentFilter===c?'active':''}" aria-pressed="${currentFilter===c}" data-city="${esc(c)}" onclick="setFilter(this.dataset.city)">${escHtml(c)}${cnt ? ` <b style="opacity:.8">${cnt}</b>` : ''}</button>`;
@@ -6873,16 +6873,12 @@ function webTypeOsm(cls, typ) {
     return '🏯 Sehenswürdigkeit';
 }
 const WEB_SKIP_GOOGLE = /^(locality|political|administrative_area|country|postal_code|route|sublocality|neighborhood)/;
-async function webGoogle(q) {
-    const st = webStations(), cc = (langForCountry(tripCountry).cc || '').toUpperCase();
-    let box = '';
-    if (st.length) {
-        const la = st.map(p => p.lat), lo = st.map(p => p.lng), pad = 1.5;
-        box = [Math.max(-90, Math.min(...la) - pad), Math.max(-180, Math.min(...lo) - pad), Math.min(90, Math.max(...la) + pad), Math.min(180, Math.max(...lo) + pad)].map(n => n.toFixed(4)).join(',');
-    }
-    const d = await serverPlaces('google.search', { q, ...(cc ? { region: cc } : {}), ...(box ? { box } : {}) });
+async function webGoogle(q, lang = 'de') {
+    const cc = (langForCountry(tripCountry).cc || '').toUpperCase();
+    const box = (stationsBox() || []).map(n => n.toFixed(4)).join(',');
+    const d = await serverPlaces('google.search', { q, ...(lang !== 'de' ? { lang } : {}), ...(cc ? { region: cc } : {}), ...(box ? { box } : {}) });
     return (d?.places || []).filter(p => p.displayName?.text && p.location && !WEB_SKIP_GOOGLE.test(p.primaryType || '')).map(p => ({
-        title: p.displayName.text, lat: p.location.latitude, lng: p.location.longitude, addr: p.formattedAddress || '',
+        gid: p.id || '', title: p.displayName.text, lat: p.location.latitude, lng: p.location.longitude, addr: p.formattedAddress || '',
         type: webTypeGoogle([p.primaryType, ...(p.types || [])]), src: 'Google', photoName: p.photos?.[0]?.name || '',
         rating: p.rating ? { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google' } : null, cats: p.types || []
     }));
@@ -6915,37 +6911,69 @@ async function webWiki(q, lang) {
         wikidata: /^Q\d+$/.test(p.pageprops?.wikibase_item || '') ? p.pageprops.wikibase_item : ''
     }));
 }
-async function webOsm(q) {
+// Rechteck um alle Stationen (mit Rand) – Google und OSM bevorzugen darin gelegene Treffer
+function stationsBox(pad = 1.5) {
+    const st = webStations();
+    if (!st.length) return null;
+    const la = st.map(p => p.lat), lo = st.map(p => p.lng);
+    return [Math.max(-90, Math.min(...la) - pad), Math.max(-180, Math.min(...lo) - pad), Math.min(90, Math.max(...la) + pad), Math.min(180, Math.max(...lo) + pad)];
+}
+async function webOsm(q, limit = 8) {
     try {
-        const res = await nominatimFetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&addressdetails=1&extratags=1&accept-language=de&q=${encodeURIComponent(q)}`);
+        const b = stationsBox();
+        const vb = b ? `&viewbox=${b[1].toFixed(3)},${b[2].toFixed(3)},${b[3].toFixed(3)},${b[0].toFixed(3)}` : '';
+        const res = await nominatimFetch(`https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&addressdetails=1&extratags=1&namedetails=1&accept-language=de${vb}&q=${encodeURIComponent(q)}`);
         const d = await res.json();
         return (Array.isArray(d) ? d : []).filter(x => !(x.class === 'place' && x.type !== 'island') && !(x.class === 'boundary' && x.type !== 'national_park') && x.class !== 'highway')
-            .map(x => ({ title: x.name || String(x.display_name || '').split(',')[0], lat: +x.lat, lng: +x.lon,
-                addr: String(x.display_name || '').split(',').slice(1, 4).join(',').trim(), type: webTypeOsm(x.class, x.type), src: 'OpenStreetMap',
-                cc: x.address?.country_code || '', wikidata: /^Q\d+$/.test(x.extratags?.wikidata || '') ? x.extratags.wikidata : '' }))
+            .map(x => {
+                const n = x.namedetails || {}, a = x.address || {};
+                const orig = n.name || x.name || String(x.display_name || '').split(',')[0];
+                // Lesbarer Name, wo OSM einen hat (Godaidō statt 五大堂); den Namen vor Ort zusätzlich zeigen
+                const title = n['name:de'] || n['name:en'] || n['name:ja-Latn'] || n['name:ja_rm'] || orig;
+                // Ort statt Straße: Stadt/Gemeinde und Präfektur/Bundesland
+                const addr = [a.city || a.town || a.village || a.municipality || a.county, a.state || a.province].filter(Boolean)
+                    .filter((v, k, arr) => arr.indexOf(v) === k).join(', ') || String(x.display_name || '').split(',').slice(1, 4).join(',').trim();
+                return { title, orig: orig !== title ? orig : '', lat: +x.lat, lng: +x.lon, addr, type: webTypeOsm(x.class, x.type), src: 'OpenStreetMap',
+                    cc: a.country_code || '', wikidata: /^Q\d+$/.test(x.extratags?.wikidata || '') ? x.extratags.wikidata : '' };
+            })
             .filter(x => x.title && isFinite(x.lat) && isFinite(x.lng));
     } catch (e) { return []; }
 }
 async function runWebSearch(q) {
     const key = webNorm(q);
     const local = await webLocalQuery(q), lang = langForCountry(tripCountry).lang;
+    // Google wie in Google Maps: lesbarer Name (Godaidō (Pavilion of the Five Masters)) und der Name vor Ort
+    // (立石寺 五大堂) – dafür die Suche in der Landessprache einmal auf Deutsch und einmal in der Landessprache
     const lists = await Promise.all([webGoogle(q).catch(() => []), local ? webGoogle(local).catch(() => []) : [],
-        webWiki(q, 'en'), webWiki(q, 'de'), local ? webWiki(local, lang) : [], webOsm(q)]);
+        local ? webGoogle(local, lang).catch(() => []) : [],
+        webWiki(q, 'en'), webWiki(q, 'de'), local ? webWiki(local, lang) : [], webOsm(q), local ? webOsm(local, 15) : []]);
     // Abwechselnd nach Rang einsortieren (je Quelle 1., dann 2. Treffer …), Doppelte zusammenführen
     const out = [];
-    for (let i = 0; i < 8; i++) lists.forEach(l => {
+    const most = Math.max(0, ...lists.map(l => l.length));
+    for (let i = 0; i < most; i++) lists.forEach(l => {
         const r = l[i];
         if (!r) return;
-        const dup = out.find(o => distanceKm(o.lat, o.lng, r.lat, r.lng) < 0.08 || (webNorm(o.title) === webNorm(r.title) && distanceKm(o.lat, o.lng, r.lat, r.lng) < 5));
-        if (dup) { dup.srcs.add(r.src); dup.wikidata = dup.wikidata || r.wikidata || ''; dup.imgUrl = dup.imgUrl || r.imgUrl || ''; dup.cc = dup.cc || r.cc || ''; return; }
+        const dup = out.find(o => (o.gid && o.gid === r.gid) || distanceKm(o.lat, o.lng, r.lat, r.lng) < 0.08 || (webNorm(o.title) === webNorm(r.title) && distanceKm(o.lat, o.lng, r.lat, r.lng) < 5));
+        if (dup) {
+            // Lesbarer Name als Titel, der Name vor Ort darunter
+            const lat = isLatinTitle(dup.title), rl = isLatinTitle(r.title);
+            if (!lat && rl) { dup.orig = dup.orig || dup.title; dup.title = r.title; }
+            else if (lat && !rl && !dup.orig) dup.orig = r.title;
+            dup.srcs.add(r.src); dup.wikidata = dup.wikidata || r.wikidata || ''; dup.imgUrl = dup.imgUrl || r.imgUrl || ''; dup.cc = dup.cc || r.cc || ''; dup.orig = dup.orig || r.orig || ''; return; }
         out.push({ ...r, srcs: new Set([r.src]) });
     });
     const cc = (langForCountry(tripCountry).cc || '').toLowerCase();
-    const near = r => (cc && r.cc) ? r.cc === cc : (nearestStation(r.lat, r.lng)?.km ?? Infinity) <= WEB_NEAR_KM;
-    // Treffer, deren Name das Suchwort enthält, vor bloß ähnlichen; Reiseland vor dem Rest
-    const keys = [key, webNorm(local)].filter(Boolean);
-    const hit = r => keys.some(k => webNorm(r.title).includes(k) || k.includes(webNorm(r.title))) ? 0 : 1;
-    return out.map((r, i) => ({ r, i })).sort((a, b) => (near(b.r) - near(a.r)) || (hit(a.r) - hit(b.r)) || (a.i - b.i)).map(x => x.r).slice(0, 8);
+    out.forEach(r => { r.near = (cc && r.cc) ? r.cc === cc : (nearestStation(r.lat, r.lng)?.km ?? Infinity) <= WEB_NEAR_KM; });
+    // Reiseland zuerst (Ausland nur, wenn Platz bleibt); die Reihenfolge nach Entfernung macht webSorted() beim Anzeigen
+    return out.map((r, i) => ({ r, i })).sort((a, b) => (b.r.near - a.r.near) || (a.i - b.i)).map(x => x.r).slice(0, 15);
+}
+// Entfernung immer ab dem eigenen Standort; ohne Standort ab der nächsten Station
+function webKm(r) {
+    if (userLocation) return distanceKm(userLocation.lat, userLocation.lng, r.lat, r.lng);
+    return nearestStation(r.lat, r.lng)?.km ?? Infinity;
+}
+function webSorted(items) {
+    return items.map((r, i) => ({ r, i, km: webKm(r) })).sort((a, b) => (b.r.near - a.r.near) || (a.km - b.km) || (a.i - b.i));
 }
 function scheduleWebSearch(q) {
     const key = webNorm(q);
@@ -6954,6 +6982,7 @@ function scheduleWebSearch(q) {
     webTimer = setTimeout(() => {
         if (webNorm(actSearch) !== key || webCache.has(key)) return;
         webCache.set(key, { busy: true, items: [] });
+        requestUserLocation(); // Entfernungen ab dem eigenen Standort
         renderWebSlot();
         runWebSearch(actSearch.trim()).then(items => { webCache.set(key, { items }); })
             .catch(() => { webCache.delete(key); })
@@ -6970,30 +6999,68 @@ function webSlotHtml() {
     if (!c) return navigator.onLine === false ? '' : `<p class="web-hint">Suche überall …</p>`;
     if (c.busy) return `<p class="web-hint">Suche überall …</p>`;
     if (!c.items.length) return `<p class="web-hint">Auch sonst nichts gefunden.</p>`;
-    return c.items.map((r, i) => {
+    const kmTxt = km => km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`;
+    return webSorted(c.items).map(({ r, i, km }) => {
         const ns = nearestStation(r.lat, r.lng), have = webAlreadyIn(r);
-        const where = ns ? (ns.km < 1 ? `in ${esc(clean(ns.st.name))}` : `${ns.km < 10 ? ns.km.toFixed(1).replace('.', ',') : Math.round(ns.km)} km von ${esc(clean(ns.st.name))}`) : '';
+        const st = ns ? esc(clean(ns.st.name)) : '';
+        const where = !isFinite(km) ? '' : userLocation ? `${kmTxt(km)} von dir${st ? ` · bei ${st}` : ''}` : (ns.km < 1 ? `in ${st}` : `${kmTxt(ns.km)} von ${st}`);
         const typ = (ns && ns.km >= TRIP_MIN_KM) ? 'Tagesausflug' : r.type.replace(/^[^\p{L}]+/u, '');
-        return `<div class="web-item">
-            <div class="web-main"><div class="web-title">${esc(r.title)}</div>
+        const open = webMapOpen === webMapKey(r);
+        return `<div class="web-item${open ? ' map-open' : ''}" data-i="${i}">
+            <div class="web-main"><div class="web-title">${esc(r.title)}</div>${r.orig ? `<div class="web-orig" lang="${esc(langForCountry(tripCountry).lang || '')}">${esc(r.orig)}</div>` : ''}
                 <div class="web-meta">${esc([typ, r.addr].filter(Boolean).join(' · '))}</div>
-                <div class="web-meta">${esc([where, [...r.srcs].join(', ')].filter(Boolean).join(' · '))}</div></div>
-            ${have ? `<span class="web-have">${ico('check')} In deiner Liste</span>`
-                : `<button type="button" class="btn-icon web-add" data-i="${i}" ${ns ? '' : 'disabled title="Erst eine Station anlegen"'}>${ico('plus')} Hinzufügen</button>`}
+                <div class="web-meta">${where}${where ? ' · ' : ''}${esc([...r.srcs].join(', '))}</div></div>
+            <div class="web-actions">
+                ${have ? `<span class="web-have">${ico('check')} In deiner Liste</span>`
+                    : `<button type="button" class="btn-icon web-add" data-i="${i}" ${ns ? '' : 'disabled title="Erst eine Station anlegen"'}>${ico('plus')} Hinzufügen</button>`}
+                <button type="button" class="btn-icon web-map-btn" data-i="${i}" aria-expanded="${open}">${ico('map-trifold')} Karte</button>
+            </div>
+            ${open ? '<div class="web-map" role="img" aria-label="Lage auf der Karte"></div>' : ''}
         </div>`;
     }).join('');
 }
+// Mini-Karte unter einem Treffer: zeigt, wo der Ort liegt (und wo man selbst ist), bevor man ihn hinzufügt
+let webMapOpen = '', webMapInst = null;
+const webMapKey = r => `${r.lat.toFixed(5)},${r.lng.toFixed(5)}`;
+function mountWebMap() {
+    if (webMapInst) { try { webMapInst.remove(); } catch (e) {} webMapInst = null; }
+    const el = document.querySelector('#webResults .web-map');
+    const r = el && webCache.get(webNorm(actSearch))?.items?.[Number(el.closest('.web-item').dataset.i)];
+    if (!r || !window.L) return;
+    const m = L.map(el, { zoomControl: false, attributionControl: true }).setView([r.lat, r.lng], 15);
+    BASE_LAYERS.standard().addTo(m);
+    L.circleMarker([r.lat, r.lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#e5484d', fillOpacity: 1 }).addTo(m).bindTooltip(r.title);
+    if (userLocation) {
+        L.circleMarker([userLocation.lat, userLocation.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#2f80ed', fillOpacity: 1 }).addTo(m).bindTooltip('Du');
+        // Liegt man in der Nähe: beides zeigen, sonst nur den Ort
+        if (distanceKm(userLocation.lat, userLocation.lng, r.lat, r.lng) < 30) m.fitBounds([[r.lat, r.lng], [userLocation.lat, userLocation.lng]], { padding: [28, 28], maxZoom: 15 });
+    }
+    webMapInst = m;
+}
+function toggleWebMap(i) {
+    const r = webCache.get(webNorm(actSearch))?.items?.[i];
+    if (!r) return;
+    webMapOpen = webMapOpen === webMapKey(r) ? '' : webMapKey(r);
+    renderWebSlot();
+}
 function renderWebSlot() {
     const slot = document.getElementById('webResults');
-    if (slot) slot.querySelector('.web-list').innerHTML = webSlotHtml();
+    if (!slot) return;
+    slot.querySelector('.web-list').innerHTML = webSlotHtml();
+    mountWebMap();
 }
 function appendWebSearch(list, sq) {
     if (webNorm(sq).length < WEB_MIN) return;
     const sec = document.createElement('section');
     sec.id = 'webResults'; sec.className = 'web-results'; sec.setAttribute('aria-label', 'Überall gefunden');
     sec.innerHTML = `<h3 class="web-head">Überall gefunden</h3><div class="web-list" aria-live="polite">${webSlotHtml()}</div>`;
-    sec.addEventListener('click', e => { const b = e.target.closest('.web-add'); if (b) addWebResult(Number(b.dataset.i)); });
+    sec.addEventListener('click', e => {
+        const b = e.target.closest('.web-add'), mb = e.target.closest('.web-map-btn');
+        if (b) addWebResult(Number(b.dataset.i));
+        else if (mb) toggleWebMap(Number(mb.dataset.i));
+    });
     list.appendChild(sec);
+    mountWebMap();
     scheduleWebSearch(sq);
 }
 // Selbst hinzugefügte Aktivitäten (Suche „Überall gefunden“ oder früher von Hand angelegt) lassen sich löschen –
@@ -7072,6 +7139,12 @@ function applyDefaultActsFilter() {
     });
 }
 // Station, an der man laut Reiseplan gerade ist (unterwegs: die nächste); vor/nach der Reise keine
+function routeCityOrder() {
+    let idx = -1;
+    try { const pos = tripPosition(); idx = pos.cur >= 0 ? pos.cur : pos.leg >= 0 ? pos.next : pos.next; } catch (e) {}
+    const seq = idx > 0 ? [...places.slice(idx), ...places.slice(0, idx)] : places;
+    return [...new Set(seq.map(p => clean(p.name)))];
+}
 function currentStationCity() {
     try {
         const pos = tripPosition();
