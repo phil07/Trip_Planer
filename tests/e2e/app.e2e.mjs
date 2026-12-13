@@ -1402,7 +1402,7 @@ t('Tagesplan Wechseltag: Route von alter zu neuer Unterkunft, Punkte als Zwische
     assert.deepEqual(errors, []);
 });
 
-t('Tagesplan: Reihenfolge optimieren (Wechseltag, eigene Punkte werden verortet, Rückgängig)', async () => {
+t('Tagesplan: Reihenfolge automatisch optimiert (Wechseltag, eigene Punkte werden im Hintergrund verortet)', async () => {
     const seed = FIXTURE(); // Wechsel Tokio → Kyoto an day(6)
     seed.tp_plan = JSON.stringify([
         { id: 701, day: day(6), city: 'Kyoto', text: 'Kiyomizu-dera', dayOrder: 0, done: false },
@@ -1420,21 +1420,15 @@ t('Tagesplan: Reihenfolge optimieren (Wechseltag, eigene Punkte werden verortet,
     });
     await go('view-dayplan', 'Tagesplan');
     await pickDay(day(6));
-    const card = () => dayCard(day(6));
-    const titles = () => card().locator('.dayplan-item-title').allInnerTexts();
-    assert.deepEqual(await titles(), ['Kiyomizu-dera', 'Tokyo Skytree', 'Nagoya Castle', 'Unbekannter Ort']);
-    await card().locator('.dayplan-optimize').click();
-    await page.waitForFunction(() => /optimiert/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 20000 });
+    const day6 = day(6);
+    assert.equal(await page.locator('.dayplan-optimize').count(), 0, 'kein Knopf „Reihenfolge optimieren“ mehr');
     // Tokio → Skytree → Nagoya → Kiyomizu → Kyoto; der Punkt ohne Standort bleibt auf Platz 4
-    assert.deepEqual(await titles(), ['Tokyo Skytree', 'Nagoya Castle', 'Kiyomizu-dera', 'Unbekannter Ort']);
-    assert.match(await page.locator('#toast').innerText(), /km kürzer · 1 ohne Standort unverändert/);
+    await page.waitForFunction(d => [...document.querySelectorAll(`#dayPlanList .dayplan-card[data-day="${d}"] .dayplan-item-title`)].map(e => e.textContent).join('|')
+        === 'Tokyo Skytree|Nagoya Castle|Kiyomizu-dera|Unbekannter Ort', day6, { timeout: 20000 });
     assert.equal(asked.length, 4);
     assert.ok(asked[0].includes('Kyoto') && asked[0].includes('Japan'));
     // Standorte bleiben gespeichert
     assert.equal(await page.evaluate(() => planPoints.find(p => p.id === 702).lat), 35.7101);
-    // Rückgängig
-    await page.click('#toast .toast-action');
-    assert.deepEqual(await titles(), ['Kiyomizu-dera', 'Tokyo Skytree', 'Nagoya Castle', 'Unbekannter Ort']);
     // Exakt vs. Näherung: bei 10 Punkten liefert das Verfahren eine gültige Reihenfolge, nicht länger als die Eingabe
     const ok = await page.evaluate(() => {
         const pts = Array.from({ length: 10 }, (_, i) => ({ lat: 35 + Math.sin(i * 7) * 0.3, lng: 135.7 + Math.cos(i * 3) * 0.3 }));
@@ -1459,8 +1453,7 @@ t('Tagesplan: normaler Tag optimiert als offener Weg (nah zuerst), Route mit all
     await go('view-dayplan', 'Tagesplan');
     await pickDay(day(3));
     const card = () => dayCard(day(3));
-    await card().locator('.dayplan-optimize').click();
-    await page.waitForFunction(() => /optimiert/.test(document.getElementById('toast')?.textContent || ''));
+    // Ohne Knopf: schon beim Öffnen nach dem kürzesten Weg sortiert
     assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Nah 1', 'Nah 2', 'Mitte', 'Fern 2', 'Fern 3']);
     await card().locator('.dp-route').click();
     const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
@@ -1470,7 +1463,7 @@ t('Tagesplan: normaler Tag optimiert als offener Weg (nah zuerst), Route mit all
     assert.deepEqual(errors, []);
 });
 
-t('Tagesplan: „Route planen“ sortiert selbst nah zuerst, außer die Reihenfolge wurde von Hand gesetzt', async () => {
+t('Tagesplan: nah zuerst, außer die Reihenfolge wurde von Hand gesetzt – ein neuer Punkt sortiert wieder automatisch', async () => {
     const seed = FIXTURE();
     const P = (id, text, lat, lng, o) => ({ id, day: day(3), city: 'Tokio', text, lat, lng, dayOrder: o, done: false });
     seed.tp_plan = JSON.stringify([P(901, 'Fern', 35.6955, 139.80, 0), P(902, 'Mitte', 35.6955, 139.76, 1), P(903, 'Nah', 35.6955, 139.72, 2)]);
@@ -1484,13 +1477,19 @@ t('Tagesplan: „Route planen“ sortiert selbst nah zuerst, außer die Reihenfo
     assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.76$/);
     assert.match(url, /destination=35\.6955,139\.8&/);
     assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Nah', 'Mitte', 'Fern']);
-    assert.match(await page.locator('#toast').innerText(), /kürzestem Weg sortiert/);
     // Von Hand verschoben: Reihenfolge bleibt so
     await page.evaluate(() => moveDayEntry('pt', 903, 1));
     assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Mitte', 'Nah', 'Fern']);
     await card().locator('.dp-route').click();
     url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     assert.match(url, /waypoints=35\.6955,139\.76\|35\.6955,139\.72$/);
+    await page.evaluate(() => renderDayPlan());
+    assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Mitte', 'Nah', 'Fern'], 'Handsortierung bleibt beim Neuzeichnen');
+    // Neuer Punkt am Tag: wieder automatisch (der Punkt ohne Standort kommt ans Ende)
+    await page.click('#view-dayplan .fab-add-act');
+    await page.fill('#pl-text', 'Neu');
+    await page.click('#modal-plan .btn:not(.btn-secondary)');
+    assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Nah', 'Mitte', 'Fern', 'Neu']);
     assert.deepEqual(errors, []);
 });
 

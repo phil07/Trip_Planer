@@ -6260,6 +6260,7 @@ function renderDayPlanNow() {
     const today = todayISO();
     if (!dayPlanSel || !tripDays.includes(dayPlanSel)) dayPlanSel = tripDays.includes(today) ? today : tripDays[0] || null;
     const sel = dayPlanSel;
+    if (sel) autoOrderDay(sel);
 
     list.innerHTML = '';
     const addCard = (title, entries, sub, onRoute, isDay, city, routeLabel = 'Route') => {
@@ -6275,7 +6276,6 @@ function renderDayPlanNow() {
             <div class="dayplan-items">
                 ${entries.length ? entries.map((e, i) => dayEntryHtml(e, !!isDay, entries, i)).join('') : '<p class="dayplan-empty">Noch keine Punkte an diesem Tag – über den Plus-Knopf oder bei einer Aktivität „Einplanen“.</p>'}
             </div>
-            ${isDay && entries.filter(e => !e.done).length >= 2 ? `<button type="button" class="dp-btn dayplan-optimize">${ico('shuffle')}<span>Reihenfolge optimieren</span></button>` : ''}
             ${nStops ? `<button type="button" class="dp-btn dp-route">${ico('navigation-arrow')}<span>${escHtml(routeLabel)}</span></button>` : ''}`;
         card.querySelector('.dp-route')?.addEventListener('click', () => {
             // Ohne eigene Reihenfolge immer den kürzesten Weg ab der Unterkunft nehmen (nah zuerst)
@@ -6285,12 +6285,6 @@ function renderDayPlanNow() {
                 renderDayPlan();
                 showUndoToast(`Für die Route nach kürzestem Weg sortiert – ca. ${fmtKm(r.saved)} km kürzer`, r.undo, 6000);
             }
-        });
-        const opt = card.querySelector('.dayplan-optimize');
-        opt?.addEventListener('click', async () => {
-            if (opt.disabled) return;
-            opt.disabled = true;
-            try { await optimizeDay(isDay); } finally { opt.disabled = false; }
         });
         list.appendChild(card);
         return card;
@@ -6422,6 +6416,7 @@ function setActDay(id, day) {
     if (!a) return;
     haptic();
     a.day = day || '';
+    if (day) setDayOrderManual(day, false);
     a.dayOrder = day ? Math.max(0, ...dayEntries(day).filter(x => !(x.kind === 'act' && x.id === id)).map(x => x.order + 1)) : 0;
     persist(); renderDayPlan();
 }
@@ -6508,6 +6503,7 @@ function savePlanPoint() {
         planPoints.push({ id: Date.now() + Math.floor(Math.random() * 1000), city, day, text: text.slice(0, 300), done: false, dayOrder: order, lat: null, lng: null });
     }
     planEditId = null;
+    setDayOrderManual(day, false);
     persist(); renderDayPlan();
     document.getElementById('modal-plan').close();
 }
@@ -6601,7 +6597,7 @@ async function locatePlanPoint(pt, anchors) {
     } catch (e) { console.warn('Standort für Tagesplan-Punkt:', e.message || e); }
     return false;
 }
-// Hat jemand die Reihenfolge eines Tages von Hand (↑/↓) gesetzt, sortiert „Route planen“ nicht um.
+// Hat jemand die Reihenfolge eines Tages von Hand (↑/↓) gesetzt, sortieren weder der Tagesplan noch „Route planen“ um.
 const dayOrderManual = () => readJsonKey('tp_dayorder_manual', isObj, {});
 function setDayOrderManual(day, on) {
     const m = dayOrderManual();
@@ -6665,30 +6661,34 @@ function applyShortestDayOrder(day) {
     return { saved: before - after, unplaced, undo: () => { prev.forEach(([ref, o]) => { ref.dayOrder = o; }); persist(); renderDayPlan(); } };
 }
 const fmtKm = km => km >= 10 ? String(Math.round(km)) : km.toFixed(1).replace('.', ',');
-async function optimizeDay(day) {
-    const entries = dayEntries(day);
-    const open = entries.filter(e => !e.done);
-    if (open.length < 2) return;
-    await refreshLocationQuiet();
-    const { leg, start, end } = dayRouteEnds(day, open);
-    if (!start || (leg >= 0 && !end)) { showToast('Für diese Station fehlt der Standort – Optimieren nicht möglich'); return; }
-    const missing = open.filter(e => e.kind === 'pt' && e.ref.lat == null && !geoTriedPts.has(e.ref.id));
-    if (missing.length) {
-        showToast(`Suche ${missing.length === 1 ? 'Standort' : 'Standorte'} der Punkte …`, 2500 + missing.length * 1200);
-        const anchors = leg >= 0 ? [places[leg], places[leg + 1]] : null;
-        for (const e of missing) await locatePlanPoint(e.ref, anchors);
-        persist();
-    }
-    setDayOrderManual(day, false);
+// Reihenfolge immer automatisch: Beim Zeichnen eines Tages die offenen Punkte nach dem kürzesten
+// Weg sortieren – aber nur, wenn sich die offenen Punkte geändert haben (neu, entfernt, abgehakt,
+// Standort gefunden). Sonst würde die Liste beim Gehen mit jedem neuen Standort umspringen.
+// Von Hand (↑/↓) sortierte Tage bleiben, bis ein neuer Punkt dazukommt.
+const dayAutoSig = new Map();
+function autoOrderDay(day) {
+    if (dayOrderManual()[day]) return;
+    const open = dayEntries(day).filter(e => !e.done);
+    const sig = open.map(e => `${e.kind}${e.id}${e.ref.lat != null ? '+' : ''}`).sort().join(',');
+    if (dayAutoSig.get(day) === sig) return;
     const r = applyShortestDayOrder(day);
-    if (r.tooFew) { showToast('Zu wenige Punkte mit Standort zum Optimieren'); renderDayPlan(); return; }
-    if (r.same) {
-        showToast(`Reihenfolge ist schon die kürzeste${r.unplaced ? ` (${r.unplaced} ohne Standort nicht berücksichtigt)` : ''}`);
-        renderDayPlan(); return;
-    }
-    if (!r.undo) return;
-    haptic(15); renderDayPlan();
-    showUndoToast(`Reihenfolge ${start.here ? 'ab deinem Standort ' : ''}optimiert – ca. ${fmtKm(r.saved)} km kürzer${r.unplaced ? ` · ${r.unplaced} ohne Standort unverändert` : ''}`, r.undo, 6000);
+    if (!r.noStart) dayAutoSig.set(day, sig); // ohne Startpunkt (Unterkunft noch nicht verortet) später erneut
+    locateDayPointsSoon(day);
+}
+// Eigene Punkte ohne Standort im Hintergrund verorten; danach sortiert der Neuaufbau sie mit ein.
+const dayLocating = new Set();
+async function locateDayPointsSoon(day) {
+    if (dayLocating.has(day) || navigator.onLine === false) return;
+    const missing = dayEntries(day).filter(e => !e.done && e.kind === 'pt' && e.ref.lat == null && !geoTriedPts.has(e.ref.id));
+    if (!missing.length) return;
+    dayLocating.add(day);
+    try {
+        const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
+        const anchors = leg >= 0 ? [places[leg], places[leg + 1]] : null;
+        let found = false;
+        for (const e of missing) if (await locatePlanPoint(e.ref, anchors)) found = true;
+        if (found) { persist(); renderDayPlan(); }
+    } finally { dayLocating.delete(day); }
 }
 
 // Route in Google Maps ab der Unterkunft durch alle Einträge. Einträge mit Koordinaten exakt,
