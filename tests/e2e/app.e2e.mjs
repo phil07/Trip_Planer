@@ -2108,6 +2108,48 @@ t('Schlüssel ohne Eintrag: keine Anfragen an OpenTripMap, Geoapify, Yelp, Mapbo
     assert.deepEqual(calls, []);
 });
 
+t('Schlüssel ohne Eintrag: Abfragen über den Worker (/api/places) – nur eingerichtete Dienste; eigener Schlüssel geht direkt', async () => {
+    await open();
+    const direct = [], proxied = [];
+    await page.route(/api\.opentripmap\.com|api\.geoapify\.com|api\.yelp\.com|api\.mapbox\.com|maps\.googleapis\.com|places\.googleapis\.com/, r => { direct.push(r.request().url()); r.abort(); });
+    await page.route(/\/api\/places\?/, r => {
+        const q = new URL(r.request().url()).searchParams, op = q.get('p');
+        proxied.push(op);
+        const json = body => r.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+        if (op === 'status') return json({ otm: true, google: true, geoapify: false, yelp: false, mapbox: false, ta: false, mapillary: false });
+        if (op === 'otm.radius') return json([{ name: 'Nijo Castle', kinds: 'historic,castles', rate: 7, xid: 'N1', point: { lat: 35.0142, lon: 135.7481 } }]);
+        if (op === 'google.text') return json({ places: [{ rating: 4.46, userRatingCount: 812, location: { latitude: 35.0101, longitude: 135.7601 }, googleMapsUri: 'https://maps.google.com/?cid=1' }] });
+        if (op === 'google.nearby') return json({ places: [{ displayName: { text: 'Ichiran' }, location: { latitude: 35.01, longitude: 135.76 }, rating: 4.1, userRatingCount: 50, types: ['ramen_restaurant', 'restaurant'], photos: [{ name: 'places/abc/photos/def' }] }] });
+        return r.fulfill({ status: 501, contentType: 'application/json', body: '{"error":"not configured"}' });
+    });
+    const out = await page.evaluate(async () => {
+        serverProvP = null; serverOff.clear(); // Start-Abfrage traf den Testserver ohne Worker
+        const cat = { t: '🏯 Sehenswürdigkeit' };
+        const otm = await otmCatQuery(35.0, 135.76, 1000, cat);
+        const geo = await geoapifyCatQuery(35.0, 135.76, 1000, cat);
+        const rating = await googleRatingFor({ title: 'Ichiran', topPlace: 'Kyoto', lat: 35.01, lng: 135.76 });
+        const near = await googlePlacesRestoQuery(35.0, 135.76, 1000);
+        return { otm: otm.map(p => p.title), geo, rating, near };
+    });
+    assert.deepEqual(out.otm, ['Nijo Castle']);
+    assert.deepEqual(out.geo, []);
+    assert.deepEqual(out.rating, { stars: 4.5, count: 812, source: 'Google', url: 'https://maps.google.com/?cid=1' });
+    assert.equal(out.near[0].title, 'Ichiran');
+    assert.deepEqual(out.near[0].googleRating, { stars: 4.1, count: 50, source: 'Google' });
+    assert.equal(out.near[0].photoName, 'places/abc/photos/def');
+    assert.deepEqual(direct, []);
+    // Status nur einmal; Geoapify ist dort nicht eingerichtet und wird gar nicht erst angefragt
+    assert.deepEqual(proxied, ['status', 'otm.radius', 'google.text', 'google.nearby']);
+    // Mit eigenem Schlüssel fragt die App den Dienst direkt, nicht den Worker
+    proxied.length = 0;
+    await page.evaluate(() => { otmKey = 'MEIN-OTM'; });
+    await page.evaluate(() => fetchOpenTripMapPOIs(35.0, 135.76, 1000, 10).catch(() => null));
+    assert.equal(direct.length, 1);
+    assert.match(direct[0], /api\.opentripmap\.com.*apikey=MEIN-OTM/);
+    assert.deepEqual(proxied, []);
+    assert.deepEqual(errors, []);
+});
+
 t('Restaurants zeigen die Küche (Ramen, Yakiniku …) und lassen sich danach filtern', async () => {
     const seed = FIXTURE();
     const R = (id, title, extra = {}) => ({ id, topPlace: 'Tokio', type: '🍣 Restaurant', title, desc: 'x', lat: 35.69 + id / 1e4, lng: 139.70, favorite: false, day: '', dayOrder: 0, time: '', ...extra });

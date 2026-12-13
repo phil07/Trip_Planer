@@ -278,6 +278,42 @@ let mapboxKey = userKey('tp_mapbox_key_user');
 // Geoapify Places API: explizit für Browser-Aufrufe gedacht (dokumentierte CORS-
 // Unterstützung, anders als Googles REST-Web-Service-API), großzügiger Free-Tier.
 let geoapifyKey = userKey('tp_geoapify_key_user');
+// Ohne eigenen Schlüssel fragt die App über den eigenen Cloudflare-Worker (/api/places, worker/places.js);
+// der hängt den Schlüssel aus seinen Secrets an. Welche Dienste dort eingerichtet sind, sagt ?p=status –
+// nicht eingerichtete fragt die App gar nicht erst an.
+const PLACES_API = (window.Capacitor?.isNativePlatform?.() ? 'https://japan.iphilipp07-869.workers.dev' : '') + '/api/places';
+let serverProvP = null;
+const serverOff = new Set();
+function serverProviders() {
+    // Fehlgeschlagene Abfrage (offline, Worker nicht erreichbar) nicht für die ganze Sitzung merken: nach 2 Min. erneut.
+    const retry = () => { setTimeout(() => { serverProvP = null; }, 120000); return {}; };
+    if (!serverProvP) serverProvP = fetchWithTimeout(PLACES_API + '?p=status', 6000)
+        .then(r => r.ok ? r.json() : retry()).then(d => (d && typeof d === 'object' ? d : {}))
+        .catch(retry);
+    return serverProvP;
+}
+async function serverPlaces(op, params) {
+    const provider = op.split('.')[0];
+    if (serverOff.has(provider) || navigator.onLine === false) return null;
+    if (!(await serverProviders())[provider]) return null;
+    try {
+        const res = await fetchWithTimeout(`${PLACES_API}?${new URLSearchParams({ p: op, ...params })}`, 12000);
+        if (res.status === 501) { serverOff.add(provider); return null; }
+        if (!res.ok) { console.warn(`Server (${provider}):`, res.status); return null; }
+        return await res.json();
+    } catch (e) { return null; }
+}
+window.serverPlaces = serverPlaces;
+// Google über den Worker (REST): erster Treffer einer Textsuche mit den Feldern für rating/photo/summary.
+async function googleServerText(q, lat, lng, want) {
+    if (lat == null) return null;
+    return (await serverPlaces('google.text', { q, lat, lng, want }))?.places?.[0] || null;
+}
+async function googleServerPhoto(q, lat, lng) {
+    const name = (await googleServerText(q, lat, lng, 'photo'))?.photos?.[0]?.name;
+    return name ? ((await serverPlaces('google.photo', { name }))?.photoUri || null) : null;
+}
+window.googleServerText = googleServerText;
 let crawlerDone = false;
 // Kurzschluss: Googles SearchText-Tageskontingent ist klein und wird von fetchRating()
 // (Bewertungs-Fallback) UND fetchRestoPhoto() (Foto-Nachladen) gemeinsam genutzt. Sobald
@@ -689,17 +725,19 @@ async function otmFetchWithRetry(url, timeout) {
     return res;
 }
 async function fetchOpenTripMapPOIs(lat, lng, radius, limit) {
-    if (!otmKey) return [];
+    if (!otmKey) return (await serverPlaces('otm.radius', { lat, lng, radius, limit })) || [];
     const url = `https://api.opentripmap.com/0.1/en/places/radius?radius=${radius}&lon=${lng}&lat=${lat}&limit=${limit}&rate=2&format=json&apikey=${encodeURIComponent(otmKey)}`;
     const res = await queueOtmRequest(() => otmFetchWithRetry(url, 6000));
     return await res.json();
 }
 async function fetchOpenTripMapDetails(xid) {
-    if (!otmKey) return {};
     try {
-        const url = `https://api.opentripmap.com/0.1/en/places/xid/${encodeURIComponent(xid)}?apikey=${encodeURIComponent(otmKey)}`;
-        const res = await queueOtmRequest(() => otmFetchWithRetry(url, 6000));
-        const d = await res.json();
+        let d;
+        if (otmKey) {
+            const url = `https://api.opentripmap.com/0.1/en/places/xid/${encodeURIComponent(xid)}?apikey=${encodeURIComponent(otmKey)}`;
+            const res = await queueOtmRequest(() => otmFetchWithRetry(url, 6000));
+            d = await res.json();
+        } else if (!(d = await serverPlaces('otm.xid', { xid }))) return {};
         return { desc: d.wikipedia_extracts?.text || d.info?.descr || '', imgUrl: d.preview?.source || null, rate: typeof d.rate === 'number' ? d.rate : null,
             wikidata: typeof d.wikidata === 'string' && /^Q\d+$/.test(d.wikidata) ? d.wikidata : '' };
     } catch(e) { return {}; }
@@ -1599,6 +1637,8 @@ async function fetchPOIDetails(poi, cityHint, cat) {
         // nachladen – ein normaler, NICHT kontingent-limitierter Detail-Call (anders als
         // Googles SearchText-Kontingent), tatsächlich diesem einen Lokal zugeordnet.
         let imgUrl = poi.photoUrl || null;
+        // Google über den Worker liefert nur den Fotonamen; die Bildadresse holt ein zweiter Aufruf.
+        if (!imgUrl && poi.photoName) imgUrl = (await serverPlaces('google.photo', { name: poi.photoName }))?.photoUri || null;
         if (!imgUrl && poi.xid) {
             const det = await fetchOpenTripMapDetails(poi.xid).catch(() => ({}));
             imgUrl = det.imgUrl || null;
@@ -1667,7 +1707,6 @@ async function mapPool(arr, n, fn) {
 }
 
 async function otmCatQuery(lat, lng, radius, cat) {
-    if (!otmKey) return [];
     const isResto = cat.t === '🍣 Restaurant';
     const list = await fetchOpenTripMapPOIs(lat, lng, radius, cat.t === '🏯 Sehenswürdigkeit' ? 100 : 40);
     // Restaurants behalten auch rein japanische Namen (wie bei Overpass) – sonst fallen
@@ -1708,7 +1747,16 @@ function loadGoogleMapsPlaces() {
 // empfiehlt inzwischen selbst den Umstieg auf die neue google.maps.places.Place-Klasse
 // (Promise-basiert, kein Callback), die läuft unter "Places API (New)".
 async function googlePlacesRestoQuery(lat, lng, radius) {
-    if (!googleKey) return [];
+    if (!googleKey) {
+        const d = await serverPlaces('google.nearby', { lat, lng, radius });
+        return (d?.places || []).filter(p => p.displayName?.text && p.location).map(p => ({
+            title: p.displayName.text, lat: p.location.latitude, lng: p.location.longitude,
+            googleRating: p.rating ? { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google' } : null,
+            address: p.formattedAddress || null,
+            categories: (p.types || []).filter(t => !['restaurant', 'food', 'point_of_interest', 'establishment'].includes(t)).map(t => t.replace(/_/g, ' ')),
+            photoName: p.photos?.[0]?.name || null
+        }));
+    }
     try {
         await loadGoogleMapsPlaces();
         const { Place, SearchNearbyRankPreference } = await google.maps.importLibrary('places');
@@ -1770,12 +1818,14 @@ const MAPBOX_CAT = {
 };
 // Yelp Fusion – gute Zusatzabdeckung, eigenes Rating in 0,5er-Schritten (bereits skaliert).
 async function yelpCatQuery(lat, lng, radius, cat) {
-    if (!yelpKey) return [];
     try {
-        const url = `https://api.yelp.com/v3/businesses/search?latitude=${lat}&longitude=${lng}&radius=${Math.min(radius, 40000)}&categories=${encodeURIComponent(YELP_CAT[cat.t])}&sort_by=distance&limit=50`;
-        const res = await fetchWithTimeout(url, 6000, { headers: { Authorization: `Bearer ${yelpKey}` } });
-        if (!res.ok) { console.warn('Yelp:', res.status); return []; }
-        const d = await res.json();
+        let d;
+        if (yelpKey) {
+            const url = `https://api.yelp.com/v3/businesses/search?latitude=${lat}&longitude=${lng}&radius=${Math.min(radius, 40000)}&categories=${encodeURIComponent(YELP_CAT[cat.t])}&sort_by=distance&limit=50`;
+            const res = await fetchWithTimeout(url, 6000, { headers: { Authorization: `Bearer ${yelpKey}` } });
+            if (!res.ok) { console.warn('Yelp:', res.status); return []; }
+            d = await res.json();
+        } else if (!(d = await serverPlaces('yelp', { categories: YELP_CAT[cat.t], lat, lng, radius: Math.min(radius, 40000) }))) return [];
         return (d.businesses || []).filter(p => p.name && p.coordinates?.latitude != null).map(p => ({
             title: p.name, lat: p.coordinates.latitude, lng: p.coordinates.longitude,
             yelpRating: p.rating ? { stars: +p.rating.toFixed(1), count: p.review_count || 0, source: 'Yelp' } : null,
@@ -1791,12 +1841,15 @@ async function mapboxCatQuery(lat, lng, radius, cat) {
     // Laut Logs liefert die Search-Box-Kategorie "restaurant"/"park" bei Mapbox
     // konsequent 0 Treffer (evtl. falsche/veraltete Kategorie-Bezeichnung) – nur die
     // beiden nachweislich funktionierenden Kategorien abfragen, Rest spart Requests.
-    if (!mapboxKey || !MAPBOX_CAT[cat.t]) return [];
+    if (!MAPBOX_CAT[cat.t]) return [];
     try {
-        const url = `https://api.mapbox.com/search/searchbox/v1/category/${MAPBOX_CAT[cat.t]}?proximity=${lng},${lat}&limit=25&access_token=${encodeURIComponent(mapboxKey)}`;
-        const res = await fetchWithTimeout(url, 6000);
-        if (!res.ok) { console.warn('Mapbox:', res.status); return []; }
-        const d = await res.json();
+        let d;
+        if (mapboxKey) {
+            const url = `https://api.mapbox.com/search/searchbox/v1/category/${MAPBOX_CAT[cat.t]}?proximity=${lng},${lat}&limit=25&access_token=${encodeURIComponent(mapboxKey)}`;
+            const res = await fetchWithTimeout(url, 6000);
+            if (!res.ok) { console.warn('Mapbox:', res.status); return []; }
+            d = await res.json();
+        } else if (!(d = await serverPlaces('mapbox', { category: MAPBOX_CAT[cat.t], lat, lng }))) return [];
         return (d.features || []).filter(f => f.properties?.name && f.geometry?.coordinates).map(f => ({
             title: f.properties.name, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0]
         }));
@@ -1805,12 +1858,14 @@ async function mapboxCatQuery(lat, lng, radius, cat) {
 // Geoapify Places – explizit für Client-seitige Browser-Aufrufe dokumentiert (im
 // Gegensatz zu Googles REST-Web-Service-API).
 async function geoapifyCatQuery(lat, lng, radius, cat) {
-    if (!geoapifyKey) return [];
     try {
-        const url = `https://api.geoapify.com/v2/places?categories=${encodeURIComponent(GEOAPIFY_CAT[cat.t])}&filter=circle:${lng},${lat},${radius}&bias=proximity:${lng},${lat}&limit=30&apiKey=${encodeURIComponent(geoapifyKey)}`;
-        const res = await fetchWithTimeout(url, 6000);
-        if (!res.ok) { console.warn('Geoapify:', res.status); return []; }
-        const d = await res.json();
+        let d;
+        if (geoapifyKey) {
+            const url = `https://api.geoapify.com/v2/places?categories=${encodeURIComponent(GEOAPIFY_CAT[cat.t])}&filter=circle:${lng},${lat},${radius}&bias=proximity:${lng},${lat}&limit=30&apiKey=${encodeURIComponent(geoapifyKey)}`;
+            const res = await fetchWithTimeout(url, 6000);
+            if (!res.ok) { console.warn('Geoapify:', res.status); return []; }
+            d = await res.json();
+        } else if (!(d = await serverPlaces('geoapify', { categories: GEOAPIFY_CAT[cat.t], lat, lng, radius, limit: 30 }))) return [];
         return (d.features || []).filter(f => f.properties?.name && f.geometry?.coordinates).map(f => ({
             title: f.properties.name, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0],
             address: f.properties.formatted || null,
@@ -1848,7 +1903,11 @@ async function fetchRating(poi, det, cat, allowGoogle = true) {
         return { stars: +(det.otmDetail.rate / 2).toFixed(1), count: 0, source: 'OpenTripMap' };
     // Keyless, real: von OSM-Machbendern gepflegtes stars/rating-Tag (wo vorhanden).
     if (typeof poi.osmr === 'number' && poi.osmr > 0) return { stars: poi.osmr, count: 0, source: 'OpenStreetMap' };
-    if (!allowGoogle || !googleKey || cat.t !== '🍣 Restaurant' || !poi.lat || !poi.lng || googleTextSearchQuotaExhausted) return null;
+    if (!allowGoogle || cat.t !== '🍣 Restaurant' || !poi.lat || !poi.lng || googleTextSearchQuotaExhausted) return null;
+    if (!googleKey) {
+        const best = await googleServerText(poi.title, poi.lat, poi.lng, 'rating');
+        return best?.rating ? { stars: +best.rating.toFixed(1), count: best.userRatingCount || 0, source: 'Google' } : null;
+    }
     try {
         // Wie googlePlacesRestoQuery: die neue Place-API statt der alten PlacesService
         // (Legacy, braucht separat aktivierte "Places API" – bei vielen Projekten nicht an).
@@ -5902,7 +5961,8 @@ function promoteImageJob(job) {
 // Google-Textsuche NUR nach diesem einen Namen (kein Fuzzy-Match wie bei Commons/Wikipedia,
 // daher deutlich geringeres Risiko eines falschen Bildes).
 async function fetchRestoPhoto(activity) {
-    if (!googleKey || googleTextSearchQuotaExhausted) return null;
+    if (googleTextSearchQuotaExhausted) return null;
+    if (!googleKey) return activity.lat == null ? null : googleServerPhoto(`${activity.title} ${activity.topPlace || ''}`.trim(), activity.lat, activity.lng);
     try {
         await loadGoogleMapsPlaces();
         const { Place } = await google.maps.importLibrary('places');
@@ -5949,8 +6009,14 @@ let ratingObserver = null, googleRatingSession = 0;
 const RATING_RETRY_MS = 14 * 864e5;
 async function googleRatingFor(a) {
     const cap = 60;
-    if (!googleKey || googleTextSearchQuotaExhausted || googleRatingSession >= cap || a.lat == null) return null;
+    if (googleTextSearchQuotaExhausted || googleRatingSession >= cap || a.lat == null) return null;
     googleRatingSession++;
+    if (!googleKey) {
+        const p = await googleServerText(`${a.title} ${a.topPlace || ''}`.trim(), a.lat, a.lng, 'rating');
+        if (!p?.rating) return null;
+        if (p.location && distanceKm(a.lat, a.lng, p.location.latitude, p.location.longitude) > 1) return null;
+        return { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google', url: p.googleMapsUri || '' };
+    }
     try {
         await loadGoogleMapsPlaces();
         const { Place } = await google.maps.importLibrary('places');

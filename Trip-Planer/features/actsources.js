@@ -355,12 +355,15 @@
     }
     async function mapillary(lat, lng) {
         const token = keyOf('tp_mapillary_token');
-        if (!token || lat == null) return '';
+        if (lat == null) return '';
         const d = 0.0004; // ca. 40 m
         try {
-            const res = await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(token)}&fields=id,thumb_1024_url,computed_geometry&bbox=${lng - d},${lat - d},${lng + d},${lat + d}&limit=10`, { signal: AbortSignal.timeout(8000) });
-            if (!res.ok) return '';
-            const list = (await res.json())?.data || [];
+            let list;
+            if (token) {
+                const res = await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(token)}&fields=id,thumb_1024_url,computed_geometry&bbox=${lng - d},${lat - d},${lng + d},${lat + d}&limit=10`, { signal: AbortSignal.timeout(8000) });
+                if (!res.ok) return '';
+                list = (await res.json())?.data || [];
+            } else list = (await viaServer('mapillary', { lat, lng }))?.data || []; // ohne Token über den Worker
             let best = '', bestD = Infinity;
             list.forEach(x => {
                 const c = x.computed_geometry?.coordinates;
@@ -371,6 +374,8 @@
         } catch (e) { return ''; }
     }
     const keyOf = k => { try { return (localStorage.getItem(k) || '').trim(); } catch (e) { return ''; } };
+    // Ohne eigenen Schlüssel: Abfrage über den Cloudflare-Worker (serverPlaces in app.js); null, wenn dort nicht eingerichtet.
+    const viaServer = (op, params) => typeof window.serverPlaces === 'function' ? window.serverPlaces(op, params) : Promise.resolve(null);
     // ── Sammelanfragen ──────────────────────────────────────────────
     // Viele Karten fragen fast gleichzeitig nach Bildern. Statt pro Karte einzeln zu fragen,
     // werden Anfragen ~40 ms gesammelt und gebündelt gestellt (Wikimedia erlaubt bis zu 50
@@ -531,10 +536,15 @@
     // TripAdvisor Content API: Suche am Ort, dann Details mit Bewertung und Anzahl.
     async function tripadvisor(a) {
         const key = keyOf('tp_ta_key');
-        if (!key || a.lat == null) return null;
+        if (a.lat == null) return null;
         const base = 'https://api.content.tripadvisor.com/api/v1/location';
+        const cat = a.type === '🍣 Restaurant' ? 'restaurants' : a.type === '🏯 Sehenswürdigkeit' || a.type === '🏔️ Ausflug' ? 'attractions' : '';
+        const toRating = j => { const stars = Number(j?.rating); return stars > 0 ? { stars: +stars.toFixed(1), count: Number(j.num_reviews) || 0, source: 'Tripadvisor', url: j.web_url || '' } : null; };
+        if (!key) {
+            const hit = ((await viaServer('ta.search', { q: a.title.slice(0, 120), lat: a.lat, lng: a.lng, ...(cat ? { category: cat } : {}) }))?.data || []).find(x => sameName(x.name, a.title));
+            return hit && /^\d+$/.test(String(hit.location_id)) ? toRating(await viaServer('ta.details', { id: hit.location_id })) : null;
+        }
         try {
-            const cat = a.type === '🍣 Restaurant' ? 'restaurants' : a.type === '🏯 Sehenswürdigkeit' || a.type === '🏔️ Ausflug' ? 'attractions' : '';
             const s = await fetch(`${base}/search?key=${encodeURIComponent(key)}&searchQuery=${encodeURIComponent(a.title)}&latLong=${a.lat},${a.lng}${cat ? `&category=${cat}` : ''}&language=de`,
                 { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
             if (!s.ok) return null;
@@ -543,9 +553,7 @@
             const d = await fetch(`${base}/${encodeURIComponent(hit.location_id)}/details?key=${encodeURIComponent(key)}&language=de&currency=EUR`,
                 { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
             if (!d.ok) return null;
-            const j = await d.json();
-            const stars = Number(j.rating);
-            return stars > 0 ? { stars: +stars.toFixed(1), count: Number(j.num_reviews) || 0, source: 'Tripadvisor', url: j.web_url || '' } : null;
+            return toRating(await d.json());
         } catch (e) { return null; }
     }
 
@@ -698,9 +706,17 @@
 
     // ── 5. Google Places (redaktionelle Beschreibung) ────────────────────
     async function google(title, lat, lng) {
-        if (typeof googleKey === 'undefined' || !googleKey || googleCalls >= GOOGLE_CAP || lat == null) return '';
+        if (googleCalls >= GOOGLE_CAP || lat == null) return '';
         if (typeof googleTextSearchQuotaExhausted !== 'undefined' && googleTextSearchQuotaExhausted) return '';
+        const own = typeof googleKey !== 'undefined' && googleKey;
+        if (!own && typeof window.googleServerText !== 'function') return '';
         googleCalls++;
+        if (!own) {
+            const p = await window.googleServerText(title, lat, lng, 'summary');
+            const text = p?.editorialSummary?.text || '';
+            if (!text || (p.location && distanceKm(lat, lng, p.location.latitude, p.location.longitude) > NEAR_KM)) return '';
+            return text;
+        }
         try {
             await loadGoogleMapsPlaces();
             const { Place } = await google_().maps.importLibrary('places');
