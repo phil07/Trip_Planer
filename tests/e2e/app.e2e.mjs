@@ -1941,6 +1941,37 @@ t('Bilder: Commons „zeigt“, Wikivoyage-Eintrag und zuletzt Openverse springe
     assert.deepEqual(errors, []);
 });
 
+t('Bilder: Scheitert die Suche am Netz, sucht die Karte beim nächsten Anzeigen erneut (kein 3-Tage-Merker)', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([{ id: 51, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Delta Tower', desc: 'Ort.', notes: 'merken', lat: 35.65, lng: 139.74, wikidata: 'Q555' }]);
+    await open(seed);
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    let online = false;
+    await page.route(/wikidata\.org|wikipedia\.org|wikivoyage\.org|overpass|commons\.wikimedia\.org\/w\/api|api\.openverse\.org/, r => {
+        if (!online) return r.abort('internetdisconnected');
+        const u = decodeURIComponent(r.request().url());
+        if (/haswbstatement:P180=Q555/.test(u)) return json(r, { query: { pages: [{ title: 'File:Delta tower.jpg', index: 1, imageinfo: [{ mime: 'image/jpeg', thumburl: 'https://img.example/delta.jpg' }] }] } });
+        return json(r, { query: { pages: [], search: [], geosearch: [] }, entities: {}, elements: [], parse: { wikitext: '' } });
+    });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await page.route(/img\.example|Special:FilePath/, r => r.fulfill({ contentType: 'image/png', headers: cors, body: png }));
+    const logs = [];
+    page.on('console', m => logs.push(m.text()));
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { setFilter('Tokio'); renderActs(); });
+    await page.waitForFunction(() => true);
+    await new Promise(r => { const t0 = Date.now(); const tick = () => (logs.some(l => /Delta Tower: Bildersuche am Netz gescheitert/.test(l)) || Date.now() - t0 > 20000) ? r() : setTimeout(tick, 100); tick(); });
+    assert.ok(logs.some(l => /Delta Tower: Bildersuche am Netz gescheitert/.test(l)), 'Log nennt den Netzfehler');
+    assert.equal(await page.evaluate(() => acts.find(x => x.id === 51).imgTried), undefined, 'kein „kein Bild“-Merker nach Netzfehler');
+    // Netz wieder da: beim nächsten Anzeigen kommt das Bild
+    online = true;
+    await page.evaluate(() => renderActs());
+    await page.waitForFunction(() => acts.find(x => x.id === 51)?.imgUrl, null, { timeout: 20000 });
+    assert.equal(await page.evaluate(() => acts.find(x => x.id === 51).imgUrl), 'https://img.example/delta.jpg');
+    assert.deepEqual(errors, []);
+});
+
 t('Ausflug: Tagesausflüge aus Wikivoyage „Go next“ und KI, 12–200 km; Parks in der Stadt fliegen raus', async () => {
     const seed = FIXTURE();
     seed.tp_acts = JSON.stringify([

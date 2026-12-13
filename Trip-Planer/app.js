@@ -549,9 +549,10 @@ function loadState() {
     } catch (e) {}
     try {
         // Neue Bildquellen (Commons „zeigt“, Wikivoyage, Openverse): Karten ohne Bild gleich neu suchen
-        if (!localStorage.getItem('tp_imgsrc_v2')) {
+        // v3: Merker aus fehlgeschlagenen Suchen (Netz/Drosselung) zählten als „kein Bild“ – einmal neu suchen
+        if (!localStorage.getItem('tp_imgsrc_v3')) {
             acts.forEach(a => { if (!a.imgUrl && a.imgTried) { delete a.imgTried; migrated = true; } });
-            localStorage.setItem('tp_imgsrc_v2', '1');
+            localStorage.setItem('tp_imgsrc_v2', '1'); localStorage.setItem('tp_imgsrc_v3', '1');
         }
         // Dämme aus der Sehenswürdigkeiten-Liste nehmen (außer eigene, gemerkte oder eingeplante)
         if (!localStorage.getItem('tp_nodams_v1')) {
@@ -5415,7 +5416,9 @@ function delPlace(id) {
 
 // Loggt einen Netzwerkfehler einmal (nur Meldung, kein Stack – offline/Timeout ist normal)
 // und reicht ihn an den Aufrufer weiter, der nur noch seinen Fallback behandelt.
+let netFailCount = 0; // Bildersuche: scheiterte sie am Netz, gilt „kein Bild“ nicht (sonst 3 Tage keine neue Suche)
 function logFetchFail(url, e) {
+    netFailCount++;
     // Nur Host + Pfad loggen: Query-Strings enthalten teils API-Keys, und die Logs lassen sich kopieren.
     let host = '?', path = ''; try { const u = new URL(url); host = u.host; path = u.origin + u.pathname; } catch (_) {}
     console.warn(`Netzwerkfehler (${host}):`, e?.message || e?.name || String(e), path);
@@ -6117,10 +6120,15 @@ function renderActImage(container, activity) {
         // Ohne Treffer erst nach 3 Tagen wieder suchen – sonst sucht jede Karte bei jedem Anzeigen neu
         if (activity.imgTried && Date.now() - activity.imgTried < IMG_RETRY_MS) return;
         const fetchFn = () => findActImage(activity);
+        let netBefore = 0;
         const job = {
             started: false,
-            run: () => fetchFn().then(url => {
-                if (!url && navigator.onLine !== false) { activity.imgTried = Date.now(); persist(); }
+            run: () => (netBefore = netFailCount, fetchFn()).then(url => {
+                // „Kein Bild“ nur merken, wenn die Suche wirklich durchlief – bei Netzfehlern/Drosselung beim
+                // nächsten Anzeigen erneut suchen, statt die Karte 3 Tage ohne Bild zu lassen.
+                const netFailed = navigator.onLine === false || netFailCount > netBefore;
+                if (!url && !netFailed) { activity.imgTried = Date.now(); persist(); }
+                if (!url) console.log(`🖼️ ${activity.title}: ${netFailed ? 'Bildersuche am Netz gescheitert – später erneut' : 'kein Bild gefunden'}`);
                 if (url) {
                     // Erst merken, wenn das Bild wirklich lädt – sonst bliebe ein kaputtes Bild gespeichert
                     const testImg = new Image();
