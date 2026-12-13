@@ -28,4 +28,6 @@ android/local.properties
 android/.idea/
 *.jks
 *.keystore
-brag-output/work/
+docs/video/quelle/stills*/
+docs/video/quelle/stumm*.mp4
+docs/video/quelle/mix.wav

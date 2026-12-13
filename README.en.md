@@ -17,7 +17,7 @@ Route, stops, activities, daily plan, budget, and emergency info in one installa
 
 [Deutsch](README.md) · **English**
 
-[Features](#-features) · [Quick start](#-quick-start) · [Project structure](#-project-structure) · [Deployment](#-deployment) · [Privacy](#-privacy-and-backup)
+[Features](#-features) · [Video](#-product-video) · [Quick start](#-quick-start) · [Project structure](#-project-structure) · [Deployment](#-deployment) · [Privacy](#-privacy-and-backup)
 
 <br/>
 
@@ -77,6 +77,21 @@ The menu lists all views one below another, with the “My trips” and “Setti
 
 </details>
 
+## 🎬 Product video
+
+Every feature in 44 seconds, made from real screenshots of the app (German UI). Click the image to open the video.
+
+<a href="docs/video/produktvideo.mp4"><img src="docs/video/produktvideo.jpg" width="560" alt="Product video landscape"/></a>
+<a href="docs/video/produktvideo-hochformat.mp4"><img src="docs/video/produktvideo-hochformat.jpg" width="158" alt="Product video portrait"/></a>
+
+| Version | File |
+| --- | --- |
+| Landscape 1920×1080 (YouTube, website) | [`produktvideo.mp4`](docs/video/produktvideo.mp4) |
+| Portrait 1080×1920 (Reels, TikTok, Shorts) | [`produktvideo-hochformat.mp4`](docs/video/produktvideo-hochformat.mp4) |
+| Share text · storyboard (German) | [`share-copy.txt`](docs/video/share-copy.txt) · [`storyboard.md`](docs/video/storyboard.md) |
+
+Music: “Happy Beats / Business Moves Vol. 1” – Sascha Ende, ende.app ([CC BY 4.0](https://ende.app/en/standard-license)). The sources for re-rendering are in [`docs/video/quelle/`](docs/video/quelle/README.md).
+
 ## 🚀 Quick start
 
 No dependencies, no build. Serve the app folder with a local HTTP server:
@@ -99,6 +114,7 @@ Then open `http://localhost:8080`. Service workers and PWA installation require 
 | `Trip-Planer/datenschutz.html`, `nutzungsbedingungen.html`, `impressum.html` | Legal pages (German), in app design |
 | `worker/` | Cloudflare Worker, prepared for web push ([setup](docs/push-setup.md), German) |
 | `puter_bridge/` | Separate worker for the additional AI source, isolated from the app ([README](puter_bridge/README.md)) |
+| `docs/screenshots/`, `docs/video/` | README screenshots and product video; capture and render scripts in `docs/video/quelle/` |
 | `tests/` | Node tests (calendar, cost splitting, data storage, data normalization, connections, emergency, opening hours, weather, reminders, sharing, home screen) |
 | `wrangler.jsonc` | Deployment of the app as static Cloudflare assets |
 

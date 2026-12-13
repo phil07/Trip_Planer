@@ -17,7 +17,7 @@ Route, Stationen, Aktivitäten, Tagesplan, Budget und Notfall-Infos in einer ins
 
 **Deutsch** · [English](README.en.md)
 
-[Funktionen](#-funktionen) · [Schnellstart](#-schnellstart) · [Projektstruktur](#-projektstruktur) · [Deployment](#-deployment) · [Datenschutz](#-datenschutz-und-sicherung)
+[Funktionen](#-funktionen) · [Video](#-produktvideo) · [Schnellstart](#-schnellstart) · [Projektstruktur](#-projektstruktur) · [Deployment](#-deployment) · [Datenschutz](#-datenschutz-und-sicherung)
 
 <br/>
 
@@ -77,6 +77,21 @@ Das Menü zeigt alle Ansichten untereinander, ganz unten die Knöpfe „Meine Re
 
 </details>
 
+## 🎬 Produktvideo
+
+Alle Funktionen in 44 Sekunden – mit echten Screenshots der App. Auf das Bild klicken, um das Video zu öffnen.
+
+<a href="docs/video/produktvideo.mp4"><img src="docs/video/produktvideo.jpg" width="560" alt="Produktvideo Querformat"/></a>
+<a href="docs/video/produktvideo-hochformat.mp4"><img src="docs/video/produktvideo-hochformat.jpg" width="158" alt="Produktvideo Hochformat"/></a>
+
+| Fassung | Datei |
+| --- | --- |
+| Querformat 1920×1080 (YouTube, Website) | [`produktvideo.mp4`](docs/video/produktvideo.mp4) |
+| Hochformat 1080×1920 (Reels, TikTok, Shorts) | [`produktvideo-hochformat.mp4`](docs/video/produktvideo-hochformat.mp4) |
+| Text zum Teilen · Storyboard | [`share-copy.txt`](docs/video/share-copy.txt) · [`storyboard.md`](docs/video/storyboard.md) |
+
+Musik: „Happy Beats / Business Moves Vol. 1“ – Sascha Ende, ende.app ([CC BY 4.0](https://ende.app/en/standard-license)). Die Quellen zum Neu-Erzeugen liegen in [`docs/video/quelle/`](docs/video/quelle/README.md).
+
 ## 🚀 Schnellstart
 
 Keine Abhängigkeiten, kein Build. Den App-Ordner über einen lokalen HTTP-Server ausliefern:
@@ -99,6 +114,7 @@ Anschließend `http://localhost:8080` öffnen. Service Worker und PWA-Installati
 | `Trip-Planer/datenschutz.html`, `nutzungsbedingungen.html`, `impressum.html` | Rechtliche Seiten, im App-Design |
 | `worker/` | Cloudflare-Worker: verschlüsselte Kurzlinks fürs Teilen (`/api/share`, KV wird beim Deploy automatisch angelegt) und vorbereitet Web-Push ([Einrichtung](docs/push-setup.md)) |
 | `puter_bridge/` | Eigener Worker für die zusätzliche KI-Quelle, getrennt von der App ([README](puter_bridge/README.md)) |
+| `docs/screenshots/`, `docs/video/` | Screenshots der README und Produktvideo; Aufnahme- und Render-Skripte in `docs/video/quelle/` |
 | `tests/` | Node-Tests (Kalender, Kostenaufteilung, Datenspeicherung, Datenaufbereitung, Verbindungen, Notfall, Öffnungszeiten, Wetter, Erinnerungen, Teilen, Startseite) |
 | `wrangler.jsonc` | Deployment der App als statische Cloudflare-Assets |
 
