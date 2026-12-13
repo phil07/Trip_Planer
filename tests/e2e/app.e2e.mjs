@@ -2349,6 +2349,28 @@ t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reis
     assert.deepEqual(errors, []);
 });
 
+t('Akku: Dunkelmodus mit echtem Schwarz ohne Korn; Kartenkacheln einmal laden, dann aus dem Cache (alle Subdomains)', async () => {
+    await open();
+    await page.evaluate(() => setTheme('dark'));
+    const bg = await page.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body, '::after').display]);
+    assert.equal(bg[0], 'rgb(0, 0, 0)');
+    assert.equal(bg[1], 'none');
+    let hits = 0;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    await page.route(/tile\.openstreetmap\.de\/5\/1\/2\.png/, r => { hits++; r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: png }); });
+    const urls = await page.evaluate(async () => {
+        await caches.delete('trip-planer-tiles');
+        const a = await cachedTileUrl('https://a.tile.openstreetmap.de/5/1/2.png');
+        const b = await cachedTileUrl('https://c.tile.openstreetmap.de/5/1/2.png');
+        return [a, b, (await (await caches.open('trip-planer-tiles')).keys()).map(k => k.url)];
+    });
+    assert.match(urls[0], /^blob:/);
+    assert.match(urls[1], /^blob:/);
+    assert.equal(hits, 1);
+    assert.deepEqual(urls[2], ['https://tile.openstreetmap.de/5/1/2.png']);
+    assert.deepEqual(errors, []);
+});
+
 t('Aktivitäten: Stationen in Reise-Reihenfolge – Standort, aktuelle, folgende, zuletzt die besuchten', async () => {
     // Vor der Reise: wie die Route
     await open();

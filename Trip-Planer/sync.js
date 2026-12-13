@@ -217,7 +217,7 @@ async function silentToken() {
 let interactiveDepth = 0;
 // Fingerabdruck-Sperre (features/vault.js): nur bei Nutzer-Aktionen nach dem Finger fragen
 // Beim Öffnen der App (Start, Zurückkehren) darf direkt nach dem Finger gefragt werden, wenn ein anderes
-// Gerät etwas geändert hat; der Abgleich alle 90 s zeigt dann nur einen Hinweis.
+// Gerät etwas geändert hat; der Abgleich alle 10 min zeigt dann nur einen Hinweis.
 let autoPrompt = false;
 window.tripVaultPromptGate = () => interactiveDepth > 0 || autoPrompt;
 let lockedHintShown = false;
@@ -696,7 +696,7 @@ function syncStatusText() {
 
 let docsTimer = null, changeTimer = null, autoBusy = false, autoStarted = false, lastAuto = 0;
 // Automatischer Abgleich: beim Start, beim Zurückkehren in die App, nach Änderungen, wieder online
-// und alle 90 s. Läuft nie parallel; ohne Netz oder mit abgelaufener Browser-Anmeldung wird still übersprungen.
+// und sonst nur alle 10 min (Akku: weniger Funk-Aufwachen). Läuft nie parallel; ohne Netz oder mit abgelaufener Browser-Anmeldung wird still übersprungen.
 async function autoSync(reason) {
   const m = getMeta();
   if (!m.enabled || autoBusy || navigator.onLine === false) return;
@@ -731,7 +731,7 @@ async function autoSync(reason) {
 function startAuto() {
   if (autoStarted) return;
   autoStarted = true;
-  setInterval(() => autoSync('interval'), 90000);
+  setInterval(() => autoSync('interval'), 10 * 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync('resume'); });
   window.addEventListener('online', () => autoSync('online'));
   try { window.Capacitor?.Plugins?.App?.addListener?.('resume', () => autoSync('resume')); } catch (e) {}

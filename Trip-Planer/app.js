@@ -4622,8 +4622,44 @@ function jumpToActivities() {
 
 // ─── MAP ──────────────────────────────────────────────────────────────────
 let map, layerGroup, tempMarker;
+// Kartenkacheln zwischenspeichern, wo kein Service Worker das übernimmt (Android-App): schon gesehene Kacheln
+// kommen aus dem Cache statt erneut übers Netz – spart Funk und Akku, und die Karte geht auch offline.
+// Gleicher Cache und Schlüssel wie im Service Worker (sw.js).
+const TILE_CACHE = 'trip-planer-tiles', TILE_CACHE_MAX = 2000;
+const tileKey = url => url.replace(/\/\/[abc]\.tile\./, '//tile.');
+let tilePuts = 0;
+async function cachedTileUrl(url) {
+    const c = await caches.open(TILE_CACHE);
+    let res = await c.match(tileKey(url));
+    if (!res) {
+        res = await fetch(url, { mode: 'cors' });
+        if (!res.ok) throw new Error('tile ' + res.status);
+        c.put(tileKey(url), res.clone()).then(async () => {
+            if (++tilePuts % 50) return;
+            const keys = await c.keys();
+            for (let i = 0; i < keys.length - TILE_CACHE_MAX; i++) await c.delete(keys[i]);
+        }).catch(() => {});
+    }
+    return URL.createObjectURL(await res.blob());
+}
+function tileLayerCached(url, opts) {
+    const own = window.caches && !(navigator.serviceWorker && navigator.serviceWorker.controller);
+    if (!own) return L.tileLayer(url, opts);
+    const Layer = L.TileLayer.extend({
+        createTile(coords, done) {
+            const img = document.createElement('img');
+            img.alt = ''; img.setAttribute('role', 'presentation');
+            const src = this.getTileUrl(coords);
+            img.onload = () => { if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); done(null, img); };
+            img.onerror = e => done(e, img);
+            cachedTileUrl(src).then(u => { img.src = u; }).catch(() => { img.src = src; }); // im Zweifel direkt laden
+            return img;
+        }
+    });
+    return new Layer(url, opts);
+}
 const BASE_LAYERS = {
-    standard: () => L.tileLayer('https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png', {
+    standard: () => tileLayerCached('https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap-Mitwirkende', maxZoom: 19, subdomains: 'abc'
     }),
     satellite: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {

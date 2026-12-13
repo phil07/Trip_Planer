@@ -17,7 +17,10 @@ const PRECACHE = ['./', './index.html', './style.css', './app.js', './sync.js', 
   './features/journalplus.css', './features/reminders.js', './features/reminders.css', './features/reminders-sw.js',
   './features/packcategories.css', './features/todos.js', './features/todos.css', './redesign.css', './features/actsources.js', './datenschutz', './nutzungsbedingungen', './impressum'];
 const TILE_CACHE = 'trip-planer-tiles';
-const TILE_CACHE_MAX = 300;
+const TILE_CACHE_MAX = 2000; // ~40 KB je Kachel → höchstens rund 80 MB
+let tilePuts = 0;
+// Dieselbe Kachel kommt über a./b./c.-Subdomains: ein gemeinsamer Schlüssel, sonst liegt sie dreifach im Cache
+const tileKey = url => url.replace(/\/\/[abc]\.tile\./, '//tile.');
 // Fremd-Hosts, deren Dateien (versioniert, CSS/Fonts) offline aus dem Cache kommen dürfen.
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -214,12 +217,13 @@ self.addEventListener('fetch', e => {
   if (url.hostname.includes('wikimedia.org') || url.hostname.includes('openstreetmap.org') ||
       url.hostname.includes('openstreetmap.de')) {
     e.respondWith(
-      caches.open(TILE_CACHE).then(tc => tc.match(e.request).then(cached => {
+      caches.open(TILE_CACHE).then(tc => tc.match(tileKey(e.request.url)).then(cached => {
         if (cached) return cached;
         return fetch(e.request).then(resp => {
           if (resp.ok && !resp.redirected) {
             const copy = resp.clone();
-            e.waitUntil(tc.put(e.request, copy).then(() => trimCache(tc, TILE_CACHE_MAX)));
+            // Aufräumen nur jede 50. neue Kachel: die Schlüsselliste zu lesen ist bei 2000 Einträgen teuer
+            e.waitUntil(tc.put(tileKey(e.request.url), copy).then(() => ++tilePuts % 50 === 0 && trimCache(tc, TILE_CACHE_MAX)));
           }
           return resp;
         }).catch(() => new Response('', { status: 503 }));

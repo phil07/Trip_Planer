@@ -46,9 +46,10 @@
             --primary: #FF4D5E; --primary-soft: rgba(255,77,94,.13);
             --primary-fill: #FF4D5E; --primary-fill-end: #FF4D5E; --primary-text: #FF6B7A; --on-primary: #1A0003;
             --accent: #FF4D5E; --accent-soft: rgba(255,77,94,.13); --accent-text: #FF7A87;
-            --bg: #0B0C0F; --bg-elevated: #16181D; --bg-secondary: #1F2228; --bg-secondary-press: #292C33;
-            --glass: #16181D; --glass-border: rgba(255,255,255,.08);
-            --border: rgba(255,255,255,.08); --handle: #3A3E46; --scrim: rgba(22,24,29,.78);
+            /* Echtes Schwarz: auf OLED-Displays sind schwarze Pixel aus – spart Akku. Karten heben sich leicht ab. */
+            --bg: #000000; --bg-elevated: #121316; --bg-secondary: #1C1E22; --bg-secondary-press: #27292E;
+            --glass: #121316; --glass-border: rgba(255,255,255,.08);
+            --border: rgba(255,255,255,.08); --handle: #3A3E46; --scrim: rgba(0,0,0,.78);
             --label: #F3F4F6; --muted: #A9AEB9; --label-tertiary: #8F95A2;
             --overlay: rgba(0,0,0,.6);
             --shell: rgba(255,255,255,.035); --shell-ring: rgba(255,255,255,.08);
@@ -57,7 +58,7 @@
             --amb-accent: 0 18px 36px -14px rgba(255,77,94,.45), 0 2px 6px -2px rgba(0,0,0,.4);
             --knob: rgba(26,0,3,.12);
             --shadow-sm: 0 2px 6px -2px rgba(0,0,0,.5);
-            --img-placeholder: linear-gradient(135deg,#1B1E24,#241A1D);
+            --img-placeholder: linear-gradient(135deg,#15171B,#1E1518);
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         :root {
@@ -672,7 +673,7 @@ body::after {
     content: ""; position: fixed; inset: 0; pointer-events: none; z-index: var(--z-grain); opacity: .035;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-:root[data-theme="dark"] body::after { opacity: .05; }
+:root[data-theme="dark"] body::after { display: none; } /* Korn hellt schwarze Pixel auf (OLED) */
 @media (min-width: 600px) {
     body { background: var(--bg); }
     .app-container { border: 1px solid var(--shell-ring); border-radius: 40px; box-shadow: var(--amb), 0 0 0 8px var(--shell); }
