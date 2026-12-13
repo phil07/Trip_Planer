@@ -164,7 +164,7 @@ function nightsWord(n) { return n === 1 ? 'Nacht' : 'Nächte'; }
 // Single source of truth: version.js (geladen vor app.js) setzt self.APP_VERSION.
 // Nur dort hochzählen – sw.js (Cache) und diese Anzeige leiten sich davon ab.
 const APP_VERSION = self.APP_VERSION;
-let places = [], acts = [], planPoints = [], startDate = defaultStartDate(), computedData = [], currentFilter = "Alle", currentTypeFilter = "Alle";
+let places = [], acts = [], planPoints = [], startDate = defaultStartDate(), computedData = [], currentFilter = "Alle", currentTypeFilter = "Alle", currentCuisine = "";
 // Reisename frei wählbar (Anzeige im Menü); Reiseland steuert Suchanfragen-Zusatz,
 // Nominatim-Ländereinschränkung und Sprachführer/Sprachausgabe. Beides leer, bis die
 // Person ihre eigene Reise in den Einstellungen anlegt – die App ist auf kein
@@ -334,7 +334,8 @@ function normAct(a, i) {
         rating: normRating(a.rating), imgUrl: typeof a.imgUrl === 'string' && /^https?:\/\//i.test(a.imgUrl) ? a.imgUrl : null,
         favorite: !!a.favorite, locLabel: a.locLabel == null ? '' : String(a.locLabel).slice(0, 200),
         taxiAddr: taxiStr(a.taxiAddr), taxiFor: taxiStr(a.taxiFor),
-        hours: normHours(a.hours), time: isHHMM(a.time) ? a.time : '', dayDone: !!a.dayDone };
+        hours: normHours(a.hours), time: isHHMM(a.time) ? a.time : '', dayDone: !!a.dayDone,
+        cuisine: Array.isArray(a.cuisine) ? a.cuisine.filter(x => typeof x === 'string' && x).map(x => x.slice(0, 40)).slice(0, 2) : undefined };
 }
 // Eigener Punkt im Tagesplan (+ im Tagesplan): Station, Tag und Text, abhakbar.
 function normPlanPoint(p, i) {
@@ -564,6 +565,7 @@ function loadState() {
             localStorage.setItem('tp_titlefix_v1', '1');
         }
     } catch (e) {}
+    acts.forEach(a => { if (backfillCuisine(a)) migrated = true; });
     acts.forEach(a => {
         if (a.manual || a.descEdited) return;
         const nd = migratePlaceDesc(a.desc, a.topPlace);
@@ -1505,6 +1507,55 @@ function catLabels(cats) {
     });
     return out.slice(0, 2);
 }
+// ─── Küchenart von Restaurants (wie bei Google Maps: „Ramen“, „Yakiniku“, „Sushi“ …) ───────────
+// Aus den Kategorien der Quellen (OSM-cuisine, Google-Typen, Yelp, Geoapify), sonst aus dem Namen –
+// auch japanisch („ラーメン“, „焼肉“). Höchstens zwei, konkrete Gerichte vor „Japanische Küche“.
+const CUISINE_DE = {
+    ramen: 'Ramen', sushi: 'Sushi', yakitori: 'Yakitori', yakiniku: 'Yakiniku', korean_barbecue: 'Yakiniku', udon: 'Udon', soba: 'Soba',
+    tempura: 'Tempura', tonkatsu: 'Tonkatsu', izakaya: 'Izakaya', japanese_izakaya: 'Izakaya', okonomiyaki: 'Okonomiyaki', takoyaki: 'Takoyaki',
+    curry: 'Curry', japanese_curry: 'Curry', gyoza: 'Gyoza', dumpling: 'Gyoza', kaiseki: 'Kaiseki', teppanyaki: 'Teppanyaki', shabu_shabu: 'Shabu-Shabu',
+    shabu: 'Shabu-Shabu', sukiyaki: 'Sukiyaki', unagi: 'Unagi (Aal)', eel: 'Unagi (Aal)', donburi: 'Donburi', beef_bowl: 'Donburi', gyudon: 'Donburi',
+    teishoku: 'Teishoku', onigiri: 'Onigiri', noodle: 'Nudeln', noodles: 'Nudeln', seafood: 'Fisch & Meeresfrüchte', fish: 'Fisch & Meeresfrüchte',
+    barbecue: 'Grill', barbeque: 'Grill', bbq: 'Grill', grill: 'Grill', steak: 'Steak', steak_house: 'Steak', burger: 'Burger', chicken: 'Hähnchen',
+    fried_chicken: 'Hähnchen', pizza: 'Pizza', italian: 'Italienisch', chinese: 'Chinesisch', korean: 'Koreanisch', indian: 'Indisch', thai: 'Thailändisch',
+    vietnamese: 'Vietnamesisch', french: 'Französisch', spanish: 'Spanisch', mexican: 'Mexikanisch', american: 'Amerikanisch', vegetarian: 'Vegetarisch',
+    vegan: 'Vegan', dessert: 'Desserts', ice_cream: 'Eis', cake: 'Kuchen', bakery: 'Bäckerei', coffee_shop: 'Café', cafe: 'Café', coffee: 'Café',
+    tea: 'Tee', fast_food: 'Schnellimbiss', bar: 'Bar', pub: 'Bar', wine_bar: 'Bar', japanese: 'Japanische Küche', asian: 'Asiatisch',
+    international: 'International', regional: 'Regionale Küche'
+};
+const CUISINE_GENERIC = new Set(['Japanische Küche', 'Asiatisch', 'International', 'Regionale Küche', 'Schnellimbiss']);
+// Namensteile → Küche (Latein und Japanisch). Reihenfolge: spezifisch vor allgemein.
+const CUISINE_NAME = [
+    [/ラーメン|らーめん|拉麺|中華そば|\bramen\b/i, 'Ramen'], [/寿司|鮨|すし|鮓|\bsushi\b/i, 'Sushi'], [/焼鳥|焼き鳥|やきとり|\byakitori\b/i, 'Yakitori'],
+    [/焼肉|焼き肉|やきにく|ホルモン|\byakiniku\b|korean bbq/i, 'Yakiniku'], [/うどん|饂飩|\budon\b/i, 'Udon'], [/蕎麦|(?<![中華])そば|\bsoba\b/i, 'Soba'],
+    [/天ぷら|天麩羅|\btempura\b/i, 'Tempura'], [/とんかつ|豚カツ|トンカツ|\btonkatsu\b/i, 'Tonkatsu'], [/お好み焼|\bokonomiyaki\b/i, 'Okonomiyaki'],
+    [/たこ焼|\btakoyaki\b/i, 'Takoyaki'], [/しゃぶしゃぶ|\bshabu/i, 'Shabu-Shabu'], [/すき焼|\bsukiyaki\b/i, 'Sukiyaki'], [/鉄板焼|\bteppanyaki\b/i, 'Teppanyaki'],
+    [/鰻|うなぎ|\bunagi\b/i, 'Unagi (Aal)'], [/牛丼|天丼|海鮮丼|丼|\bdonburi\b/i, 'Donburi'], [/餃子|ぎょうざ|ギョーザ|\bgyoza\b/i, 'Gyoza'],
+    [/カレー|\bcurry\b/i, 'Curry'], [/懐石|割烹|\bkaiseki\b/i, 'Kaiseki'], [/定食|\bteishoku\b/i, 'Teishoku'], [/居酒屋|\bizakaya\b/i, 'Izakaya'],
+    [/海鮮|\bseafood\b/i, 'Fisch & Meeresfrüchte'], [/ピザ|ピッツァ|\bpizz/i, 'Pizza'], [/バーガー|\bburger/i, 'Burger'], [/ステーキ|\bsteak/i, 'Steak'],
+    [/中華|\bchinese\b/i, 'Chinesisch'], [/韓国|\bkorean\b/i, 'Koreanisch'], [/カフェ|喫茶|珈琲|\bcaf[eé]\b|\bcoffee\b/i, 'Café'], [/\bbar\b|バー$/i, 'Bar']
+];
+function cuisineOf(cats, title) {
+    const out = [];
+    const add = l => { if (l && !out.includes(l)) out.push(l); };
+    (Array.isArray(cats) ? cats : []).forEach(c => String(c).split(/[;,]/).forEach(part => {
+        const raw = part.toLowerCase().trim().replace(/[\s-]+/g, '_');
+        if (!raw) return;
+        const k = raw.replace(/_(restaurants?|bars?|shops?|food|cuisine|house)$/, '');
+        add(CUISINE_DE[raw] || CUISINE_DE[k] || CUISINE_DE[k.split('.').pop()]);
+    }));
+    for (const [re, l] of CUISINE_NAME) if (re.test(String(title || ''))) add(l);
+    return out.filter(l => !CUISINE_GENERIC.has(l)).concat(out.filter(l => CUISINE_GENERIC.has(l))).slice(0, 2);
+}
+// Gespeicherte Restaurants ohne Küchenart: aus Namen und der Kurzinfo „Restaurant · Ramen · …“ ableiten.
+function backfillCuisine(a) {
+    if (a.type !== '🍣 Restaurant' || (Array.isArray(a.cuisine) && a.cuisine.length) || a.cuisineTried) return false;
+    const fromDesc = /^Restaurant · /.test(a.desc || '') ? String(a.desc).split(' · ').slice(1, -1) : [];
+    const deToKey = Object.fromEntries(Object.entries(CUISINE_DE).map(([k, v]) => [v.toLowerCase(), k]));
+    const c = cuisineOf(fromDesc.map(x => deToKey[x.toLowerCase()] || x), `${a.title} ${a.titleDe || ''}`);
+    if (c.length) a.cuisine = c; else a.cuisineTried = 1;
+    return true;
+}
 function cleanAddress(addr, city) {
     const cityN = String(city || '').toLowerCase();
     const parts = String(addr || '').split(/\s*,\s*/).map(x => x.trim()).filter(x => x && !CJK_RE.test(x)
@@ -1677,6 +1728,24 @@ async function googlePlacesRestoQuery(lat, lng, radius) {
             photoUrl: p.photos?.[0]?.getURI ? p.photos[0].getURI({ maxWidth: 700 }) : null
         }));
     } catch (e) { console.warn('Google Places fehlgeschlagen:', e.message || e); return []; }
+}
+// OpenStreetMap über Overpass: freie Restaurant-Quelle ohne Schlüssel, liefert die Küchenart (cuisine).
+async function osmRestoQuery(lat, lng, radius) {
+    const q = `[out:json][timeout:15];nwr(around:${Math.min(radius, 2500)},${lat},${lng})["amenity"~"^(restaurant|fast_food|food_court)$"]["name"];out center tags 120;`;
+    for (const host of ['overpass-api.de', 'overpass.kumi.systems']) {
+        try {
+            const res = await fetchWithTimeout(`https://${host}/api/interpreter?data=${encodeURIComponent(q)}`, 16000);
+            if (!res.ok) continue;
+            return ((await res.json())?.elements || []).map(e => {
+                const t = e.tags || {}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon;
+                const title = t['name:de'] || t['name:en'] || t['name:latin'] || t.name;
+                const address = [t['addr:street'], t['addr:housenumber'], t['addr:city']].filter(Boolean).join(' ') || null;
+                return la == null || !title ? null : { title, lat: la, lng: lo, address, openingHours: t.opening_hours || '',
+                    categories: [t.cuisine, t.amenity === 'fast_food' ? 'fast_food' : ''].filter(Boolean), nameJa: t.name };
+            }).filter(Boolean);
+        } catch (e) { /* nächster Server */ }
+    }
+    return [];
 }
 // Kategorie-Mappings für die Zusatzquellen unten – jede Quelle hat ihre eigene Taxonomie,
 // daher ein Mapping pro Quelle statt eines gemeinsamen.
@@ -1974,6 +2043,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             acts.push({ id: Date.now() + Math.random(), topPlace: cityKey, type: cat.t, title: p.title, desc: det.desc, imgUrl: det.imgUrl, lat: p.lat, lng: p.lng, rating,
                 ...(det.otmDetail?.wikidata || p.wikidata ? { wikidata: det.otmDetail?.wikidata || p.wikidata } : {}),
                 ...(p.voyage ? { voyage: p.voyage } : {}),
+                ...(cat.t === '🍣 Restaurant' && cuisineOf(p.categories, p.title).length ? { cuisine: cuisineOf(p.categories, p.title) } : {}),
                 hours: window.openingHours?.fromOsm(p.openingHours) || null });
             added++;
             console.log(`📝 ${p.title} (${cityKey}, ${cat.t}): ${splitSentences(det.desc || '').length} Sätze, ${(det.desc || '').length} Zeichen — "${det.desc}"`);
@@ -2031,7 +2101,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                 ['Mapbox', mapboxCatQuery(q.lat, q.lng, 10000, cat)],
                 ['Geoapify', geoapifyCatQuery(q.lat, q.lng, 10000, cat)]
             ];
-            if (isResto) sources.push(['Google Places', googlePlacesRestoQuery(q.lat, q.lng, 10000)]);
+            if (isResto) sources.push(['Google Places', googlePlacesRestoQuery(q.lat, q.lng, 10000)], ['OpenStreetMap', osmRestoQuery(q.lat, q.lng, 2500)]);
             let late = false;
             const running = sources.map(([name, p]) =>
                 p.then(async list => {
@@ -5622,6 +5692,7 @@ function renderActsNow() {
         }
         tBar.innerHTML = tBarHtml;
         tBar.setAttribute('aria-busy', catBusyAny ? 'true' : 'false');
+        renderCuisineFilter(filtered);
     } else {
         console.warn('renderActs: #typeFilters nicht gefunden');
     }
@@ -5638,6 +5709,7 @@ function renderActsNow() {
         }));
     }
     if (currentTypeFilter !== 'Alle') filtered = filtered.filter(a => a.type === currentTypeFilter);
+    if (currentTypeFilter === '🍣 Restaurant' && currentCuisine) filtered = filtered.filter(a => a.cuisine?.includes(currentCuisine));
     const sq = actSearch.trim().toLowerCase();
     if (sq) filtered = filtered.filter(a => (a.title + ' ' + (a.titleDe || '') + ' ' + a.desc + ' ' + (a.notes || '')).toLowerCase().includes(sq));
 
@@ -5688,6 +5760,7 @@ function renderActsNow() {
             <div class="act-body">
                 ${meta ? `<div class="act-type">${escHtml(meta)}</div>` : ''}
                 <h3 class="act-title">${escHtml(actTitle(a))}</h3>
+                ${a.type === '🍣 Restaurant' && a.cuisine?.length ? `<div class="act-cuisine">${ico('fork-knife')}<span>${a.cuisine.map(escHtml).join(' · ')}</span></div>` : ''}
                 ${Array.isArray(a.badges) && a.badges.length ? `<div class="act-badges">${a.badges.slice(0, 2).map(b => `<span class="act-badge">${escHtml(String(b))}</span>`).join('')}</div>` : ''}
                 <p class="act-desc"${a.desc ? '' : ' hidden'}>${escHtml(a.desc)}</p>
                 ${a.notes ? `<p class="act-notes">${escHtml(a.notes)}</p>` : ''}
@@ -6901,6 +6974,23 @@ function currentStationCity() {
     } catch (e) { return null; }
 }
 function setTypeFilter(t) { currentTypeFilter = t; window.showActsTop?.(); renderActs(); }
+// Restaurants: zusätzliche Chip-Reihe mit den vorhandenen Küchenarten (Ramen, Sushi, Yakiniku …)
+function renderCuisineFilter(list) {
+    let bar = document.getElementById('cuisineFilters');
+    const tBar = document.getElementById('typeFilters');
+    if (!bar && tBar) { bar = document.createElement('div'); bar.id = 'cuisineFilters'; bar.className = 'filter-bar type-filter-bar cuisine-filter-bar'; tBar.after(bar); }
+    if (!bar) return;
+    const restos = (list || []).filter(a => a.type === '🍣 Restaurant');
+    const counts = new Map();
+    restos.forEach(a => (a.cuisine || []).forEach(c => counts.set(c, (counts.get(c) || 0) + 1)));
+    if (currentCuisine && !counts.has(currentCuisine)) counts.set(currentCuisine, 0);
+    if (currentTypeFilter !== '🍣 Restaurant' || !counts.size) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    const chip = (c, label, n) => `<button type="button" class="chip chip-sm ${currentCuisine === c ? 'active' : ''}" aria-pressed="${currentCuisine === c}" data-cuisine="${esc(c)}" onclick="setCuisine(this.dataset.cuisine)">${escHtml(label)}${n ? ` <b style="opacity:.8">${n}</b>` : ''}</button>`;
+    bar.setAttribute('aria-label', 'Küche');
+    bar.innerHTML = chip('', 'Alle Küchen', 0) + [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'de')).map(([c, n]) => chip(c, c, n)).join('');
+}
+function setCuisine(c) { currentCuisine = c || ''; window.showActsTop?.(); renderActs(); }
 function delAct(id) {
     const idx = acts.findIndex(a => a.id === id);
     if (idx < 0) return;

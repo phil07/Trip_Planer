@@ -2077,6 +2077,39 @@ t('Schlüssel ohne Eintrag: keine Anfragen an OpenTripMap, Geoapify, Yelp, Mapbo
     assert.deepEqual(calls, []);
 });
 
+t('Restaurants zeigen die Küche (Ramen, Yakiniku …) und lassen sich danach filtern', async () => {
+    const seed = FIXTURE();
+    const R = (id, title, extra = {}) => ({ id, topPlace: 'Tokio', type: '🍣 Restaurant', title, desc: 'x', lat: 35.69 + id / 1e4, lng: 139.70, favorite: false, day: '', dayOrder: 0, time: '', ...extra });
+    seed.tp_acts = JSON.stringify([R(31, '焼肉トラジ'), R(32, 'Nakajima', { desc: 'Restaurant · Sushi · Shinjuku, Tokio' }), R(33, 'Ichiran Ramen'),
+        R(34, 'Kleines Lokal'), R(35, 'Tsukiji Itadori', { cuisine: ['Fisch & Meeresfrüchte'] })]);
+    await open(seed);
+    // Gespeicherte ohne Küche: aus Namen bzw. Kurzinfo nachgetragen
+    assert.deepEqual(await page.evaluate(() => Object.fromEntries(acts.map(a => [a.id, a.cuisine || null]))),
+        { 31: ['Yakiniku'], 32: ['Sushi'], 33: ['Ramen'], 34: null, 35: ['Fisch & Meeresfrüchte'] });
+    await go('view-activities', 'Aktivitäten');
+    await page.click('#typeFilters [data-type="🍣 Restaurant"]');
+    const card = t => page.locator('.act-card', { has: page.locator('.act-title', { hasText: t }) });
+    assert.equal((await card('Ichiran Ramen').locator('.act-cuisine').innerText()).trim(), 'Ramen');
+    assert.equal(await card('Kleines Lokal').locator('.act-cuisine').count(), 0);
+    // Küchen-Filter: nur bei Restaurants, mit den vorhandenen Küchen
+    const chips = await page.locator('#cuisineFilters .chip').allInnerTexts();
+    assert.equal(chips[0], 'Alle Küchen');
+    assert.ok(['Ramen', 'Sushi', 'Yakiniku'].every(c => chips.some(x => x.startsWith(c))), chips.join('|'));
+    await page.click('#cuisineFilters [data-cuisine="Yakiniku"]');
+    assert.deepEqual(await page.locator('#activitiesList .act-title').allInnerTexts(), ['焼肉トラジ']);
+    await page.click('#cuisineFilters [data-cuisine=""]');
+    assert.ok((await page.locator('#activitiesList .act-title').count()) >= 5);
+    await page.click('#typeFilters [data-type="🏯 Sehenswürdigkeit"]');
+    assert.equal(await page.locator('#cuisineFilters').isHidden(), true);
+    // Freie Quelle OpenStreetMap: Küche aus dem cuisine-Tag
+    await page.route(/overpass[^/]*\/api\/interpreter/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements: [
+        { type: 'node', lat: 35.69, lon: 139.70, tags: { amenity: 'restaurant', name: '鳥貴族', 'name:en': 'Torikizoku', cuisine: 'yakitori;japanese' } },
+        { type: 'way', center: { lat: 35.691, lon: 139.701 }, tags: { amenity: 'fast_food', name: '松屋', cuisine: 'beef_bowl' } }] }) }));
+    const osm = await page.evaluate(async () => (await osmRestoQuery(35.69, 139.70, 2000)).map(p => [p.title, cuisineOf(p.categories, p.title)]));
+    assert.deepEqual(osm, [['Torikizoku', ['Yakitori', 'Japanische Küche']], ['松屋', ['Donburi', 'Schnellimbiss']]]);
+    assert.deepEqual(errors, []);
+});
+
 t('Dämme sind keine Sehenswürdigkeiten: gespeicherte verschwinden, gemerkte und „Dam Square“ bleiben', async () => {
     const seed = FIXTURE();
     const A = (id, title, extra = {}) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: 'x', lat: 35.7, lng: 139.7, favorite: false, day: '', dayOrder: 0, time: '', ...extra });
