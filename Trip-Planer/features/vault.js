@@ -116,11 +116,16 @@
         if (!keyP) keyP = kv('readonly', st => st.get('key')).then(r => (r && r.key) || null).catch(() => null);
         return keyP;
     }
+    // registerPlugin darf pro Name nur einmal laufen – jeder weitere Aufruf warnt in der Konsole
+    // („already registered“). Den Proxy deshalb merken statt bei jedem Zugriff neu zu registrieren.
+    let bioProxy = null;
     const bioPlugin = () => {
         const C = window.Capacitor;
         if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
-        try { return C.registerPlugin ? C.registerPlugin('BiometricVault') : (C.Plugins && C.Plugins.BiometricVault); }
-        catch (e) { return (C.Plugins && C.Plugins.BiometricVault) || null; }
+        if (bioProxy) return bioProxy;
+        try { bioProxy = C.registerPlugin ? C.registerPlugin('BiometricVault') : (C.Plugins && C.Plugins.BiometricVault); }
+        catch (e) { bioProxy = (C.Plugins && C.Plugins.BiometricVault) || null; }
+        return bioProxy || null;
     };
     async function bioAvailable() {
         const P = bioPlugin();

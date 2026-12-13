@@ -2042,6 +2042,19 @@ t('Ausflug: einzelne Ziele vor Ort einplanen; Abbrechen hinterlässt nichts', as
     assert.deepEqual(errors, []);
 });
 
+t('Android: Biometrie-Plugin wird nur einmal registriert (keine „already registered“-Warnung)', async () => {
+    await open();
+    const n = await page.evaluate(async () => {
+        let calls = 0;
+        window.Capacitor = { isNativePlatform: () => true,
+            registerPlugin: () => { calls++; return { isAvailable: async () => ({ available: true }) }; } };
+        await tripVault.bioAvailable(); await tripVault.bioAvailable(); await tripVault.bioEnabled();
+        await tripVault.bioAvailable();
+        return calls;
+    });
+    assert.ok(n <= 1, `registerPlugin ${n}x aufgerufen`);
+});
+
 t('Android-Update: Download zeigt Fortschrittsbalken mit Prozent und MB, verschwindet danach', async () => {
     await open();
     await page.evaluate(() => {
@@ -2314,6 +2327,11 @@ t('Mehr anzeigen bleibt offen, bis man Weniger anzeigen tippt; gekappte KI-Texte
     assert.equal(fixed.desc, 'Ein Nachbau in der Burgstadt.');
     assert.equal(fixed.srcV, 0, 'wird aus den Quellen neu geschrieben');
     assert.equal(await page.evaluate(() => cleanAiDesc('Erster Satz hier. Zweiter Satz ist ganz da. Dritter bricht ab in')), 'Erster Satz hier. Zweiter Satz ist ganz da.');
+    // Wikipedia-Auszug mit verlorener Zahl („beträgt km2“): der Satz fällt weg, der Rest bleibt
+    const dam = 'Der Damm dient dem Hochwasserschutz. Das Einzugsgebiet des Staudamms beträgt km2. Der Bau wurde 1963 abgeschlossen.';
+    assert.equal(await page.evaluate(t => summarizeText(t), dam), 'Der Damm dient dem Hochwasserschutz. Der Bau wurde 1963 abgeschlossen.');
+    assert.equal(await page.evaluate(t => cleanAiDesc(t), dam), 'Der Damm dient dem Hochwasserschutz. Der Bau wurde 1963 abgeschlossen.');
+    assert.equal(await page.evaluate(() => summarizeText('Der Berg ist 56 km2 groß und liegt auf 1200 m Höhe.')), 'Der Berg ist 56 km2 groß und liegt auf 1200 m Höhe.');
     await page.setViewportSize({ width: 360, height: 800 });
     await go('view-activities', 'Aktivitäten');
     await page.evaluate(() => setFilter('Tokio'));

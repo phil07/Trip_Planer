@@ -739,6 +739,15 @@ const SUMMARY_STOPWORDS = new Set((
     'until against among throughout despite towards upon this that these those has have ' +
     'had will would can could should about which where when than then them into'
 ).split(/\s+/));
+// Wikipedia-Auszüge verlieren Zahlen aus Vorlagen: „Das Einzugsgebiet beträgt km2.“ Solche Sätze
+// (Einheit ohne Zahl dahinter) sind Unsinn und fallen weg, sofern danach noch Text übrig bleibt.
+const BROKEN_NUM_RE = /\b(?:beträgt|betrug|von|auf|etwa|rund|ca\.|about|of|is|was)\s+(?:km2|km²|m2|m²|ha|km|m|cm|mm|Hektar|Kubikmeter|Quadratkilometer|Meter|Kilometer|%|Prozent)(?=[\s.,;)]|$)/i;
+function dropBrokenSentences(text) {
+    const t = String(text || '').trim();
+    if (!t || !BROKEN_NUM_RE.test(t)) return t;
+    const kept = (t.match(/[^.!?]+[.!?]+["“»)]*(?:\s+|$)/g) || [t]).map(x => x.trim()).filter(x => x && !BROKEN_NUM_RE.test(x));
+    return kept.length ? kept.join(' ') : t;
+}
 function splitSentences(text) {
     return (text.match(/[^.!?]+[.!?]+(?:\s+|$)/g) || [text]).map(s => s.trim()).filter(Boolean);
 }
@@ -757,7 +766,7 @@ function trimSentenceLen(s, maxLen) {
 // Text wie ein einzelner Satz auf 150 Zeichen gekappt – mitten im zweiten Satz („… Einblicke in die…“).
 // Ein unvollständiger Schluss (Antwort abgebrochen) fällt weg, sofern davor ein ganzer Satz steht.
 function cleanAiDesc(raw, maxLen = DESC_SUMMARY_LEN) {
-    const t = String(raw || '').replace(/^["„»]+|["“«]+$/g, '').replace(/\s+/g, ' ').trim();
+    const t = dropBrokenSentences(String(raw || '').replace(/^["„»]+|["“«]+$/g, '').replace(/\s+/g, ' ').trim());
     if (!t) return '';
     const whole = t.match(/[^.!?]+[.!?]+["“»)]*(?=\s|$)/g) || [];
     if (!whole.length) return trimSentenceLen(t, maxLen);
@@ -783,7 +792,7 @@ function firstSentences(text, n) {
     return t;
 }
 function summarizeText(text, maxLen = DESC_SUMMARY_LEN, maxSentences = DESC_MAX_SENTENCES) {
-    const t = (text || '').trim();
+    const t = dropBrokenSentences(text);
     if (!t) return t;
     const sentences = splitSentences(t);
     // Nichts zu kürzen: passt bereits in maxSentences Sätze (und ins Sicherheitsnetz).
