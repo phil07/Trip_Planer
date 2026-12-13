@@ -2248,20 +2248,30 @@ t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reis
     await open();
     const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
     let googleCalls = 0;
-    await fakeWorker({ 'google.text': () => ({ places: [] }), 'google.photo': () => ({}), 'google.search': q => { googleCalls++; assert.equal(q.get('region'), 'JP'); assert.match(q.get('box'), /^[\d.,-]+$/); return { places: [
+    // Suchwort wird zusätzlich auf Japanisch gesucht (Godaido → 五大堂): erst so taucht der Godaidō am Risshaku-ji auf
+    await page.route(/translate\.googleapis\.com.*tl=ja/, r => json(r, [[['五大堂', 'Godaido', null, null, 3]], null, 'en']));
+    await fakeWorker({ 'google.text': () => ({ places: [] }), 'google.photo': () => ({}), 'google.search': q => { googleCalls++; assert.equal(q.get('region'), 'JP'); assert.match(q.get('box'), /^[\d.,-]+$/);
+        if (q.get('q') === '五大堂') return { places: [
+            { displayName: { text: 'Godaidō (Pavilion of the Five Masters)' }, location: { latitude: 38.3125, longitude: 140.4387 }, formattedAddress: 'Yamadera, Yamagata, Japan', primaryType: 'buddhist_temple', types: ['buddhist_temple'] },
+            { displayName: { text: 'Godaidō' }, location: { latitude: 38.3726, longitude: 141.0611 }, formattedAddress: 'Matsushima', primaryType: 'buddhist_temple', types: ['buddhist_temple'] }] };
+        return { places: [
         { displayName: { text: 'Godaidō' }, location: { latitude: 38.3725, longitude: 141.0612 }, formattedAddress: 'Matsushima, Miyagi, Japan', primaryType: 'buddhist_temple', types: ['buddhist_temple', 'tourist_attraction'] },
         { displayName: { text: 'Godaido Ramen' }, location: { latitude: 35.6900, longitude: 139.7000 }, formattedAddress: 'Shinjuku, Tokio', primaryType: 'ramen_restaurant', types: ['ramen_restaurant', 'restaurant'], rating: 4.26, userRatingCount: 80 },
         { displayName: { text: 'Miyagi' }, location: { latitude: 38.3, longitude: 140.9 }, primaryType: 'administrative_area_level_1', types: ['political'] }] }; } });
     // Derselbe Tempel in der englischen Wikipedia (wird zusammengeführt), Namensvetter im Ausland über OSM
     await page.route(/en\.wikipedia\.org\/w\/api\.php.*generator=search/, r => json(r, { query: { pages: [
-        { index: 1, title: 'Godaidō (Matsushima)', description: 'Buddhist temple in Japan', coordinates: [{ lat: 38.3727, lon: 141.0610 }], pageprops: { wikibase_item: 'Q5576060' } }] } }));
+        { index: 1, title: 'Godaidō (Matsushima)', description: 'Buddhist temple in Japan', coordinates: [{ lat: 38.3727, lon: 141.0610 }], pageprops: { wikibase_item: 'Q5576060' } },
+        { index: 2, title: 'Matsushima, Miyagi', description: 'Town in Tōhoku, Japan', coordinates: [{ lat: 38.38, lon: 141.07 }] },
+        { index: 3, title: 'Matsushima', description: 'Group of islands in Miyagi Prefecture, Japan', coordinates: [{ lat: 38.37, lon: 141.1 }] }] } }));
+    await page.route(/ja\.wikipedia\.org\/w\/api\.php.*generator=search/, r => json(r, { query: { pages: [
+        { index: 1, title: '立石寺', description: '山形県山形市にある天台宗の寺院', coordinates: [{ lat: 38.3122, lon: 140.4375 }], pageprops: { wikibase_item: 'Q1191380' } }] } }));
     await page.route(/de\.wikipedia\.org\/w\/api\.php.*generator=search/, r => json(r, { query: { pages: [] } }));
     await page.route(/nominatim\.openstreetmap\.org\/search/, r => json(r, [
         { name: 'Godaido Hall', lat: '25.03', lon: '121.56', class: 'amenity', type: 'place_of_worship', display_name: 'Godaido Hall, Taipei, Taiwan', address: { country_code: 'tw' } },
         { name: 'Godaido', lat: '38.2', lon: '140.8', class: 'place', type: 'village', display_name: 'Godaido, Miyagi, Japan', address: { country_code: 'jp' } }]));
     await go('view-activities', 'Aktivitäten');
     await page.fill('#actSearch', 'Godaido');
-    await page.waitForFunction(() => document.querySelectorAll('#webResults .web-item').length === 3, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('#webResults .web-item').length === 5, null, { timeout: 8000 });
     // Lesbar in Hell und Dunkel: Kartenhintergrund und Schrift aus dem Design, deutlicher Kontrast
     const lum = c => { const [r, g, b] = c.match(/\d+/g).map(Number).map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const contrast = async () => page.locator('#webResults .web-title').first().evaluate(el => [getComputedStyle(el).color, getComputedStyle(el.closest('.web-item')).backgroundColor]);
@@ -2273,9 +2283,13 @@ t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reis
     }
     await page.evaluate(() => setTheme('light'));
     const items = await page.locator('#webResults .web-item').allInnerTexts();
+    const titles = await page.locator('#webResults .web-title').allInnerTexts();
+    // Beide Godaidō-Hallen (Matsushima und Yamadera), das Ramen-Lokal, Risshaku-ji; Städte/Inseln/Präfektur fehlen, Ausland zuletzt
+    assert.deepEqual(titles, ['Godaidō', 'Godaidō (Pavilion of the Five Masters)', 'Godaido Ramen', '立石寺', 'Godaido Hall']);
     assert.match(items[0], /Godaidō[\s\S]*Tagesausflug[\s\S]*km von Tokio[\s\S]*Google, Wikipedia \(en\)/);
-    assert.match(items[1], /Godaido Ramen[\s\S]*Restaurant[\s\S]*km von Tokio/);
-    assert.match(items[2], /Godaido Hall[\s\S]*OpenStreetMap/); // Ausland zuletzt; Ort (Dorf) und Präfektur fehlen
+    assert.match(items[1], /Yamadera/);
+    assert.match(items[2], /Godaido Ramen[\s\S]*Restaurant[\s\S]*km von Tokio/);
+    assert.match(items[4], /Godaido Hall[\s\S]*OpenStreetMap/);
     // Tempel weit weg → Tagesausflug bei der nächsten Station, als Favorit gemerkt
     await page.locator('#webResults .web-item').nth(0).locator('.web-add').click();
     const temple = await page.evaluate(() => acts.find(a => a.found && /Godaid/.test(a.title) && !/Ramen/.test(a.title)));
@@ -2285,18 +2299,38 @@ t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reis
     assert.equal(temple.wikidata, 'Q5576060');
     await page.waitForFunction(() => /In deiner Liste/.test(document.querySelectorAll('#webResults .web-item')[0]?.innerText || ''));
     // Restaurant in der Stadt → Restaurant mit Küche und Bewertung
-    await page.locator('#webResults .web-item').nth(1).locator('.web-add').click();
+    await page.locator('#webResults .web-item').nth(2).locator('.web-add').click();
     const ramen = await page.evaluate(() => acts.find(a => a.title === 'Godaido Ramen'));
     assert.equal(ramen.type, '🍣 Restaurant');
     assert.deepEqual(ramen.cuisine, ['Ramen']);
     assert.deepEqual(ramen.rating, { stars: 4.3, count: 80, source: 'Google' });
     // Eigene Treffer stehen oben, die Suche lief nur einmal
     assert.ok(await page.locator('#activitiesList .act-card', { hasText: 'Godaido Ramen' }).count() >= 1);
-    assert.equal(googleCalls, 1);
+    assert.equal(googleCalls, 2); // einmal „Godaido“, einmal „五大堂“ – auch nach dem Neuzeichnen nicht öfter
     // Zu kurzes Suchwort: keine allgemeine Suche
     await page.fill('#actSearch', 'Go');
     await page.waitForTimeout(300);
     assert.equal(await page.locator('#webResults').count(), 0);
+    assert.deepEqual(errors, []);
+});
+
+t('Aktivitätskarte: kein „Bearbeiten“; selbst hinzugefügte lassen sich löschen (mit Rückgängig), gefundene nicht', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([...JSON.parse(seed.tp_acts),
+        { id: 41, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Eigener Fund', desc: 'x', lat: 35.70, lng: 139.70, favorite: true, found: true },
+        { id: 42, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Von Hand', desc: 'x', lat: 35.71, lng: 139.71, manual: true }]);
+    await open(seed);
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { setFilter('Tokio'); renderActs(); });
+    const card = t => page.locator('#activitiesList .act-card', { hasText: t });
+    assert.equal(await page.locator('#activitiesList .act-menu-edit').count(), 0);
+    assert.equal(await card('Senso-ji').locator('.act-menu-del').count(), 0);
+    assert.equal(await card('Von Hand').locator('.act-menu-del').count(), 1);
+    await card('Eigener Fund').locator('.act-more summary').click();
+    await card('Eigener Fund').locator('.act-menu-del').click();
+    assert.equal(await page.evaluate(() => acts.some(a => a.id === 41)), false);
+    await page.getByRole('button', { name: 'Rückgängig' }).click();
+    assert.equal(await page.evaluate(() => acts.some(a => a.id === 41)), true);
     assert.deepEqual(errors, []);
 });
 

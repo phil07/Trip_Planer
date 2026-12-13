@@ -5721,7 +5721,7 @@ function renderActsNow() {
                             ${(a.lat && a.lng) ? `<button type="button" class="btn-map-act" aria-label="Auf der Karte zeigen">${ico('map-trifold')}<span>Auf der Karte</span></button>` : ''}
                             <button type="button" class="btn-taxi-act" onclick="taxiCard.openAct(${Number(a.id)})">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>
                             <button type="button" class="btn-web-act">${ico('globe-simple')}<span>Im Web suchen</span></button>
-                            <button type="button" class="act-menu-edit">${ico('pencil-simple', '✏️')}<span>Bearbeiten</span></button>
+                            ${(a.manual || a.found) ? `<button type="button" class="act-menu-del">${ico('trash', '🗑️')}<span>Löschen</span></button>` : ''}
                         </div>
                     </details>
                 </div>
@@ -5763,7 +5763,7 @@ function renderActsNow() {
             const b = e.target.closest('.act-idea-fav');
             if (b) toggleIdeaFavorite(b.dataset.trip, Number(b.dataset.i));
         });
-        div.querySelector('.act-menu-edit').addEventListener('click', () => openEditActivity(a.id));
+        div.querySelector('.act-menu-del')?.addEventListener('click', () => deleteOwnAct(a.id));
         div.querySelector('.btn-web-act').addEventListener('click', () => window.open(googleSearchDe(`${a.title} ${a.topPlace} ${tripCountry}`), '_blank'));
         div.querySelector('.btn-plan-act').addEventListener('click', () => openActDayPicker(a.id));
         div.querySelectorAll('.act-more .att-menu-list button').forEach(b => b.addEventListener('click', () => b.closest('details')?.removeAttribute('open')));
@@ -6887,9 +6887,29 @@ async function webGoogle(q) {
         rating: p.rating ? { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google' } : null, cats: p.types || []
     }));
 }
+// Suchwort in die Landessprache (Godaido → 五大堂): so heißen die Orte vor Ort, und Google/Wikipedia finden
+// dann auch die weniger bekannten (z. B. den Godaidō am Risshaku-ji neben dem in Matsushima).
+const webLocalCache = new Map();
+async function webLocalQuery(q) {
+    const lang = langForCountry(tripCountry).lang;
+    if (!lang || lang === 'de' || lang === 'en' || !isLatinTitle(q)) return '';
+    if (webLocalCache.has(q)) return webLocalCache.get(q);
+    let out = '';
+    try {
+        const res = await fetchWithTimeout(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${lang}&dt=t&q=${encodeURIComponent(q)}`, 6000);
+        if (res.ok) {
+            const t = ((await res.json())?.[0] || []).map(x => x[0]).join('').trim();
+            if (t && !isLatinTitle(t) && t.length <= 60) out = t;
+        }
+    } catch (e) { /* ohne Übersetzung weiter */ }
+    webLocalCache.set(q, out);
+    return out;
+}
+// Wikipedia-Artikel über Städte, Inseln, Regionen sind keine Aktivitäten (tauchen auf, weil der Text das Wort enthält)
+const WEB_WIKI_SETTLEMENT = /\b(town|city|village|municipality|prefecture|province|district|island|islands|archipelago|region|county|ward|stadt|gemeinde|dorf|insel|inseln|präfektur|provinz|bezirk|region|landkreis)\b|[市町村県島]$/i;
 async function webWiki(q, lang) {
     const d = await fetchWikiJson(`https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=8&prop=coordinates|pageimages|description|pageprops&ppprop=wikibase_item&piprop=thumbnail&pithumbsize=640&format=json&formatversion=2`).catch(() => null);
-    return (d?.query?.pages || []).filter(p => p.coordinates?.[0]).sort((a, b) => (a.index || 0) - (b.index || 0)).map(p => ({
+    return (d?.query?.pages || []).filter(p => p.coordinates?.[0] && !WEB_WIKI_SETTLEMENT.test(p.description || '')).sort((a, b) => (a.index || 0) - (b.index || 0)).map(p => ({
         title: p.title, lat: p.coordinates[0].lat, lng: p.coordinates[0].lon, addr: p.description || '',
         type: categorize(p.title, p.description || ''), src: `Wikipedia (${lang})`, imgUrl: p.thumbnail?.source || '',
         wikidata: /^Q\d+$/.test(p.pageprops?.wikibase_item || '') ? p.pageprops.wikibase_item : ''
@@ -6908,20 +6928,23 @@ async function webOsm(q) {
 }
 async function runWebSearch(q) {
     const key = webNorm(q);
-    const lists = await Promise.all([webGoogle(q).catch(() => []), webWiki(q, 'en'), webWiki(q, 'de'), webOsm(q)]);
+    const local = await webLocalQuery(q), lang = langForCountry(tripCountry).lang;
+    const lists = await Promise.all([webGoogle(q).catch(() => []), local ? webGoogle(local).catch(() => []) : [],
+        webWiki(q, 'en'), webWiki(q, 'de'), local ? webWiki(local, lang) : [], webOsm(q)]);
     // Abwechselnd nach Rang einsortieren (je Quelle 1., dann 2. Treffer …), Doppelte zusammenführen
     const out = [];
     for (let i = 0; i < 8; i++) lists.forEach(l => {
         const r = l[i];
         if (!r) return;
-        const dup = out.find(o => distanceKm(o.lat, o.lng, r.lat, r.lng) < 0.3 || (webNorm(o.title) === webNorm(r.title) && distanceKm(o.lat, o.lng, r.lat, r.lng) < 5));
+        const dup = out.find(o => distanceKm(o.lat, o.lng, r.lat, r.lng) < 0.08 || (webNorm(o.title) === webNorm(r.title) && distanceKm(o.lat, o.lng, r.lat, r.lng) < 5));
         if (dup) { dup.srcs.add(r.src); dup.wikidata = dup.wikidata || r.wikidata || ''; dup.imgUrl = dup.imgUrl || r.imgUrl || ''; dup.cc = dup.cc || r.cc || ''; return; }
         out.push({ ...r, srcs: new Set([r.src]) });
     });
     const cc = (langForCountry(tripCountry).cc || '').toLowerCase();
     const near = r => (cc && r.cc) ? r.cc === cc : (nearestStation(r.lat, r.lng)?.km ?? Infinity) <= WEB_NEAR_KM;
     // Treffer, deren Name das Suchwort enthält, vor bloß ähnlichen; Reiseland vor dem Rest
-    const hit = r => webNorm(r.title).includes(key) || key.includes(webNorm(r.title)) ? 0 : 1;
+    const keys = [key, webNorm(local)].filter(Boolean);
+    const hit = r => keys.some(k => webNorm(r.title).includes(k) || k.includes(webNorm(r.title))) ? 0 : 1;
     return out.map((r, i) => ({ r, i })).sort((a, b) => (near(b.r) - near(a.r)) || (hit(a.r) - hit(b.r)) || (a.i - b.i)).map(x => x.r).slice(0, 8);
 }
 function scheduleWebSearch(q) {
@@ -6972,6 +6995,19 @@ function appendWebSearch(list, sq) {
     sec.addEventListener('click', e => { const b = e.target.closest('.web-add'); if (b) addWebResult(Number(b.dataset.i)); });
     list.appendChild(sec);
     scheduleWebSearch(sq);
+}
+// Selbst hinzugefügte Aktivitäten (Suche „Überall gefunden“ oder früher von Hand angelegt) lassen sich löschen –
+// ohne Rückfrage, dafür mit „Rückgängig“. Automatisch gefundene haben dafür keinen Knopf.
+function deleteOwnAct(id) {
+    const i = acts.findIndex(a => a.id === id);
+    if (i < 0 || !(acts[i].manual || acts[i].found)) return;
+    const [a] = acts.splice(i, 1);
+    persist(); renderActs(); drawMap();
+    showUndoToast(`🗑️ ${actTitle(a)} gelöscht`, () => {
+        if (acts.some(x => x.id === a.id)) return;
+        acts.splice(Math.min(i, acts.length), 0, a);
+        persist(); renderActs(); drawMap();
+    });
 }
 function addWebResult(i) {
     const r = webCache.get(webNorm(actSearch))?.items?.[i];
