@@ -696,8 +696,8 @@ async function fakeWorker(handlers) {
         if (op === 'status') return reply(Object.fromEntries(['google', 'mapbox', 'otm', 'geoapify', 'yelp', 'ta', 'mapillary'].map(x => [x, provs.has(x)])));
         return handlers[op] ? reply(await handlers[op](q)) : reply({ error: 'not configured' }, 501);
     });
-    // Die Start-Abfrage traf den Testserver ohne Worker – Status neu holen
-    await page.evaluate(() => { serverProvP = null; serverOff.clear(); });
+    // Beim Start liefen Abfragen ins Leere (Testserver ohne Worker, fremde Hosts abgefangen) – Zustand zurücksetzen
+    await page.evaluate(() => { serverProvP = null; serverOff.clear(); directOff.clear(); });
 }
 const enterPw = async (pw, twice) => {
     await page.waitForFunction(() => document.getElementById('modal-vault-pw')?.open);
@@ -2088,19 +2088,111 @@ t('Ausflug: einzelne Ziele vor Ort einplanen; Abbrechen hinterlässt nichts', as
     assert.deepEqual(errors, []);
 });
 
-t('Schlüssel: keiner in der App – kein Eingabebereich, früher gespeicherte werden vom Gerät gelöscht', async () => {
+t('Schlüssel: keiner im App-Code – nur Google und Mapbox eintragbar, gespeicherte Schlüssel der Nutzer bleiben', async () => {
     const seed = FIXTURE();
     Object.assign(seed, { tp_google_key: 'ALT-G', tp_mapbox_key: 'ALT-M', tp_otm_key: 'ALT-O', tp_geoapify_key: 'ALT-A', tp_yelp_key: 'ALT-Y',
         tp_google_key_user: 'MEIN-G', tp_mapbox_key_user: 'pk.x', tp_otm_key_user: 'O', tp_geoapify_key_user: 'G', tp_yelp_key_user: 'Y', tp_ta_key: 'TA-1', tp_mapillary_token: 'MLY|1' });
     await open(seed);
-    const keys = ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key', 'tp_google_key_user', 'tp_mapbox_key_user', 'tp_otm_key_user',
-        'tp_geoapify_key_user', 'tp_yelp_key_user', 'tp_ta_key', 'tp_mapillary_token'];
-    assert.deepEqual(await page.evaluate(k => k.map(x => localStorage.getItem(x)), keys), keys.map(() => null));
-    assert.deepEqual(await page.evaluate(() => ['googleKey', 'mapboxKey', 'otmKey', 'geoapifyKey', 'yelpKey'].filter(n => { try { return eval(`typeof ${n}`) !== 'undefined'; } catch (e) { return true; } })), []);
+    // Nur die Kopien der früher eingebauten Schlüssel verschwinden; alles, was Nutzer eingetragen haben, bleibt
+    const gone = ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key'];
+    assert.deepEqual(await page.evaluate(k => k.map(x => localStorage.getItem(x)), gone), gone.map(() => null));
+    const kept = ['tp_google_key_user', 'tp_mapbox_key_user', 'tp_otm_key_user', 'tp_geoapify_key_user', 'tp_yelp_key_user', 'tp_ta_key', 'tp_mapillary_token'];
+    assert.deepEqual(await page.evaluate(k => k.map(x => localStorage.getItem(x)), kept), ['MEIN-G', 'pk.x', 'O', 'G', 'Y', 'TA-1', 'MLY|1']);
+    assert.deepEqual(await page.evaluate(() => [googleKey, mapboxKey]), ['MEIN-G', 'pk.x']);
     const src = await page.evaluate(async () => (await (await fetch('app.js')).text()) + (await (await fetch('index.html')).text()) + (await (await fetch('features/actsources.js')).text()));
     assert.doesNotMatch(src, /deobf\(|AIza[0-9A-Za-z_-]{20,}|pk\.eyJ|maps\.googleapis\.com\/maps\/api\/js/);
+    // Einstellungen: zugeklappt, nur die beiden Felder
     await go('view-settings', 'Einstellungen');
-    assert.equal(await page.locator('[data-expand="set-p-keys"], #key-google, #keys-save').count(), 0);
+    assert.equal(await page.locator('[data-expand="set-p-keys"]').getAttribute('aria-expanded'), 'false');
+    await page.click('[data-expand="set-p-keys"]');
+    assert.deepEqual(await page.locator('#set-p-keys input').evaluateAll(els => els.map(e => e.id)), ['key-google', 'key-mapbox']);
+    assert.equal(await page.inputValue('#key-google'), 'MEIN-G');
+    await page.fill('#key-google', 'NEU-G'); await page.fill('#key-mapbox', '');
+    await page.click('#keys-save');
+    assert.deepEqual(await page.evaluate(() => [googleKey, mapboxKey, localStorage.getItem('tp_google_key_user'), localStorage.getItem('tp_mapbox_key_user')]), ['NEU-G', '', 'NEU-G', null]);
+    assert.deepEqual(errors, []);
+});
+
+t('Eigener Google-/Mapbox-Schlüssel: direkt beim Dienst; abgelehnt → Worker; übrige Dienste nie direkt', async () => {
+    await open({ ...FIXTURE(), tp_google_key_user: 'MEIN-G', tp_mapbox_key_user: 'pk.mein' });
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const direct = [], proxied = [];
+    let googleOk = true;
+    await page.route(/places\.googleapis\.com|api\.mapbox\.com/, r => {
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+        const u = r.request().url();
+        direct.push(/mapbox/.test(u) ? 'mapbox:' + new URL(u).searchParams.get('access_token') : 'google:' + r.request().headers()['x-goog-api-key']);
+        if (/mapbox/.test(u)) return r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ features: [{ properties: { name: 'Tokyo Tower' }, geometry: { coordinates: [139.7454, 35.6586] } }] }) });
+        if (!googleOk) return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: '{}' });
+        return r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ places: [{ rating: 4.2, userRatingCount: 10, location: { latitude: 35.01, longitude: 135.76 } }] }) });
+    });
+    await fakeWorker({ 'google.text': () => { proxied.push('google.text'); return { places: [{ rating: 3.9, userRatingCount: 5 }] }; } });
+    const r1 = await page.evaluate(() => googleServerText('Ichiran', 35.01, 135.76, 'rating'));
+    assert.equal(r1.rating, 4.2);
+    const mb = await page.evaluate(() => mapboxCatQuery(35.66, 139.75, 1000, { t: '🏯 Sehenswürdigkeit' }));
+    assert.deepEqual(mb.map(x => x.title), ['Tokyo Tower']);
+    assert.deepEqual(direct, ['google:MEIN-G', 'mapbox:pk.mein']);
+    assert.deepEqual(proxied, []);
+    // Eigener Schlüssel abgelehnt: ab dann über den Worker
+    googleOk = false;
+    assert.equal((await page.evaluate(() => googleServerText('Ichiran', 35.01, 135.76, 'rating'))).rating, 3.9);
+    assert.equal((await page.evaluate(() => googleServerText('Ramen', 35.01, 135.76, 'rating'))).rating, 3.9);
+    assert.deepEqual(direct, ['google:MEIN-G', 'mapbox:pk.mein', 'google:MEIN-G']);
+    assert.deepEqual(proxied, ['google.text', 'google.text']);
+    assert.deepEqual(errors, []);
+});
+
+t('Früher gespeicherte Schlüssel (OpenTripMap, Tripadvisor …) werden weiter direkt genutzt; blockt der Dienst, hilft der Worker', async () => {
+    await open({ ...FIXTURE(), tp_otm_key_user: 'MEIN-OTM', tp_ta_key: 'MEIN-TA' });
+    const cors = { 'access-control-allow-origin': '*' };
+    const direct = [], proxied = [];
+    await page.route(/api\.opentripmap\.com/, r => { direct.push(r.request().url()); r.fulfill({ contentType: 'application/json', headers: cors,
+        body: JSON.stringify([{ name: 'Nijo Castle', kinds: 'historic,castles', rate: 7, xid: 'N1', point: { lat: 35.0142, lon: 135.7481 } }]) }); });
+    // Tripadvisor lässt Abfragen aus dem Browser nicht zu (kein CORS-Header) → Worker
+    await page.route(/api\.content\.tripadvisor\.com/, r => { direct.push(r.request().url()); r.abort('failed'); });
+    await fakeWorker({ 'ta.search': q => { proxied.push('ta.search'); return { data: [{ location_id: '9', name: q.get('q') }] }; },
+        'ta.details': () => { proxied.push('ta.details'); return { rating: '4.0', num_reviews: '12' }; } });
+    const otm = await page.evaluate(() => otmCatQuery(35.0, 135.76, 1000, { t: '🏯 Sehenswürdigkeit' }));
+    assert.deepEqual(otm.map(p => p.title), ['Nijo Castle']);
+    assert.match(direct[0], /apikey=MEIN-OTM/);
+    const r = await page.evaluate(() => window.actSources.tripadvisor({ title: 'Ichiran', type: '🍣 Restaurant', lat: 35.0, lng: 135.76 }));
+    assert.deepEqual(r, { stars: 4, count: 12, source: 'Tripadvisor', url: '' });
+    assert.ok(direct.some(u => /tripadvisor.*key=MEIN-TA/.test(u)));
+    assert.deepEqual(proxied, ['ta.search', 'ta.details']);
+    assert.deepEqual(errors, []);
+});
+
+t('Einstellungen: eigene Schlüssel testen – gültig, ungültig, API nicht aktiviert', async () => {
+    await open();
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    await page.route(/places\.googleapis\.com/, r => {
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+        const k = r.request().headers()['x-goog-api-key'];
+        if (k === 'GOOD') return r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ places: [{ displayName: { text: 'Tokyo Tower' }, rating: 4.4, userRatingCount: 9876 }] }) });
+        return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ error: { message: 'Places API (New) has not been used in project 123 before or it is disabled.' } }) });
+    });
+    await page.route(/api\.mapbox\.com/, r => r.fulfill({ status: 401, contentType: 'application/json', headers: cors, body: JSON.stringify({ message: 'Not Authorized - Invalid Token' }) }));
+    await go('view-settings', 'Einstellungen');
+    const result = id => page.locator(`#${id}-result`);
+    const testBtn = id => page.locator(`#${id}`).locator('xpath=..').locator('.key-test');
+    await page.click('[data-expand="set-p-keys"]');
+    await page.fill('#key-google', 'GOOD');
+    await testBtn('key-google').click();
+    await page.waitForFunction(() => /Funktioniert/.test(document.getElementById('key-google-result').textContent));
+    assert.match(await result('key-google').innerText(), /✓ Funktioniert – „Tokyo Tower“, 4,4 ★ \(9876 Bewertungen\)/);
+    await page.fill('#key-google', 'BAD');
+    await testBtn('key-google').click();
+    await page.waitForFunction(() => /✗/.test(document.getElementById('key-google-result').textContent));
+    assert.match(await result('key-google').innerText(), /nicht aktiviert/);
+    await page.fill('#key-mapbox', 'pk.bad');
+    await testBtn('key-mapbox').click();
+    await page.waitForFunction(() => /✗/.test(document.getElementById('key-mapbox-result').textContent));
+    assert.match(await result('key-mapbox').innerText(), /Abgelehnt \(401\)/);
+    // Leeres Feld: Hinweis statt Test; nichts wurde gespeichert
+    await page.fill('#key-google', '');
+    await testBtn('key-google').click();
+    assert.match(await result('key-google').innerText(), /Worker/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('tp_google_key_user')), null);
     assert.deepEqual(errors, []);
 });
 
@@ -2764,8 +2856,11 @@ t('Stufe 1: Tagesplan springt zu „Heute“, vergangene Tage eingeklappt; Notfa
     const order = await page.locator('#emergencyContent .home-card-title').allInnerTexts();
     assert.ok(order.indexOf('Mein Notfall-Ausweis') < order.indexOf('Wichtige Nummern'), JSON.stringify(order));
     await go('view-settings', 'Einstellungen');
-    // Keine Schlüssel-Eingabe mehr (die Schlüssel liegen im Worker)
-    assert.equal(await page.locator('[data-expand="set-p-keys"]').count(), 0);
+    // „Erweitert“: eigene Schlüssel liegen in einem zugeklappten Abschnitt
+    assert.equal(await page.locator('[data-expand="set-p-keys"]').getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('#key-google').isVisible(), false);
+    await page.click('[data-expand="set-p-keys"]');
+    await page.locator('#key-google').waitFor({ state: 'visible' });
 });
 
 t('Stufe 1: Route offline – Hinweis mit „Trotzdem öffnen“ statt Fehlerseite', async () => {

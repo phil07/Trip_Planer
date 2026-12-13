@@ -1,6 +1,7 @@
 // Orte, Bewertungen und Fotos über den Worker: die App fragt hier, der Worker hängt den Schlüssel aus
 // einem Worker-Secret an. So steht kein Schlüssel im App-Code, und auch Dienste, die nur Server-Aufrufe
-// erlauben (Yelp, Tripadvisor, Google REST), funktionieren. Die App selbst kennt keinen dieser Schlüssel.
+// erlauben (Yelp, Tripadvisor, Google REST), funktionieren. Nur für Google und Mapbox kann der Nutzer in der App
+// einen eigenen Schlüssel eintragen; dann fragt die App diese beiden direkt (gleiche Abfragen wie hier).
 //
 // GET /api/places?p=<Abfrage>&…   Nur fest definierte Abfragen mit geprüften Parametern – kein offener Proxy.
 // GET /api/places?p=status        Welche Dienste eingerichtet sind: {"google":true,"otm":false,…}

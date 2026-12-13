@@ -258,16 +258,62 @@ function langForCountry(country) {
     const key = COUNTRY_LANG_LOWER[norm] || COUNTRY_ALIASES[norm];
     return (key && COUNTRY_LANG[key]) || { cc: '', lang: 'en', name: 'Englisch' };
 }
-// Orte, Bewertungen und Fotos (Google, Mapbox, OpenTripMap, Geoapify, Yelp, Tripadvisor, Mapillary) holt die App
-// ausschließlich über den eigenen Cloudflare-Worker; die Schlüssel liegen dort als Secrets. In der App steht und
-// speichert sich keiner. Früher eingebaute oder vom Nutzer eingetragene Schlüssel werden einmalig vom Gerät gelöscht.
+// Orte, Bewertungen und Fotos (Google, Mapbox, OpenTripMap, Geoapify, Yelp, Tripadvisor, Mapillary) holt die App über
+// den eigenen Cloudflare-Worker; die Schlüssel liegen dort als Secrets, im App-Code steht keiner. Für Google und
+// Mapbox kann der Nutzer einen eigenen Schlüssel eintragen (Einstellungen → Eigene Schlüssel). Schlüssel, die Nutzer
+// früher für die übrigen Dienste eingetragen haben, bleiben auf dem Gerät und werden weiter genutzt. Ein eigener
+// Schlüssel hat Vorrang und wird direkt beim Dienst abgefragt. Gelöscht werden nur die Kopien der früher im App-Code
+// eingebauten Schlüssel (tp_*_key ohne _user).
 try {
-    if (!localStorage.getItem('tp_serverkeys_v1')) {
-        ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key', 'tp_google_key_user', 'tp_mapbox_key_user',
-            'tp_otm_key_user', 'tp_geoapify_key_user', 'tp_yelp_key_user', 'tp_ta_key', 'tp_mapillary_token', 'tp_ownkeys_v1'].forEach(k => localStorage.removeItem(k));
-        localStorage.setItem('tp_serverkeys_v1', '1');
+    if (!localStorage.getItem('tp_ownkeys_v1')) {
+        ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key'].forEach(k => localStorage.removeItem(k));
+        localStorage.setItem('tp_ownkeys_v1', '1');
     }
 } catch (e) {}
+const userKey = k => { try { return (localStorage.getItem(k) || '').trim(); } catch (e) { return ''; } };
+let googleKey = userKey('tp_google_key_user');
+let mapboxKey = userKey('tp_mapbox_key_user');
+// Früher eingetragene Schlüssel der übrigen Dienste (ohne Eingabefeld, nur weiter genutzt)
+const SAVED_KEY = { otm: 'tp_otm_key_user', geoapify: 'tp_geoapify_key_user', yelp: 'tp_yelp_key_user', ta: 'tp_ta_key', mapillary: 'tp_mapillary_token' };
+// Eigener Schlüssel: dieselben Abfragen wie im Worker (worker/places.js), nur direkt vom Gerät. Antwortet der Dienst
+// mit einem Fehler (Schlüssel ungültig, Kontingent leer) oder lässt er Abfragen aus der App nicht zu (Yelp/Tripadvisor
+// ggf. per CORS), gilt der eigene Schlüssel für diese Sitzung als aus und die App fragt stattdessen den Worker.
+const directOff = new Set();
+const G_TEXT_MASK = { rating: 'places.rating,places.userRatingCount,places.location,places.googleMapsUri', photo: 'places.photos.name', summary: 'places.editorialSummary,places.location' };
+async function directPlaces(op, p) {
+    const provider = op.split('.')[0];
+    const key = provider === 'google' ? googleKey : provider === 'mapbox' ? mapboxKey : SAVED_KEY[provider] ? userKey(SAVED_KEY[provider]) : '';
+    const enc = encodeURIComponent, d = 0.0004;
+    if (!key || directOff.has(provider)) return undefined;
+    const gPost = (path, mask, body) => [`https://places.googleapis.com/v1/${path}`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': mask }, body: JSON.stringify(body) }];
+    const circle = (lat, lng, radius) => ({ circle: { center: { latitude: +lat, longitude: +lng }, radius: +radius } });
+    const req = op === 'mapbox' ? [`https://api.mapbox.com/search/searchbox/v1/category/${encodeURIComponent(p.category)}?proximity=${p.lng},${p.lat}&limit=25&access_token=${encodeURIComponent(key)}`, {}]
+        : op === 'google.nearby' ? gPost('places:searchNearby', 'places.displayName,places.location,places.rating,places.userRatingCount,places.formattedAddress,places.photos.name,places.types',
+            { includedPrimaryTypes: ['restaurant'], maxResultCount: 20, rankPreference: 'DISTANCE', languageCode: 'de', locationRestriction: circle(p.lat, p.lng, p.radius) })
+        : op === 'google.text' ? gPost('places:searchText', G_TEXT_MASK[p.want],
+            { textQuery: p.q, maxResultCount: 1, languageCode: 'de', locationBias: circle(p.lat, p.lng, 2000) })
+        : op === 'google.photo' ? [`https://places.googleapis.com/v1/${p.name}/media?maxWidthPx=700&skipHttpRedirect=true&key=${enc(key)}`, {}]
+        : op === 'otm.radius' ? [`https://api.opentripmap.com/0.1/en/places/radius?radius=${p.radius}&lon=${p.lng}&lat=${p.lat}&limit=${p.limit}&rate=2&format=json&apikey=${enc(key)}`, {}]
+        : op === 'otm.xid' ? [`https://api.opentripmap.com/0.1/en/places/xid/${enc(p.xid)}?apikey=${enc(key)}`, {}]
+        : op === 'geoapify' ? [`https://api.geoapify.com/v2/places?categories=${enc(p.categories)}&filter=circle:${p.lng},${p.lat},${p.radius}&bias=proximity:${p.lng},${p.lat}&limit=${p.limit}&apiKey=${enc(key)}`, {}]
+        : op === 'yelp' ? [`https://api.yelp.com/v3/businesses/search?latitude=${p.lat}&longitude=${p.lng}&radius=${Math.round(p.radius)}&categories=${enc(p.categories)}&sort_by=distance&limit=50`, { headers: { Authorization: `Bearer ${key}` } }]
+        : op === 'mapillary' ? [`https://graph.mapillary.com/images?access_token=${enc(key)}&fields=id,thumb_1024_url,computed_geometry&bbox=${p.lng - d},${p.lat - d},${p.lng + d},${p.lat + d}&limit=10`, {}]
+        : op === 'ta.search' ? [`https://api.content.tripadvisor.com/api/v1/location/search?key=${enc(key)}&searchQuery=${enc(p.q)}&latLong=${p.lat},${p.lng}${p.category ? `&category=${p.category}` : ''}&language=de`, { headers: { accept: 'application/json' } }]
+        : op === 'ta.details' ? [`https://api.content.tripadvisor.com/api/v1/location/${enc(p.id)}/details?key=${enc(key)}&language=de&currency=EUR`, { headers: { accept: 'application/json' } }]
+        : null;
+    if (!req) return undefined;
+    try {
+        const res = await fetchWithTimeout(req[0], 12000, req[1]);
+        if (res.ok) return await res.json();
+        console.warn(`Eigener Schlüssel (${provider}) abgelehnt (${res.status}) – nutze den Worker`);
+        if ([400, 401, 403, 429].includes(res.status)) directOff.add(provider);
+    } catch (e) {
+        // Keine Antwort: online meist CORS (Dienst erlaubt keine Aufrufe aus der App) – dann den Worker nehmen
+        if (navigator.onLine !== false) directOff.add(provider);
+    }
+    return undefined;
+}
 // Worker-Endpunkt /api/places (worker/places.js) hängt den Schlüssel an. Welche Dienste dort eingerichtet sind,
 // sagt ?p=status – nicht eingerichtete fragt die App gar nicht erst an.
 const PLACES_API = (window.Capacitor?.isNativePlatform?.() ? 'https://japan.iphilipp07-869.workers.dev' : '') + '/api/places';
@@ -282,6 +328,8 @@ function serverProviders() {
     return serverProvP;
 }
 async function serverPlaces(op, params) {
+    const own = await directPlaces(op, params);
+    if (own !== undefined) return own;
     const provider = op.split('.')[0];
     if (serverOff.has(provider) || navigator.onLine === false) return null;
     if (!(await serverProviders())[provider]) return null;
@@ -910,6 +958,74 @@ async function improveActDesc(id) {
         showToast(/Quelltext/.test(e.message || '') ? 'Zu diesem Ort gibt es keinen Quelltext – Kurzinfo bleibt.' : 'Puter hat gerade nicht geantwortet – bitte später erneut.', 4000);
         if (btn) { btn.disabled = false; btn.textContent = 'Kurzinfo mit Puter verbessern'; }
     }
+}
+// Einstellungen → Eigene Schlüssel (optional, nur Google und Mapbox). Ohne Eintrag gilt der Schlüssel im Worker.
+const SOURCE_KEYS = [['key-google', 'tp_google_key_user'], ['key-mapbox', 'tp_mapbox_key_user']];
+function renderKeySettings() {
+    SOURCE_KEYS.forEach(([id, k]) => { const el = document.getElementById(id); if (el) { try { el.value = localStorage.getItem(k) || ''; } catch (e) {} } });
+}
+// „Testen“: prüft den eingetragenen (noch nicht gespeicherten) Schlüssel mit einer echten Abfrage
+// am Beispiel Tokyo Tower und zeigt das Ergebnis direkt unter dem Feld.
+const KEY_TEST = {
+    google: { field: 'key-google', empty: 'Ohne eigenen Schlüssel nutzt die App den Schlüssel im Worker.',
+        async run(key) {
+            const res = await fetchWithTimeout('https://places.googleapis.com/v1/places:searchText', 10000, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.rating,places.userRatingCount' },
+                body: JSON.stringify({ textQuery: 'Tokyo Tower', languageCode: 'de', maxResultCount: 1 }) });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(googleKeyError(res.status, d?.error?.message || ''));
+            const p = d.places?.[0];
+            return p ? `Funktioniert – „${p.displayName?.text || 'Tokyo Tower'}“${p.rating ? `, ${String(p.rating).replace('.', ',')} ★ (${p.userRatingCount || 0} Bewertungen)` : ''}` : 'Funktioniert (kein Treffer im Test, Schlüssel aber gültig)';
+        } },
+    mapbox: { field: 'key-mapbox', empty: 'Ohne eigenen Token nutzt die App den Token im Worker.',
+        async run(key) {
+            const res = await fetchWithTimeout(`https://api.mapbox.com/search/searchbox/v1/category/museum?proximity=139.745,35.658&limit=1&access_token=${encodeURIComponent(key)}`, 10000);
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `Abgelehnt (${res.status}) – Token ungültig oder für Search Box nicht freigegeben${d?.message ? `: ${d.message}` : ''}` : `Fehler ${res.status}`);
+            return `Funktioniert – ${d.features?.length ? 'Ort gefunden' : 'Token gültig'}`;
+        } }
+};
+function googleKeyError(status, msg) {
+    if (/not been used|disabled|SERVICE_DISABLED/i.test(msg)) return 'Places API (New) ist für diesen Schlüssel nicht aktiviert (Google Cloud → APIs aktivieren).';
+    if (/referer|referrer|android|restricted|blocked/i.test(msg)) return 'Schlüssel ist für diese App-Adresse nicht freigegeben (Schlüssel-Einschränkungen prüfen).';
+    if (/invalid|not valid/i.test(msg) || status === 400) return 'Schlüssel ungültig.';
+    if (/billing/i.test(msg)) return 'Für das Google-Projekt ist keine Abrechnung eingerichtet.';
+    return `Abgelehnt (${status})${msg ? `: ${msg.slice(0, 140)}` : ''}`;
+}
+async function testSourceKey(kind) {
+    const t = KEY_TEST[kind];
+    const input = document.getElementById(t.field), out = document.getElementById(t.field + '-result');
+    const btn = input?.parentElement?.querySelector('.key-test');
+    const key = (input?.value || '').trim();
+    out.hidden = false; out.className = 'key-result';
+    if (!key) { out.textContent = t.empty; return; }
+    if (navigator.onLine === false) { out.textContent = 'Offline – Test nicht möglich.'; out.classList.add('is-err'); return; }
+    out.textContent = 'Teste …';
+    if (btn) btn.disabled = true;
+    try {
+        out.textContent = '✓ ' + await t.run(key);
+        out.classList.add('is-ok');
+    } catch (e) {
+        const m = String(e?.message || e);
+        out.textContent = '✗ ' + (/Failed to fetch|NetworkError|Load failed|abort/i.test(m) ? 'Keine Antwort – Netz prüfen oder der Dienst lässt Abfragen aus der App nicht zu.' : m);
+        out.classList.add('is-err');
+    } finally { if (btn) btn.disabled = false; }
+}
+function saveKeySettings() {
+    SOURCE_KEYS.forEach(([id, k]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const v = el.value.trim();
+        try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {}
+    });
+    googleKey = userKey('tp_google_key_user');
+    mapboxKey = userKey('tp_mapbox_key_user');
+    directOff.clear();
+    // Neuer Schlüssel: Restaurants ohne Bewertung beim nächsten Anzeigen erneut fragen
+    acts.forEach(a => { if (!a.rating?.stars) delete a.ratingTried; });
+    persist();
+    showToast('Schlüssel gespeichert');
+    renderActs();
 }
 // Einstellungen → KI: Verbindungsstatus und Anmelden.
 function renderPuterSettings() {
@@ -7359,6 +7475,7 @@ function refreshFarActs(cities) {
 }
 setTimeout(() => { fixRegionStations().catch(e => console.warn('Stations-Standorte prüfen:', e)); }, 8000);
 setTimeout(() => { try { refreshFarActs(); } catch (e) { console.warn('Aktivitäten prüfen:', e); } }, 1500);
+setTimeout(() => { try { renderKeySettings(); } catch (e) {} }, 0);
 // Einmalig: Hotels, die der KI-Routenplaner früher als Vorschlag eingetragen hat (ohne Standort,
 // ohne Beleg, nicht selbst eingegeben), werden zum Hinweis im Eingabefeld statt zum Hotel.
 const STAYFIX_KEY = 'tp_stayfix_v1';

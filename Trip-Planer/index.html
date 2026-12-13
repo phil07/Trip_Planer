@@ -345,6 +345,14 @@
                     <p class="settings-hint">Mit kostenlosem Puter-Konto fasst ein stärkeres Modell die Texte aus Wikipedia, Wikivoyage, Wikidata, OpenStreetMap und OpenTripMap zu Kurzinfos zusammen – nur aus deren Fakten. Die Anfragen zählen gegen dein Puter-Kontingent.</p>
                     <button type="button" class="set-btn" id="puter-connect" onclick="connectPuter()">Mit Puter verbinden</button>
                 </div></div></div>
+                <button type="button" class="set-row" data-expand="set-p-keys" aria-expanded="false" aria-controls="set-p-keys"><span class="set-ic"><i class="ph ph-key" aria-hidden="true"></i></span><span class="set-t" id="set-keys">Eigene Schlüssel<small>Optional – Google und Mapbox</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+                <div class="set-panel" id="set-p-keys"><div><div class="set-pin">
+                    <p class="settings-hint">Ohne Eintrag nutzt die App die im Cloudflare-Worker hinterlegten Schlüssel. Ein eigener Schlüssel bleibt auf diesem Gerät, hat Vorrang und wird direkt beim Dienst abgefragt.</p>
+                    <div class="form-group"><label for="key-google">Google-Maps-Schlüssel (Places API New)</label><div class="input-row"><input type="text" id="key-google" class="input-grow" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-describedby="key-google-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('google')">Testen</button></div><p class="key-result" id="key-google-result" role="status" hidden></p></div>
+                    <div class="form-group"><label for="key-mapbox">Mapbox-Zugangstoken (Orte in der Nähe)</label><div class="input-row"><input type="text" id="key-mapbox" class="input-grow" autocomplete="off" spellcheck="false" placeholder="pk.…" aria-describedby="key-mapbox-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('mapbox')">Testen</button></div><p class="key-result" id="key-mapbox-result" role="status" hidden></p></div>
+                    <button type="button" class="set-btn" id="keys-save" onclick="saveKeySettings()">Speichern</button>
+                    <p class="settings-hint set-after">Google: console.cloud.google.com → „Places API (New)“ aktivieren, Schlüssel auf diese API und deine App-Adresse beschränken. Mapbox: account.mapbox.com → „Access tokens“, öffentlicher Token (pk.…).</p>
+                </div></div></div>
             </div>
 
             <h3 class="set-head" id="set-app">App</h3>
