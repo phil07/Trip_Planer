@@ -1965,9 +1965,9 @@ body .menu-icon i[data-fb] { font-size: 20px; line-height: 1; }
 #docPasteText { width: 100%; min-height: 120px; resize: vertical; }
 
 /* Aktivitäten durchsuchen: Treffer von überall (Google, Wikipedia, OpenStreetMap) */
-.web-results { margin: 8px 12px 20px; padding-top: 12px; border-top: 1px solid var(--separator, rgba(0,0,0,.08)); }
+.web-results { margin: 8px 12px 20px; padding-top: 12px; border-top: 1px solid var(--border); }
 .web-head { margin: 0 4px 8px; font-size: var(--fs-footnote); font-weight: 600; color: var(--muted); }
-.web-item { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 8px; background: var(--card-bg, var(--surface, #fff)); border: 1px solid var(--separator, rgba(0,0,0,.08)); border-radius: 12px; }
+.web-item { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 8px; background: var(--bg-elevated); color: var(--label); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
 .web-main { flex: 1 1 auto; min-width: 0; }
 .web-title { font-weight: 600; overflow-wrap: anywhere; }
 .web-meta { margin-top: 2px; font-size: var(--fs-footnote); color: var(--muted); overflow-wrap: anywhere; }

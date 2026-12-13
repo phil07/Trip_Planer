@@ -2262,6 +2262,16 @@ t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reis
     await go('view-activities', 'Aktivitäten');
     await page.fill('#actSearch', 'Godaido');
     await page.waitForFunction(() => document.querySelectorAll('#webResults .web-item').length === 3, null, { timeout: 8000 });
+    // Lesbar in Hell und Dunkel: Kartenhintergrund und Schrift aus dem Design, deutlicher Kontrast
+    const lum = c => { const [r, g, b] = c.match(/\d+/g).map(Number).map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const contrast = async () => page.locator('#webResults .web-title').first().evaluate(el => [getComputedStyle(el).color, getComputedStyle(el.closest('.web-item')).backgroundColor]);
+    for (const theme of ['light', 'dark']) {
+        await page.evaluate(t => setTheme(t), theme);
+        const [fg, bg] = await contrast();
+        const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+        assert.ok((a + 0.05) / (b + 0.05) >= 7, `${theme}: ${fg} auf ${bg}`);
+    }
+    await page.evaluate(() => setTheme('light'));
     const items = await page.locator('#webResults .web-item').allInnerTexts();
     assert.match(items[0], /Godaidō[\s\S]*Tagesausflug[\s\S]*km von Tokio[\s\S]*Google, Wikipedia \(en\)/);
     assert.match(items[1], /Godaido Ramen[\s\S]*Restaurant[\s\S]*km von Tokio/);
