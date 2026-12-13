@@ -347,12 +347,16 @@
                 </div></div></div>
                 <button type="button" class="set-row" data-expand="set-p-keys" aria-expanded="false" aria-controls="set-p-keys"><span class="set-ic"><i class="ph ph-key" aria-hidden="true"></i></span><span class="set-t" id="set-keys">Eigene Schlüssel<small>Optional – für mehr Bewertungen und Fotos</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
                 <div class="set-panel" id="set-p-keys"><div><div class="set-pin">
-                    <p class="settings-hint">Ohne Eintrag nutzt die App ihren eigenen Google-Schlüssel (kleines Kontingent) und freie Quellen. Die Schlüssel bleiben auf diesem Gerät.</p>
+                    <p class="settings-hint">Ohne Eintrag nutzt die App nur freie Quellen. Die Schlüssel bleiben auf diesem Gerät.</p>
                     <div class="form-group"><label for="key-google">Google-Maps-Schlüssel (Places API New)</label><div class="input-row"><input type="text" id="key-google" class="input-grow" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-describedby="key-google-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('google')">Testen</button></div><p class="key-result" id="key-google-result" role="status" hidden></p></div>
+                    <div class="form-group"><label for="key-mapbox">Mapbox-Zugangstoken (Orte in der Nähe)</label><div class="input-row"><input type="text" id="key-mapbox" class="input-grow" autocomplete="off" spellcheck="false" placeholder="pk.…" aria-describedby="key-mapbox-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('mapbox')">Testen</button></div><p class="key-result" id="key-mapbox-result" role="status" hidden></p></div>
+                    <div class="form-group"><label for="key-otm">OpenTripMap-Schlüssel (Sehenswürdigkeiten)</label><div class="input-row"><input type="text" id="key-otm" class="input-grow" autocomplete="off" spellcheck="false" aria-describedby="key-otm-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('otm')">Testen</button></div><p class="key-result" id="key-otm-result" role="status" hidden></p></div>
+                    <div class="form-group"><label for="key-geoapify">Geoapify-Schlüssel (Orte in der Nähe)</label><div class="input-row"><input type="text" id="key-geoapify" class="input-grow" autocomplete="off" spellcheck="false" aria-describedby="key-geoapify-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('geoapify')">Testen</button></div><p class="key-result" id="key-geoapify-result" role="status" hidden></p></div>
+                    <div class="form-group"><label for="key-yelp">Yelp-Fusion-Schlüssel (Restaurants)</label><div class="input-row"><input type="text" id="key-yelp" class="input-grow" autocomplete="off" spellcheck="false" aria-describedby="key-yelp-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('yelp')">Testen</button></div><p class="key-result" id="key-yelp-result" role="status" hidden></p></div>
                     <div class="form-group"><label for="key-ta">Tripadvisor Content API</label><div class="input-row"><input type="text" id="key-ta" class="input-grow" autocomplete="off" spellcheck="false" aria-describedby="key-ta-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('ta')">Testen</button></div><p class="key-result" id="key-ta-result" role="status" hidden></p></div>
                     <div class="form-group"><label for="key-mapillary">Mapillary-Zugangstoken (Straßenansicht)</label><div class="input-row"><input type="text" id="key-mapillary" class="input-grow" autocomplete="off" spellcheck="false" placeholder="MLY|…" aria-describedby="key-mapillary-result"><button type="button" class="btn-icon key-test" onclick="testSourceKey('mapillary')">Testen</button></div><p class="key-result" id="key-mapillary-result" role="status" hidden></p></div>
                     <button type="button" class="set-btn" id="keys-save" onclick="saveKeySettings()">Speichern</button>
-                    <p class="settings-hint set-after">Google: console.cloud.google.com → „Places API (New)“ aktivieren, Schlüssel auf deine App-Adresse beschränken (ca. 1.000 Bewertungen/Monat frei). Tripadvisor: tripadvisor.com/developers (5.000 Abrufe/Monat frei). Mapillary: mapillary.com/developer → „Client Token“.</p>
+                    <p class="settings-hint set-after">Google: console.cloud.google.com → „Places API (New)“ aktivieren, Schlüssel auf deine App-Adresse beschränken (ca. 1.000 Bewertungen/Monat frei). Mapbox: account.mapbox.com → „Access tokens“, öffentlicher Token (pk.…). OpenTripMap: opentripmap.io/product (kostenlos). Geoapify: myprojects.geoapify.com (kostenloser Tarif). Yelp: yelp.com/developers. Tripadvisor: tripadvisor.com/developers (5.000 Abrufe/Monat frei). Mapillary: mapillary.com/developer → „Client Token“.</p>
                 </div></div></div>
             </div>
 
@@ -439,11 +443,8 @@
             <div class="form-group"><label for="s-startdate">Startdatum</label><input type="date" lang="de" id="s-startdate"></div>
 <p class="settings-hint" id="s-trust" hidden><i class="ph ph-lock-simple" data-fb="🔒" aria-hidden="true"></i> Kein Konto nötig – deine Reise bleibt auf diesem Handy. Eine Sicherung in Google Drive kannst du später einschalten.</p>
 <button type="button" class="btn btn-secondary" id="btnNewTrip" onclick="tripNewFromSettings()">＋ Neue Reise anlegen</button>
-            <!-- API-Keys (OpenTripMap/Google/Yelp/Mapbox/Geoapify) laufen bewusst unsichtbar im
-                 Hintergrund mit App-eigenen Default-Keys – niemand soll eigene Keys sehen oder
-                 eintragen müssen. Felder s-otmkey/s-googlekey/s-yelpkey/s-mapboxkey/s-geoapifykey
-                 existieren nicht mehr im DOM; saveSettings()/openSettings() greifen dort per
-                 optional chaining (?.) ins Leere, ohne etwas zu überschreiben. -->
+            <!-- OpenTripMap/Geoapify laufen unsichtbar mit App-Schlüsseln. Google, Mapbox, Tripadvisor und
+                 Mapillary trägt der Nutzer unter Einstellungen → Eigene Schlüssel selbst ein. -->
         </div>
         <div class="dialog-actions">
             <button class="btn" id="s-save" onclick="saveSettings()">Speichern</button>

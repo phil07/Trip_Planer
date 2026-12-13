@@ -1733,7 +1733,7 @@ t('Etappe: Entfernung und Dauer immer zuerst; mit Abfahrt und Ankunft echte Daue
 });
 
 t('Aktivitäten: die nächsten zuerst – egal welche Quelle schneller antwortet; Nachladen bringt nur weiter entfernte', async () => {
-    await open();
+    await open({ ...FIXTURE(), tp_otm_key_user: 'OTM-TEST', tp_geoapify_key_user: 'GEO-TEST' }); // eigene Schlüssel wie aus den Einstellungen
     const cors = { 'access-control-allow-origin': '*' };
     // Schnelle Quelle mit WEITER entfernten Orten …
     await page.route(/api\.geoapify\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ features:
@@ -2040,6 +2040,41 @@ t('Ausflug: einzelne Ziele vor Ort einplanen; Abbrechen hinterlässt nichts', as
     await page.click('#actday-remove');
     await page.waitForFunction(() => !acts.some(a => a.tripOf === 51), null, { timeout: 2000 });
     assert.deepEqual(errors, []);
+});
+
+t('Schlüssel: keiner im App-Code – alte eingebaute werden entfernt, eigene aus den Einstellungen gelten', async () => {
+    await open();
+    // Frischer Start: keine Schlüssel in der App
+    assert.deepEqual(await page.evaluate(() => [googleKey, mapboxKey, otmKey, geoapifyKey, yelpKey]), ['', '', '', '', '']);
+    const src = await page.evaluate(async () => (await (await fetch('app.js')).text()) + (await (await fetch('index.html')).text()));
+    assert.doesNotMatch(src, /deobf\(|AIza[0-9A-Za-z_-]{20,}|pk\.eyJ/);
+    // Alte Installation: eingebaute Schlüssel lagen im Speicher und werden einmalig entfernt, eigene bleiben
+    const seed = FIXTURE();
+    Object.assign(seed, { tp_google_key: 'ALT-G', tp_mapbox_key: 'ALT-M', tp_otm_key: 'ALT-O', tp_geoapify_key: 'ALT-A', tp_yelp_key: 'ALT-Y', tp_google_key_user: 'MEIN-G', tp_ta_key: 'TA-1' });
+    await open(seed);
+    assert.deepEqual(await page.evaluate(() => ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key'].map(k => localStorage.getItem(k))), [null, null, null, null, null]);
+    assert.deepEqual(await page.evaluate(() => [googleKey, mapboxKey, otmKey]), ['MEIN-G', '', '']);
+    // Eintragen und Speichern übernimmt die Schlüssel sofort
+    await go('view-settings', 'Einstellungen');
+    await page.click('[data-expand="set-p-keys"]');
+    await page.fill('#key-mapbox', 'pk.test'); await page.fill('#key-otm', 'OTM1'); await page.fill('#key-geoapify', 'GEO1'); await page.fill('#key-yelp', 'YELP1');
+    await page.click('#keys-save');
+    assert.deepEqual(await page.evaluate(() => [mapboxKey, otmKey, geoapifyKey, yelpKey]), ['pk.test', 'OTM1', 'GEO1', 'YELP1']);
+    assert.deepEqual(await page.evaluate(() => ['tp_mapbox_key_user', 'tp_otm_key_user', 'tp_geoapify_key_user', 'tp_yelp_key_user'].map(k => localStorage.getItem(k))), ['pk.test', 'OTM1', 'GEO1', 'YELP1']);
+    assert.deepEqual(errors, []);
+});
+
+t('Schlüssel ohne Eintrag: keine Anfragen an OpenTripMap, Geoapify, Yelp, Mapbox, Google', async () => {
+    await open();
+    const calls = [];
+    await page.route(/api\.opentripmap\.com|api\.geoapify\.com|api\.yelp\.com|api\.mapbox\.com|maps\.googleapis\.com|places\.googleapis\.com/, r => { calls.push(r.request().url()); r.abort(); });
+    await page.evaluate(async () => {
+        const cat = { t: '🏯 Sehenswürdigkeit' };
+        await otmCatQuery(35.6, 139.7, 1000, cat); await geoapifyCatQuery(35.6, 139.7, 1000, cat);
+        await yelpCatQuery(35.6, 139.7, 1000, cat); await mapboxCatQuery(35.6, 139.7, 1000, cat);
+        await fetchOpenTripMapPOIs(35.6, 139.7, 1000, 10); await fetchOpenTripMapDetails('W1');
+    });
+    assert.deepEqual(calls, []);
 });
 
 t('Dämme sind keine Sehenswürdigkeiten: gespeicherte verschwinden, gemerkte und „Dam Square“ bleiben', async () => {
@@ -2507,7 +2542,7 @@ t('Cloud: synchronisiert automatisch (Start + nach Änderung), abgelaufene Anmel
 });
 
 t('Aktivitäten: nur bekannte Sehenswürdigkeiten – kleine Schreine ohne englischen/deutschen Artikel fallen weg', async () => {
-    const seed = FIXTURE();
+    const seed = FIXTURE(); Object.assign(seed, { tp_otm_key_user: 'OTM-TEST', tp_geoapify_key_user: 'GEO-TEST' }); // eigene Schlüssel wie aus den Einstellungen
     seed.tp_acts = JSON.stringify([
         ...JSON.parse(seed.tp_acts),
         { id: 51, topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', title: '若宮八幡宮', desc: 'Schrein', lat: 35.0, lng: 135.77, wikidata: 'Q801' },
@@ -2571,7 +2606,7 @@ t('Rettung: von einem früheren Cloud-Abgleich gelöschte ToDos kommen aus der S
 });
 
 t('Aktivitäten: japanischer Schrein über die japanische Wikipedia erkannt, Ereignisse und Doppelte fallen weg', async () => {
-    const seed = FIXTURE();
+    const seed = FIXTURE(); Object.assign(seed, { tp_otm_key_user: 'OTM-TEST', tp_geoapify_key_user: 'GEO-TEST' }); // eigene Schlüssel wie aus den Einstellungen
     seed.tp_places = JSON.stringify([{ id: 1, name: 'Miyazaki', nights: 2, lat: 31.9077, lng: 131.4202 }]);
     seed.tp_acts = '[]';
     await open(seed);
