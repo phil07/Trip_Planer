@@ -59,7 +59,7 @@ Entstanden für eine Japan-Reise, funktioniert Trip Planer inzwischen für **jed
 <details open>
 <summary><b>Alle Menüpunkte im Überblick</b></summary>
 
-Das Menü zeigt alle Ansichten untereinander, darunter die Knöpfe für Teilen, Reisen, Backup, Wiederherstellen und Cloud. Reihenfolge der Ansichten wie im Menü: Start, Karte, Stationen, Aktivitäten, Tagesplan, Währungsrechner, Reisekosten, Sprachführer, Dokumente, Tagebuch, Notfall.
+Das Menü zeigt alle Ansichten untereinander, ganz unten die Knöpfe „Meine Reisen“ und „Einstellungen“ (dort u. a. Teilen, Backup, Wiederherstellen und Cloud). Reihenfolge der Ansichten wie im Menü: Start, Karte & Route, Stationen, Aktivitäten & Essen, Tagesplan, Währungsrechner, Reisekosten, ToDos, Sprachführer, Dokumente, Tagebuch, Notfall-Infos.
 
 <img src="docs/screenshots/menu.jpg" width="140" alt="Menü"/>
 
@@ -141,6 +141,6 @@ Es gelten die jeweiligen Datenschutzregeln der Dienste. Ohne Verbindung bleiben 
 
 ## 🔐 Datenschutz und Sicherung
 
-Reisedaten verbleiben im lokalen Speicher des Browsers. Wenn du den Google-Drive-Abgleich einschaltest, wird zusätzlich eine Datei im versteckten App-Ordner deines Google-Kontos gespeichert; es gibt keinen Server des Entwicklers mit Zugriff darauf. Das Löschen von Browserdaten oder das Zurücksetzen des Geräts entfernt die lokalen Daten. Installierte App und Browser-Tab können getrennte Speicher haben. **Exportiere die Reise deshalb regelmäßig** (Menü → Daten → Backup) und behandle Exportdateien wie persönliche Reisedokumente.
+Reisedaten verbleiben im lokalen Speicher des Browsers. Wenn du den Google-Drive-Abgleich einschaltest, wird zusätzlich eine Datei im versteckten App-Ordner deines Google-Kontos gespeichert; es gibt keinen Server des Entwicklers mit Zugriff darauf. Das Löschen von Browserdaten oder das Zurücksetzen des Geräts entfernt die lokalen Daten. Installierte App und Browser-Tab können getrennte Speicher haben. **Exportiere die Reise deshalb regelmäßig** (Menü → Einstellungen → Backup) und behandle Exportdateien wie persönliche Reisedokumente.
 
 > Notrufnummern und Notfall-Sätze sind ohne Gewähr; im Zweifel gilt der lokale Notruf.

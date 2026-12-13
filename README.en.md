@@ -59,7 +59,7 @@ Built for a trip to Japan, Trip Planer now works for **any destination**: langua
 <details open>
 <summary><b>All menu items at a glance</b></summary>
 
-The menu lists all views one below another, followed by the buttons for sharing, trips, backup, restore and cloud. Views in menu order: Home, Map, Stops, Activities, Daily plan, Currency converter, Trip costs, Phrase guide, Documents, Journal, Emergency.
+The menu lists all views one below another, with the “My trips” and “Settings” buttons at the bottom (settings include sharing, backup, restore and cloud). Views in menu order: Home, Map & route, Stops, Activities & food, Daily plan, Currency converter, Trip costs, To-dos, Phrase guide, Documents, Journal, Emergency info.
 
 <img src="docs/screenshots/menu.jpg" width="140" alt="Menu"/>
 
