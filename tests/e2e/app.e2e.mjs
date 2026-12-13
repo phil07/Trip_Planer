@@ -686,6 +686,19 @@ async function openWithDrive(drive, seed) {
         localStorage.setItem('tp_sync_meta', JSON.stringify({ enabled: true }));
     });
 }
+// Worker-Endpunkt /api/places nachstellen: handlers = { 'otm.radius': q => Antwort, … }. Der Status meldet genau
+// die Dienste der Handler als eingerichtet; andere Abfragen antworten 501 wie ein Worker ohne Secret.
+async function fakeWorker(handlers) {
+    const provs = new Set(Object.keys(handlers).map(k => k.split('.')[0]));
+    await page.route(/\/api\/places\?/, async r => {
+        const q = new URL(r.request().url()).searchParams, op = q.get('p');
+        const reply = (body, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+        if (op === 'status') return reply(Object.fromEntries(['google', 'mapbox', 'otm', 'geoapify', 'yelp', 'ta', 'mapillary'].map(x => [x, provs.has(x)])));
+        return handlers[op] ? reply(await handlers[op](q)) : reply({ error: 'not configured' }, 501);
+    });
+    // Die Start-Abfrage traf den Testserver ohne Worker – Status neu holen
+    await page.evaluate(() => { serverProvP = null; serverOff.clear(); });
+}
 const enterPw = async (pw, twice) => {
     await page.waitForFunction(() => document.getElementById('modal-vault-pw')?.open);
     await page.fill('#vault-pw-1', pw);
@@ -1733,21 +1746,22 @@ t('Etappe: Entfernung und Dauer immer zuerst; mit Abfahrt und Ankunft echte Daue
 });
 
 t('Aktivitäten: die nächsten zuerst – egal welche Quelle schneller antwortet; Nachladen bringt nur weiter entfernte', async () => {
-    await open({ ...FIXTURE(), tp_otm_key_user: 'OTM-TEST', tp_geoapify_key_user: 'GEO-TEST' }); // eigene Schlüssel wie aus den Einstellungen
+    await open();
     const cors = { 'access-control-allow-origin': '*' };
-    // Schnelle Quelle mit WEITER entfernten Orten …
-    await page.route(/api\.geoapify\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ features:
-        [['Far Gallery', 35.04, 135.78, 'Q901'], ['Farther Temple', 35.05, 135.79, 'Q902'], ['Farthest Shrine', 35.06, 135.80, 'Q903']]
-            .map(([n, lat, lng, q]) => ({ properties: { name: n, categories: ['tourism.sights'], wiki_and_media: { wikidata: q } }, geometry: { coordinates: [lng, lat] } })) }) }));
+    await fakeWorker({
+        // Schnelle Quelle mit WEITER entfernten Orten …
+        geoapify: () => ({ features: [['Far Gallery', 35.04, 135.78, 'Q901'], ['Farther Temple', 35.05, 135.79, 'Q902'], ['Farthest Shrine', 35.06, 135.80, 'Q903']]
+            .map(([n, lat, lng, q]) => ({ properties: { name: n, categories: ['tourism.sights'], wiki_and_media: { wikidata: q } }, geometry: { coordinates: [lng, lat] } })) }),
+        // … langsame Quelle mit den NÄCHSTEN (Hotel Kyoto: 35.0094, 135.76)
+        'otm.radius': async () => { await new Promise(x => setTimeout(x, 800)); return [
+            { name: 'Nijo Castle', kinds: 'historic,castles', rate: 7, xid: 'a', point: { lat: 35.0142, lon: 135.7481 } },
+            { name: 'Kyoto Imperial Palace', kinds: 'historic,castles', rate: 7, xid: 'b', point: { lat: 35.025, lon: 135.762 } }]; }
+    });
     // alle drei haben einen englischen Wikipedia-Artikel → zählen als Sehenswürdigkeit
     await page.route(/wikidata\.org\/w\/api\.php.*sitelinks/, r => {
         const ids = decodeURIComponent(new URL(r.request().url()).searchParams.get('ids')).split('|');
         r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ entities: Object.fromEntries(ids.map(id => [id, { sitelinks: { enwiki: { title: 'X ' + id } } }])) }) });
     });
-    // … langsame Quelle mit den NÄCHSTEN (Hotel Kyoto: 35.0094, 135.76)
-    await page.route(/api\.opentripmap\.com\/0\.1\/en\/places\/radius/, async r => { await new Promise(x => setTimeout(x, 800)); r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify([
-        { name: 'Nijo Castle', kinds: 'historic,castles', rate: 7, xid: 'a', point: { lat: 35.0142, lon: 135.7481 } },
-        { name: 'Kyoto Imperial Palace', kinds: 'historic,castles', rate: 7, xid: 'b', point: { lat: 35.025, lon: 135.762 } }]) }); });
     const first = await page.evaluate(async () => {
         acts = acts.filter(a => a.topPlace !== 'Kyoto');
         await loadCategory('Kyoto', CATS[0], true, 2);
@@ -1863,7 +1877,6 @@ t('Quellen: Wikidata, Wikipedia (de/en/ja), Wikivoyage und OSM ergeben Kurzinfo,
 
 t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von Tripadvisor; Sehenswürdigkeit: Wikidata-Bild', async () => {
     const seed = FIXTURE();
-    seed.tp_ta_key = 'TA-TEST'; seed.tp_mapillary_token = 'MLY|test';
     seed.tp_acts = JSON.stringify([
         { id: 21, topPlace: 'Tokio', type: '🍣 Restaurant', title: '管乃屋', titleDe: 'Das Haushalt', lat: 35.68, lng: 139.76,
           desc: 'Restaurant (Das Catering, japanisches Restaurant) in 管乃屋, 熊本高森線, Chuo Ward, Tokio, 860-8601, Japan, Tokio.' },
@@ -1872,16 +1885,18 @@ t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von T
     await open(seed);
     const cors = { 'access-control-allow-origin': '*' };
     const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
-    await page.route(/wikidata\.org|overpass|mapillary|tripadvisor|commons\.wikimedia\.org\/w\/api/, r => {
+    await fakeWorker({
+        mapillary: () => ({ data: [{ id: '1', thumb_1024_url: 'https://img.example/street.jpg', computed_geometry: { coordinates: [139.70, 35.70] } }] }),
+        'ta.search': q => ({ data: [{ location_id: '777', name: q.get('q') === 'Ramen Bar' ? 'Ramen Bar' : 'Other' }] }),
+        'ta.details': q => q.get('id') === '777' ? { rating: '4.5', num_reviews: '321', web_url: 'https://www.tripadvisor.com/x' } : {}
+    });
+    await page.route(/wikidata\.org|overpass|commons\.wikimedia\.org\/w\/api/, r => {
         const u = decodeURIComponent(r.request().url());
         // Mit Artikeln in Wikipedia: gilt als bekannte Sehenswürdigkeit und bleibt in der Liste
         if (/wikidata.*Q183536/.test(u)) return json(r, { entities: { Q183536: { claims: { P18: [{ mainsnak: { datavalue: { value: 'Tokyo Tower 2023.jpg' } } }] },
             sitelinks: { enwiki: { title: 'Tokyo Tower' }, dewiki: { title: 'Tokyo Tower' } } } } });
         if (/overpass/.test(u) && /35\.68,139\.76/.test(u)) return json(r, { elements: [{ tags: { name: '管乃屋', wikimedia_commons: 'File:Kannoya.jpg' } }] });
         if (/overpass/.test(u)) return json(r, { elements: [] });
-        if (/mapillary/.test(u)) return json(r, { data: [{ id: '1', thumb_1024_url: 'https://img.example/street.jpg', computed_geometry: { coordinates: [139.70, 35.70] } }] });
-        if (/tripadvisor.*\/search/.test(u)) return json(r, { data: [{ location_id: '777', name: /Ramen Bar/.test(u) ? 'Ramen Bar' : 'Other' }] });
-        if (/tripadvisor.*\/777\/details/.test(u)) return json(r, { rating: '4.5', num_reviews: '321', web_url: 'https://www.tripadvisor.com/x' });
         return json(r, {});
     });
     // Bilder werden erst gespeichert, wenn sie wirklich laden: kleines PNG ausliefern, Wikimedia nur in Standardbreite
@@ -2073,29 +2088,23 @@ t('Ausflug: einzelne Ziele vor Ort einplanen; Abbrechen hinterlässt nichts', as
     assert.deepEqual(errors, []);
 });
 
-t('Schlüssel: keiner im App-Code – alte eingebaute werden entfernt, eigene aus den Einstellungen gelten', async () => {
-    await open();
-    // Frischer Start: keine Schlüssel in der App
-    assert.deepEqual(await page.evaluate(() => [googleKey, mapboxKey, otmKey, geoapifyKey, yelpKey]), ['', '', '', '', '']);
-    const src = await page.evaluate(async () => (await (await fetch('app.js')).text()) + (await (await fetch('index.html')).text()));
-    assert.doesNotMatch(src, /deobf\(|AIza[0-9A-Za-z_-]{20,}|pk\.eyJ/);
-    // Alte Installation: eingebaute Schlüssel lagen im Speicher und werden einmalig entfernt, eigene bleiben
+t('Schlüssel: keiner in der App – kein Eingabebereich, früher gespeicherte werden vom Gerät gelöscht', async () => {
     const seed = FIXTURE();
-    Object.assign(seed, { tp_google_key: 'ALT-G', tp_mapbox_key: 'ALT-M', tp_otm_key: 'ALT-O', tp_geoapify_key: 'ALT-A', tp_yelp_key: 'ALT-Y', tp_google_key_user: 'MEIN-G', tp_ta_key: 'TA-1' });
+    Object.assign(seed, { tp_google_key: 'ALT-G', tp_mapbox_key: 'ALT-M', tp_otm_key: 'ALT-O', tp_geoapify_key: 'ALT-A', tp_yelp_key: 'ALT-Y',
+        tp_google_key_user: 'MEIN-G', tp_mapbox_key_user: 'pk.x', tp_otm_key_user: 'O', tp_geoapify_key_user: 'G', tp_yelp_key_user: 'Y', tp_ta_key: 'TA-1', tp_mapillary_token: 'MLY|1' });
     await open(seed);
-    assert.deepEqual(await page.evaluate(() => ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key'].map(k => localStorage.getItem(k))), [null, null, null, null, null]);
-    assert.deepEqual(await page.evaluate(() => [googleKey, mapboxKey, otmKey]), ['MEIN-G', '', '']);
-    // Eintragen und Speichern übernimmt die Schlüssel sofort
+    const keys = ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key', 'tp_google_key_user', 'tp_mapbox_key_user', 'tp_otm_key_user',
+        'tp_geoapify_key_user', 'tp_yelp_key_user', 'tp_ta_key', 'tp_mapillary_token'];
+    assert.deepEqual(await page.evaluate(k => k.map(x => localStorage.getItem(x)), keys), keys.map(() => null));
+    assert.deepEqual(await page.evaluate(() => ['googleKey', 'mapboxKey', 'otmKey', 'geoapifyKey', 'yelpKey'].filter(n => { try { return eval(`typeof ${n}`) !== 'undefined'; } catch (e) { return true; } })), []);
+    const src = await page.evaluate(async () => (await (await fetch('app.js')).text()) + (await (await fetch('index.html')).text()) + (await (await fetch('features/actsources.js')).text()));
+    assert.doesNotMatch(src, /deobf\(|AIza[0-9A-Za-z_-]{20,}|pk\.eyJ|maps\.googleapis\.com\/maps\/api\/js/);
     await go('view-settings', 'Einstellungen');
-    await page.click('[data-expand="set-p-keys"]');
-    await page.fill('#key-mapbox', 'pk.test'); await page.fill('#key-otm', 'OTM1'); await page.fill('#key-geoapify', 'GEO1'); await page.fill('#key-yelp', 'YELP1');
-    await page.click('#keys-save');
-    assert.deepEqual(await page.evaluate(() => [mapboxKey, otmKey, geoapifyKey, yelpKey]), ['pk.test', 'OTM1', 'GEO1', 'YELP1']);
-    assert.deepEqual(await page.evaluate(() => ['tp_mapbox_key_user', 'tp_otm_key_user', 'tp_geoapify_key_user', 'tp_yelp_key_user'].map(k => localStorage.getItem(k))), ['pk.test', 'OTM1', 'GEO1', 'YELP1']);
+    assert.equal(await page.locator('[data-expand="set-p-keys"], #key-google, #keys-save').count(), 0);
     assert.deepEqual(errors, []);
 });
 
-t('Schlüssel ohne Eintrag: keine Anfragen an OpenTripMap, Geoapify, Yelp, Mapbox, Google', async () => {
+t('Ohne Worker: keine Anfragen an OpenTripMap, Geoapify, Yelp, Mapbox, Google', async () => {
     await open();
     const calls = [];
     await page.route(/api\.opentripmap\.com|api\.geoapify\.com|api\.yelp\.com|api\.mapbox\.com|maps\.googleapis\.com|places\.googleapis\.com/, r => { calls.push(r.request().url()); r.abort(); });
@@ -2108,7 +2117,7 @@ t('Schlüssel ohne Eintrag: keine Anfragen an OpenTripMap, Geoapify, Yelp, Mapbo
     assert.deepEqual(calls, []);
 });
 
-t('Schlüssel ohne Eintrag: Abfragen über den Worker (/api/places) – nur eingerichtete Dienste; eigener Schlüssel geht direkt', async () => {
+t('Orte-Dienste über den Worker (/api/places) – nur eingerichtete Dienste, nie direkt', async () => {
     await open();
     const direct = [], proxied = [];
     await page.route(/api\.opentripmap\.com|api\.geoapify\.com|api\.yelp\.com|api\.mapbox\.com|maps\.googleapis\.com|places\.googleapis\.com/, r => { direct.push(r.request().url()); r.abort(); });
@@ -2140,13 +2149,6 @@ t('Schlüssel ohne Eintrag: Abfragen über den Worker (/api/places) – nur eing
     assert.deepEqual(direct, []);
     // Status nur einmal; Geoapify ist dort nicht eingerichtet und wird gar nicht erst angefragt
     assert.deepEqual(proxied, ['status', 'otm.radius', 'google.text', 'google.nearby']);
-    // Mit eigenem Schlüssel fragt die App den Dienst direkt, nicht den Worker
-    proxied.length = 0;
-    await page.evaluate(() => { otmKey = 'MEIN-OTM'; });
-    await page.evaluate(() => fetchOpenTripMapPOIs(35.0, 135.76, 1000, 10).catch(() => null));
-    assert.equal(direct.length, 1);
-    assert.match(direct[0], /api\.opentripmap\.com.*apikey=MEIN-OTM/);
-    assert.deepEqual(proxied, []);
     assert.deepEqual(errors, []);
 });
 
@@ -2279,43 +2281,6 @@ t('Start: Oberfläche erst nach dem ersten Aufbau sichtbar (kein sichtbares Zure
     await page.waitForFunction(() => getComputedStyle(document.body).opacity === '1', null, { timeout: 2000 });
     // Hintergrund passt schon vorher zum Design
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(238, 240, 243)');
-    assert.deepEqual(errors, []);
-});
-
-t('Einstellungen: eigene Schlüssel testen – gültig, ungültig, API nicht aktiviert', async () => {
-    await open();
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
-    await page.route(/places\.googleapis\.com/, r => {
-        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
-        const k = r.request().headers()['x-goog-api-key'];
-        if (k === 'GOOD') return r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ places: [{ displayName: { text: 'Tokyo Tower' }, rating: 4.4, userRatingCount: 9876 }] }) });
-        return r.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ error: { message: 'Places API (New) has not been used in project 123 before or it is disabled.' } }) });
-    });
-    await page.route(/api\.content\.tripadvisor\.com/, r => r.fulfill({ status: 401, contentType: 'application/json', headers: cors, body: JSON.stringify({ message: 'Invalid key' }) }));
-    await page.route(/graph\.mapillary\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ data: [{ id: '1' }] }) }));
-    await go('view-settings', 'Einstellungen');
-    const result = id => page.locator(`#${id}-result`);
-    await page.click('[data-expand="set-p-keys"]'); // Abschnitt „Eigene Schlüssel“ aufklappen
-    await page.fill('#key-google', 'GOOD');
-    await page.locator('#key-google').locator('xpath=..').locator('.key-test').click();
-    await page.waitForFunction(() => /Funktioniert/.test(document.getElementById('key-google-result').textContent));
-    assert.match(await result('key-google').innerText(), /✓ Funktioniert – „Tokyo Tower“, 4,4 ★ \(9876 Bewertungen\)/);
-    await page.fill('#key-google', 'BAD');
-    await page.locator('#key-google').locator('xpath=..').locator('.key-test').click();
-    await page.waitForFunction(() => /✗/.test(document.getElementById('key-google-result').textContent));
-    assert.match(await result('key-google').innerText(), /nicht aktiviert/);
-    await page.fill('#key-ta', 'X');
-    await page.locator('#key-ta').locator('xpath=..').locator('.key-test').click();
-    await page.waitForFunction(() => /✗/.test(document.getElementById('key-ta-result').textContent));
-    assert.match(await result('key-ta').innerText(), /Abgelehnt \(401\).*Invalid key/);
-    await page.fill('#key-mapillary', 'MLY|x');
-    await page.locator('#key-mapillary').locator('xpath=..').locator('.key-test').click();
-    await page.waitForFunction(() => /✓/.test(document.getElementById('key-mapillary-result').textContent));
-    // Leeres Feld: Hinweis statt Test; nichts wurde gespeichert
-    await page.fill('#key-ta', '');
-    await page.locator('#key-ta').locator('xpath=..').locator('.key-test').click();
-    assert.match(await result('key-ta').innerText(), /Ohne Schlüssel/);
-    assert.equal(await page.evaluate(() => localStorage.getItem('tp_google_key_user')), null);
     assert.deepEqual(errors, []);
 });
 
@@ -2648,7 +2613,7 @@ t('Cloud: synchronisiert automatisch (Start + nach Änderung), abgelaufene Anmel
 });
 
 t('Aktivitäten: nur bekannte Sehenswürdigkeiten – kleine Schreine ohne englischen/deutschen Artikel fallen weg', async () => {
-    const seed = FIXTURE(); Object.assign(seed, { tp_otm_key_user: 'OTM-TEST', tp_geoapify_key_user: 'GEO-TEST' }); // eigene Schlüssel wie aus den Einstellungen
+    const seed = FIXTURE();
     seed.tp_acts = JSON.stringify([
         ...JSON.parse(seed.tp_acts),
         { id: 51, topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', title: '若宮八幡宮', desc: 'Schrein', lat: 35.0, lng: 135.77, wikidata: 'Q801' },
@@ -2662,9 +2627,9 @@ t('Aktivitäten: nur bekannte Sehenswürdigkeiten – kleine Schreine ohne engli
             const known = { Q802: { enwiki: { title: 'Kiyomizu-dera' } }, Q812: { enwiki: { title: 'Yasaka Shrine' } } };
             r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ entities: Object.fromEntries(ids.map(id => [id, { sitelinks: known[id] || {} }])) }) });
         });
-        await page.route(/api\.geoapify\.com/, r => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ features:
+        await fakeWorker({ geoapify: () => ({ features:
             [['稲荷社', 35.01, 135.761, 'Q811'], ['八坂神社', 35.0037, 135.7785, 'Q812'], ['Kleiner Tempel', 35.011, 135.762, '']]
-                .map(([n, lat, lng, q]) => ({ properties: { name: n, categories: ['tourism.sights'], ...(q ? { wiki_and_media: { wikidata: q } } : {}) }, geometry: { coordinates: [lng, lat] } })) }) }));
+                .map(([n, lat, lng, q]) => ({ properties: { name: n, categories: ['tourism.sights'], ...(q ? { wiki_and_media: { wikidata: q } } : {}) }, geometry: { coordinates: [lng, lat] } })) }) });
     };
     await open(seed);
     await ctxRoutes();
@@ -2712,15 +2677,15 @@ t('Rettung: von einem früheren Cloud-Abgleich gelöschte ToDos kommen aus der S
 });
 
 t('Aktivitäten: japanischer Schrein über die japanische Wikipedia erkannt, Ereignisse und Doppelte fallen weg', async () => {
-    const seed = FIXTURE(); Object.assign(seed, { tp_otm_key_user: 'OTM-TEST', tp_geoapify_key_user: 'GEO-TEST' }); // eigene Schlüssel wie aus den Einstellungen
+    const seed = FIXTURE();
     seed.tp_places = JSON.stringify([{ id: 1, name: 'Miyazaki', nights: 2, lat: 31.9077, lng: 131.4202 }]);
     seed.tp_acts = '[]';
     await open(seed);
     const cors = { 'access-control-allow-origin': '*' };
     const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
-    await page.route(/api\.geoapify\.com/, r => json(r, { features: [
+    await fakeWorker({ geoapify: () => ({ features: [
         ['宮崎神宮', 31.9318, 131.4243], ['明治百年記念碑', 31.91, 131.421], ['Eda-jinja', 31.9614, 131.4612]]
-        .map(([n, lat, lng]) => ({ properties: { name: n, categories: ['tourism.sights'] }, geometry: { coordinates: [lng, lat] } })) }));
+        .map(([n, lat, lng]) => ({ properties: { name: n, categories: ['tourism.sights'] }, geometry: { coordinates: [lng, lat] } })) }) });
     await page.route(/en\.wikipedia\.org\/w\/api\.php.*list=geosearch/, r => json(r, { query: { geosearch: [
         { title: 'Eda Shrine', lat: 31.9616, lon: 131.4610, type: 'landmark' },
         { title: 'Battle of Miyazaki', lat: 31.908, lon: 131.42, type: null },
@@ -2799,11 +2764,8 @@ t('Stufe 1: Tagesplan springt zu „Heute“, vergangene Tage eingeklappt; Notfa
     const order = await page.locator('#emergencyContent .home-card-title').allInnerTexts();
     assert.ok(order.indexOf('Mein Notfall-Ausweis') < order.indexOf('Wichtige Nummern'), JSON.stringify(order));
     await go('view-settings', 'Einstellungen');
-    // „Erweitert“: eigene Schlüssel liegen in einem zugeklappten Abschnitt
-    assert.equal(await page.locator('[data-expand="set-p-keys"]').getAttribute('aria-expanded'), 'false');
-    assert.equal(await page.locator('#key-google').isVisible(), false);
-    await page.click('[data-expand="set-p-keys"]');
-    await page.locator('#key-google').waitFor({ state: 'visible' });
+    // Keine Schlüssel-Eingabe mehr (die Schlüssel liegen im Worker)
+    assert.equal(await page.locator('[data-expand="set-p-keys"]').count(), 0);
 });
 
 t('Stufe 1: Route offline – Hinweis mit „Trotzdem öffnen“ statt Fehlerseite', async () => {

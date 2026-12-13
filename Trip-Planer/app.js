@@ -258,29 +258,18 @@ function langForCountry(country) {
     const key = COUNTRY_LANG_LOWER[norm] || COUNTRY_ALIASES[norm];
     return (key && COUNTRY_LANG[key]) || { cc: '', lang: 'en', name: 'Englisch' };
 }
-// Alle Schlüssel (Google, Mapbox, OpenTripMap, Geoapify, Yelp, Tripadvisor, Mapillary) trägt der Nutzer selbst
-// unter Einstellungen → Eigene Schlüssel ein; im App-Code steht keiner. Die früher eingebauten Schlüssel
-// (und ihre Kopien im Speicher) werden beim Start einmalig entfernt.
+// Orte, Bewertungen und Fotos (Google, Mapbox, OpenTripMap, Geoapify, Yelp, Tripadvisor, Mapillary) holt die App
+// ausschließlich über den eigenen Cloudflare-Worker; die Schlüssel liegen dort als Secrets. In der App steht und
+// speichert sich keiner. Früher eingebaute oder vom Nutzer eingetragene Schlüssel werden einmalig vom Gerät gelöscht.
 try {
-    if (!localStorage.getItem('tp_ownkeys_v1')) {
-        ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key'].forEach(k => localStorage.removeItem(k));
-        localStorage.setItem('tp_ownkeys_v1', '1');
+    if (!localStorage.getItem('tp_serverkeys_v1')) {
+        ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key', 'tp_google_key_user', 'tp_mapbox_key_user',
+            'tp_otm_key_user', 'tp_geoapify_key_user', 'tp_yelp_key_user', 'tp_ta_key', 'tp_mapillary_token', 'tp_ownkeys_v1'].forEach(k => localStorage.removeItem(k));
+        localStorage.setItem('tp_serverkeys_v1', '1');
     }
 } catch (e) {}
-const userKey = k => { try { return (localStorage.getItem(k) || '').trim(); } catch (e) { return ''; } };
-const userGoogleKey = () => userKey('tp_google_key_user');
-let otmKey = userKey('tp_otm_key_user');
-let googleKey = userGoogleKey();
-// Weitere optionale Restaurant-Quellen – noch keine Keys hinterlegt, der Nutzer trägt sie
-// selbst in den Einstellungen ein (localStorage). Ohne Key liefern die Query-Funktionen [].
-let yelpKey = userKey('tp_yelp_key_user');
-let mapboxKey = userKey('tp_mapbox_key_user');
-// Geoapify Places API: explizit für Browser-Aufrufe gedacht (dokumentierte CORS-
-// Unterstützung, anders als Googles REST-Web-Service-API), großzügiger Free-Tier.
-let geoapifyKey = userKey('tp_geoapify_key_user');
-// Ohne eigenen Schlüssel fragt die App über den eigenen Cloudflare-Worker (/api/places, worker/places.js);
-// der hängt den Schlüssel aus seinen Secrets an. Welche Dienste dort eingerichtet sind, sagt ?p=status –
-// nicht eingerichtete fragt die App gar nicht erst an.
+// Worker-Endpunkt /api/places (worker/places.js) hängt den Schlüssel an. Welche Dienste dort eingerichtet sind,
+// sagt ?p=status – nicht eingerichtete fragt die App gar nicht erst an.
 const PLACES_API = (window.Capacitor?.isNativePlatform?.() ? 'https://japan.iphilipp07-869.workers.dev' : '') + '/api/places';
 let serverProvP = null;
 const serverOff = new Set();
@@ -298,7 +287,8 @@ async function serverPlaces(op, params) {
     if (!(await serverProviders())[provider]) return null;
     try {
         const res = await fetchWithTimeout(`${PLACES_API}?${new URLSearchParams({ p: op, ...params })}`, 12000);
-        if (res.status === 501) { serverOff.add(provider); return null; }
+        // Nicht eingerichtet (501) oder Kontingent/Bremse erschöpft (429): diesen Dienst in dieser Sitzung nicht mehr fragen
+        if (res.status === 501 || res.status === 429) { serverOff.add(provider); return null; }
         if (!res.ok) { console.warn(`Server (${provider}):`, res.status); return null; }
         return await res.json();
     } catch (e) { return null; }
@@ -315,12 +305,6 @@ async function googleServerPhoto(q, lat, lng) {
 }
 window.googleServerText = googleServerText;
 let crawlerDone = false;
-// Kurzschluss: Googles SearchText-Tageskontingent ist klein und wird von fetchRating()
-// (Bewertungs-Fallback) UND fetchRestoPhoto() (Foto-Nachladen) gemeinsam genutzt. Sobald
-// einmal RESOURCE_EXHAUSTED gemeldet wird, für den Rest der Sitzung keine weiteren
-// Versuche mehr – sonst würde jede einzelne Restaurant-Karte ohne Foto/Rating weiterhin
-// (erfolglos) eine Anfrage auslösen.
-let googleTextSearchQuotaExhausted = false;
 const actsFill = {}, cityBooted = {}, catsLoading = new Set();
 // Kandidaten aller Quellen je Ort+Kategorie (pro Sitzung): Daraus werden immer die NÄCHSTEN
 // genommen – erstes Laden die nächsten N, „Weitere laden“ die nächsten danach.
@@ -703,41 +687,14 @@ function categorizeFromKinds(kinds) {
     if (/natural|beaches|water|geological|gardens_and_parks|nature_reserves/.test(k)) return '🏔️ Ausflug';
     return '🏯 Sehenswürdigkeit';
 }
-// Serialisierende Warteschlange für OpenTripMap – ohne sie feuern beim Laden
-// mehrerer Orte/Kategorien parallel viele gleichzeitige Requests und OpenTripMap
-// antwortet fast sofort mit 429 (Rate-Limit). Max. 1 Request gleichzeitig, kleiner
-// Abstand dazwischen; bei 429 einmal nach kurzer Pause erneut versuchen.
-let otmQueueTail = Promise.resolve();
-function queueOtmRequest(fn) {
-    const run = otmQueueTail.then(() => fn().finally(() => new Promise(r => setTimeout(r, 250))));
-    otmQueueTail = run.catch(() => {});
-    return run;
-}
-async function otmFetchWithRetry(url, timeout) {
-    const res = await fetchWithTimeout(url, timeout);
-    if (res.status === 429) {
-        await new Promise(r => setTimeout(r, 1200));
-        const retry = await fetchWithTimeout(url, timeout);
-        if (!retry.ok) throw new Error('OpenTripMap radius request failed: ' + retry.status);
-        return retry;
-    }
-    if (!res.ok) throw new Error('OpenTripMap radius request failed: ' + res.status);
-    return res;
-}
 async function fetchOpenTripMapPOIs(lat, lng, radius, limit) {
-    if (!otmKey) return (await serverPlaces('otm.radius', { lat, lng, radius, limit })) || [];
-    const url = `https://api.opentripmap.com/0.1/en/places/radius?radius=${radius}&lon=${lng}&lat=${lat}&limit=${limit}&rate=2&format=json&apikey=${encodeURIComponent(otmKey)}`;
-    const res = await queueOtmRequest(() => otmFetchWithRetry(url, 6000));
-    return await res.json();
+    const d = await serverPlaces('otm.radius', { lat, lng, radius, limit });
+    return Array.isArray(d) ? d : [];
 }
 async function fetchOpenTripMapDetails(xid) {
     try {
-        let d;
-        if (otmKey) {
-            const url = `https://api.opentripmap.com/0.1/en/places/xid/${encodeURIComponent(xid)}?apikey=${encodeURIComponent(otmKey)}`;
-            const res = await queueOtmRequest(() => otmFetchWithRetry(url, 6000));
-            d = await res.json();
-        } else if (!(d = await serverPlaces('otm.xid', { xid }))) return {};
+        const d = await serverPlaces('otm.xid', { xid });
+        if (!d) return {};
         return { desc: d.wikipedia_extracts?.text || d.info?.descr || '', imgUrl: d.preview?.source || null, rate: typeof d.rate === 'number' ? d.rate : null,
             wikidata: typeof d.wikidata === 'string' && /^Q\d+$/.test(d.wikidata) ? d.wikidata : '' };
     } catch(e) { return {}; }
@@ -955,118 +912,6 @@ async function improveActDesc(id) {
     }
 }
 // Einstellungen → KI: Verbindungsstatus und Anmelden.
-// Einstellungen → Eigene Schlüssel (optional). Ohne Eintrag entfällt die jeweilige Quelle.
-const SOURCE_KEYS = [['key-google', 'tp_google_key_user'], ['key-mapbox', 'tp_mapbox_key_user'], ['key-otm', 'tp_otm_key_user'], ['key-geoapify', 'tp_geoapify_key_user'],
-    ['key-yelp', 'tp_yelp_key_user'], ['key-ta', 'tp_ta_key'], ['key-mapillary', 'tp_mapillary_token']];
-function renderKeySettings() {
-    SOURCE_KEYS.forEach(([id, k]) => { const el = document.getElementById(id); if (el) { try { el.value = localStorage.getItem(k) || ''; } catch (e) {} } });
-}
-// „Testen“: prüft den eingetragenen (noch nicht gespeicherten) Schlüssel mit einer echten Abfrage
-// am Beispiel Tokyo Tower und zeigt das Ergebnis direkt unter dem Feld.
-const KEY_TEST = {
-    google: { field: 'key-google', empty: 'Ohne Schlüssel entfallen Google-Bewertungen und -Fotos.',
-        async run(key) {
-            const res = await fetchWithTimeout('https://places.googleapis.com/v1/places:searchText', 10000, {
-                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.rating,places.userRatingCount' },
-                body: JSON.stringify({ textQuery: 'Tokyo Tower', languageCode: 'de', maxResultCount: 1 }) });
-            const d = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(googleKeyError(res.status, d?.error?.message || ''));
-            const p = d.places?.[0];
-            return p ? `Funktioniert – „${p.displayName?.text || 'Tokyo Tower'}“${p.rating ? `, ${String(p.rating).replace('.', ',')} ★ (${p.userRatingCount || 0} Bewertungen)` : ''}` : 'Funktioniert (kein Treffer im Test, Schlüssel aber gültig)';
-        } },
-    ta: { field: 'key-ta', empty: 'Ohne Schlüssel entfallen Tripadvisor-Bewertungen.',
-        async run(key) {
-            const res = await fetchWithTimeout(`https://api.content.tripadvisor.com/api/v1/location/search?key=${encodeURIComponent(key)}&searchQuery=Tokyo%20Tower&language=de`, 10000, { headers: { accept: 'application/json' } });
-            const d = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `Abgelehnt (${res.status}) – Schlüssel ungültig oder für diese Adresse nicht freigegeben${d?.message ? `: ${d.message}` : ''}` : `Fehler ${res.status}${d?.message ? `: ${d.message}` : ''}`);
-            const hit = d.data?.[0];
-            return hit ? `Funktioniert – „${hit.name}“ gefunden` : 'Funktioniert (kein Treffer im Test, Schlüssel aber gültig)';
-        } },
-    mapbox: { field: 'key-mapbox', empty: 'Ohne Token entfallen die Mapbox-Treffer.',
-        async run(key) {
-            const res = await fetchWithTimeout(`https://api.mapbox.com/search/searchbox/v1/category/museum?proximity=139.745,35.658&limit=1&access_token=${encodeURIComponent(key)}`, 10000);
-            const d = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `Abgelehnt (${res.status}) – Token ungültig oder für Search Box nicht freigegeben${d?.message ? `: ${d.message}` : ''}` : `Fehler ${res.status}`);
-            return `Funktioniert – ${d.features?.length ? 'Ort gefunden' : 'Token gültig'}`;
-        } },
-    otm: { field: 'key-otm', empty: 'Ohne Schlüssel entfallen die OpenTripMap-Treffer.',
-        async run(key) {
-            const res = await fetchWithTimeout(`https://api.opentripmap.com/0.1/en/places/radius?radius=1000&lon=139.745&lat=35.658&limit=1&format=json&apikey=${encodeURIComponent(key)}`, 10000);
-            if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `Abgelehnt (${res.status}) – Schlüssel ungültig` : `Fehler ${res.status}`);
-            const d = await res.json().catch(() => []);
-            return `Funktioniert – ${Array.isArray(d) && d.length ? 'Ort gefunden' : 'Schlüssel gültig'}`;
-        } },
-    geoapify: { field: 'key-geoapify', empty: 'Ohne Schlüssel entfallen die Geoapify-Treffer.',
-        async run(key) {
-            const res = await fetchWithTimeout(`https://api.geoapify.com/v2/places?categories=tourism.sights&filter=circle:139.745,35.658,1000&limit=1&apiKey=${encodeURIComponent(key)}`, 10000);
-            const d = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `Abgelehnt (${res.status}) – Schlüssel ungültig${d?.message ? `: ${d.message}` : ''}` : `Fehler ${res.status}`);
-            return `Funktioniert – ${d.features?.length ? 'Ort gefunden' : 'Schlüssel gültig'}`;
-        } },
-    yelp: { field: 'key-yelp', empty: 'Ohne Schlüssel entfallen die Yelp-Treffer.',
-        async run(key) {
-            const res = await fetchWithTimeout('https://api.yelp.com/v3/businesses/search?latitude=35.658&longitude=139.745&limit=1', 10000, { headers: { Authorization: `Bearer ${key}` } });
-            const d = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `Abgelehnt (${res.status}) – Schlüssel ungültig${d?.error?.description ? `: ${d.error.description}` : ''}` : `Fehler ${res.status}`);
-            return `Funktioniert – ${d.businesses?.length ? 'Ort gefunden' : 'Schlüssel gültig'}`;
-        } },
-    mapillary: { field: 'key-mapillary', empty: 'Ohne Token entfällt die Straßenansicht.',
-        async run(key) {
-            const res = await fetchWithTimeout(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(key)}&fields=id&bbox=139.744,35.657,139.747,35.660&limit=1`, 10000);
-            const d = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `Abgelehnt (${res.status}) – Token ungültig${d?.error?.message ? `: ${d.error.message}` : ''}` : `Fehler ${res.status}`);
-            return `Funktioniert – ${d.data?.length ? 'Straßenansicht gefunden' : 'Token gültig'}`;
-        } }
-};
-function googleKeyError(status, msg) {
-    if (/not been used|disabled|SERVICE_DISABLED/i.test(msg)) return 'Places API (New) ist für diesen Schlüssel nicht aktiviert (Google Cloud → APIs aktivieren).';
-    if (/referer|referrer|android|restricted|blocked/i.test(msg)) return 'Schlüssel ist für diese App-Adresse nicht freigegeben (Schlüssel-Einschränkungen prüfen).';
-    if (/invalid|not valid/i.test(msg) || status === 400) return 'Schlüssel ungültig.';
-    if (/billing/i.test(msg)) return 'Für das Google-Projekt ist keine Abrechnung eingerichtet.';
-    return `Abgelehnt (${status})${msg ? `: ${msg.slice(0, 140)}` : ''}`;
-}
-async function testSourceKey(kind) {
-    const t = KEY_TEST[kind];
-    const input = document.getElementById(t.field), out = document.getElementById(t.field + '-result');
-    const btn = input?.parentElement?.querySelector('.key-test');
-    const key = (input?.value || '').trim();
-    out.hidden = false; out.className = 'key-result';
-    if (!key) { out.textContent = t.empty; return; }
-    if (navigator.onLine === false) { out.textContent = 'Offline – Test nicht möglich.'; out.classList.add('is-err'); return; }
-    out.textContent = 'Teste …';
-    if (btn) btn.disabled = true;
-    try {
-        out.textContent = '✓ ' + await t.run(key);
-        out.classList.add('is-ok');
-    } catch (e) {
-        const m = String(e?.message || e);
-        out.textContent = '✗ ' + (/Failed to fetch|NetworkError|Load failed|abort/i.test(m) ? 'Keine Antwort – Netz prüfen oder der Dienst lässt Abfragen aus der App nicht zu.' : m);
-        out.classList.add('is-err');
-    } finally { if (btn) btn.disabled = false; }
-}
-function saveKeySettings() {
-    let googleChanged = false;
-    SOURCE_KEYS.forEach(([id, k]) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const v = el.value.trim();
-        try {
-            if (k === 'tp_google_key_user' && v !== (localStorage.getItem(k) || '')) googleChanged = true;
-            v ? localStorage.setItem(k, v) : localStorage.removeItem(k);
-        } catch (e) {}
-    });
-    if (googleChanged) {
-        googleKey = userGoogleKey();
-        googleTextSearchQuotaExhausted = false;
-    }
-    mapboxKey = userKey('tp_mapbox_key_user'); otmKey = userKey('tp_otm_key_user');
-    geoapifyKey = userKey('tp_geoapify_key_user'); yelpKey = userKey('tp_yelp_key_user');
-    // Neuer Schlüssel: Restaurants ohne Bewertung beim nächsten Anzeigen erneut fragen
-    acts.forEach(a => { if (!a.rating?.stars) delete a.ratingTried; });
-    persist();
-    showToast(googleChanged && window.google?.maps ? 'Gespeichert – der Google-Schlüssel gilt nach einem Neustart der App.' : 'Schlüssel gespeichert');
-    renderActs();
-}
 function renderPuterSettings() {
     const st = document.getElementById('puter-status'), btn = document.getElementById('puter-connect');
     if (!st || !btn) return;
@@ -1717,66 +1562,16 @@ async function otmCatQuery(lat, lng, radius, cat) {
         .sort((a, b) => (b.rate || 0) - (a.rate || 0))
         .map(p => ({ title: p.name, lat: p.point.lat, lng: p.point.lon, xid: p.xid, kinds: p.kinds, rate: p.rate || 0 }));
 }
-// ─── Weitere Restaurant-Quellen (alle optional, nur aktiv wenn Key hinterlegt) ──
-// WICHTIG: Google Places lässt sich NICHT per direktem fetch() gegen die REST-Web-
-// Service-API (maps.googleapis.com/maps/api/place/...) aus dem Browser aufrufen – Google
-// blockiert das bewusst per CORS (die Web-Service-API ist nur für Server-zu-Server-Calls
-// gedacht). Genau DAS war vermutlich die ganze Zeit der Grund, warum trotz gültigem Key
-// nie Restaurants ankamen: der fetch() schlug lautlos fehl (CORS), landete im catch,
-// gab [] zurück. Die browsertaugliche Alternative – dieselbe, die Google Maps im Web
-// selbst nutzt – ist die Maps-JavaScript-Bibliothek (places-Library), die per <script>-Tag
-// geladen wird und intern KEIN CORS-Problem hat.
-let googleMapsReady = null;
-function loadGoogleMapsPlaces() {
-    if (window.google?.maps?.places) return Promise.resolve();
-    if (googleMapsReady) return googleMapsReady;
-    googleMapsReady = new Promise((resolve, reject) => {
-        if (!googleKey) { reject(new Error('kein Google-Key hinterlegt')); return; }
-        const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(googleKey)}&libraries=places&loading=async`;
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error('Google-Maps-Script konnte nicht geladen werden'));
-        document.head.appendChild(script);
-    });
-    return googleMapsReady;
-}
-// WICHTIG (Stand 2025): google.maps.places.PlacesService ist die ALTE ("Legacy") Places-
-// API und braucht eine separat aktivierte "Places API" im Google-Cloud-Projekt – bei uns
-// laut Log nicht aktiviert (LegacyApiNotActivatedMapError, REQUEST_DENIED). Google
-// empfiehlt inzwischen selbst den Umstieg auf die neue google.maps.places.Place-Klasse
-// (Promise-basiert, kein Callback), die läuft unter "Places API (New)".
+// ─── Weitere Quellen über den Worker (nur aktiv, wenn dort eingerichtet) ──
 async function googlePlacesRestoQuery(lat, lng, radius) {
-    if (!googleKey) {
-        const d = await serverPlaces('google.nearby', { lat, lng, radius });
+    const d = await serverPlaces('google.nearby', { lat, lng, radius });
         return (d?.places || []).filter(p => p.displayName?.text && p.location).map(p => ({
             title: p.displayName.text, lat: p.location.latitude, lng: p.location.longitude,
             googleRating: p.rating ? { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google' } : null,
             address: p.formattedAddress || null,
             categories: (p.types || []).filter(t => !['restaurant', 'food', 'point_of_interest', 'establishment'].includes(t)).map(t => t.replace(/_/g, ' ')),
             photoName: p.photos?.[0]?.name || null
-        }));
-    }
-    try {
-        await loadGoogleMapsPlaces();
-        const { Place, SearchNearbyRankPreference } = await google.maps.importLibrary('places');
-        const { places: results } = await Place.searchNearby({
-            // Nächste zuerst (nicht „beliebteste“), passend zur Sortierung der Liste
-            ...(SearchNearbyRankPreference?.DISTANCE ? { rankPreference: SearchNearbyRankPreference.DISTANCE } : {}),
-            fields: ['displayName', 'location', 'rating', 'userRatingCount', 'formattedAddress', 'photos', 'types'],
-            locationRestriction: { center: { lat, lng }, radius },
-            includedPrimaryTypes: ['restaurant'],
-            maxResultCount: 20
-        });
-        return (results || []).filter(p => p.displayName && p.location).map(p => ({
-            title: p.displayName, lat: p.location.lat(), lng: p.location.lng(),
-            googleRating: p.rating ? { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google' } : null,
-            address: p.formattedAddress || null,
-            categories: p.types?.filter(t => !['restaurant', 'food', 'point_of_interest', 'establishment'].includes(t)).map(t => t.replace(/_/g, ' ')) || [],
-            // Direktes Foto DIESES konkreten Lokals (kein generischer Wikipedia-Treffer).
-            photoUrl: p.photos?.[0]?.getURI ? p.photos[0].getURI({ maxWidth: 700 }) : null
-        }));
-    } catch (e) { console.warn('Google Places fehlgeschlagen:', e.message || e); return []; }
+    }));
 }
 // OpenStreetMap über Overpass: freie Restaurant-Quelle ohne Schlüssel, liefert die Küchenart (cuisine).
 async function osmRestoQuery(lat, lng, radius) {
@@ -1819,13 +1614,8 @@ const MAPBOX_CAT = {
 // Yelp Fusion – gute Zusatzabdeckung, eigenes Rating in 0,5er-Schritten (bereits skaliert).
 async function yelpCatQuery(lat, lng, radius, cat) {
     try {
-        let d;
-        if (yelpKey) {
-            const url = `https://api.yelp.com/v3/businesses/search?latitude=${lat}&longitude=${lng}&radius=${Math.min(radius, 40000)}&categories=${encodeURIComponent(YELP_CAT[cat.t])}&sort_by=distance&limit=50`;
-            const res = await fetchWithTimeout(url, 6000, { headers: { Authorization: `Bearer ${yelpKey}` } });
-            if (!res.ok) { console.warn('Yelp:', res.status); return []; }
-            d = await res.json();
-        } else if (!(d = await serverPlaces('yelp', { categories: YELP_CAT[cat.t], lat, lng, radius: Math.min(radius, 40000) }))) return [];
+        const d = await serverPlaces('yelp', { categories: YELP_CAT[cat.t], lat, lng, radius: Math.min(radius, 40000) });
+        if (!d) return [];
         return (d.businesses || []).filter(p => p.name && p.coordinates?.latitude != null).map(p => ({
             title: p.name, lat: p.coordinates.latitude, lng: p.coordinates.longitude,
             yelpRating: p.rating ? { stars: +p.rating.toFixed(1), count: p.review_count || 0, source: 'Yelp' } : null,
@@ -1843,13 +1633,8 @@ async function mapboxCatQuery(lat, lng, radius, cat) {
     // beiden nachweislich funktionierenden Kategorien abfragen, Rest spart Requests.
     if (!MAPBOX_CAT[cat.t]) return [];
     try {
-        let d;
-        if (mapboxKey) {
-            const url = `https://api.mapbox.com/search/searchbox/v1/category/${MAPBOX_CAT[cat.t]}?proximity=${lng},${lat}&limit=25&access_token=${encodeURIComponent(mapboxKey)}`;
-            const res = await fetchWithTimeout(url, 6000);
-            if (!res.ok) { console.warn('Mapbox:', res.status); return []; }
-            d = await res.json();
-        } else if (!(d = await serverPlaces('mapbox', { category: MAPBOX_CAT[cat.t], lat, lng }))) return [];
+        const d = await serverPlaces('mapbox', { category: MAPBOX_CAT[cat.t], lat, lng });
+        if (!d) return [];
         return (d.features || []).filter(f => f.properties?.name && f.geometry?.coordinates).map(f => ({
             title: f.properties.name, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0]
         }));
@@ -1859,13 +1644,8 @@ async function mapboxCatQuery(lat, lng, radius, cat) {
 // Gegensatz zu Googles REST-Web-Service-API).
 async function geoapifyCatQuery(lat, lng, radius, cat) {
     try {
-        let d;
-        if (geoapifyKey) {
-            const url = `https://api.geoapify.com/v2/places?categories=${encodeURIComponent(GEOAPIFY_CAT[cat.t])}&filter=circle:${lng},${lat},${radius}&bias=proximity:${lng},${lat}&limit=30&apiKey=${encodeURIComponent(geoapifyKey)}`;
-            const res = await fetchWithTimeout(url, 6000);
-            if (!res.ok) { console.warn('Geoapify:', res.status); return []; }
-            d = await res.json();
-        } else if (!(d = await serverPlaces('geoapify', { categories: GEOAPIFY_CAT[cat.t], lat, lng, radius, limit: 30 }))) return [];
+        const d = await serverPlaces('geoapify', { categories: GEOAPIFY_CAT[cat.t], lat, lng, radius, limit: 30 });
+        if (!d) return [];
         return (d.features || []).filter(f => f.properties?.name && f.geometry?.coordinates).map(f => ({
             title: f.properties.name, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0],
             address: f.properties.formatted || null,
@@ -1903,28 +1683,9 @@ async function fetchRating(poi, det, cat, allowGoogle = true) {
         return { stars: +(det.otmDetail.rate / 2).toFixed(1), count: 0, source: 'OpenTripMap' };
     // Keyless, real: von OSM-Machbendern gepflegtes stars/rating-Tag (wo vorhanden).
     if (typeof poi.osmr === 'number' && poi.osmr > 0) return { stars: poi.osmr, count: 0, source: 'OpenStreetMap' };
-    if (!allowGoogle || cat.t !== '🍣 Restaurant' || !poi.lat || !poi.lng || googleTextSearchQuotaExhausted) return null;
-    if (!googleKey) {
-        const best = await googleServerText(poi.title, poi.lat, poi.lng, 'rating');
-        return best?.rating ? { stars: +best.rating.toFixed(1), count: best.userRatingCount || 0, source: 'Google' } : null;
-    }
-    try {
-        // Wie googlePlacesRestoQuery: die neue Place-API statt der alten PlacesService
-        // (Legacy, braucht separat aktivierte "Places API" – bei vielen Projekten nicht an).
-        await loadGoogleMapsPlaces();
-        const { Place } = await google.maps.importLibrary('places');
-        const { places: results } = await Place.searchByText({
-            textQuery: poi.title,
-            locationBias: { lat: poi.lat, lng: poi.lng },
-            fields: ['rating', 'userRatingCount'],
-            maxResultCount: 1
-        });
-        const best = results?.[0];
-        if (best && best.rating) return { stars: +best.rating.toFixed(1), count: best.userRatingCount || 0, source: 'Google' };
-    } catch (e) {
-        if (String(e.message || e).includes('RESOURCE_EXHAUSTED')) googleTextSearchQuotaExhausted = true;
-    }
-    return null;
+    if (!allowGoogle || cat.t !== '🍣 Restaurant' || !poi.lat || !poi.lng) return null;
+    const best = await googleServerText(poi.title, poi.lat, poi.lng, 'rating');
+    return best?.rating ? { stars: +best.rating.toFixed(1), count: best.userRatingCount || 0, source: 'Google' } : null;
 }
 
 // Kern-Loader: fragt ALLE verfügbaren Quellen (Overpass, OpenTripMap, Wikipedia DE/EN,
@@ -4447,7 +4208,6 @@ function openSettings() {
     const tt = document.getElementById('modal-settings-title'); if (tt) tt.textContent = first ? 'Neue Reise' : 'Reisedaten';
     document.getElementById('modal-settings')?.showModal();
 }
-// Alle API-Schlüssel trägt der Nutzer selbst ein (Einstellungen → Eigene Schlüssel); im Code steht keiner.
 // Kanonischer Ländername wie in applyTripCountry() (z. B. "italy" → "Italien").
 const canonCountry = c => { const n = (c || '').trim().toLowerCase(); return COUNTRY_LANG_LOWER[n] || COUNTRY_ALIASES[n] || (c || '').trim(); };
 // Reiseland wechselt manuell auf ein anderes Land: Stationen/Aktivitäten des alten Landes passen nicht
@@ -5961,29 +5721,13 @@ function promoteImageJob(job) {
 // Google-Textsuche NUR nach diesem einen Namen (kein Fuzzy-Match wie bei Commons/Wikipedia,
 // daher deutlich geringeres Risiko eines falschen Bildes).
 async function fetchRestoPhoto(activity) {
-    if (googleTextSearchQuotaExhausted) return null;
-    if (!googleKey) return activity.lat == null ? null : googleServerPhoto(`${activity.title} ${activity.topPlace || ''}`.trim(), activity.lat, activity.lng);
-    try {
-        await loadGoogleMapsPlaces();
-        const { Place } = await google.maps.importLibrary('places');
-        const { places: results } = await Place.searchByText({
-            textQuery: `${activity.title} ${activity.topPlace}`,
-            fields: ['photos'],
-            maxResultCount: 1
-        });
-        const photo = results?.[0]?.photos?.[0];
-        return photo?.getURI ? photo.getURI({ maxWidth: 700 }) : null;
-    } catch (e) {
-        if (String(e.message || e).includes('RESOURCE_EXHAUSTED')) googleTextSearchQuotaExhausted = true;
-        console.warn('Restaurant-Foto fehlgeschlagen:', activity.title, e.message || e);
-        return null;
-    }
+    return activity.lat == null ? null : googleServerPhoto(`${activity.title} ${activity.topPlace || ''}`.trim(), activity.lat, activity.lng);
 }
 
 // Bild-Fallbacks der Reihe nach, genau zugeordnet vor ungefähr:
 //   Sehenswürdigkeiten/Ausflüge: Wikidata-Bild → OSM-Verweis → Commons „zeigt“ → Wikivoyage-Eintrag → Commons-Fotos
 //     an der Stelle → Namenssuche → Straßenansicht → Openverse
-//   Restaurants/Geschäfte:       OSM-Verweis → Wikivoyage-Eintrag → Google-Foto → Straßenansicht (Mapillary, mit Token)
+//   Restaurants/Geschäfte:       OSM-Verweis → Wikivoyage-Eintrag → Google-Foto → Straßenansicht (Mapillary)
 async function findActImage(a) {
     const S = window.actSources, business = isBusiness(a);
     try {
@@ -6003,33 +5747,18 @@ async function findActImage(a) {
     return null;
 }
 // ─── Bewertungen nachladen (sichtbare Restaurants) ─────────────────────────
-// Tripadvisor (eigener Schlüssel) → Google (eigener Schlüssel). Pro Eintrag höchstens
+// Tripadvisor → Google (beide über den Worker). Pro Eintrag höchstens
 // alle 14 Tage erneut versucht, pro Sitzung begrenzt.
 let ratingObserver = null, googleRatingSession = 0;
 const RATING_RETRY_MS = 14 * 864e5;
 async function googleRatingFor(a) {
     const cap = 60;
-    if (googleTextSearchQuotaExhausted || googleRatingSession >= cap || a.lat == null) return null;
+    if (googleRatingSession >= cap || a.lat == null) return null;
     googleRatingSession++;
-    if (!googleKey) {
-        const p = await googleServerText(`${a.title} ${a.topPlace || ''}`.trim(), a.lat, a.lng, 'rating');
-        if (!p?.rating) return null;
-        if (p.location && distanceKm(a.lat, a.lng, p.location.latitude, p.location.longitude) > 1) return null;
-        return { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google', url: p.googleMapsUri || '' };
-    }
-    try {
-        await loadGoogleMapsPlaces();
-        const { Place } = await google.maps.importLibrary('places');
-        const { places: res } = await Place.searchByText({ textQuery: `${a.title} ${a.topPlace}`, locationBias: { lat: a.lat, lng: a.lng },
-            fields: ['rating', 'userRatingCount', 'location', 'googleMapsURI'], maxResultCount: 1 });
-        const p = res?.[0];
-        if (!p?.rating) return null;
-        if (p.location && distanceKm(a.lat, a.lng, p.location.lat(), p.location.lng()) > 1) return null;
-        return { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google', url: p.googleMapsURI || '' };
-    } catch (e) {
-        if (String(e.message || e).includes('RESOURCE_EXHAUSTED')) googleTextSearchQuotaExhausted = true;
-        return null;
-    }
+    const p = await googleServerText(`${a.title} ${a.topPlace || ''}`.trim(), a.lat, a.lng, 'rating');
+    if (!p?.rating) return null;
+    if (p.location && distanceKm(a.lat, a.lng, p.location.latitude, p.location.longitude) > 1) return null;
+    return { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google', url: p.googleMapsUri || '' };
 }
 async function loadRating(a) {
     if (a.rating?.stars || (a.ratingTried && Date.now() - a.ratingTried < RATING_RETRY_MS)) return;
@@ -7630,7 +7359,6 @@ function refreshFarActs(cities) {
 }
 setTimeout(() => { fixRegionStations().catch(e => console.warn('Stations-Standorte prüfen:', e)); }, 8000);
 setTimeout(() => { try { refreshFarActs(); } catch (e) { console.warn('Aktivitäten prüfen:', e); } }, 1500);
-setTimeout(() => { try { renderKeySettings(); } catch (e) {} }, 0);
 // Einmalig: Hotels, die der KI-Routenplaner früher als Vorschlag eingetragen hat (ohne Standort,
 // ohne Beleg, nicht selbst eingegeben), werden zum Hinweis im Eingabefeld statt zum Hotel.
 const STAYFIX_KEY = 'tp_stayfix_v1';

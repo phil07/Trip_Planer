@@ -1619,7 +1619,6 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 .act-src { margin: 0 0 8px; color: var(--label-tertiary, var(--muted)); font-size: var(--fs-caption); }
 
 .act-rating-none a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
-#keys-save { min-height: 44px; margin: 4px 0 8px; }
 
 /* Tagesausflug: was es am Ziel gibt */
 .act-ideas { margin: 4px 0 12px; padding: 12px 12px 4px; border-radius: var(--radius-sm); background: var(--bg-secondary); }
@@ -1664,12 +1663,6 @@ body .settings-card .theme-btn i { display: block; line-height: 1; }
 .update-progress-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
 .update-progress-foot .update-progress-size { margin-top: 0; flex: 1 1 auto; min-width: 0; }
 .update-progress-later { flex: 0 0 auto; min-height: 36px; padding: 0 10px; border: 0; background: none; color: var(--primary-text); font: inherit; font-weight: 600; font-size: var(--fs-footnote); cursor: pointer; }
-
-/* Eigene Schlüssel: Testen */
-.key-test { flex: 0 0 auto; min-height: 44px; justify-content: center; }
-.key-result { margin: 6px 0 0; font-size: var(--fs-footnote); color: var(--muted); overflow-wrap: anywhere; }
-.key-result.is-ok { color: var(--ok-fill); }
-.key-result.is-err { color: var(--primary-text); }
 
 /* Die App hält die Position beim Neuaufbau der Aktivitäten selbst (keepScrollAnchor) –
    die Browser-eigene Verankerung würde sonst zusätzlich verschieben. */
