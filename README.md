@@ -6,7 +6,7 @@
 
 ### Dein Reiseplaner für unterwegs – offline, ohne Konto, für jedes Land
 
-Route, Stationen, Aktivitäten, Tagesplan, Budget und Notfall-Infos in einer installierbaren Web-App.
+Route, Stationen, Aktivitäten, Tagesplan, Budget, Dokumente und Notfall-Infos in einer installierbaren Web-App – auch als Android-App.
 
 <img src="https://img.shields.io/badge/PWA-installierbar-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA"/>
 <img src="https://img.shields.io/badge/Offline-first-D6001C?style=for-the-badge" alt="Offline first"/>
@@ -37,7 +37,7 @@ Entstanden für eine Japan-Reise, funktioniert Trip Planer inzwischen für **jed
 | | |
 | --- | --- |
 | 📴 **Offline zuerst** | Service Worker und lokale Speicherung: Plan, Sprachführer und Notfall-Infos funktionieren im Flugmodus |
-| 🔒 **Deine Daten bleiben bei dir** | Lokal im Browser. Optionaler Abgleich nur im versteckten App-Ordner deines Google Drive – kein Server des Entwicklers. Export und Import als JSON |
+| 🔒 **Deine Daten bleiben bei dir** | Lokal im Browser, Dokumente verschlüsselt auf dem Gerät. Optionaler Abgleich nur im versteckten App-Ordner deines Google Drive, mit Sync-Passwort Ende-zu-Ende verschlüsselt. Export und Import als JSON |
 | 🌐 **Für jedes Land** | Sprachführer, Währung, Notrufnummern und Routen passen sich dem Reiseland an |
 | ⚡ **Ohne Build** | Reines HTML, CSS und JavaScript – ein statischer Server genügt |
 
@@ -45,16 +45,21 @@ Entstanden für eine Japan-Reise, funktioniert Trip Planer inzwischen für **jed
 
 | Funktion | Beschreibung |
 | --- | --- |
-| **Route & Stationen** | Stationen mit Nächten und Unterkunft, Verbindungen mit Strecke und Dauer je Transportmittel, Kartenansicht |
-| **Tagesplan** | Aktivitäten und Restaurants je Station, Uhrzeiten, Wetter, Kalenderexport (`.ics`) |
+| **Route & Stationen** | Stationen mit Nächten und Unterkunft, Verbindungen mit Strecke und geschätzter Dauer je Verkehrsmittel, Links zu Fahrplanauskünften, Kartenansicht |
+| **Buchungen einlesen** | Bestätigung als PDF oder Foto anhängen – Hotel, Zug/Flug, Abfahrtszeit und Sitz werden erkannt und eingetragen |
+| **Aktivitäten & Essen** | Sehenswürdigkeiten und Restaurants je Station mit Fotos, Kurzinfos, Öffnungszeiten und Ruhetagen |
+| **Tagesplan** | Gemerkte Aktivitäten je Tag mit Uhrzeit, Wetter und Regentag-Hinweis, Vorschläge in der Nähe, Kalenderexport (`.ics`) |
 | **KI-Routen-Assistent** | Routenvorschläge und Optimierung nach deinen Wünschen |
-| **SOS-Seite** | Notrufnummern des Reiselandes, Notfall-Sätze zum Zeigen, persönlicher Notfall-Ausweis |
-| **Sprachführer & Taxi-Karte** | Wichtige Sätze und Zieladresse groß in der Landessprache |
-| **Budget** | Ausgaben erfassen, auf Mitreisende aufteilen, Währungsrechner |
-| **Tagebuch & Packlisten** | Einträge mit Fotos, mehrere Packlisten |
-| **Mehrere Reisen** | Beliebig viele Reisen anlegen, wechseln und einzeln löschen; der Teilen-Link zeigt die aktive Reise |
-| **Google-Drive-Abgleich (optional)** | Reisen im App-Ordner deines Google-Kontos sichern und auf anderen Geräten laden. Gleichzeitige Änderungen werden erkannt, nichts wird stillschweigend überschrieben |
-| **Export & Import** | Alle Daten lokal, Sicherung als JSON |
+| **Notfall-Infos** | Notrufnummern des Reiselandes, Notfall-Sätze zum Zeigen, persönlicher Notfall-Ausweis |
+| **Sprachführer & Taxi-Karte** | Wichtige Sätze mit Vorlesen und Live-Übersetzung, Zieladresse groß in der Landessprache |
+| **Budget** | Ausgaben erfassen, auf Mitreisende aufteilen, Währungsrechner mit Kursverlauf |
+| **Dokumente** | Pass, Tickets und Buchungen als Foto oder PDF – offline und verschlüsselt auf dem Gerät |
+| **Tagebuch, Packlisten & ToDos** | Einträge mit Fotos, Ort und Reise-Rückschau; mehrere Packlisten; Aufgaben mit Fälligkeit |
+| **Erinnerungen** | Hinweis vor Check-out und Stationswechsel, auf Wunsch als Benachrichtigung |
+| **Mehrere Reisen & Teilen** | Beliebig viele Reisen anlegen, wechseln und einzeln löschen; die aktive Reise per Link oder QR-Code teilen (Kurzlink verschlüsselt, 30 Tage gültig) |
+| **Google-Drive-Abgleich (optional)** | Reisen im App-Ordner deines Google-Kontos sichern und auf anderen Geräten laden, mit Sync-Passwort verschlüsselt. Gleichzeitige Änderungen werden erkannt, nichts wird stillschweigend überschrieben |
+| **Export & Import** | Backup als JSON oder als vollständiges, mit Passwort verschlüsseltes Backup inklusive Dokumente |
+| **Hell, Dunkel & Android** | Helles und dunkles Design; zusätzlich als Android-App ([Anleitung](docs/ANDROID.md)) |
 
 <details open>
 <summary><b>Alle Menüpunkte im Überblick</b></summary>
@@ -109,13 +114,15 @@ Anschließend `http://localhost:8080` öffnen. Service Worker und PWA-Installati
 | Pfad | Inhalt |
 | --- | --- |
 | `Trip-Planer/` | Die App: `index.html`, `app.js`, `style.css`, `sw.js`, `manifest.json`, `version.js` |
-| `Trip-Planer/features/` | Funktionsmodule (Wetter, Notfall, Taxi-Karte, Kostenaufteilung, Kalender, Erinnerungen …) |
+| `Trip-Planer/features/` | Funktionsmodule (Wetter, Notfall, Taxi-Karte, Dokumente, Buchungen einlesen, Tresor/Verschlüsselung, Kostenaufteilung, Kalender, Erinnerungen, ToDos …) |
 | `Trip-Planer/sync.js` | Optionaler Abgleich über Google Drive (Scope `drive.appdata`) |
 | `Trip-Planer/datenschutz.html`, `nutzungsbedingungen.html`, `impressum.html` | Rechtliche Seiten, im App-Design |
-| `worker/` | Cloudflare-Worker: verschlüsselte Kurzlinks fürs Teilen (`/api/share`, KV wird beim Deploy automatisch angelegt) und vorbereitet Web-Push ([Einrichtung](docs/push-setup.md)) |
+| `worker/` | Cloudflare-Worker: liefert die App aus, verschlüsselte Kurzlinks fürs Teilen (`/api/share`, KV wird beim Deploy automatisch angelegt), Übersetzung, Buchungen auslesen und Kurzinfos über Workers AI (`/api/translate`, `/api/extract`, `/api/summarize`), vorbereitet Web-Push ([Einrichtung](docs/push-setup.md)) |
 | `puter_bridge/` | Eigener Worker für die zusätzliche KI-Quelle, getrennt von der App ([README](puter_bridge/README.md)) |
+| `android/`, `native/`, `capacitor.config.json` | Android-App (Capacitor) mit nativer Google-Anmeldung ([Anleitung](docs/ANDROID.md)) |
+| `.github/workflows/` | Tests, Deployment der Web-App und Android-Release |
 | `docs/screenshots/`, `docs/video/` | Screenshots der README und Produktvideo; Aufnahme- und Render-Skripte in `docs/video/quelle/` |
-| `tests/` | Node-Tests (Kalender, Kostenaufteilung, Datenspeicherung, Datenaufbereitung, Verbindungen, Notfall, Öffnungszeiten, Wetter, Erinnerungen, Teilen, Startseite) |
+| `tests/` | Unit-Tests (Kalender, Kostenaufteilung, Datenspeicherung, Reisedaten, Buchungen einlesen, KI-Auslesen, Übersetzung, Aktivitäten-Quellen, Teilen-Worker, PWA/Service Worker, Startseite, Funktionsmodule) und Browser-Tests in `tests/e2e/` |
 | `wrangler.jsonc` | Deployment der App als statische Cloudflare-Assets |
 
 ## ☁️ Deployment
@@ -141,22 +148,25 @@ Die Browser-Tests starten einen lokalen Server, stubben das Netzwerk und prüfen
 
 ## 🔌 Externe Dienste
 
-Die App kommt ohne eigene Server aus. Für aktuelle Inhalte ruft sie bei Bedarf öffentliche Dienste auf:
+Die App braucht keinen eigenen Datenserver: Reisedaten liegen auf dem Gerät. Der eigene Cloudflare-Worker liefert die App aus, speichert verschlüsselte Teilen-Kurzlinks und reicht Anfragen an Cloudflare Workers AI weiter. Für aktuelle Inhalte ruft die App bei Bedarf öffentliche Dienste auf; einige nur mit eigenem API-Schlüssel aus den Einstellungen:
 
 | Zweck | Dienst |
 | --- | --- |
-| Orte und Karten | OpenStreetMap/Nominatim, Esri (Satellitenkarte), OpenTripMap, Mapbox, Geoapify, Yelp Fusion, Google Places |
-| Fotos | Wikimedia Commons |
+| Orte und Karten | OpenStreetMap/Nominatim, Overpass, Esri (Satellitenkarte), OpenTripMap, Mapbox, Geoapify, Yelp Fusion, Tripadvisor, Google Places |
+| Wege und Fahrzeiten | OSRM (Auto), routing.openstreetmap.de (zu Fuß) |
+| Fotos und Kurzinfos | Wikimedia Commons, Wikipedia/Wikidata, Openverse, Mapillary (Straßenansicht) |
 | Wetter | Open-Meteo |
 | Wechselkurse | Frankfurter |
-| Übersetzung des Sprachführers | Google Translate |
-| KI-Routen | Pollinations, Puter (über eine eigene Brücke, siehe `puter_bridge/`) |
+| Übersetzung | Google Translate, Cloudflare Workers AI (eigener Worker), MyMemory |
+| KI | Pollinations, Puter (über eine eigene Brücke, siehe `puter_bridge/`), Cloudflare Workers AI (Kurzinfos, Buchungen auslesen) |
+| Bibliotheken bei Bedarf | pdf.js, Tesseract.js und ZXing (cdnjs, jsDelivr), Google Fonts |
+| Android-Updates | GitHub Releases |
 | Optionaler Abgleich | Google Drive (nur mit deiner Anmeldung) |
 
 Es gelten die jeweiligen Datenschutzregeln der Dienste. Ohne Verbindung bleiben gespeicherte Daten und bereits geladene Inhalte nutzbar.
 
 ## 🔐 Datenschutz und Sicherung
 
-Reisedaten verbleiben im lokalen Speicher des Browsers. Wenn du den Google-Drive-Abgleich einschaltest, wird zusätzlich eine Datei im versteckten App-Ordner deines Google-Kontos gespeichert; es gibt keinen Server des Entwicklers mit Zugriff darauf. Das Löschen von Browserdaten oder das Zurücksetzen des Geräts entfernt die lokalen Daten. Installierte App und Browser-Tab können getrennte Speicher haben. **Exportiere die Reise deshalb regelmäßig** (Menü → Einstellungen → Backup) und behandle Exportdateien wie persönliche Reisedokumente.
+Reisedaten verbleiben im lokalen Speicher des Browsers. Dokumente sind auf dem Gerät verschlüsselt und nicht Teil des JSON-Backups. Wenn du den Google-Drive-Abgleich einschaltest, wird zusätzlich eine Datei je Reise im versteckten App-Ordner deines Google-Kontos gespeichert; es gibt keinen Server des Entwicklers mit Zugriff darauf. Mit einem Sync-Passwort werden Reisedaten und Dokumente vor dem Hochladen verschlüsselt (AES-256) – ohne Passwort lässt sich die Cloud-Kopie nicht öffnen, es gibt keine Hintertür. Das Löschen von Browserdaten oder das Zurücksetzen des Geräts entfernt die lokalen Daten. Installierte App und Browser-Tab können getrennte Speicher haben. **Exportiere die Reise deshalb regelmäßig** (Menü → Einstellungen → Backup; das vollständige Backup enthält auch die Dokumente) und behandle Exportdateien wie persönliche Reisedokumente.
 
 > Notrufnummern und Notfall-Sätze sind ohne Gewähr; im Zweifel gilt der lokale Notruf.
