@@ -293,6 +293,9 @@ async function directPlaces(op, p) {
             { includedPrimaryTypes: ['restaurant'], maxResultCount: 20, rankPreference: 'DISTANCE', languageCode: 'de', locationRestriction: circle(p.lat, p.lng, p.radius) })
         : op === 'google.text' ? gPost('places:searchText', G_TEXT_MASK[p.want],
             { textQuery: p.q, maxResultCount: 1, languageCode: 'de', locationBias: circle(p.lat, p.lng, 2000) })
+        : op === 'google.search' ? gPost('places:searchText', 'places.displayName,places.location,places.formattedAddress,places.types,places.primaryType,places.rating,places.userRatingCount,places.photos.name',
+            (b => ({ textQuery: p.q, maxResultCount: 8, languageCode: 'de', ...(p.region ? { regionCode: p.region } : {}),
+                ...(b ? { locationBias: { rectangle: { low: { latitude: b[0], longitude: b[1] }, high: { latitude: b[2], longitude: b[3] } } } } : {}) }))(p.box ? p.box.split(',').map(Number) : null))
         : op === 'google.photo' ? [`https://places.googleapis.com/v1/${p.name}/media?maxWidthPx=700&skipHttpRedirect=true&key=${enc(key)}`, {}]
         : op === 'otm.radius' ? [`https://api.opentripmap.com/0.1/en/places/radius?radius=${p.radius}&lon=${p.lng}&lat=${p.lat}&limit=${p.limit}&rate=2&format=json&apikey=${enc(key)}`, {}]
         : op === 'otm.xid' ? [`https://api.opentripmap.com/0.1/en/places/xid/${enc(p.xid)}?apikey=${enc(key)}`, {}]
@@ -5668,13 +5671,14 @@ function renderActsNow() {
 
     if (!filtered.length) {
         const catBusy = isCityFilter(currentFilter) && catsLoading.has(currentFilter + '|' + currentTypeFilter);
-        const msg = sq ? `Keine Treffer für „${esc(actSearch.trim())}“.`
+        const msg = sq ? `Keine Treffer für „${esc(actSearch.trim())}“ in deinen Aktivitäten.`
             : currentFilter === '__favs__' ? '♡ Noch keine Favoriten markiert.'
             : currentFilter === '__here__' ? (userLocation ? `Keine Aktivitäten im Umkreis von ${HERE_RADIUS_KM} km um deinen Standort.`
                 : hereFailed ? 'Standort nicht verfügbar – bitte die Standortfreigabe für die App erlauben.' : 'Standort wird ermittelt …')
             : catBusy ? `⏳ ${currentTypeFilter} wird geladen…`
             : crawlerDone ? 'Keine Aktivitäten gefunden.' : 'Wird geladen…';
         list.innerHTML = `<div class="empty-acts">${msg}</div>`;
+        appendWebSearch(list, sq);
         return;
     }
 
@@ -5789,6 +5793,7 @@ function renderActsNow() {
         frag.appendChild(notice);
     }
     list.appendChild(frag);
+    appendWebSearch(list, sq);
 }
 
 // Lädt Aktivitäten-Bilder erst, wenn die Karte tatsächlich (oder kurz davor) im
@@ -6839,6 +6844,152 @@ async function refreshActivities() {
 }
 
 let actSearch = '', actSearchTimer = null;
+// ─── Allgemeine Suche („wie Google“) ──────────────────────────────────────
+// Ab 3 Zeichen sucht die App zusätzlich überall – unabhängig von Station und Art: Google Places (über den Worker
+// oder den eigenen Schlüssel), Wikipedia (en/de) und OpenStreetMap. Treffer im Reiseland bzw. in Reichweite der
+// Stationen stehen oben. „Hinzufügen“ legt den Ort bei der nächsten Station an (weiter weg: als Tagesausflug) und
+// merkt ihn als Favorit, damit ihn kein automatisches Aufräumen entfernt. Pro Suchwort wird nur einmal gefragt.
+const WEB_MIN = 3, WEB_NEAR_KM = 800;
+const webCache = new Map();
+let webTimer = null;
+const webNorm = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)/g, '').replace(/[^\p{L}\p{N}]/gu, '');
+function webStations() { return places.filter(p => p.lat != null && p.lng != null); }
+function nearestStation(lat, lng) {
+    let best = null, bd = Infinity;
+    webStations().forEach(p => { const d = distanceKm(lat, lng, p.lat, p.lng); if (d < bd) { bd = d; best = p; } });
+    return best ? { st: best, km: bd } : null;
+}
+function webTypeGoogle(types) {
+    const t = (types || []).join(' ');
+    if (/restaurant|food|cafe|bar\b|bakery|meal_|ramen|sushi|izakaya/.test(t)) return '🍣 Restaurant';
+    if (/shopping_mall|store|market|department_store|supermarket/.test(t)) return '🛍️ Shopping';
+    if (/park|natural_feature|hiking_area|beach|national_park|campground|mountain|lake/.test(t)) return TRIP_TYPE;
+    return '🏯 Sehenswürdigkeit';
+}
+function webTypeOsm(cls, typ) {
+    if (cls === 'amenity' && /^(restaurant|cafe|fast_food|bar|pub|food_court|biergarten)$/.test(typ)) return '🍣 Restaurant';
+    if (cls === 'shop') return '🛍️ Shopping';
+    if (cls === 'natural' || (cls === 'leisure' && /park|nature_reserve/.test(typ)) || (cls === 'boundary' && typ === 'national_park')) return TRIP_TYPE;
+    return '🏯 Sehenswürdigkeit';
+}
+const WEB_SKIP_GOOGLE = /^(locality|political|administrative_area|country|postal_code|route|sublocality|neighborhood)/;
+async function webGoogle(q) {
+    const st = webStations(), cc = (langForCountry(tripCountry).cc || '').toUpperCase();
+    let box = '';
+    if (st.length) {
+        const la = st.map(p => p.lat), lo = st.map(p => p.lng), pad = 1.5;
+        box = [Math.max(-90, Math.min(...la) - pad), Math.max(-180, Math.min(...lo) - pad), Math.min(90, Math.max(...la) + pad), Math.min(180, Math.max(...lo) + pad)].map(n => n.toFixed(4)).join(',');
+    }
+    const d = await serverPlaces('google.search', { q, ...(cc ? { region: cc } : {}), ...(box ? { box } : {}) });
+    return (d?.places || []).filter(p => p.displayName?.text && p.location && !WEB_SKIP_GOOGLE.test(p.primaryType || '')).map(p => ({
+        title: p.displayName.text, lat: p.location.latitude, lng: p.location.longitude, addr: p.formattedAddress || '',
+        type: webTypeGoogle([p.primaryType, ...(p.types || [])]), src: 'Google', photoName: p.photos?.[0]?.name || '',
+        rating: p.rating ? { stars: +p.rating.toFixed(1), count: p.userRatingCount || 0, source: 'Google' } : null, cats: p.types || []
+    }));
+}
+async function webWiki(q, lang) {
+    const d = await fetchWikiJson(`https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=8&prop=coordinates|pageimages|description|pageprops&ppprop=wikibase_item&piprop=thumbnail&pithumbsize=640&format=json&formatversion=2`).catch(() => null);
+    return (d?.query?.pages || []).filter(p => p.coordinates?.[0]).sort((a, b) => (a.index || 0) - (b.index || 0)).map(p => ({
+        title: p.title, lat: p.coordinates[0].lat, lng: p.coordinates[0].lon, addr: p.description || '',
+        type: categorize(p.title, p.description || ''), src: `Wikipedia (${lang})`, imgUrl: p.thumbnail?.source || '',
+        wikidata: /^Q\d+$/.test(p.pageprops?.wikibase_item || '') ? p.pageprops.wikibase_item : ''
+    }));
+}
+async function webOsm(q) {
+    try {
+        const res = await nominatimFetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&addressdetails=1&extratags=1&accept-language=de&q=${encodeURIComponent(q)}`);
+        const d = await res.json();
+        return (Array.isArray(d) ? d : []).filter(x => !(x.class === 'place' && x.type !== 'island') && !(x.class === 'boundary' && x.type !== 'national_park') && x.class !== 'highway')
+            .map(x => ({ title: x.name || String(x.display_name || '').split(',')[0], lat: +x.lat, lng: +x.lon,
+                addr: String(x.display_name || '').split(',').slice(1, 4).join(',').trim(), type: webTypeOsm(x.class, x.type), src: 'OpenStreetMap',
+                cc: x.address?.country_code || '', wikidata: /^Q\d+$/.test(x.extratags?.wikidata || '') ? x.extratags.wikidata : '' }))
+            .filter(x => x.title && isFinite(x.lat) && isFinite(x.lng));
+    } catch (e) { return []; }
+}
+async function runWebSearch(q) {
+    const key = webNorm(q);
+    const lists = await Promise.all([webGoogle(q).catch(() => []), webWiki(q, 'en'), webWiki(q, 'de'), webOsm(q)]);
+    // Abwechselnd nach Rang einsortieren (je Quelle 1., dann 2. Treffer …), Doppelte zusammenführen
+    const out = [];
+    for (let i = 0; i < 8; i++) lists.forEach(l => {
+        const r = l[i];
+        if (!r) return;
+        const dup = out.find(o => distanceKm(o.lat, o.lng, r.lat, r.lng) < 0.3 || (webNorm(o.title) === webNorm(r.title) && distanceKm(o.lat, o.lng, r.lat, r.lng) < 5));
+        if (dup) { dup.srcs.add(r.src); dup.wikidata = dup.wikidata || r.wikidata || ''; dup.imgUrl = dup.imgUrl || r.imgUrl || ''; dup.cc = dup.cc || r.cc || ''; return; }
+        out.push({ ...r, srcs: new Set([r.src]) });
+    });
+    const cc = (langForCountry(tripCountry).cc || '').toLowerCase();
+    const near = r => (cc && r.cc) ? r.cc === cc : (nearestStation(r.lat, r.lng)?.km ?? Infinity) <= WEB_NEAR_KM;
+    // Treffer, deren Name das Suchwort enthält, vor bloß ähnlichen; Reiseland vor dem Rest
+    const hit = r => webNorm(r.title).includes(key) || key.includes(webNorm(r.title)) ? 0 : 1;
+    return out.map((r, i) => ({ r, i })).sort((a, b) => (near(b.r) - near(a.r)) || (hit(a.r) - hit(b.r)) || (a.i - b.i)).map(x => x.r).slice(0, 8);
+}
+function scheduleWebSearch(q) {
+    const key = webNorm(q);
+    if (key.length < WEB_MIN || webCache.has(key) || navigator.onLine === false) return;
+    clearTimeout(webTimer);
+    webTimer = setTimeout(() => {
+        if (webNorm(actSearch) !== key || webCache.has(key)) return;
+        webCache.set(key, { busy: true, items: [] });
+        renderWebSlot();
+        runWebSearch(actSearch.trim()).then(items => { webCache.set(key, { items }); })
+            .catch(() => { webCache.delete(key); })
+            .finally(() => { if (webNorm(actSearch) === key) renderWebSlot(); });
+    }, 600);
+}
+function webAlreadyIn(r) {
+    return acts.find(a => a.lat != null && distanceKm(a.lat, a.lng, r.lat, r.lng) < 0.2 && (webNorm(a.title) === webNorm(r.title) || webNorm(a.titleDe) === webNorm(r.title) || distanceKm(a.lat, a.lng, r.lat, r.lng) < 0.05));
+}
+function webSlotHtml() {
+    const key = webNorm(actSearch);
+    if (key.length < WEB_MIN) return '';
+    const c = webCache.get(key);
+    if (!c) return navigator.onLine === false ? '' : `<p class="web-hint">Suche überall …</p>`;
+    if (c.busy) return `<p class="web-hint">Suche überall …</p>`;
+    if (!c.items.length) return `<p class="web-hint">Auch sonst nichts gefunden.</p>`;
+    return c.items.map((r, i) => {
+        const ns = nearestStation(r.lat, r.lng), have = webAlreadyIn(r);
+        const where = ns ? (ns.km < 1 ? `in ${esc(clean(ns.st.name))}` : `${ns.km < 10 ? ns.km.toFixed(1).replace('.', ',') : Math.round(ns.km)} km von ${esc(clean(ns.st.name))}`) : '';
+        const typ = (ns && ns.km >= TRIP_MIN_KM) ? 'Tagesausflug' : r.type.replace(/^[^\p{L}]+/u, '');
+        return `<div class="web-item">
+            <div class="web-main"><div class="web-title">${esc(r.title)}</div>
+                <div class="web-meta">${esc([typ, r.addr].filter(Boolean).join(' · '))}</div>
+                <div class="web-meta">${esc([where, [...r.srcs].join(', ')].filter(Boolean).join(' · '))}</div></div>
+            ${have ? `<span class="web-have">${ico('check')} In deiner Liste</span>`
+                : `<button type="button" class="btn-icon web-add" data-i="${i}" ${ns ? '' : 'disabled title="Erst eine Station anlegen"'}>${ico('plus')} Hinzufügen</button>`}
+        </div>`;
+    }).join('');
+}
+function renderWebSlot() {
+    const slot = document.getElementById('webResults');
+    if (slot) slot.querySelector('.web-list').innerHTML = webSlotHtml();
+}
+function appendWebSearch(list, sq) {
+    if (webNorm(sq).length < WEB_MIN) return;
+    const sec = document.createElement('section');
+    sec.id = 'webResults'; sec.className = 'web-results'; sec.setAttribute('aria-label', 'Überall gefunden');
+    sec.innerHTML = `<h3 class="web-head">Überall gefunden</h3><div class="web-list" aria-live="polite">${webSlotHtml()}</div>`;
+    sec.addEventListener('click', e => { const b = e.target.closest('.web-add'); if (b) addWebResult(Number(b.dataset.i)); });
+    list.appendChild(sec);
+    scheduleWebSearch(sq);
+}
+function addWebResult(i) {
+    const r = webCache.get(webNorm(actSearch))?.items?.[i];
+    const ns = r && nearestStation(r.lat, r.lng);
+    if (!ns) return;
+    const type = ns.km >= TRIP_MIN_KM ? TRIP_TYPE : r.type;
+    const a = normAct({ id: Date.now(), topPlace: clean(ns.st.name), type, title: r.title, desc: '', lat: r.lat, lng: r.lng,
+        imgUrl: r.imgUrl || null, favorite: true, rating: r.rating || null, wikidata: r.wikidata || '', srcs: [...r.srcs], found: true,
+        ...(type === '🍣 Restaurant' ? { cuisine: cuisineOf(r.cats || [], r.title) } : {}) }, 0);
+    acts.push(a);
+    persist(); renderActs(); drawMap();
+    showToast(`➕ ${r.title} bei ${clean(ns.st.name)}${type === TRIP_TYPE && r.type !== TRIP_TYPE ? ' als Tagesausflug' : ''} hinzugefügt`);
+    // Foto des konkreten Orts von Google nachladen (kostet einen Aufruf, nur beim Hinzufügen)
+    if (!a.imgUrl && r.photoName) serverPlaces('google.photo', { name: r.photoName }).then(d => {
+        const x = acts.find(y => y.id === a.id);
+        if (x && !x.imgUrl && d?.photoUri) { x.imgUrl = d.photoUri; persist(); renderActs(); }
+    });
+}
 function setActSearch(v) { actSearch = String(v || ''); clearTimeout(actSearchTimer); actSearchTimer = setTimeout(renderActs, 150); }
 function setFilter(c, remember = true) {
     currentFilter = c;

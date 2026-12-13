@@ -2244,6 +2244,52 @@ t('Orte-Dienste über den Worker (/api/places) – nur eingerichtete Dienste, ni
     assert.deepEqual(errors, []);
 });
 
+t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reiseland zuerst; Hinzufügen bei nächster Station', async () => {
+    await open();
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+    let googleCalls = 0;
+    await fakeWorker({ 'google.text': () => ({ places: [] }), 'google.photo': () => ({}), 'google.search': q => { googleCalls++; assert.equal(q.get('region'), 'JP'); assert.match(q.get('box'), /^[\d.,-]+$/); return { places: [
+        { displayName: { text: 'Godaidō' }, location: { latitude: 38.3725, longitude: 141.0612 }, formattedAddress: 'Matsushima, Miyagi, Japan', primaryType: 'buddhist_temple', types: ['buddhist_temple', 'tourist_attraction'] },
+        { displayName: { text: 'Godaido Ramen' }, location: { latitude: 35.6900, longitude: 139.7000 }, formattedAddress: 'Shinjuku, Tokio', primaryType: 'ramen_restaurant', types: ['ramen_restaurant', 'restaurant'], rating: 4.26, userRatingCount: 80 },
+        { displayName: { text: 'Miyagi' }, location: { latitude: 38.3, longitude: 140.9 }, primaryType: 'administrative_area_level_1', types: ['political'] }] }; } });
+    // Derselbe Tempel in der englischen Wikipedia (wird zusammengeführt), Namensvetter im Ausland über OSM
+    await page.route(/en\.wikipedia\.org\/w\/api\.php.*generator=search/, r => json(r, { query: { pages: [
+        { index: 1, title: 'Godaidō (Matsushima)', description: 'Buddhist temple in Japan', coordinates: [{ lat: 38.3727, lon: 141.0610 }], pageprops: { wikibase_item: 'Q5576060' } }] } }));
+    await page.route(/de\.wikipedia\.org\/w\/api\.php.*generator=search/, r => json(r, { query: { pages: [] } }));
+    await page.route(/nominatim\.openstreetmap\.org\/search/, r => json(r, [
+        { name: 'Godaido Hall', lat: '25.03', lon: '121.56', class: 'amenity', type: 'place_of_worship', display_name: 'Godaido Hall, Taipei, Taiwan', address: { country_code: 'tw' } },
+        { name: 'Godaido', lat: '38.2', lon: '140.8', class: 'place', type: 'village', display_name: 'Godaido, Miyagi, Japan', address: { country_code: 'jp' } }]));
+    await go('view-activities', 'Aktivitäten');
+    await page.fill('#actSearch', 'Godaido');
+    await page.waitForFunction(() => document.querySelectorAll('#webResults .web-item').length === 3, null, { timeout: 8000 });
+    const items = await page.locator('#webResults .web-item').allInnerTexts();
+    assert.match(items[0], /Godaidō[\s\S]*Tagesausflug[\s\S]*km von Tokio[\s\S]*Google, Wikipedia \(en\)/);
+    assert.match(items[1], /Godaido Ramen[\s\S]*Restaurant[\s\S]*km von Tokio/);
+    assert.match(items[2], /Godaido Hall[\s\S]*OpenStreetMap/); // Ausland zuletzt; Ort (Dorf) und Präfektur fehlen
+    // Tempel weit weg → Tagesausflug bei der nächsten Station, als Favorit gemerkt
+    await page.locator('#webResults .web-item').nth(0).locator('.web-add').click();
+    const temple = await page.evaluate(() => acts.find(a => a.found && /Godaid/.test(a.title) && !/Ramen/.test(a.title)));
+    assert.equal(temple.topPlace, 'Tokio');
+    assert.equal(temple.type, '🏔️ Ausflug');
+    assert.equal(temple.favorite, true);
+    assert.equal(temple.wikidata, 'Q5576060');
+    await page.waitForFunction(() => /In deiner Liste/.test(document.querySelectorAll('#webResults .web-item')[0]?.innerText || ''));
+    // Restaurant in der Stadt → Restaurant mit Küche und Bewertung
+    await page.locator('#webResults .web-item').nth(1).locator('.web-add').click();
+    const ramen = await page.evaluate(() => acts.find(a => a.title === 'Godaido Ramen'));
+    assert.equal(ramen.type, '🍣 Restaurant');
+    assert.deepEqual(ramen.cuisine, ['Ramen']);
+    assert.deepEqual(ramen.rating, { stars: 4.3, count: 80, source: 'Google' });
+    // Eigene Treffer stehen oben, die Suche lief nur einmal
+    assert.ok(await page.locator('#activitiesList .act-card', { hasText: 'Godaido Ramen' }).count() >= 1);
+    assert.equal(googleCalls, 1);
+    // Zu kurzes Suchwort: keine allgemeine Suche
+    await page.fill('#actSearch', 'Go');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#webResults').count(), 0);
+    assert.deepEqual(errors, []);
+});
+
 t('Restaurants zeigen die Küche (Ramen, Yakiniku …) und lassen sich danach filtern', async () => {
     const seed = FIXTURE();
     const R = (id, title, extra = {}) => ({ id, topPlace: 'Tokio', type: '🍣 Restaurant', title, desc: 'x', lat: 35.69 + id / 1e4, lng: 139.70, favorite: false, day: '', dayOrder: 0, time: '', ...extra });

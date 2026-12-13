@@ -20,6 +20,13 @@ const num = (v, min, max) => { const n = Number(v); return v !== null && v !== '
 const str = (v, re, max) => typeof v === 'string' && v.length <= max && re.test(v) ? v : null;
 const lat = q => num(q.get('lat'), -90, 90), lng = q => num(q.get('lng'), -180, 180);
 
+export const GOOGLE_SEARCH_MASK = 'places.displayName,places.location,places.formattedAddress,places.types,places.primaryType,places.rating,places.userRatingCount,places.photos.name';
+export function googleSearchBody(p) {
+    const b = p.box ? p.box.split(',').map(Number) : null;
+    return { textQuery: p.q, maxResultCount: 8, languageCode: 'de', ...(p.region ? { regionCode: p.region } : {}),
+        ...(b ? { locationBias: { rectangle: { low: { latitude: b[0], longitude: b[1] }, high: { latitude: b[2], longitude: b[3] } } } } : {}) };
+}
+
 // Pro Abfrage: Dienst, geprüfte Parameter, Aufruf beim Anbieter und wie lange das Ergebnis gilt.
 const OPS = {
     'otm.radius': { provider: 'otm', ttl: DAY, params: q => ({ lat: lat(q), lng: lng(q), radius: num(q.get('radius'), 100, 20000), limit: num(q.get('limit'), 1, 150) }),
@@ -49,6 +56,16 @@ const OPS = {
             headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': k,
                 'X-Goog-FieldMask': { rating: 'places.rating,places.userRatingCount,places.location,places.googleMapsUri', photo: 'places.photos.name', summary: 'places.editorialSummary,places.location' }[p.want] },
             body: JSON.stringify({ textQuery: p.q, maxResultCount: 1, languageCode: 'de', locationBias: { circle: { center: { latitude: p.lat, longitude: p.lng }, radius: 2000 } } }) }) },
+    // Allgemeine Suche nach Namen (Aktivitäten durchsuchen): bis zu 8 Treffer, bevorzugt im Rechteck um die Stationen.
+    'google.search': { provider: 'google', ttl: 7 * DAY, params: q => {
+            const box = q.get('box') ? str(q.get('box'), /^-?\d{1,3}(\.\d+)?(,-?\d{1,3}(\.\d+)?){3}$/, 80) : '';
+            const nums = box ? box.split(',').map(Number) : [];
+            const okBox = !box || (nums[0] >= -90 && nums[2] <= 90 && nums[0] <= nums[2] && nums[1] >= -180 && nums[3] <= 180 && nums[1] <= nums[3]);
+            return { q: str(q.get('q'), /^[^<>]{2,120}$/u, 120), region: q.get('region') ? str(q.get('region'), /^[A-Z]{2}$/, 2) : '', box: okBox ? box : null };
+        },
+        req: (p, k) => ({ url: 'https://places.googleapis.com/v1/places:searchText', method: 'POST',
+            headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': k, 'X-Goog-FieldMask': GOOGLE_SEARCH_MASK },
+            body: JSON.stringify(googleSearchBody(p)) }) },
     'google.photo': { provider: 'google', ttl: 7 * DAY, params: q => ({ name: str(q.get('name'), /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/, 600) }),
         req: (p, k) => ({ url: `https://places.googleapis.com/v1/${p.name}/media?maxWidthPx=700&skipHttpRedirect=true&key=${encodeURIComponent(k)}` }) }
 };

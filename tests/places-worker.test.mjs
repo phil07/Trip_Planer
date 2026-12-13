@@ -73,3 +73,21 @@ test('Places-Worker: Bremse pro IP', () => {
     assert.equal(rateLimited('9.9.9.9', t), true);
     assert.equal(rateLimited('9.9.9.9', t + 11 * 60 * 1000), false);
 });
+
+test('Places-Worker: allgemeine Suche (google.search) prüft Suchwort, Land und Rechteck', async () => {
+    let seen;
+    const env = { GOOGLE_PLACES_KEY: 'G' };
+    const res = await withFetch(async (url, init) => { seen = init; return new Response('{"places":[]}'); },
+        () => call(env, 'p=google.search&q=Godaido&region=JP&box=33.2,134.0,38.2,141.2'));
+    assert.equal(res.status, 200);
+    const body = JSON.parse(seen.body);
+    assert.equal(body.textQuery, 'Godaido');
+    assert.equal(body.regionCode, 'JP');
+    assert.deepEqual(body.locationBias.rectangle.high, { latitude: 38.2, longitude: 141.2 });
+    assert.match(seen.headers['X-Goog-FieldMask'], /places\.displayName.*places\.photos\.name/);
+    const ok = await withFetch(async (url, init) => { seen = init; return new Response('{}'); }, () => call(env, 'p=google.search&q=Godaido'));
+    assert.equal(ok.status, 200);
+    assert.equal(JSON.parse(seen.body).locationBias, undefined);
+    for (const bad of ['q=G', 'q=Godaido&region=jp', 'q=Godaido&box=1,2,3', 'q=Godaido&box=50,0,40,10', 'q=%3Cscript%3E'])
+        assert.equal((await call(env, 'p=google.search&' + bad)).status, 400, bad);
+});
