@@ -2042,6 +2042,18 @@ t('Ausflug: einzelne Ziele vor Ort einplanen; Abbrechen hinterlässt nichts', as
     assert.deepEqual(errors, []);
 });
 
+t('Dämme sind keine Sehenswürdigkeiten: gespeicherte verschwinden, gemerkte und „Dam Square“ bleiben', async () => {
+    const seed = FIXTURE();
+    const A = (id, title, extra = {}) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: 'x', lat: 35.7, lng: 139.7, favorite: false, day: '', dayOrder: 0, time: '', ...extra });
+    seed.tp_acts = JSON.stringify([A(21, 'Ginzangawa Dam'), A(22, 'Shintsuruko Dam'), A(23, 'Kurobe Dam', { favorite: true }),
+        A(24, '黒部ダム'), A(25, 'Dam Square'), A(26, 'Senso-ji Tempel')]);
+    await open(seed);
+    const titles = await page.evaluate(() => acts.map(a => a.title).sort());
+    assert.deepEqual(titles, ['Dam Square', 'Kurobe Dam', 'Senso-ji Tempel']);
+    assert.deepEqual(await page.evaluate(() => ['Ginzangawa Dam', 'Hoover Dam (Colorado)', 'Möhne-Talsperre', 'Dam Square', 'Amsterdam'].map(t => DAM_TITLE_RE.test(t))), [true, true, true, false, false]);
+    assert.deepEqual(errors, []);
+});
+
 t('Android: Biometrie-Plugin wird nur einmal registriert (keine „already registered“-Warnung)', async () => {
     await open();
     const n = await page.evaluate(async () => {

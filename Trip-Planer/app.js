@@ -553,6 +553,13 @@ function loadState() {
             acts.forEach(a => { if (!a.imgUrl && a.imgTried) { delete a.imgTried; migrated = true; } });
             localStorage.setItem('tp_imgsrc_v2', '1');
         }
+        // Dämme aus der Sehenswürdigkeiten-Liste nehmen (außer eigene, gemerkte oder eingeplante)
+        if (!localStorage.getItem('tp_nodams_v1')) {
+            const n = acts.length;
+            acts = acts.filter(a => a.manual || a.favorite || a.day || a.type !== '🏯 Sehenswürdigkeit' || !DAM_TITLE_RE.test(a.title || ''));
+            if (acts.length !== n) migrated = true;
+            localStorage.setItem('tp_nodams_v1', '1');
+        }
         if (!localStorage.getItem('tp_titlefix_v1')) {
             acts.forEach(a => { if (!a.manual && a.titleDe) { delete a.titleDe; migrated = true; } });
             localStorage.setItem('tp_titlefix_v1', '1');
@@ -1423,6 +1430,9 @@ const NOT_SIGHT_RE = new RegExp('^[^.]{0,120}?\\b(?:'
 // (Wikidata-Schutzstatus, z. B. Bahnhof Tokio) oder vom Reiseführer Wikivoyage als Sehenswürdigkeit geführt.
 const NOT_SIGHT_TITLE_RE = /\b(?:universit(?:y|ät|é|à)|college|hochschule|fachhochschule|high school|school|schule|gymnasium|gakuen|gakuin|daigaku|campus|hospital|krankenhaus|klinik|clinic|station|bahnhof|hauptbahnhof|haltestelle|bus terminal|busbahnhof|eki|stadium|stadion|arena|ballpark|championships?|meisterschaft(?:en)?|olympics|toll ?gate|mautstelle|interchange|expressway|highway|autobahn|airport|flughafen|city hall|rathaus|river|fluss|district|landkreis|bezirk|line|linie)\b|daigakk[oō]|universität|hochschule|^[^\s,]+, [^\s,]+$|大学|学園|学院|学校|高校|中学|小学|駅|病院|キャンパス/i;
 // Wikipedia-Artikel über Ereignisse/Organisationen haben auch Koordinaten („Battle of Toba–Fushimi“)
+// Staudämme und Talsperren sind keine Ausflugsziele (kommen oft über die Wikipedia-Umkreissuche).
+// „Dam“ nur am Ende des Titels – „Dam Square“ in Amsterdam bleibt.
+const DAM_TITLE_RE = /\sDam(?:\s*\([^)]*\))?$|(?:staudamm|talsperre|stausee|staumauer|sperrmauer)\b|ダム|\bdam\s+(?:reservoir|lake)\b/i;
 const EVENT_TITLE_RE = /\b(?:battle|schlacht|siege|belagerung|rebellion|aufstand|uprising|revolt|incident|vorfall|famine|hungersnot|massacre|massaker|earthquake|erdbeben|fire of|brand von|restoration|treaty|vertrag|timeline|history of|diocese|bistum|department|foundation|stiftung|company|corporation|association|verein|election|festival of|conference|konferenz|bombing|riot)\b/i;
 const NOT_SIGHT_KIND_RE = /universität|hochschule|college|schule|bildungseinrichtung|bahnhof|haltestelle|krankenhaus|campus|university|school|railway station|train station|metro station|hospital/i;
 const protectedAct = a => a.manual || a.favorite || a.day || (a.notes || '').trim();
@@ -1778,7 +1788,7 @@ async function sightNotable(p) {
     const S = window.actSources;
     const srcs = p.srcs || [];
     if (p.voyage || srcs.includes('Wikivoyage')) return (p.notable = true);
-    if (NOT_SIGHT_TITLE_RE.test(p.title) || EVENT_TITLE_RE.test(p.title)) return (p.notable = false);
+    if (NOT_SIGHT_TITLE_RE.test(p.title) || EVENT_TITLE_RE.test(p.title) || DAM_TITLE_RE.test(p.title)) return (p.notable = false);
     if ((p.rate || 0) >= 6 || srcs.some(x => /^Wikipedia/.test(x))) return (p.notable = true);
     if (!S?.wikiLinks) return false;
     let qid = p.wikidata || '';
