@@ -1972,8 +1972,10 @@ body .menu-icon i[data-fb] { font-size: 20px; line-height: 1; }
 .web-title { font-weight: 600; overflow-wrap: anywhere; }
 .web-orig { margin-top: 1px; font-weight: 500; color: var(--label); overflow-wrap: anywhere; }
 .web-meta { margin-top: 2px; font-size: var(--fs-footnote); color: var(--muted); overflow-wrap: anywhere; }
-.web-actions { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
-.web-add, .web-map-btn { min-height: 44px; white-space: nowrap; }
+/* Hinzufügen links, Karte rechts – gleich breit in einer Zeile unter dem Text */
+.web-actions { flex: 1 0 100%; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8px; }
+.web-add, .web-map-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; white-space: nowrap; width: 100%; }
+.web-actions .web-have { justify-content: center; }
 .web-map-btn[aria-expanded="true"] { background: var(--fill-secondary, var(--border)); }
 .web-map { flex: 1 0 100%; height: 220px; border-radius: var(--radius-sm, 8px); overflow: hidden; border: 1px solid var(--border); }
 .web-have { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-footnote); color: var(--ok-fill); white-space: nowrap; }
