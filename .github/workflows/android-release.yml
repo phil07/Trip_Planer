@@ -56,6 +56,10 @@ jobs:
       - if: steps.ver.outputs.new == 'true'
         run: npm ci
 
+      - name: Build (Trip-Planer/ → dist/, verkleinert)
+        if: steps.ver.outputs.new == 'true'
+        run: npm run build
+
       - name: Web-Dateien in das Android-Projekt kopieren
         if: steps.ver.outputs.new == 'true'
         run: npx cap sync android

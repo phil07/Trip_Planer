@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'Trip-Planer/**'
+      - 'scripts/build.mjs'
       - 'worker/**'
       - 'wrangler.jsonc'
       - 'puter_bridge/**'
@@ -39,6 +40,9 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm test
+
+      - name: Build (Trip-Planer/ → dist/, verkleinert)
+        run: npm run build
 
       - name: Version
         id: ver

@@ -1,6 +1,6 @@
 {
   "appId": "de.phil07.tripplaner",
   "appName": "Trip Planer",
-  "webDir": "Trip-Planer",
+  "webDir": "dist",
   "server": { "androidScheme": "https" }
 }

@@ -13,6 +13,9 @@ Desktop.ini
 /graft/
 Trip-Planer/graft/
 
+# Build-Ausgabe (npm run build) – wird veröffentlicht, nicht eingecheckt
+/dist/
+
 # Abhängigkeiten der Browser-Tests
 node_modules/
 .pw-browsers/

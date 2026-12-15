@@ -37,5 +37,11 @@ jobs:
       - name: Chromium installieren
         run: npx playwright-core install --with-deps chromium
 
-      - name: Browser-Tests ausführen
+      # Geprüft wird der verkleinerte Build – genau das, was als PWA und APK ausgeliefert wird
+      - name: Build
+        run: npm run build
+
+      - name: Browser-Tests ausführen (gegen dist/)
         run: npm run test:e2e
+        env:
+          E2E_ROOT: dist

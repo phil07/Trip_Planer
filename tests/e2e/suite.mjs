@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = fileURLToPath(new URL('../../Trip-Planer/', import.meta.url));
+// E2E_ROOT=dist prüft den verkleinerten Build (so, wie er veröffentlicht wird); sonst die Quellen
+const ROOT = fileURLToPath(new URL(`../../${process.env.E2E_ROOT || 'Trip-Planer'}/`, import.meta.url));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png',
     '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 

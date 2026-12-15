@@ -46,4 +46,4 @@ veröffentlichen: Cloudflare → **Workers & Pages → japan → Settings → Bu
 ## Ohne Secrets
 
 Fehlen die Secrets, bleibt der Workflow grün und zeigt eine Warnung. Die PWA bleibt dann auf
-dem alten Stand; von Hand veröffentlichen geht weiter mit `npx wrangler deploy`.
+dem alten Stand; von Hand veröffentlichen geht weiter mit `npm run build && npx wrangler deploy` (veröffentlicht wird `dist/`, der verkleinerte Build aus `Trip-Planer/`).

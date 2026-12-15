@@ -36,6 +36,7 @@ Voraussetzung: Android Studio oder das Android SDK, Java 21.
 
 ```bash
 npm ci
+npm run build        # Trip-Planer/ → dist/ (verkleinert), das ist der webDir
 npx cap sync android
 cd android && ./gradlew assembleDebug
 ```
