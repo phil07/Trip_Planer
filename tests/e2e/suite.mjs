@@ -74,7 +74,7 @@ before(async () => {
 after(async () => { await browser?.close(); await new Promise(r => server?.close(r)); });
 
 let ctx, page, errors;
-async function open(seed = FIXTURE(), { dark = false } = {}) {
+async function open(seed = FIXTURE(), { dark = false, beforeGoto = null, waitLazy = true } = {}) {
     ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, locale: 'de-DE', colorScheme: dark ? 'dark' : 'light' });
     page = await ctx.newPage();
     errors = [];
@@ -99,8 +99,10 @@ async function open(seed = FIXTURE(), { dark = false } = {}) {
         Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v));
         sessionStorage.setItem('tp_crawled_session', '1');
     }, seed);
+    if (beforeGoto) await beforeGoto(page);
     await page.goto(base + 'index.html');
     await page.waitForFunction(() => typeof switchView === 'function' && document.getElementById('hero-num')?.innerText !== '–');
+    if (waitLazy) await page.waitForFunction(() => window.lazyLoaded === true, null, { timeout: 15000 }); // Karte und Module nachgeladen
 }
 afterEach(async () => { await ctx?.close(); ctx = null; });
 const go = (view, title) => page.evaluate(([v, t]) => switchView(v, t), [view, title]);
@@ -3275,6 +3277,22 @@ t('Aktivitätenliste: unveränderte Karten bleiben beim Neuzeichnen erhalten, ge
     await go('view-dayplan', 'Tagesplan');
     await pickDay(day(3));
     assert.match(await dayCard(day(3)).innerText(), /Senso-ji Neu/);
+    assert.deepEqual(errors, []);
+});
+
+t('Start wartet nicht auf Karte und seltene Module; Karte und Modul-Knöpfe gehen trotzdem sofort', async () => {
+    let release;
+    const gate = new Promise(r => { release = r; });
+    await open(FIXTURE(), { waitLazy: false, beforeGoto: p => p.route(/vendor\/leaflet\/leaflet\.js|features\/share\.js/, async r => { await gate; r.continue(); }) });
+    // Erstes Bild steht, obwohl Leaflet und share.js noch hängen
+    assert.equal(await page.locator('#homeHeadline').innerText(), 'Noch 2 Tage');
+    assert.equal(await page.evaluate(() => typeof L === 'undefined' && !window.featureShare && !window.lazyLoaded), true);
+    // Knopf eines noch nicht geladenen Moduls: wird nach dem Laden ausgeführt statt ins Leere zu laufen
+    await page.evaluate(() => runDataHandler('featureShare.open()', document.body));
+    await page.evaluate(() => switchView('view-map', 'Karte & Route'));
+    release();
+    await page.waitForFunction(() => window.lazyLoaded === true && map && document.querySelector('#map.leaflet-container'));
+    await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: 5000 });
     assert.deepEqual(errors, []);
 });
 

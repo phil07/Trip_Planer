@@ -4585,7 +4585,7 @@ function switchView(id, title, fromPop) {
     bottomSheet.classList.remove('open'); setMenuOpen(false);
     window.closePackSheet?.();
     if (!fromPop) syncHistory(id);
-    if (id === 'view-map' && map) setTimeout(() => map.invalidateSize(), 60);
+    if (id === 'view-map') ensureMap().then(ok => ok && setTimeout(() => map.invalidateSize(), 60));
     if (id === 'view-map' || id === 'view-activities' || id === 'view-dayplan') requestUserLocation();
     if (id === 'view-dayplan' && userLocation) refreshLocationQuiet();
     if (id === 'view-dayplan') healHotelGeo();
@@ -4714,6 +4714,41 @@ function jumpToActivities() {
 
 // ─── MAP ──────────────────────────────────────────────────────────────────
 let map, layerGroup, tempMarker;
+// ─── Nachladen nach dem ersten Bild ───────────────────────────────────────
+// Karte (Leaflet) und selten gebrauchte Module stehen nicht im Startpfad: Sie laden kurz nach dem ersten
+// Bild im Leerlauf – oder sofort, wenn man sie braucht (Karte öffnen, Mini-Karte, Knopf eines Moduls).
+// Notfall, Tresor, Dokumente, Sync und alles, was der Start zeigt, lädt weiter sofort.
+const LAZY_CSS = ['vendor/leaflet/leaflet.css'];
+const LAZY_SCRIPTS = ['vendor/leaflet/leaflet.js', 'features/actsources.js', 'features/calendar.js', 'features/share.js',
+    'features/splitcosts.js', 'features/extract-prompt.js', 'features/bookingread.js', 'features/journalplus.js'];
+const loadScript = src => new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = false;
+    s.onload = res; s.onerror = () => rej(new Error('Nachladen fehlgeschlagen: ' + src));
+    document.head.appendChild(s);
+});
+window.lazyFeatures = {
+    done: false, promise: null,
+    load() {
+        return this.promise ??= (async () => {
+            LAZY_CSS.forEach(href => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l); });
+            // Reihenfolge wie bisher in index.html; ein fehlendes Modul hält die anderen nicht auf
+            await Promise.all(LAZY_SCRIPTS.map(src => loadScript(src).catch(softErr)));
+            this.done = true;
+            try { if (!map) initMap(); } catch (e) { console.warn('Karte konnte nicht initialisiert werden:', e); }
+            // Ansichten mit Haken in die nachgeladenen Module einmal nachziehen
+            renderDayPlan(); renderBudget(); renderJournal();
+            if (document.getElementById('webResults')) mountWebMap();
+            window.lazyLoaded = true;
+        })();
+    }
+};
+// Karte bereitstellen (lädt Leaflet bei Bedarf nach)
+async function ensureMap() {
+    await window.lazyFeatures.load();
+    if (!map && window.L) { try { initMap(); } catch (e) { softErr(e); } }
+    return !!map;
+}
 // Kartenkacheln zwischenspeichern, wo kein Service Worker das übernimmt (Android-App): schon gesehene Kacheln
 // kommen aus dem Cache statt erneut übers Netz – spart Funk und Akku, und die Karte geht auch offline.
 // Gleicher Cache und Schlüssel wie im Service Worker (sw.js).
@@ -4920,6 +4955,7 @@ function swipeSheet(sheet, grab, done, follow = true) {
 
 async function showOnMap(lat, lng, title, desc, actId) {
     switchView('view-map','Karte & Route');
+    await ensureMap();
     const shown = actTitle(actId != null ? acts.find(a => a.id === actId) : null) || title;
     try {
         if (tempMarker) map.removeLayer(tempMarker);
@@ -7210,7 +7246,8 @@ function mountWebMap() {
     if (webMapInst) { try { webMapInst.remove(); } catch (e) { softErr(e); } webMapInst = null; }
     const el = document.querySelector('#webResults .web-map');
     const r = el && webCache.get(webNorm(actSearch))?.items?.[Number(el.closest('.web-item').dataset.i)];
-    if (!r || !window.L) return;
+    if (!r) return;
+    if (!window.L) { window.lazyFeatures.load(); return; } // zeichnet sich nach dem Laden selbst
     const m = L.map(el, { zoomControl: false, attributionControl: true }).setView([r.lat, r.lng], 15);
     BASE_LAYERS.standard().addTo(m);
     L.circleMarker([r.lat, r.lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#e5484d', fillOpacity: 1 }).addTo(m).bindTooltip(r.title);
@@ -8151,7 +8188,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // ist die Karten-CDN/-Kachel-Quelle offline oder blockiert, darf das nicht Datumsanzeige/
     // Home-Rendering verhindern.
     calculateDates();
-    try { initMap(); } catch (e) { console.warn('Karte konnte nicht initialisiert werden:', e); }
     renderPlaces(); renderActs();
     renderBudget(); renderPhrases(); renderJournal();
     renderTripHeader();
@@ -8163,10 +8199,13 @@ document.addEventListener('DOMContentLoaded', () => {
     window.__appReveal?.(); // erster Stand gezeichnet → einblenden (siehe index.html)
     if (window.__todosRescued) setTimeout(() => showToast(`${window.__todosRescued} ToDos wiederhergestellt`, 5000), 900);
     if (isFirstRun) setTimeout(() => { showToast('👋 Willkommen! Leg zuerst deine Reise an.'); openSettings(); }, 400);
-    setTimeout(runCrawler, 300);
-    setTimeout(pruneObscureSights, 1500);
-    setTimeout(translateActTitles, 2500);
-    setTimeout(fillMissingDescs, 4000);
+    // Nach dem ersten Bild: Karte und Module nachladen, danach die Hintergrund-Aufgaben (brauchen actSources)
+    (window.requestIdleCallback || (f => setTimeout(f, 300)))(() => window.lazyFeatures.load().then(() => {
+        setTimeout(runCrawler, 100);
+        setTimeout(pruneObscureSights, 1300);
+        setTimeout(translateActTitles, 2300);
+        setTimeout(fillMissingDescs, 3800);
+    }), { timeout: 1200 });
 });
 
 // ─── MEHRERE REISEN (lokal) ─────────────────────────────────────────────────

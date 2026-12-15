@@ -30,7 +30,6 @@
     <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192-v2.png">
 
     <!-- Leaflet CSS -->
-    <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
     <!-- Schrift + Icons (cross-origin, crossorigin → vom Service Worker cachebar; ohne Netz: Systemschrift + Text-Labels) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -566,29 +565,22 @@
     </dialog>
 </div>
 
-<script src="vendor/leaflet/leaflet.js" defer></script>
+<!-- Karte (Leaflet) und selten gebrauchte Module lädt app.js nach dem ersten Bild nach (LAZY_SCRIPTS) -->
 <script src="version.js"></script>
 <script src="handlers.js"></script>
 <script src="app.js" defer></script>
-<script src="features/calendar.js" defer></script>
 <script src="features/taxicard.js" defer></script>
-<script src="features/share.js" defer></script>
 <script src="features/wxicons.js" defer></script>
 <script src="features/weather.js" defer></script>
 <script src="features/transit.js" defer></script>
 <script src="features/emergency.js" defer></script>
-<script src="features/splitcosts.js" defer></script>
 <script src="features/openinghours.js" defer></script>
 <script src="features/poisheet.js" defer></script>
 <script src="features/offline.js" defer></script>
 <script src="features/vault.js" defer></script>
-<script src="features/extract-prompt.js" defer></script>
-<script src="features/bookingread.js" defer></script>
 <script src="features/documents.js" defer></script>
-<script src="features/journalplus.js" defer></script>
 <script src="features/reminders.js" defer></script>
 <script src="features/todos.js" defer></script>
-<script src="features/actsources.js" defer></script>
 <script src="sync.js" defer></script>
 <script src="pwa.js"></script>
 </body>

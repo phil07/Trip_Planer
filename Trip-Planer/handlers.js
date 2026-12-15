@@ -82,6 +82,7 @@
         let obj = window, fn = window[c.fn[0]];
         for (const k of c.fn.slice(1)) { obj = fn; fn = fn == null ? undefined : fn[k]; }
         // Fehlt die Funktion (Modul noch nicht geladen), passiert nichts – wie vorher „window.x && x()“
+        if (typeof fn !== 'function' && window.lazyFeatures && !window.lazyFeatures.done) { window.lazyFeatures.load().then(() => invoke(c, el, ev)); return undefined; }
         if (typeof fn !== 'function') { console.warn('data-Handler: ' + c.fn.join('.') + ' fehlt'); return undefined; }
         return fn.apply(obj === window ? undefined : obj, c.args.map(a => value(a, el, ev)));
     }
