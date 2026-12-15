@@ -86,7 +86,7 @@ function render(topCont) {
     const card = document.createElement('div');
     card.className = 'budget-card sc-card';
     const head = `<div class="sc-head"><div class="home-card-title">Kosten aufteilen</div>
-        <button type="button" class="btn-icon sc-manage" onclick="splitcosts.openTravelers()"><i class="ph ph-users" data-fb="👥" aria-hidden="true"></i> Reisende${ts.length ? ` (${ts.length})` : ''}</button></div>`;
+        <button type="button" class="btn-icon sc-manage" data-click="splitcosts.openTravelers()"><i class="ph ph-users" data-fb="👥" aria-hidden="true"></i> Reisende${ts.length ? ` (${ts.length})` : ''}</button></div>`;
     if (!ts.length) {
         card.innerHTML = head + '<div class="budget-sub">Teilt ihr euch die Kosten? Reisende anlegen und bei jeder Ausgabe festhalten, wer bezahlt hat.</div>';
         topCont.appendChild(card);
@@ -121,7 +121,7 @@ function entryMeta(e) {
     const payer = nameOf(e.paidBy);
     const ids = participantsOf(e, ts);
     const forWho = ids.length === ts.length ? 'für alle' : 'für ' + ids.map(nameOf).join(', ');
-    return `<button type="button" class="sc-entry-chip${payer ? '' : ' sc-missing'}" data-id="${esc(e.id)}" onclick="splitcosts.editEntry(this.dataset.id)" aria-label="Aufteilung bearbeiten">`
+    return `<button type="button" class="sc-entry-chip${payer ? '' : ' sc-missing'}" data-id="${esc(e.id)}" data-click="splitcosts.editEntry(this.dataset.id)" aria-label="Aufteilung bearbeiten">`
         + (payer ? `👤 ${esc(payer)} · ${esc(forWho)}` : '👤 Zahler zuordnen') + '</button>';
 }
 
@@ -170,14 +170,14 @@ function makeDialog(id, title, bodyHtml, actionsHtml) {
 }
 const editDlg = makeDialog('modal-splitcosts-entry', 'Ausgabe aufteilen',
     '<div class="sc-edit-desc budget-sub" id="sc-edit-desc"></div><div id="sc-edit-form"></div>',
-    '<button class="btn" onclick="splitcosts.saveEdit()">Speichern</button><button class="btn btn-secondary" onclick="this.closest(\'dialog\').close()">Abbrechen</button>');
+    '<button class="btn" data-click="splitcosts.saveEdit()">Speichern</button><button class="btn btn-secondary" data-click="closeDialog(this)">Abbrechen</button>');
 const travDlg = makeDialog('modal-splitcosts-travelers', 'Reisende',
     `<div class="budget-sub sc-trav-hint">Wer reist mit? Danach kannst du bei jeder Ausgabe angeben, wer bezahlt hat und auf wen sie aufgeteilt wird.</div>
      <div id="sc-trav-list"></div>
      <div class="form-group"><label for="sc-trav-new">Person hinzufügen</label>
         <div class="input-row"><input type="text" id="sc-trav-new" maxlength="40" placeholder="Name" class="input-grow" enterkeyhint="done">
-        <button type="button" class="btn-icon" onclick="splitcosts.addTraveler()"><i class="ph ph-plus" data-fb="+" aria-hidden="true"></i> Hinzufügen</button></div></div>`,
-    '<button class="btn btn-secondary" onclick="this.closest(\'dialog\').close()">Fertig</button>');
+        <button type="button" class="btn-icon" data-click="splitcosts.addTraveler()"><i class="ph ph-plus" data-fb="+" aria-hidden="true"></i> Hinzufügen</button></div></div>`,
+    '<button class="btn btn-secondary" data-click="closeDialog(this)">Fertig</button>');
 travDlg.querySelector('#sc-trav-new').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addTraveler(); } });
 
 let editId = null;
@@ -203,8 +203,8 @@ function renderTravelerList() {
     const ts = travelers();
     document.getElementById('sc-trav-list').innerHTML = ts.length ? ts.map(t => `
         <div class="sc-trav-row">
-            <input type="text" value="${esc(t.name)}" maxlength="40" data-tid="${esc(t.id)}" aria-label="Name von ${esc(t.name)}" onchange="splitcosts.renameTraveler(this.dataset.tid, this)">
-            <button type="button" class="del-btn" data-tid="${esc(t.id)}" onclick="splitcosts.removeTraveler(this.dataset.tid)" aria-label="${esc(t.name)} entfernen">✕</button>
+            <input type="text" value="${esc(t.name)}" maxlength="40" data-tid="${esc(t.id)}" aria-label="Name von ${esc(t.name)}" data-change="splitcosts.renameTraveler(this.dataset.tid, this)">
+            <button type="button" class="del-btn" data-tid="${esc(t.id)}" data-click="splitcosts.removeTraveler(this.dataset.tid)" aria-label="${esc(t.name)} entfernen">✕</button>
         </div>`).join('') : '<div class="budget-sub">Noch keine Reisenden.</div>';
 }
 function openTravelers() {

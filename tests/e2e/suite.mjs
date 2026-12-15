@@ -2407,6 +2407,28 @@ t('Abgefangene Fehler landen im Protokoll; Bilder in Anzeigegröße (Wikimedia-S
     assert.deepEqual(errors, []);
 });
 
+t('Kein Inline-JavaScript: keine on…-Attribute im DOM; data-click & Co. funktionieren (Dialog schließen, Enter-Taste)', async () => {
+    await open();
+    for (const [v, ti] of [['view-places', ''], ['view-activities', 'Aktivitäten'], ['view-dayplan', 'Tagesplan'], ['view-budget', 'Reisekosten'], ['view-settings', 'Einstellungen'], ['view-home', 'Start']]) await go(v, ti);
+    const inline = await page.evaluate(() => [...document.querySelectorAll('*')].flatMap(el => [...el.attributes].filter(a => /^on/i.test(a.name)).map(a => `${el.tagName}[${a.name}]`)));
+    assert.deepEqual(inline, []);
+    // Dialog über data-click öffnen und schließen
+    await go('view-places', '');
+    await page.evaluate(() => showDialog('modal-place'));
+    assert.equal(await page.evaluate(() => document.getElementById('modal-place').open), true);
+    await page.locator('#modal-place [data-click="closeDialog(this)"]').first().click();
+    assert.equal(await page.evaluate(() => document.getElementById('modal-place').open), false);
+    // Startseiten-Kachel per Tastatur (data-enter-space)
+    await go('view-home', 'Start');
+    await page.locator('#homeStats .stat-card').first().focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('view-places').classList.contains('active'));
+    // Ungültiger Ausdruck wird nicht ausgeführt, nur protokolliert
+    await page.evaluate(() => runDataHandler("alert(1)+1", document.body, null));
+    assert.match(await page.evaluate(() => appLogs.join('\n')), /data-Handler/);
+    assert.deepEqual(errors, []);
+});
+
 t('Aktivitäten: Stationen in Reise-Reihenfolge – Standort, aktuelle, folgende, zuletzt die besuchten', async () => {
     // Vor der Reise: wie die Route
     await open();

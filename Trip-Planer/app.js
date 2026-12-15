@@ -2391,7 +2391,7 @@ function renderHome() {
         [places.length, 'Orte', "switchView('view-places','')"],
         [totalNights, nightsWord(totalNights), "switchView('view-places','')"]
     ].map(([num, lbl, action]) =>
-        `<div class="stat-card" role="button" tabindex="0" onclick="${action}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${action}}"><div class="stat-num">${num}</div><div class="stat-lbl">${lbl}</div></div>`
+        `<div class="stat-card" role="button" tabindex="0" data-click="${action}" data-enter-space="${action}"><div class="stat-num">${num}</div><div class="stat-lbl">${lbl}</div></div>`
     ).join('');
 
     // Kopf: Land · Zeitraum, groß „Tag X von Y“ (während der Reise) bzw. Countdown, darunter das Datum.
@@ -2439,17 +2439,17 @@ function renderHome() {
             next.innerHTML = `<div class="dates-badge${current ? ' is-now' : ''}">${tag}</div>
                 <div class="home-card-title">${esc(displayName(p.name, idx))}</div>
                 <div class="home-card-meta">${meta} · ${n} ${nightsWord(n)}</div>
-                ${p.hotel ? `<div class="home-next-btns"><button type="button" class="home-route-btn${current ? ' primary' : ''}" onclick="navigateToHotel(${Number(p.id)})">${ico('navigation-arrow')} Route</button></div>` : ''}`;
+                ${p.hotel ? `<div class="home-next-btns"><button type="button" class="home-route-btn${current ? ' primary' : ''}" data-click="navigateToHotel(${Number(p.id)})">${ico('navigation-arrow')} Route</button></div>` : ''}`;
             window.taxiCard?.homeHook(next);
         } else if (!tripName && !tripCountry) {
             // Ganz neue Installation, noch nichts eingerichtet -> zum Loslegen einladen.
             next.innerHTML = `<div class="home-next-empty home-card-title">Los geht's!</div>
                 <div class="home-card-meta">Leg zuerst Reisename, Reiseland und Startdatum fest, dann kannst du Stationen hinzufügen.</div>
-                <button type="button" class="btn" style="margin-top:10px" onclick="openSettings()">Reise einrichten</button>`;
+                <button type="button" class="btn" style="margin-top:10px" data-click="openSettings()">Reise einrichten</button>`;
         } else {
             next.innerHTML = `<div class="home-next-empty home-card-title">Noch keine Stationen</div>
                 <div class="home-card-meta">Füge deine erste Station hinzu, um die Route zu planen.</div>
-                <button type="button" class="btn" style="margin-top:10px" onclick="switchView('view-places',''); document.getElementById('modal-place').showModal()">Station hinzufügen</button>`;
+                <button type="button" class="btn" style="margin-top:10px" data-click="switchView('view-places',''); showDialog('modal-place')">Station hinzufügen</button>`;
         }
     }
 
@@ -2631,7 +2631,7 @@ function renderFxChips() {
     const el = document.getElementById('fxChips');
     if (!el) return;
     const amounts = FX_CHIP_AMOUNTS[fxFrom] || FX_DEFAULT_AMOUNTS;
-    el.innerHTML = amounts.map(a => `<button type="button" class="chip-sm" onclick="fxChip(${a})">${a.toLocaleString('de-DE')} ${fxFrom}</button>`).join('');
+    el.innerHTML = amounts.map(a => `<button type="button" class="chip-sm" data-click="fxChip(${a})">${a.toLocaleString('de-DE')} ${fxFrom}</button>`).join('');
 }
 function fxChip(amount) {
     const fromEl = document.getElementById('fxFromAmt');
@@ -2778,6 +2778,8 @@ function loadBudget() {
 function saveBudget() { writeJson('tp_budget', budget); }
 let budget = loadBudget();
 
+// „Alle Kategorien zeigen“ im Budget
+function showAllBudgets() { budgetAllCats = true; renderBudget(); }
 function renderBudget() {
     const topCont = document.getElementById('budgetTop');
     const entriesCont = document.getElementById('budgetEntries');
@@ -2808,18 +2810,18 @@ function renderBudget() {
             const sp = spentBy(c), pl = planBy(c), cp = pl ? Math.min(100, Math.round(sp / pl * 100)) : 0;
             return `
             <div class="budget-cat" data-catrow="${c}">
-                <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="${c}" aria-expanded="${openBudgetCats.has(c)}" onclick="toggleBudgetCat(this.dataset.cat, this)" aria-label="${c}: Budget ändern">
+                <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="${c}" aria-expanded="${openBudgetCats.has(c)}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="${c}: Budget ändern">
                     <span class="budget-cat-name">${ico(emo, BUDGET_CATS.find(([, k]) => k === c)?.[2])} ${c}</span>
                     <span class="budget-cat-spent">${fmtEuro(sp)}${pl ? ` / ${fmtEuro(pl)}` : ''} ${ico('pencil-simple')}</span>
                 </button>
                 ${pl ? `<div class="budget-progress"><div class="budget-progress-fill${sp > pl ? ' over' : ''}" style="width:${Math.max(cp, 2)}%"></div></div>` : ''}
                 <label class="budget-cat-budget" ${openBudgetCats.has(c) ? '' : 'hidden'}>
-                    <input type="number" value="${pl || ''}" step="1" min="0" inputmode="numeric" aria-label="Budget für ${c} in Euro" data-cat="${c}" oninput="setCatBudget(this.dataset.cat, this.value, false)" onchange="setCatBudget(this.dataset.cat, this.value, true)">
+                    <input type="number" value="${pl || ''}" step="1" min="0" inputmode="numeric" aria-label="Budget für ${c} in Euro" data-cat="${c}" data-input="setCatBudget(this.dataset.cat, this.value, false)" data-change="setCatBudget(this.dataset.cat, this.value, true)">
                     <span>€ Budget</span>
                 </label>
             </div>`;
         }).join('')}
-            ${hiddenN ? `<button type="button" class="link-btn budget-cats-more" onclick="budgetAllCats = true; renderBudget()">+ ${hiddenN} weitere Kategorie${hiddenN === 1 ? '' : 'n'}</button>` : ''}
+            ${hiddenN ? `<button type="button" class="link-btn budget-cats-more" data-click="showAllBudgets()">+ ${hiddenN} weitere Kategorie${hiddenN === 1 ? '' : 'n'}</button>` : ''}
         </div>
     `;
     entriesCont.innerHTML = `
@@ -2832,9 +2834,9 @@ function renderBudget() {
                     ${window.splitcosts?.entryMeta(e) || ''}
                 </div>
                 <div class="budget-e-amt">−${fmtEuro(e.amount)}${e.cur && e.cur !== 'EUR' && e.origAmount ? `<div style="font-size:.75em;opacity:.7">${esc(fmtMoney(e.origAmount, e.cur))}</div>` : ''}</div>
-                <button class="del-btn" data-id="${esc(e.id)}" onclick="delBudgetEntry(this.dataset.id)" aria-label="Ausgabe löschen">✕</button>
+                <button class="del-btn" data-id="${esc(e.id)}" data-click="delBudgetEntry(this.dataset.id)" aria-label="Ausgabe löschen">✕</button>
             </div>`).join('')
-        : '<div class="empty-acts">Noch keine Ausgaben erfasst.<br>Tippe auf <b>+</b>, um die erste einzutragen.<br><button type="button" class="btn empty-cta" onclick="openBudgetModal()">Ausgabe hinzufügen</button></div>'}
+        : '<div class="empty-acts">Noch keine Ausgaben erfasst.<br>Tippe auf <b>+</b>, um die erste einzutragen.<br><button type="button" class="btn empty-cta" data-click="openBudgetModal()">Ausgabe hinzufügen</button></div>'}
     `;
     window.splitcosts?.render(document.getElementById('budgetMore') || topCont);
 }
@@ -2863,14 +2865,14 @@ function dailyBudgetInner() {
     const today = budget.entries.filter(e => e.date === todayISO()).reduce((s, e) => s + Number(e.amount || 0), 0);
     const pct = daily ? Math.min(100, Math.round(today / daily * 100)) : 0;
     return `
-        <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="__daily" aria-expanded="${openBudgetCats.has('__daily')}" onclick="toggleBudgetCat(this.dataset.cat, this)" aria-label="Tagesbudget ändern">
+        <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="__daily" aria-expanded="${openBudgetCats.has('__daily')}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="Tagesbudget ändern">
             <span class="budget-cat-name">${ico('calendar-blank', '📅')} Pro Tag</span>
             <span class="budget-cat-spent">Ø ${fmtEuro(avg)} ${ico('pencil-simple')}</span>
         </button>
         ${daily ? `<div class="budget-progress"><div class="budget-progress-fill${today > daily ? ' over' : ''}" style="width:${Math.max(pct, 2)}%"></div></div>
         <div class="budget-sub">Heute <b>${fmtEuro(today)}</b> von ${fmtEuro(daily)} · Ø ${avg > daily ? `<b class="over-text">über</b>` : 'im'} Tagesbudget</div>` : ''}
         <label class="budget-cat-budget" ${openBudgetCats.has('__daily') ? '' : 'hidden'}>
-            <input type="number" id="dailyBudgetInput" value="${daily || ''}" step="1" min="0" inputmode="numeric" aria-label="Tagesbudget in Euro" oninput="setDailyBudget(this.value, false)" onchange="setDailyBudget(this.value, true)">
+            <input type="number" id="dailyBudgetInput" value="${daily || ''}" step="1" min="0" inputmode="numeric" aria-label="Tagesbudget in Euro" data-input="setDailyBudget(this.value, false)" data-change="setDailyBudget(this.value, true)">
             <span>€ Tagesbudget (optional)</span>
         </label>`;
 }
@@ -3113,7 +3115,7 @@ async function renderPhrases() {
             ${q ? `<h4>${esc(grp.g)}</h4>` : ''}
             ${items.map(([native, ro, de]) => `
             <div class="phrase-row">
-                <button class="phrase-speak" data-text="${esc(native)}" onclick="speakPhrase(this.dataset.text)" aria-label="${esc(de)} vorlesen">${ico('speaker-high', '🔊')}</button>
+                <button class="phrase-speak" data-text="${esc(native)}" data-click="speakPhrase(this.dataset.text)" aria-label="${esc(de)} vorlesen">${ico('speaker-high', '🔊')}</button>
                 <div class="phrase-text">
                     <div class="phrase-jp">${esc(native)}</div>
                     ${ro ? `<div class="phrase-ro">${esc(ro)}</div>` : ''}
@@ -3313,7 +3315,7 @@ function renderJournal() {
     const list = document.getElementById('journalList');
     if (!list) return;
     if (!journal.length) {
-        list.innerHTML = '<div class="empty-acts">Noch keine Einträge.<br>Mit <b>+</b> einen Moment festhalten.<br><button type="button" class="btn empty-cta" onclick="openJournalModal()">Eintrag schreiben</button></div>';
+        list.innerHTML = '<div class="empty-acts">Noch keine Einträge.<br>Mit <b>+</b> einen Moment festhalten.<br><button type="button" class="btn empty-cta" data-click="openJournalModal()">Eintrag schreiben</button></div>';
         return;
     }
     const today = todayISO();
@@ -3328,8 +3330,8 @@ function renderJournal() {
             <article class="journal-entry">
                 <div class="journal-body"><div class="journal-text">${esc(e.text)}</div>${window.journalPlus?.entryHtml(e) || ''}</div>
                 <div class="journal-actions">
-                    <button type="button" class="journal-act" data-id="${esc(e.id)}" onclick="openJournalEdit(this.dataset.id)" aria-label="Eintrag bearbeiten">${ico('pencil-simple')}</button>
-                    <button type="button" class="journal-act" data-id="${esc(e.id)}" onclick="delJournalEntry(this.dataset.id)" aria-label="Eintrag löschen">${ico('trash')}</button>
+                    <button type="button" class="journal-act" data-id="${esc(e.id)}" data-click="openJournalEdit(this.dataset.id)" aria-label="Eintrag bearbeiten">${ico('pencil-simple')}</button>
+                    <button type="button" class="journal-act" data-id="${esc(e.id)}" data-click="delJournalEntry(this.dataset.id)" aria-label="Eintrag löschen">${ico('trash')}</button>
                 </div>
             </article>`).join('')}
         </section>`).join('');
@@ -4790,7 +4792,7 @@ function renderMapRoute() {
         else sub = [until === 1 ? 'morgen' : esc(cd.strStart || ''),
                     trOpen ? '<span class="mr-red">Transport offen</span>' : esc(transportMode(tr).label || tr)].filter(Boolean).join(' · ');
         const num = isPast ? '<i class="ph ph-check" aria-hidden="true"></i>' : String(i + 1);
-        return `<button type="button" class="mr-row${isCur ? ' is-now' : ''}${isPast ? ' is-past' : ''}" onclick="openPlaceSheet(${i})">
+        return `<button type="button" class="mr-row${isCur ? ' is-now' : ''}${isPast ? ' is-past' : ''}" data-click="openPlaceSheet(${i})">
             <span class="mr-num">${num}</span>
             <span class="mr-t"><b>${esc(displayName(p.name, i))}</b><small>${sub}</small></span>
             <i class="ph ph-caret-right mr-chev" aria-hidden="true"></i></button>`;
@@ -4909,8 +4911,8 @@ function renderHomeSteps() {
     ];
     if (hide || steps.every(x => x.done)) { box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
-    box.innerHTML = `<div class="home-steps-head"><span class="home-card-title">So kommst du in Gang</span><button type="button" class="link-btn" onclick="hideHomeSteps()">Ausblenden</button></div>` +
-        `<ol class="home-steps-list">${steps.map(x => `<li class="${x.done ? 'done' : ''}"><button type="button" onclick="${x.act}"${x.done ? ' aria-disabled="true"' : ''}><span class="step-check" aria-hidden="true">${x.done ? '✓' : ''}</span><span class="step-text"><b>${x.label}</b><small>${x.hint}</small></span></button></li>`).join('')}</ol>`;
+    box.innerHTML = `<div class="home-steps-head"><span class="home-card-title">So kommst du in Gang</span><button type="button" class="link-btn" data-click="hideHomeSteps()">Ausblenden</button></div>` +
+        `<ol class="home-steps-list">${steps.map(x => `<li class="${x.done ? 'done' : ''}"><button type="button" data-click="${x.act}"${x.done ? ' aria-disabled="true"' : ''}><span class="step-check" aria-hidden="true">${x.done ? '✓' : ''}</span><span class="step-text"><b>${x.label}</b><small>${x.hint}</small></span></button></li>`).join('')}</ol>`;
 }
 function hideHomeSteps() { try { localStorage.setItem('tp_steps_hide', '1'); } catch (e) { softErr(e); } renderHomeSteps(); }
 
@@ -4943,7 +4945,7 @@ function renderPlaces() {
         sum.textContent = places.length && first && last ? `${first.strStart} – ${last.strEnd} · ${tot} ${tot === 1 ? 'Nacht' : 'Nächte'}` : '';
     }
     if (!places.length) {
-        list.innerHTML = `<div class="empty-acts station-empty">Noch keine Stationen.<br>Füge deine erste Station hinzu oder lass dir eine Route vorschlagen.<br><button type="button" class="btn empty-cta" onclick="document.getElementById('modal-place').showModal()">Erste Station hinzufügen</button></div>`;
+        list.innerHTML = `<div class="empty-acts station-empty">Noch keine Stationen.<br>Füge deine erste Station hinzu oder lass dir eine Route vorschlagen.<br><button type="button" class="btn empty-cta" data-click="showDialog('modal-place')">Erste Station hinzufügen</button></div>`;
         return;
     }
     // Fortschritt: laufende Station markieren, vergangene dämpfen (wie auf der Startseite).
@@ -5001,7 +5003,7 @@ function renderPlaces() {
         card.innerHTML = `
             <div class="drag-handle" aria-hidden="true">${ico('dots-six-vertical', '≡')}</div>
             <div class="place-body">
-                <button type="button" class="station-head" aria-expanded="${isOpen}" aria-controls="st-det-${pid}" onclick="toggleStation(${pid})">
+                <button type="button" class="station-head" aria-expanded="${isOpen}" aria-controls="st-det-${pid}" data-click="toggleStation(${pid})">
                     <span class="station-head-text">
                         ${eyebrow}
                         <span class="station-name" role="heading" aria-level="3">${escHtml(clean(p.name))}${role ? `<em class="station-role">${role}</em>` : ''}</span>
@@ -5014,23 +5016,23 @@ function renderPlaces() {
                 <div class="station-details" id="st-det-${pid}" ${isOpen ? '' : 'hidden'}>
                     <div class="st-group st-nights">
                         <div class="nights-row">
-                            <button class="nights-btn" onclick="changeNights(${i},-1)" aria-label="Weniger Nächte">−</button>
-                            <button type="button" class="nights-val" data-i="${i}" onclick="editNights(+this.dataset.i, this)" aria-label="Nächte direkt eingeben">${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}</button>
-                            <button class="nights-btn" onclick="changeNights(${i},1)" aria-label="Mehr Nächte">+</button>
+                            <button class="nights-btn" data-click="changeNights(${i},-1)" aria-label="Weniger Nächte">−</button>
+                            <button type="button" class="nights-val" data-i="${i}" data-click="editNights(+this.dataset.i, this)" aria-label="Nächte direkt eingeben">${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}</button>
+                            <button class="nights-btn" data-click="changeNights(${i},1)" aria-label="Mehr Nächte">+</button>
                         </div>
                     </div>
                     <section class="st-group" aria-label="Unterkunft">
                         <h4 class="st-title">Unterkunft</h4>
-                        <button type="button" class="hotel-row hotel-row-btn" onclick="toggleHotelEdit(${pid})" aria-label="Unterkunft ${p.hotel ? 'ändern' : 'eintragen'}">
+                        <button type="button" class="hotel-row hotel-row-btn" data-click="toggleHotelEdit(${pid})" aria-label="Unterkunft ${p.hotel ? 'ändern' : 'eintragen'}">
                             <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel)||'Unterkunft eintragen'}</span>${markerHint}</span></span>${ico('pencil-simple', '✏️')}
                         </button>
                         <div class="hotel-input-wrap${hotelOpen ? ' open' : ''}" id="${editId}">
                             <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="${escHtml(p.stayHint ? `z. B. ${p.stayHint}` : 'Unterkunft eingeben…')}" aria-label="Unterkunft">
-                            <button class="hotel-save-btn" onclick="saveHotelFromInput(${pid})">OK</button>
+                            <button class="hotel-save-btn" data-click="saveHotelFromInput(${pid})">OK</button>
                         </div>
                         ${p.hotel ? `<div class="st-links">
-                            <button type="button" class="st-link hotel-nav" onclick="navigateToHotel(${pid})">${ico('navigation-arrow', '🧭')}<span>Navigation</span></button>
-                            <button type="button" class="st-link taxi-open" onclick="taxiCard.openPlace(${pid})">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>
+                            <button type="button" class="st-link hotel-nav" data-click="navigateToHotel(${pid})">${ico('navigation-arrow', '🧭')}<span>Navigation</span></button>
+                            <button type="button" class="st-link taxi-open" data-click="taxiCard.openPlace(${pid})">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>
                         </div>` : ''}
                     </section>
                     <section class="st-group" aria-label="Buchungen">
@@ -5039,8 +5041,8 @@ function renderPlaces() {
                     </section>
                     <section class="st-group" aria-label="Notiz">
                         <h4 class="st-title">Notiz</h4>
-                        ${p.notes ? `<div class="place-notes">${ico('note-pencil', '📝')}<span>${linkify(p.notes)}</span><button type="button" class="edit-btn" onclick="openPlaceNotes(${pid})" aria-label="Notizen zu ${escHtml(clean(p.name))} bearbeiten" title="Notizen bearbeiten">${ico('pencil-simple', '✏️')}</button></div>`
-                            : `<button type="button" class="st-link" onclick="openPlaceNotes(${pid})">${ico('note-pencil', '📝')}<span>Notiz hinzufügen</span></button>`}
+                        ${p.notes ? `<div class="place-notes">${ico('note-pencil', '📝')}<span>${linkify(p.notes)}</span><button type="button" class="edit-btn" data-click="openPlaceNotes(${pid})" aria-label="Notizen zu ${escHtml(clean(p.name))} bearbeiten" title="Notizen bearbeiten">${ico('pencil-simple', '✏️')}</button></div>`
+                            : `<button type="button" class="st-link" data-click="openPlaceNotes(${pid})">${ico('note-pencil', '📝')}<span>Notiz hinzufügen</span></button>`}
                     </section>
                 </div>
             </div>
@@ -5048,12 +5050,12 @@ function renderPlaces() {
                 <details class="place-more">
                     <summary class="more-btn" aria-label="${escHtml(clean(p.name))}: Aktionen">${ico('dots-three-vertical', '⋯')}</summary>
                     <div class="more-menu">
-                        <button type="button" onclick="openRenamePlace(${pid})">${ico('pencil-simple', '✏️')} Umbenennen</button>
+                        <button type="button" data-click="openRenamePlace(${pid})">${ico('pencil-simple', '✏️')} Umbenennen</button>
                         <div class="menu-row"><span>Reihenfolge</span><span class="menu-pair">
-                            <button type="button" data-i="${i}" data-d="-1" onclick="movePlace(+this.dataset.i, +this.dataset.d)" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>${ico('arrow-up', '↑')}</button>
-                            <button type="button" data-i="${i}" data-d="1" onclick="movePlace(+this.dataset.i, +this.dataset.d)" aria-label="Nach unten" ${i === places.length - 1 ? 'disabled' : ''}>${ico('arrow-down', '↓')}</button>
+                            <button type="button" data-i="${i}" data-d="-1" data-click="movePlace(+this.dataset.i, +this.dataset.d)" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>${ico('arrow-up', '↑')}</button>
+                            <button type="button" data-i="${i}" data-d="1" data-click="movePlace(+this.dataset.i, +this.dataset.d)" aria-label="Nach unten" ${i === places.length - 1 ? 'disabled' : ''}>${ico('arrow-down', '↓')}</button>
                         </span></div>
-                        <button type="button" class="danger" onclick="delPlace(${pid})">${ico('trash', '✕')} Löschen</button>
+                        <button type="button" class="danger" data-click="delPlace(${pid})">${ico('trash', '✕')} Löschen</button>
                     </div>
                 </details>
             </div>`;
@@ -5623,13 +5625,13 @@ function renderActsNow() {
     // Reihenfolge: Mein Standort, die Station, an der man laut Plan gerade ist, die folgenden, dann die schon besuchten.
     // (Kein Favoriten-Filter mehr – gemerkte Aktivitäten verwaltet der Tagesplan.)
     const fBarHtml = [
-        `<button class="chip chip-here ${currentFilter==='__here__'?'active':''}" aria-pressed="${currentFilter==='__here__'}" onclick="setFilter('__here__')">${ico('navigation-arrow')} Mein Standort</button>`
+        `<button class="chip chip-here ${currentFilter==='__here__'?'active':''}" aria-pressed="${currentFilter==='__here__'}" data-click="setFilter('__here__')">${ico('navigation-arrow')} Mein Standort</button>`
     ].join('');
     // Stationen wie die Reise: aktuelle, dann die folgenden, zuletzt die schon besuchten (vor/nach der Reise: Reihenfolge der Route)
     cities.splice(0, cities.length, ...routeCityOrder());
     const citiesHtml = cities.map(c => {
         const cnt = acts.filter(a => a.topPlace === c).length;
-        return `<button class="chip ${currentFilter===c?'active':''}" aria-pressed="${currentFilter===c}" data-city="${esc(c)}" onclick="setFilter(this.dataset.city)">${escHtml(c)}${cnt ? ` <b style="opacity:.8">${cnt}</b>` : ''}</button>`;
+        return `<button class="chip ${currentFilter===c?'active':''}" aria-pressed="${currentFilter===c}" data-city="${esc(c)}" data-click="setFilter(this.dataset.city)">${escHtml(c)}${cnt ? ` <b style="opacity:.8">${cnt}</b>` : ''}</button>`;
     }).join('');
     fBar.innerHTML = fBarHtml + citiesHtml;
     // Gewählten Filter sichtbar halten (die Leiste scrollt seitlich)
@@ -5665,7 +5667,7 @@ function renderActsNow() {
     if (tBar) {
         tBar.style.display = 'flex';
         let catBusyAny = false;
-        let tBarHtml = `<button class="chip chip-sm ${currentTypeFilter==='Alle'?'active':''}" aria-pressed="${currentTypeFilter==='Alle'}" onclick="setTypeFilter('Alle')">Alle Arten</button>`;
+        let tBarHtml = `<button class="chip chip-sm ${currentTypeFilter==='Alle'?'active':''}" aria-pressed="${currentTypeFilter==='Alle'}" data-click="setTypeFilter('Alle')">Alle Arten</button>`;
         for (const cat of CATS) {
             const busy = !!catBase && catsLoading.has(catBase + '|' + cat.t);
             if (busy) catBusyAny = true;
@@ -5674,7 +5676,7 @@ function renderActsNow() {
                                     ? acts.filter(a => a.favorite && a.type === cat.t).length
                                     : currentFilter === '__here__' ? acts.filter(a => nearMe(a) && a.type === cat.t).length
                                     : acts.filter(a => a.type === cat.t).length);
-            tBarHtml += `<button class="chip chip-sm ${currentTypeFilter===cat.t?'active':''}" aria-pressed="${currentTypeFilter===cat.t}" data-type="${esc(cat.t)}" onclick="useType(this.dataset.type)">${ico(typeIcon(cat.t))}${esc(cat.t.replace(/^[^\p{L}]+/u, ''))}${busy ? ` <b class="chip-busy">…</b>` : (cnt ? ` <b style="opacity:.8">${cnt}</b>` : '')}</button>`;
+            tBarHtml += `<button class="chip chip-sm ${currentTypeFilter===cat.t?'active':''}" aria-pressed="${currentTypeFilter===cat.t}" data-type="${esc(cat.t)}" data-click="useType(this.dataset.type)">${ico(typeIcon(cat.t))}${esc(cat.t.replace(/^[^\p{L}]+/u, ''))}${busy ? ` <b class="chip-busy">…</b>` : (cnt ? ` <b style="opacity:.8">${cnt}</b>` : '')}</button>`;
         }
         tBar.innerHTML = tBarHtml;
         tBar.setAttribute('aria-busy', catBusyAny ? 'true' : 'false');
@@ -5764,7 +5766,7 @@ function renderActsNow() {
                         <summary class="btn-icon act-btn-round" aria-label="Weitere Aktionen für ${escHtml(actTitle(a))}">${ico('dots-three', '⋯')}</summary>
                         <div class="att-menu-list">
                             ${(a.lat && a.lng) ? `<button type="button" class="btn-map-act" aria-label="Auf der Karte zeigen">${ico('map-trifold')}<span>Auf der Karte</span></button>` : ''}
-                            <button type="button" class="btn-taxi-act" onclick="taxiCard.openAct(${Number(a.id)})">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>
+                            <button type="button" class="btn-taxi-act" data-click="taxiCard.openAct(${Number(a.id)})">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>
                             <button type="button" class="btn-web-act">${ico('globe-simple')}<span>Im Web suchen</span></button>
                             ${(a.manual || a.found) ? `<button type="button" class="act-menu-del">${ico('trash', '🗑️')}<span>Löschen</span></button>` : ''}
                         </div>
@@ -6155,7 +6157,7 @@ function dayEntryHtml(e, inDay, entries, i) {
     const canDown = i < entries.length - 1 && entries[i + 1].done === e.done;
     const thumb = a
         ? (a.imgUrl
-            ? `<img src="${escHtml(wmThumb(a.imgUrl, 44))}" loading="lazy" decoding="async" class="dayplan-thumb" alt="" onerror="this.remove()">`
+            ? `<img src="${escHtml(wmThumb(a.imgUrl, 44))}" loading="lazy" decoding="async" class="dayplan-thumb" alt="" data-error="removeEl(this)">`
             : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico(typeIcon(a.type))}</div>`)
         : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
     const sub = a ? escHtml(String(a.type || '').replace(/^[^\p{L}]+/u, '')) : 'Eigener Punkt';
@@ -6166,25 +6168,25 @@ function dayEntryHtml(e, inDay, entries, i) {
     const menu = inDay ? `<details class="act-more place-more dayplan-more">
             <summary class="dayplan-more-btn" aria-label="Weitere Aktionen für ${safeTitle}">${ico('dots-three', '⋯')}</summary>
             <div class="att-menu-list">
-                ${a ? item('dp-day', `data-id="${id}" onclick="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', 'Tag oder Uhrzeit ändern') : ''}
-                ${canUp ? item('reorder-btn dp-up', `data-kind="${e.kind}" data-id="${id}" data-d="-1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach oben"`, 'arrow-up', '↑', 'Nach oben') : ''}
-                ${canDown ? item('reorder-btn dp-down', `data-kind="${e.kind}" data-id="${id}" data-d="1" onclick="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach unten"`, 'arrow-down', '↓', 'Nach unten') : ''}
-                ${a ? item('dp-unplan danger', `data-id="${id}" onclick="unplanAct(+this.dataset.id)"`, 'calendar-x', '✕', 'Aus dem Plan nehmen')
-                    : item('dp-edit', `data-id="${id}" onclick="openPlanModal(+this.dataset.id)"`, 'pencil-simple', '✏️', 'Bearbeiten')
-                      + item('dp-del danger', `data-id="${id}" onclick="delPlanPoint(+this.dataset.id)"`, 'trash', '✕', 'Entfernen')}
+                ${a ? item('dp-day', `data-id="${id}" data-click="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', 'Tag oder Uhrzeit ändern') : ''}
+                ${canUp ? item('reorder-btn dp-up', `data-kind="${e.kind}" data-id="${id}" data-d="-1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach oben"`, 'arrow-up', '↑', 'Nach oben') : ''}
+                ${canDown ? item('reorder-btn dp-down', `data-kind="${e.kind}" data-id="${id}" data-d="1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach unten"`, 'arrow-down', '↓', 'Nach unten') : ''}
+                ${a ? item('dp-unplan danger', `data-id="${id}" data-click="unplanAct(+this.dataset.id)"`, 'calendar-x', '✕', 'Aus dem Plan nehmen')
+                    : item('dp-edit', `data-id="${id}" data-click="openPlanModal(+this.dataset.id)"`, 'pencil-simple', '✏️', 'Bearbeiten')
+                      + item('dp-del danger', `data-id="${id}" data-click="delPlanPoint(+this.dataset.id)"`, 'trash', '✕', 'Entfernen')}
             </div>
         </details>` : '';
     return `
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
-            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} onchange="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? 'wieder öffnen' : 'abhaken'}"></label>` : ''}
+            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} data-change="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? 'wieder öffnen' : 'abhaken'}"></label>` : ''}
             ${time || thumb}
             <div class="dayplan-item-text">
                 <div class="dayplan-item-title">${safeTitle}</div>
                 <div class="dayplan-item-type">${sub}</div>
             </div>
             <div class="dayplan-controls">
-            <button type="button" class="dayplan-nav" data-kind="${e.kind}" data-id="${id}" onclick="navToDayEntry(this.dataset.kind, +this.dataset.id)" aria-label="Navigation zu ${safeTitle}" title="Navigation (Google Maps)">${ico('navigation-arrow')}</button>
-            ${!inDay && a ? `<button type="button" class="dayplan-plan" data-id="${id}" onclick="openActDayPicker(+this.dataset.id)">${ico('calendar-plus', '🗓️')}<span>Einplanen</span></button>` : ''}
+            <button type="button" class="dayplan-nav" data-kind="${e.kind}" data-id="${id}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)" aria-label="Navigation zu ${safeTitle}" title="Navigation (Google Maps)">${ico('navigation-arrow')}</button>
+            ${!inDay && a ? `<button type="button" class="dayplan-plan" data-id="${id}" data-click="openActDayPicker(+this.dataset.id)">${ico('calendar-plus', '🗓️')}<span>Einplanen</span></button>` : ''}
             ${menu}
             </div>
             ${a ? (window.openingHours?.warnHtml(a) || '') : ''}
@@ -6344,7 +6346,7 @@ function renderDayPlanNow() {
     const favs = acts.filter(a => a.favorite);
     const tripDays = tripDayList();
     if (!tripDays.length && !favs.length && !planPoints.length) {
-        list.innerHTML = `<div class="empty-acts">Noch nichts eingeplant.<br>Tippe bei einer Aktivität auf „Einplanen“, um sie einem Reisetag zuzuordnen.<br><button type="button" class="btn empty-cta" onclick="switchView('view-activities','Aktivitäten')">Aktivitäten entdecken</button></div>`;
+        list.innerHTML = `<div class="empty-acts">Noch nichts eingeplant.<br>Tippe bei einer Aktivität auf „Einplanen“, um sie einem Reisetag zuzuordnen.<br><button type="button" class="btn empty-cta" data-click="switchView('view-activities','Aktivitäten')">Aktivitäten entdecken</button></div>`;
         window.calendarExport?.decorateDayPlan(list);
         return;
     }
@@ -6435,7 +6437,7 @@ function renderDayPlanNow() {
             box.innerHTML = `<p class="dayplan-section">Vorschlag in der Nähe</p>
                 <div class="dp-sugg-card"><span class="dp-sugg-ic">${ico(typeIcon(best.type))}</span>
                 <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(String(best.type || '').replace(/^[^\p{L}]+/u, ''))} · ${fmtKm(km(best))} km von ${escHtml(actTitle(anchor) || anchor.text || '')}</small></span>
-                <button type="button" class="dp-sugg-btn" aria-label="${escHtml(actTitle(best))} einplanen" onclick="openActDayPicker(${Number(best.id)})">${ico('calendar-plus')}</button></div>`;
+                <button type="button" class="dp-sugg-btn" aria-label="${escHtml(actTitle(best))} einplanen" data-click="openActDayPicker(${Number(best.id)})">${ico('calendar-plus')}</button></div>`;
             list.appendChild(box);
         }
     }
@@ -6469,7 +6471,7 @@ function openActDayPicker(id) {
             <div class="dialog-actions">
                 <button type="button" class="btn" id="actday-save">Einplanen</button>
                 <button type="button" class="btn btn-secondary actday-remove" id="actday-remove" hidden>${ico('calendar-x')} Aus dem Plan nehmen</button>
-                <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Abbrechen</button>
+                <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">Abbrechen</button>
             </div>`;
         document.getElementById('app').appendChild(dlg);
         dlg.querySelector('#actday-days').addEventListener('click', e => {
@@ -7237,7 +7239,7 @@ function renderCuisineFilter(list) {
     if (currentCuisine && !counts.has(currentCuisine)) counts.set(currentCuisine, 0);
     if (currentTypeFilter !== '🍣 Restaurant' || !counts.size) { bar.hidden = true; bar.innerHTML = ''; return; }
     bar.hidden = false;
-    const chip = (c, label, n) => `<button type="button" class="chip chip-sm ${currentCuisine === c ? 'active' : ''}" aria-pressed="${currentCuisine === c}" data-cuisine="${esc(c)}" onclick="setCuisine(this.dataset.cuisine)">${escHtml(label)}${n ? ` <b style="opacity:.8">${n}</b>` : ''}</button>`;
+    const chip = (c, label, n) => `<button type="button" class="chip chip-sm ${currentCuisine === c ? 'active' : ''}" aria-pressed="${currentCuisine === c}" data-cuisine="${esc(c)}" data-click="setCuisine(this.dataset.cuisine)">${escHtml(label)}${n ? ` <b style="opacity:.8">${n}</b>` : ''}</button>`;
     bar.setAttribute('aria-label', 'Küche');
     bar.innerHTML = chip('', 'Alle Küchen', 0) + [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'de')).map(([c, n]) => chip(c, c, n)).join('');
 }
@@ -7259,7 +7261,7 @@ function renderActLocStatus() {
     const st = document.getElementById('a-loc-status');
     if (!st) return;
     st.innerHTML = actLoc
-        ? `📍 ${esc(actLoc.label || 'Standort gesetzt')} <button type="button" class="link-btn" onclick="clearActivityLocation()">Entfernen</button>`
+        ? `📍 ${esc(actLoc.label || 'Standort gesetzt')} <button type="button" class="link-btn" data-click="clearActivityLocation()">Entfernen</button>`
         : 'Ohne Standort – Karte und Route sind dann nicht verfügbar.';
 }
 function clearActivityLocation() { actLoc = null; renderActLocStatus(); }

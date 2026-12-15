@@ -100,7 +100,7 @@
         // Die Uhrzeit steht jetzt vorne in der Tagesplan-Zeile – hier nur noch Hinweise (Ruhetag, Öffnungszeit)
         if (!list.length) return '';
         return `<div class="oh-line">${list.map(x => `
-            <button type="button" class="oh-warn oh-lvl-${x.level}" data-id="${esc(String(a.id))}" onclick="openEditActivity(+this.dataset.id)" aria-label="${esc(x.text)} – Aktivität bearbeiten">
+            <button type="button" class="oh-warn oh-lvl-${x.level}" data-id="${esc(String(a.id))}" data-click="openEditActivity(+this.dataset.id)" aria-label="${esc(x.text)} – Aktivität bearbeiten">
                 <i class="ph ${x.level === 'warn' ? 'ph-warning' : 'ph-info'}" aria-hidden="true"></i><span>${esc(x.text)}</span>
             </button>`).join('')}</div>`;
     }

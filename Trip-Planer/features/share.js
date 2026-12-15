@@ -173,7 +173,7 @@
         </div>
         <div class="dialog-actions">
             <button type="button" class="btn" id="share-btn-link">Link teilen</button>
-            <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Schließen</button>
+            <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">Schließen</button>
         </div>`;
         document.body.appendChild(dlg);
         const $ = id => dlg.querySelector('#' + id);

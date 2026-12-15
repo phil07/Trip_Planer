@@ -206,7 +206,7 @@
                 </div>
                 <div class="dialog-actions">
                     <button type="button" class="btn" id="cal-export-go">Exportieren</button>
-                    <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Abbrechen</button>
+                    <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">Abbrechen</button>
                 </div>`;
             dlg.querySelector('#cal-export-go').addEventListener('click', () => {
                 const mode = dlg.querySelector('input[name="cal-mode"]:checked')?.value || 'all';
