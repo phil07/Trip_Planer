@@ -2439,7 +2439,7 @@ function renderHome() {
             next.innerHTML = `<div class="dates-badge${current ? ' is-now' : ''}">${tag}</div>
                 <div class="home-card-title">${esc(displayName(p.name, idx))}</div>
                 <div class="home-card-meta">${meta} · ${n} ${nightsWord(n)}</div>
-                ${p.hotel ? `<div class="home-next-btns"><button type="button" class="home-route-btn${current ? ' primary' : ''}" data-click="navigateToHotel(${Number(p.id)})">${ico('navigation-arrow')} Route</button></div>` : ''}`;
+                ${p.hotel ? `<div class="home-next-btns"><button type="button" class="home-route-btn${current && !homeHasNext() ? ' primary' : ''}" data-click="navigateToHotel(${Number(p.id)})">${ico('navigation-arrow')} Route</button></div>` : ''}`;
             window.taxiCard?.homeHook(next);
         } else if (!tripName && !tripCountry) {
             // Ganz neue Installation, noch nichts eingerichtet -> zum Loslegen einladen.
@@ -2453,11 +2453,85 @@ function renderHome() {
         }
     }
 
+    renderHomeToday(places.length && dd <= 0 && -dd < tripDays);
     window.weatherFeature?.renderHome();
     renderPack();
     renderHomeSteps();
     renderNotifyAsk();
     window.reminders?.render();
+}
+
+// ─── Start während der Reise: „Heute“ ─────────────────────────────────────
+// Unterwegs zählt, was jetzt ansteht: der nächste Punkt im Tagesplan (Uhrzeit groß, ein Knopf startet die Route),
+// Wetter, die Unterkunft für heute Nacht, Schnellzugriffe und der Tag im Überblick. Statistik (Orte/Nächte) fällt weg.
+const minOf = t => isHHMM(t) ? +t.slice(0, 2) * 60 + +t.slice(3) : null;
+const entryTime = e => e.ref.time; // Uhrzeit haben nur Aktivitäten, eigene Punkte nicht
+function homeNextEntry() {
+    const open = dayEntries(todayISO()).filter(e => !e.done);
+    const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+    // Nächster Termin mit Uhrzeit (bis 30 Min. nach Beginn noch „jetzt“), sonst der erste offene ohne Uhrzeit
+    return open.filter(e => minOf(entryTime(e)) != null).sort((x, y) => minOf(entryTime(x)) - minOf(entryTime(y)))
+        .find(e => minOf(entryTime(e)) >= nowMin - 30) || open.find(e => minOf(entryTime(e)) == null) || null;
+}
+function homeHasNext() { return document.getElementById('view-home')?.classList.contains('is-trip') && !!homeNextEntry(); }
+function homeInLabel(t) {
+    const m = minOf(t);
+    if (m == null) return 'Als Nächstes';
+    const now = new Date(), d = m - (now.getHours() * 60 + now.getMinutes());
+    if (d <= 0) return 'Jetzt';
+    return d < 60 ? `Als Nächstes · in ${d} Min.` : `Als Nächstes · in ${Math.floor(d / 60)} Std.${d % 60 ? ` ${d % 60} Min.` : ''}`;
+}
+function renderHomeToday(during) {
+    const home = document.getElementById('view-home'), box = document.getElementById('homeToday');
+    const quick = document.getElementById('homeQuick'), day = document.getElementById('homeDay');
+    if (!home || !box) return;
+    home.classList.toggle('is-trip', !!during);
+    if (!during) { box.hidden = quick.hidden = day.hidden = true; box.innerHTML = quick.innerHTML = day.innerHTML = ''; return; }
+    const T = todayISO(), entries = dayEntries(T), next = homeNextEntry();
+    // 1. Als Nächstes
+    box.hidden = false;
+    if (next) {
+        const a = next.kind === 'act' ? next.ref : null, t = entryTime(next);
+        const title = a ? actTitle(a) : next.ref.text;
+        const km = a && a.lat != null && userLocation ? distanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng) : null;
+        const meta = [a ? String(a.type || '').replace(/^[^\p{L}]+/u, '') : 'Eigener Punkt', next.city ? clean(next.city) : '',
+            km != null ? (km < 1 ? `${Math.round(km * 1000)} m von dir` : `${km.toFixed(km < 10 ? 1 : 0).replace('.', ',')} km von dir`) : ''].filter(Boolean).join(' · ');
+        box.innerHTML = `<div class="dates-badge is-now">${esc(homeInLabel(t))}</div>
+            ${isHHMM(t) ? `<div class="home-today-time">${esc(t)}</div>` : ''}
+            <div class="home-card-title">${escHtml(title)}</div>
+            <div class="home-card-meta">${escHtml(meta)}</div>
+            <div class="home-next-btns">
+                <button type="button" class="home-route-btn primary" data-kind="${next.kind}" data-id="${esc(String(next.id))}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)">${ico('navigation-arrow')} Los</button>
+                <button type="button" class="home-route-btn" data-click="switchView('view-dayplan','Tagesplan')">${ico('list-checks')} Tagesplan</button>
+            </div>`;
+    } else {
+        box.innerHTML = `<div class="dates-badge">Heute</div>
+            <div class="home-card-title">${entries.length ? 'Alles erledigt für heute' : 'Für heute ist nichts geplant'}</div>
+            <div class="home-card-meta">Aktivitäten in der Nähe findest du unter „Mein Standort“.</div>
+            <div class="home-next-btns">
+                <button type="button" class="home-route-btn" data-click="setFilter('__here__'); switchView('view-activities','Aktivitäten')">${ico('compass')} In der Nähe</button>
+                <button type="button" class="home-route-btn" data-click="switchView('view-dayplan','Tagesplan')">${ico('list-checks')} Tagesplan</button>
+            </div>`;
+    }
+    // 2. Schnellzugriffe: was man unterwegs oft braucht
+    quick.hidden = false;
+    quick.innerHTML = [['currency-circle-dollar', 'Umrechnen', "switchView('view-currency','Währungsrechner')"],
+        ['translate', 'Sprache', "switchView('view-phrases', textOf('menu-phrases-label'))"],
+        ['file-text', 'Dokumente', "switchView('view-documents','Dokumente')"],
+        ['notebook', 'Tagebuch', "switchView('view-journal','Tagebuch')"]]
+        .map(([i, l, act]) => `<button type="button" class="home-quick-btn" data-click="${act}">${ico(i)}<span>${l}</span></button>`).join('');
+    // 3. Der Tag im Überblick (erledigt durchgestrichen), Tipp öffnet den Tagesplan
+    day.hidden = !entries.length;
+    if (entries.length) {
+        const byTime = [...entries].sort((x, y) => (minOf(entryTime(x)) ?? 1e4) - (minOf(entryTime(y)) ?? 1e4) || x.order - y.order);
+        const done = entries.filter(e => e.done).length;
+        day.innerHTML = `<button type="button" class="home-day-card" data-click="switchView('view-dayplan','Tagesplan')" aria-label="Tagesplan öffnen">
+            <span class="home-day-head"><span class="home-card-title">Heute</span><span class="home-day-count">${done} von ${entries.length} erledigt</span></span>
+            <span class="home-day-list">${byTime.slice(0, 6).map(e => `<span class="home-day-row${e.done ? ' is-done' : ''}${next && e.kind === next.kind && e.id === next.id ? ' is-next' : ''}">
+                <span class="home-day-t">${isHHMM(entryTime(e)) ? esc(entryTime(e)) : '–'}</span><span class="home-day-x">${escHtml(e.kind === 'act' ? actTitle(e.ref) : e.ref.text)}</span></span>`).join('')}
+            ${byTime.length > 6 ? `<span class="home-day-more">+ ${byTime.length - 6} weitere</span>` : ''}</span>
+        </button>`;
+    }
 }
 
 // Erinnerungen/Update-Hinweise: einmal freundlich auf der Startseite anbieten, sobald die Reise
@@ -4470,7 +4544,9 @@ function revealView(view) {
         setTimeout(() => { el.classList.remove('reveal', 'in'); el.style.transitionDelay = ''; }, 800 + (parseInt(el.style.transitionDelay) || 0));
     }), { threshold: .1 });
     view.querySelectorAll('.home-intro, .hero-card, .stat-card, .home-next, .place-card, .station-leg, .dayplan-card, .budget-card, .phrase-group, .journal-card')
+        // Unsichtbare Karten (z. B. „Heute“ vor der Reise) würden nie eingeblendet und behielten sonst .reveal
         .forEach((el, i) => {
+            if (!el.getClientRects().length) return;
             el.classList.add('reveal'); el.classList.remove('in');
             el.style.transitionDelay = Math.min(i, 8) * 40 + 'ms';
             revealIO.observe(el);
@@ -5123,7 +5199,11 @@ function tripPosKey(pos = tripPosition()) { return JSON.stringify(pos) + todayIS
 setInterval(() => {
     if (document.visibilityState !== 'visible' || !places.length) return;
     try {
-        if (tripPosKey() === lastTripPosKey) return;
+        if (tripPosKey() === lastTripPosKey) {
+            // „in 40 Min.“ und der nächste Punkt laufen mit der Uhr mit
+            if (document.getElementById('view-home')?.classList.contains('active')) renderHome();
+            return;
+        }
         renderPlaces(); renderHome?.();
     } catch (e) { softErr(e); }
 }, 60000);

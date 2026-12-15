@@ -151,6 +151,29 @@ body .set-page .theme-btn::after { display: none; }
 #view-home .home-next .home-card-meta { font-size: var(--fs-footnote); color: var(--muted); }
 #view-home .home-next .home-card-meta .is-open { color: var(--primary-text); font-weight: 600; }
 .home-next-btns { display: flex; gap: 8px; margin-top: 10px; }
+/* Unterwegs („Heute“): Statistik weg, nächster Punkt mit großer Uhrzeit, Schnellzugriffe, Tag im Überblick */
+#view-home.is-trip .home-stats { display: none; }
+.home-today[hidden], .home-quick[hidden], .home-day[hidden] { display: none !important; }
+.home-today-time { margin-top: 8px; font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+#view-home .home-today .home-card-title { margin-top: 4px; font-size: 20px; }
+.home-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.home-quick-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 72px; padding: 12px 4px;
+  border: 0; border-radius: var(--rd-radius); background: var(--bg-elevated); box-shadow: inset 0 0 0 1px var(--border); color: var(--label);
+  font: inherit; font-size: var(--fs-caption, 12px); font-weight: 600; cursor: pointer; transition: transform .2s var(--ease-out, ease); }
+.home-quick-btn i { font-size: 22px; }
+.home-quick-btn:active, .home-day-card:active { transform: scale(.98); }
+.home-day-card { display: block; width: 100%; padding: 16px; border: 0; border-radius: 20px; background: var(--bg-elevated); box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--label); font: inherit; text-align: left; cursor: pointer; transition: transform .2s var(--ease-out, ease); }
+.home-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.home-day-head .home-card-title { margin: 0; }
+.home-day-count { font-size: var(--fs-footnote); color: var(--muted); white-space: nowrap; }
+.home-day-list { display: flex; flex-direction: column; margin-top: 8px; }
+.home-day-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 10px; padding: 9px 0; font-size: var(--fs-callout, 15px); box-shadow: 0 -1px 0 var(--border); }
+.home-day-t { color: var(--muted); font-variant-numeric: tabular-nums; }
+.home-day-x { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-day-row.is-done .home-day-x { color: var(--muted); text-decoration: line-through; }
+.home-day-row.is-next .home-day-t, .home-day-row.is-next .home-day-x { color: var(--primary-text); font-weight: 700; }
+.home-day-more { padding-top: 8px; font-size: var(--fs-footnote); color: var(--muted); }
 .home-route-btn, #view-home .taxi-home { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 16px;
   border: 0; border-radius: var(--rd-radius); background: var(--bg-secondary); color: var(--label); font: inherit; font-size: var(--fs-callout, 16px); font-weight: 700; cursor: pointer; }
 .home-route-btn.primary { flex: 2; background: var(--primary-fill); color: var(--on-primary); }

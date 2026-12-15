@@ -600,7 +600,7 @@ t('Layout: Startseite läuft bei vielen Stationen und langen Namen nicht über d
         const m = await page.evaluate(() => { const h = document.querySelector('.home-scroll'); return { sw: h.scrollWidth, cw: h.clientWidth }; });
         assert.ok(m.sw <= m.cw + 1, `Startseite bei ${w}px zu breit: ${m.sw} > ${m.cw}`);
         // Handy: eine Spalte, die Karten nutzen die volle Breite
-        const wide = await page.evaluate(() => { const c = document.querySelector('#homeStats .stat-card'), h = document.querySelector('.home-scroll'); return c.getBoundingClientRect().width > h.clientWidth * 0.2 && document.querySelector('.home-next').getBoundingClientRect().width > h.clientWidth * 0.8; });
+        const wide = await page.evaluate(() => { const c = document.querySelector('#homeStats .stat-card'), h = document.querySelector('.home-scroll'); return c.getBoundingClientRect().width > h.clientWidth * 0.2 && document.getElementById('homeNext').getBoundingClientRect().width > h.clientWidth * 0.8; });
         assert.ok(wide, `Startseite bei ${w}px nicht einspaltig`);
     }
     assert.deepEqual(errors, []);
@@ -3105,6 +3105,37 @@ t('Stufe 1: Erststart ohne zweiten Reise-Knopf, Erinnerungen als Karte statt ung
     assert.equal(await page.evaluate(() => localStorage.getItem('tp_notify_asked')), '1');
 });
 
+t('Start unterwegs: „Als Nächstes“ mit Uhrzeit, Schnellzugriffe, Tag im Überblick, keine Statistik', async () => {
+    const seed = FIXTURE();
+    seed.tp_start = day(-1); // Reise läuft: heute in Tokio
+    seed.tp_acts = JSON.stringify([
+        { id: 901, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Frühstück', desc: '', favorite: true, day: day(0), dayOrder: 0, time: '00:00', dayDone: true },
+        { id: 902, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Senso-ji', desc: '', lat: 35.7148, lng: 139.7967, favorite: true, day: day(0), dayOrder: 1, time: '23:59' }]);
+    await open(seed);
+    await page.waitForFunction(() => !document.getElementById('homeToday').hidden);
+    assert.ok(await page.locator('#view-home.is-trip').count());
+    assert.equal(await page.locator('#homeToday .home-today-time').innerText(), '23:59');
+    assert.match(await page.locator('#homeToday').innerText(), /Senso-ji/);
+    assert.equal(await page.locator('#homeToday .home-route-btn.primary').count(), 1, 'nur „Los“ ist rot');
+    assert.equal(await page.locator('#homeNext .home-route-btn.primary').count(), 0);
+    assert.deepEqual(await page.locator('#homeQuick .home-quick-btn').allInnerTexts(), ['Umrechnen', 'Sprache', 'Dokumente', 'Tagebuch']);
+    assert.match(await page.locator('#homeDay .home-day-count').innerText(), /1 von 2 erledigt/);
+    assert.match(await page.locator('#homeDay .home-day-row.is-done').innerText(), /Frühstück/);
+    assert.match(await page.locator('#homeDay .home-day-row.is-next').innerText(), /Senso-ji/);
+    assert.equal(await page.locator('#homeStats').isVisible(), false);
+    await page.click('#homeQuick .home-quick-btn >> text=Umrechnen');
+    await page.waitForFunction(() => document.getElementById('view-currency').classList.contains('active'));
+    assert.deepEqual(errors, []);
+});
+
+t('Start vor der Reise: kein „Heute“-Block, Statistik sichtbar', async () => {
+    await open();
+    assert.equal(await page.locator('#view-home.is-trip').count(), 0);
+    assert.equal(await page.locator('#homeToday').isVisible(), false);
+    assert.equal(await page.locator('#homeQuick').isVisible(), false);
+    assert.ok(await page.locator('#homeStats').isVisible());
+});
+
 t('Stufe 1: Ausgabe schnell erfassen – Betrag zuerst, Kategorie „Essen“, Ort = aktuelle Station', async () => {
     const seed = FIXTURE();
     seed.tp_start = day(-1); // Reise läuft: heute in Tokio
@@ -3245,12 +3276,12 @@ t('Tagesplan-Zeile: Haken, Uhrzeit, Titel, Navigation und „⋯“ – Rest im 
     assert.deepEqual(errors, []);
 });
 
-t('Start während der Reise: klassische Startseite mit Statistik und aktueller Station', async () => {
+t('Start während der Reise: „Heute“ statt Statistik, aktuelle Station bleibt', async () => {
     const seed = FIXTURE();
     seed.tp_start = day(-3);
     await open(seed);
-    assert.equal(await page.locator('#homeToday').count(), 0);
-    assert.equal(await page.locator('#homeStats').isHidden(), false);
+    assert.equal(await page.locator('#homeToday').isVisible(), true);
+    assert.equal(await page.locator('#homeStats').isHidden(), true);
     assert.match(await page.locator('#homeNext').innerText(), /Tokio/);
     assert.deepEqual(errors, []);
 });
