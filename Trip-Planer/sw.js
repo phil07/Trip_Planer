@@ -15,7 +15,7 @@ const PRECACHE = ['./', './index.html', './style.css', './app.js', './sync.js', 
   './features/emergency.css', './features/splitcosts.js', './features/splitcosts.css', './features/openinghours.js',
   './features/openinghours.css', './features/documents.js', './features/vault.js', './features/extract-prompt.js', './features/bookingread.js', './features/documents.css', './features/journalplus.js',
   './features/journalplus.css', './features/reminders.js', './features/reminders.css', './features/reminders-sw.js',
-  './features/packcategories.css', './features/todos.js', './features/todos.css', './redesign.css', './features/actsources.js', './datenschutz', './nutzungsbedingungen', './impressum'];
+  './features/packcategories.css', './features/todos.js', './features/todos.css', './features/poisheet.js', './features/poisheet.css', './redesign.css', './features/actsources.js', './datenschutz', './nutzungsbedingungen', './impressum'];
 const TILE_CACHE = 'trip-planer-tiles';
 const TILE_CACHE_MAX = 2000; // ~40 KB je Kachel → höchstens rund 80 MB
 let tilePuts = 0;

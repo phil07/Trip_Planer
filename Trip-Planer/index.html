@@ -50,6 +50,7 @@
     <link rel="stylesheet" href="features/reminders.css">
     <link rel="stylesheet" href="features/packcategories.css">
     <link rel="stylesheet" href="features/todos.css">
+<link rel="stylesheet" href="features/poisheet.css">
     <link rel="stylesheet" href="redesign.css">
     </head>
 <body>
@@ -120,13 +121,7 @@
                 </div>
                 <button class="btn" data-click="jumpToActivities()">Aktivitäten anzeigen</button>
             </div>
-            <div id="bs-act" hidden>
-                <img id="bs-act-img" alt="" class="bs-act-img" hidden>
-                <h3 id="bs-act-title" class="bs-act-title">–</h3>
-                <p id="bs-act-desc" class="bs-act-desc"></p>
-                <button class="btn btn-accent" data-click="openGoogleMapsRoute()"><i class="ph ph-navigation-arrow" data-fb="🧭" aria-hidden="true"></i> Navigation hierhin (Google Maps)</button>
-                <button class="btn btn-secondary" data-click="openActivityWeb()"><i class="ph ph-globe" data-fb="🌐" aria-hidden="true"></i> Mehr erfahren (Browser)</button>
-            </div>
+            <div id="bs-act" class="poi-inline" hidden></div>
         </div>
     </div>
 
@@ -582,6 +577,7 @@
 <script src="features/emergency.js" defer></script>
 <script src="features/splitcosts.js" defer></script>
 <script src="features/openinghours.js" defer></script>
+<script src="features/poisheet.js" defer></script>
 <script src="features/vault.js" defer></script>
 <script src="features/extract-prompt.js" defer></script>
 <script src="features/bookingread.js" defer></script>

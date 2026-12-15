@@ -4913,8 +4913,6 @@ function swipeSheet(sheet, grab, done, follow = true) {
     sheet.addEventListener('pointercancel', end);
 }
 
-let currentActLat = null, currentActLng = null, currentActTitle = '', currentActDesc = '';
-
 async function showOnMap(lat, lng, title, desc, actId) {
     switchView('view-map','Karte & Route');
     const shown = actTitle(actId != null ? acts.find(a => a.id === actId) : null) || title;
@@ -4922,55 +4920,18 @@ async function showOnMap(lat, lng, title, desc, actId) {
         if (tempMarker) map.removeLayer(tempMarker);
         const icon = L.divIcon({className:'custom-marker', html:'⭐', iconSize:[22,22], iconAnchor:[11,11]});
         tempMarker = L.marker([lat,lng],{icon}).addTo(map).bindPopup(`<b>${esc(shown)}</b>`,{autoClose:false}).openPopup();
-        map.flyTo([lat,lng],14,{duration:1.2});
+        // Direkt nach dem Öffnen hat die Karte noch keine Größe – flyTo rechnet dann mit NaN
+        map.invalidateSize();
+        mapRouteFitted = true; // nicht nachträglich auf die ganze Route zoomen
+        if (map.getSize().x) map.flyTo([lat,lng],14,{duration:1.2}); else map.setView([lat,lng],14);
     } catch (e) { console.warn('Karte nicht verfügbar:', e.message || e); }
 
-    currentActLat = lat; currentActLng = lng; currentActTitle = title; currentActDesc = desc || '';
-
-    document.getElementById('bs-place').style.display = 'none';
-    document.getElementById('bs-act').hidden = false;
-    document.getElementById('bs-act-title').innerText = shown;
-    document.getElementById('bs-act-desc').innerText = desc || '';
-
-    const img = document.getElementById('bs-act-img');
-    img.hidden = true; img.src = '';
-
-    const actData = actId != null ? acts.find(a => a.id === actId) : acts.find(a => a.title === title);
-
-    function setImg(url) {
-        if (!url) return;
-        img.onload = () => { img.hidden = false; };
-        img.onerror = () => { img.hidden = true; };
-        img.src = wmThumb(url);
-    }
-
-    if (actData && actData.imgUrl) {
-        setImg(actData.imgUrl);
-    } else {
-        (async () => {
-            try {
-                // Eigene Aktivität: dieselben genauen Quellen wie auf der Karte
-                const url = actData ? await findActImage(actData) : (isLatinTitle(title) ? await fetchCommonsImage(title, '') : null);
-                if (url) {
-                    setImg(url);
-                    if (actData) { actData.imgUrl = url; persist(); }
-                }
-            } catch(e) { /* Fallback unten; Netzwerkfehler loggt der Fetch-Helper */ }
-        })();
-    }
-
-    bottomSheet.classList.add('open');
+    // Inhalt: dasselbe Ort-Sheet wie in Liste, Suche und Tagesplan (features/poisheet.js)
+    window.poiSheet?.showOnMapSheet(actId, actId == null ? { title, lat, lng, type: '', srcs: [] } : null);
 }
 
-function openGoogleMapsRoute() {
-    if (currentActLat == null) return;
-    openNav(navUrl(currentActLat, currentActLng));
-}
 // Google-Suche mit deutscher Oberfläche (hl=de); Treffer in allen Sprachen.
 const googleSearchDe = text => `https://www.google.de/search?hl=de&q=${encodeURIComponent(text)}`;
-function openActivityWeb() {
-    window.open(googleSearchDe(`${currentActTitle} ${tripCountry}`), '_blank');
-}
 
 
 // Einstiegshilfe auf der Startseite: drei Schritte, die sich selbst abhaken; verschwindet, wenn alles erledigt ist.
@@ -5850,7 +5811,7 @@ function renderActsNow() {
             <div class="act-media"><div class="act-img-slot"></div>${typeLabel ? `<span class="act-tag">${escHtml(typeLabel)}</span>` : ''}</div>
             <div class="act-body">
                 ${meta ? `<div class="act-type">${escHtml(meta)}</div>` : ''}
-                <h3 class="act-title">${escHtml(actTitle(a))}</h3>
+                <h3 class="act-title"><button type="button" class="act-open" data-id="${Number(a.id)}" data-click="poiSheet.openAct(+this.dataset.id)">${escHtml(actTitle(a))}</button></h3>
                 ${a.type === '🍣 Restaurant' && a.cuisine?.length ? `<div class="act-cuisine">${ico('fork-knife')}<span>${a.cuisine.map(escHtml).join(' · ')}</span></div>` : ''}
                 ${Array.isArray(a.badges) && a.badges.length ? `<div class="act-badges">${a.badges.slice(0, 2).map(b => `<span class="act-badge">${escHtml(String(b))}</span>`).join('')}</div>` : ''}
                 <p class="act-desc"${a.desc ? '' : ' hidden'}>${escHtml(a.desc)}</p>
@@ -5920,6 +5881,7 @@ function renderActsNow() {
             div.querySelector('.btn-map-act').addEventListener('click', () => showOnMap(a.lat, a.lng, a.title, a.desc, a.id));
         }
         div.querySelector('.btn-nav-act').addEventListener('click', () => openNav(actNavUrl(a)));
+        div.querySelector('.act-media').addEventListener('click', e => { if (!e.target.closest('a, button')) window.poiSheet?.openAct(a.id); });
 
         frag.appendChild(div);
 
@@ -6282,7 +6244,7 @@ function dayEntryHtml(e, inDay, entries, i) {
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
             ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} data-change="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? 'wieder öffnen' : 'abhaken'}"></label>` : ''}
             ${time || thumb}
-            <div class="dayplan-item-text">
+            <div class="dayplan-item-text"${a ? ` role="button" tabindex="0" data-id="${id}" data-click="poiSheet.openAct(+this.dataset.id)" data-enter-space="poiSheet.openAct(+this.dataset.id)" aria-label="${safeTitle} – Details"` : ''}>
                 <div class="dayplan-item-title">${safeTitle}</div>
                 <div class="dayplan-item-type">${sub}</div>
             </div>
@@ -6619,6 +6581,7 @@ function setActDay(id, day) {
     if (day) setDayOrderManual(day, false);
     a.dayOrder = day ? Math.max(0, ...dayEntries(day).filter(x => !(x.kind === 'act' && x.id === id)).map(x => x.order + 1)) : 0;
     persist(); renderDayPlan();
+    window.poiSheet?.refresh();
 }
 // „Aus dem Plan nehmen“: weder Tag noch Uhrzeit noch Merken bleibt – der Punkt
 // taucht auch nicht unter „Gemerkt, noch ohne Tag“ wieder auf.
@@ -7183,7 +7146,7 @@ function webSlotHtml() {
         const typ = (ns && ns.km >= TRIP_MIN_KM) ? 'Tagesausflug' : r.type.replace(/^[^\p{L}]+/u, '');
         const open = webMapOpen === webMapKey(r);
         return `<div class="web-item${open ? ' map-open' : ''}" data-i="${i}">
-            <div class="web-main"><div class="web-title">${esc(r.title)}</div>${r.orig ? `<div class="web-orig" lang="${esc(langForCountry(tripCountry).lang || '')}">${esc(r.orig)}</div>` : ''}
+            <div class="web-main" role="button" tabindex="0" aria-label="${esc(r.title)} – Details"><div class="web-title">${esc(r.title)}</div>${r.orig ? `<div class="web-orig" lang="${esc(langForCountry(tripCountry).lang || '')}">${esc(r.orig)}</div>` : ''}
                 <div class="web-meta">${esc([typ, r.addr].filter(Boolean).join(' · '))}</div>
                 <div class="web-meta">${where}${where ? ' · ' : ''}${esc([...r.srcs].join(', '))}</div></div>
             <div class="web-actions">
@@ -7231,9 +7194,10 @@ function appendWebSearch(list, sq) {
     sec.id = 'webResults'; sec.className = 'web-results'; sec.setAttribute('aria-label', 'Überall gefunden');
     sec.innerHTML = `<h3 class="web-head">Überall gefunden</h3><div class="web-list" aria-live="polite">${webSlotHtml()}</div>`;
     sec.addEventListener('click', e => {
-        const b = e.target.closest('.web-add'), mb = e.target.closest('.web-map-btn');
+        const b = e.target.closest('.web-add'), mb = e.target.closest('.web-map-btn'), m = e.target.closest('.web-main');
         if (b) addWebResult(Number(b.dataset.i));
         else if (mb) toggleWebMap(Number(mb.dataset.i));
+        else if (m) window.poiSheet?.openWeb(Number(m.closest('.web-item').dataset.i));
     });
     list.appendChild(sec);
     mountWebMap();
@@ -7257,7 +7221,7 @@ function addWebResult(i) {
     const ns = r && nearestStation(r.lat, r.lng);
     if (!ns) return;
     const type = ns.km >= TRIP_MIN_KM ? TRIP_TYPE : r.type;
-    const a = normAct({ id: Date.now(), topPlace: clean(ns.st.name), type, title: r.title, desc: '', lat: r.lat, lng: r.lng,
+    const a = normAct({ id: Date.now(), topPlace: clean(ns.st.name), type, title: r.title, orig: r.orig ? String(r.orig).slice(0, 160) : '', desc: '', lat: r.lat, lng: r.lng,
         imgUrl: r.imgUrl || null, favorite: true, rating: r.rating || null, wikidata: r.wikidata || '', srcs: [...r.srcs], found: true,
         ...(type === '🍣 Restaurant' ? { cuisine: cuisineOf(r.cats || [], r.title) } : {}) }, 0);
     acts.push(a);
@@ -7268,6 +7232,7 @@ function addWebResult(i) {
         const x = acts.find(y => y.id === a.id);
         if (x && !x.imgUrl && d?.photoUri) { x.imgUrl = d.photoUri; persist(); renderActs(); }
     });
+    return a;
 }
 function setActSearch(v) { actSearch = String(v || ''); clearTimeout(actSearchTimer); actSearchTimer = setTimeout(renderActs, 150); }
 function setFilter(c, remember = true) {

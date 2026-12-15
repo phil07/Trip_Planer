@@ -3136,6 +3136,69 @@ t('Start vor der Reise: kein „Heute“-Block, Statistik sichtbar', async () =>
     assert.ok(await page.locator('#homeStats').isVisible());
 });
 
+t('Ort-Sheet: Aktivität antippen – gleiche Knöpfe, Vorschlag plant den Tag ein, Tagesplan öffnet dasselbe Sheet', async () => {
+    await open();
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => setFilter('Kyoto'));
+    await page.locator('#activitiesList [data-act-id="13"] .btn-plan-act').waitFor(); // Liste kann gerade neu aufgebaut werden
+    await page.locator('#activitiesList [data-act-id="13"] .act-open').click();
+    const sheet = page.locator('#modal-poi[open]');
+    await sheet.waitFor();
+    assert.equal(await sheet.locator('.poi-title').innerText(), 'Fushimi Inari');
+    assert.match(await sheet.locator('.poi-meta').first().innerText(), /Sehenswürdigkeit/);
+    assert.deepEqual((await sheet.locator('.poi-actions > .btn').allInnerTexts()).map(x => x.trim()), ['Einplanen', 'Route']);
+    assert.equal(await sheet.locator('.poi-actions .poi-more').count(), 1);
+    // Vorschlag: ein Tag in Kyoto; ein Tipp plant dort ein, der Knopf zeigt dann das Datum
+    const hint = sheet.locator('.poi-hint');
+    assert.match(await hint.innerText(), /Passt zu Tag \d+ .* in Kyoto/);
+    await hint.click();
+    const a = await page.evaluate(() => acts.find(x => x.id === 13));
+    assert.ok(a.day && a.favorite);
+    assert.ok((await page.evaluate(() => placeDays('Kyoto'))).includes(a.day));
+    await page.waitForFunction(() => document.querySelector('#modal-poi .poi-plan.is-planned'));
+    assert.equal(await sheet.locator('.poi-hint').count(), 0);
+    await page.keyboard.press('Escape');
+    // Im Tagesplan: Text antippen öffnet dasselbe Sheet
+    await go('view-dayplan', 'Tagesplan');
+    await pickDay(a.day);
+    await dayCard(a.day).locator('.dayplan-item-text[role="button"]', { hasText: 'Fushimi Inari' }).click();
+    await sheet.waitFor();
+    assert.equal(await sheet.locator('.poi-title').innerText(), 'Fushimi Inari');
+    // Auf der Karte: derselbe Inhalt im Karten-Sheet, die Karte zeigt den Ort
+    await sheet.locator('.poi-more summary').click();
+    await sheet.locator('.att-menu-list button', { hasText: 'Auf der Karte' }).click();
+    await page.waitForFunction(() => document.getElementById('view-map').classList.contains('active') && document.querySelector('#bs-act .poi-title'));
+    assert.equal(await page.locator('#modal-poi[open]').count(), 0);
+    assert.equal(await page.locator('#bs-act .poi-title').innerText(), 'Fushimi Inari');
+    await page.waitForTimeout(1500);
+    const c = await page.evaluate(() => map.getCenter());
+    assert.ok(Math.abs(c.lat - 34.9671) < 0.05 && Math.abs(c.lng - 135.7727) < 0.05, 'Karte zeigt den Ort, nicht die ganze Route');
+    assert.deepEqual(errors, []);
+});
+
+t('Ort-Sheet aus der Suche: Name vor Ort, Einplanen übernimmt den Treffer und öffnet die Tagesauswahl', async () => {
+    await open();
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => {
+        actSearch = 'Testtempel';
+        webCache.set(webNorm('Testtempel'), { items: [{ title: 'Testtempel', orig: 'テスト寺', lat: 35.69, lng: 139.70, type: '🏯 Sehenswürdigkeit', srcs: new Set(['Google']), addr: 'Shinjuku, Tokio' }] });
+        poiSheet.openWeb(0);
+    });
+    const sheet = page.locator('#modal-poi[open]');
+    await sheet.waitFor();
+    assert.equal(await sheet.locator('.poi-orig').innerText(), 'テスト寺');
+    assert.match(await sheet.locator('.poi-meta').last().innerText(), /bei Tokio/);
+    const n = await page.evaluate(() => acts.length);
+    await sheet.locator('.poi-plan').click();
+    await page.locator('#modal-actday[open]').waitFor();
+    const added = await page.evaluate(() => acts.at(-1));
+    assert.equal(await page.evaluate(() => acts.length), n + 1);
+    assert.equal(added.title, 'Testtempel');
+    assert.equal(added.orig, 'テスト寺');
+    assert.equal(added.topPlace, 'Tokio');
+    assert.deepEqual(errors, []);
+});
+
 t('Stufe 1: Ausgabe schnell erfassen – Betrag zuerst, Kategorie „Essen“, Ort = aktuelle Station', async () => {
     const seed = FIXTURE();
     seed.tp_start = day(-1); // Reise läuft: heute in Tokio
