@@ -9,7 +9,7 @@
   "devDependencies": {
     "@capacitor/cli": "8.5.3",
     "esbuild": "0.25.12",
-    "playwright-core": "^1.55.0"
+    "playwright-core": "^1.63.0"
   },
   "dependencies": {
     "@capacitor/android": "8.5.3",
