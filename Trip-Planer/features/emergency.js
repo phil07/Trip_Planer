@@ -172,7 +172,7 @@
         try {
             const c = JSON.parse(localStorage.getItem('tp_emsent_' + lang));
             if (Array.isArray(c) && c.length === SRC.length && c.every(x => typeof x === 'string')) return (trMem[lang] = c);
-        } catch (e) {}
+        } catch (e) { window.softErr?.(e); }
         return null;
     }
     async function translate(lang) {
@@ -189,7 +189,7 @@
             // Nur vollständig cachen – sonst bliebe ein deutscher Rest dauerhaft hängen.
             if (out.every(Boolean)) {
                 trMem[lang] = out;
-                try { localStorage.setItem('tp_emsent_' + lang, JSON.stringify(out)); } catch (e) {}
+                try { localStorage.setItem('tp_emsent_' + lang, JSON.stringify(out)); } catch (e) { window.softErr?.(e); }
             } else window.addEventListener('online', () => { if (ctx().lang === lang) render(); }, { once: true });
         } finally { trBusy[lang] = false; }
         if (ctx().lang === lang) render();

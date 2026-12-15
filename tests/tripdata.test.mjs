@@ -39,7 +39,7 @@ function makeEnv(initial = {}, failWhen = () => false) {
     const context = {
         localStorage: ls,
         places: [], acts: [], planPoints: [], returnBooking: null, startDate: '', tripName: '', tripCountry: '', tripCountryManual: false,
-        clean: x => x, console: { error() {} },
+        clean: x => x, console: { error() {} }, softErr: () => {},
     };
     vm.runInNewContext(code, context);
     return { m, ...context.testFns, context };

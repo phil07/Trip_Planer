@@ -76,7 +76,7 @@ const nameOf = id => travelers().find(t => t.id === id)?.name || '';
 const fmtC = c => fmtEuro(c / 100);
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function lastPayer() { try { return localStorage.getItem(LAST_PAYER_KEY) || ''; } catch (e) { return ''; } }
-function setLastPayer(id) { try { localStorage.setItem(LAST_PAYER_KEY, id); } catch (e) {} }
+function setLastPayer(id) { try { localStorage.setItem(LAST_PAYER_KEY, id); } catch (e) { window.softErr?.(e); } }
 function persist() { saveBudget(); renderBudget(); }
 
 // Abrechnungs-Karte im Budget-Kopf

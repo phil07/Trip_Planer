@@ -43,7 +43,7 @@ const METADATA = 'https://www.googleapis.com/drive/v3/files/';
 
 // Lokaler State
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || {}; } catch { return {}; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { window.softErr?.(e); } };
 
 const getMeta = () => read(META_KEY);
 const setMeta = (patch) => write(META_KEY, Object.assign(getMeta(), patch));
@@ -118,11 +118,11 @@ function userView(data) {
         .map(a => { let r = omit(a, ACT_AUTO); if (!a.manual) r = omit(r, a.descEdited ? ACT_CRAWLED.filter(k => k !== 'desc') : ACT_CRAWLED); return r; })
         .sort((x, y) => String(x.id).localeCompare(String(y.id))));
     }
-  } catch (e) {}
+  } catch (e) { window.softErr?.(e); }
   try {
     const places = JSON.parse(data.tp_places || '[]');
     if (Array.isArray(places)) out.tp_places = JSON.stringify(places.map(p => (p && typeof p === 'object') ? omit(p, PLACE_AUTO) : p));
-  } catch (e) {}
+  } catch (e) { window.softErr?.(e); }
   return out;
 }
 // Fingerabdruck der Nutzerdaten: zeigt, ob sich wirklich etwas geändert hat
@@ -149,10 +149,10 @@ function applyPayload(payload) {
   Object.keys(current).forEach(k => { if (!(k in data)) data[k] = current[k]; });
   // Bisherigen Stand sichern („Letzten Import rückgängig machen“), sofern er Stationen enthält
   let hadPlaces = false;
-  try { hadPlaces = (JSON.parse(current.tp_places || '[]') || []).length > 0; } catch (e) {}
+  try { hadPlaces = (JSON.parse(current.tp_places || '[]') || []).length > 0; } catch (e) { window.softErr?.(e); }
   if (hadPlaces) savePreImportBackup(current, 'Automatische Sicherung vor Cloud-Abgleich');
   if (!writeTripData(data, current)) return false;
-  try { localStorage.setItem('tp_onboarded', '1'); } catch (e) {}
+  try { localStorage.setItem('tp_onboarded', '1'); } catch (e) { window.softErr?.(e); }
   reloadPending = true;
   return true;
 }
@@ -479,7 +479,7 @@ async function importRemoteTrips() {
   const files = await listFiles(FILE_PREFIX);
 
   let trips = [];
-  try { trips = JSON.parse(localStorage.getItem(TRIPS_KEY) || '[]') || []; } catch (e) {}
+  try { trips = JSON.parse(localStorage.getItem(TRIPS_KEY) || '[]') || []; } catch (e) { window.softErr?.(e); }
   const known = new Set(trips.map(t => t.id));
 
   let count = 0, lockedLater = null;
@@ -519,7 +519,7 @@ async function deleteRemote(tripId) {
   try {
     for (const f of await listFiles(DOC_PREFIX + tripId + '-')) await drive(`${METADATA}${f.id}`, { method: 'DELETE' });
     localStorage.removeItem(DOC_BASE_PREFIX + tripId);
-  } catch (e) {}
+  } catch (e) { window.softErr?.(e); }
 }
 
 // ─── Verschlüsselung einrichten ──────────────────────────────────────────────
@@ -725,7 +725,7 @@ async function autoSync(reason) {
     }
   } finally {
     autoBusy = false; autoPrompt = false;
-    try { window.updateSyncUI?.(); } catch (e) {}
+    try { window.updateSyncUI?.(); } catch (e) { window.softErr?.(e); }
   }
 }
 function startAuto() {
@@ -734,7 +734,7 @@ function startAuto() {
   setInterval(() => autoSync('interval'), 10 * 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync('resume'); });
   window.addEventListener('online', () => autoSync('online'));
-  try { window.Capacitor?.Plugins?.App?.addListener?.('resume', () => autoSync('resume')); } catch (e) {}
+  try { window.Capacitor?.Plugins?.App?.addListener?.('resume', () => autoSync('resume')); } catch (e) { window.softErr?.(e); }
   setTimeout(() => autoSync('start'), 3000);
 }
 // Öffentliche API

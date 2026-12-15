@@ -20,7 +20,7 @@
     function cachedTranslation(lang, text) {
         const k = cacheKey(lang, text);
         if (memCache.has(k)) return memCache.get(k);
-        try { const c = localStorage.getItem(k); if (c) { memCache.set(k, c); return c; } } catch (e) {}
+        try { const c = localStorage.getItem(k); if (c) { memCache.set(k, c); return c; } } catch (e) { window.softErr?.(e); }
         return '';
     }
     // Gleiches Muster wie toGerman()/getActivePhrases() in app.js (translate.googleapis, gtx).
@@ -122,7 +122,7 @@
             wakeLock.addEventListener('release', () => { wakeLock = null; });
         } catch (e) { if (el) el.textContent = ''; }
     }
-    function releaseWake() { try { wakeLock?.release(); } catch (e) {} wakeLock = null; }
+    function releaseWake() { try { wakeLock?.release(); } catch (e) { window.softErr?.(e); } wakeLock = null; }
     // Wake Lock wird beim Verlassen der Seite automatisch freigegeben – bei Rückkehr neu anfordern.
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && cur && !wakeLock) requestWake();

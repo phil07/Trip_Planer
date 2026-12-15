@@ -52,7 +52,7 @@
             const { done, value } = await reader.read();
             if (done) break;
             total += value.length;
-            if (total > max) { try { await reader.cancel(); } catch (e) {} throw new Error('Zu groß'); }
+            if (total > max) { try { await reader.cancel(); } catch (e) { window.softErr?.(e); } throw new Error('Zu groß'); }
             chunks.push(value);
         }
         const out = new Uint8Array(total); let off = 0;
@@ -72,7 +72,7 @@
             try {
                 const acts = JSON.parse(data.tp_acts);
                 if (Array.isArray(acts)) data.tp_acts = JSON.stringify(acts.map(a => (isObj(a) ? Object.assign({}, a, { notes: '' }) : a)));
-            } catch (e) {}
+            } catch (e) { window.softErr?.(e); }
         }
         return { app: 'trip-planer', version: APP_VERSION, exportedAt: new Date().toISOString(),
             label: (typeof tripName === 'string' && tripName.trim()) || 'Reise', shared: true, data };
@@ -251,7 +251,7 @@
         const slug = payload.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'reise';
         const name = `trip-planer-${slug}-${todayISO()}.json`;
         let file = null;
-        try { file = new File([json], name, { type: 'application/json' }); } catch (e) {}
+        try { file = new File([json], name, { type: 'application/json' }); } catch (e) { window.softErr?.(e); }
         if (file && navigator.canShare?.({ files: [file] })) {
             try { await navigator.share({ files: [file], title: 'Reise: ' + payload.label }); haptic(); return; }
             catch (e) { if (e && e.name === 'AbortError') return; }
@@ -274,7 +274,7 @@
 
     // ── Empfangen: #import=… auswerten ──
     function clearHash() {
-        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { window.softErr?.(e); }
     }
     async function decodeShared(enc) {
         if (!enc || enc.length > MAX_HASH_LEN) throw new Error('Länge');

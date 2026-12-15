@@ -1,4 +1,4 @@
-// Browser-Tests (Playwright + Chromium) gegen die echte App. Ausführen: npm run test:e2e
+// Browser-Tests (Playwright + Chromium) gegen die echte App. Ausführen: npm run test:e2e (4 Teile parallel)
 // Voraussetzung: `npm install` (playwright-core) und ein Chromium (CHROME_PATH oder /opt/pw-browsers).
 // Netzwerk wird gestubbt, die App läuft über einen lokalen Static-Server; ohne Browser werden die Tests übersprungen.
 import { test, before, after, beforeEach, afterEach } from 'node:test';
@@ -99,7 +99,11 @@ async function open(seed = FIXTURE(), { dark = false } = {}) {
 }
 afterEach(async () => { await ctx?.close(); ctx = null; });
 const go = (view, title) => page.evaluate(([v, t]) => switchView(v, t), [view, title]);
-const t = (name, fn) => test(name, { skip: SKIP }, fn);
+// Parallel: tests/e2e/app-N.e2e.mjs laden diese Datei mit E2E_SHARD=„i/n“ – jeder Teil nimmt jeden n-ten Test
+// in eigenem Prozess mit eigenem Browser. Ohne Angabe laufen alle Tests (node --test tests/e2e/suite.mjs).
+const [SHARD_I, SHARD_N] = (process.env.E2E_SHARD || '0/1').split('/').map(Number);
+let testNo = 0;
+const t = (name, fn) => { if (testNo++ % SHARD_N === SHARD_I) test(name, { skip: SKIP }, fn); };
 // Der Tagesplan zeigt einen Tag: wie ein Nutzer in der Tagesleiste antippen und den Wechsel abwarten
 async function pickDay(d) {
     const b = page.locator(`#dayPlanList .dp-d[data-day="${d}"]`);
@@ -1915,7 +1919,10 @@ t('Restaurants: alte Platzhalter lesbar, Bild aus OSM/Mapillary, Bewertung von T
     assert.match(imgs[0], /Special:FilePath\/Kannoya\.jpg/);
     assert.equal(imgs[1], 'https://img.example/street.jpg');
     assert.match(imgs[2], /Special:FilePath\/Tokyo%20Tower%202023\.jpg/);
-    assert.ok(imgAsked.filter(u => /Special:FilePath/.test(u)).every(u => /width=960/.test(u)), 'nur Standardbreite: ' + imgAsked.join(' '));
+    // Immer dieselbe Breite (passend zur Anzeige), damit der Browser-Cache greift
+    const widths = new Set(imgAsked.filter(u => /Special:FilePath/.test(u)).map(u => u.match(/width=(\d+)/)?.[1]));
+    assert.equal(widths.size, 1, 'nur eine Breite: ' + imgAsked.join(' '));
+    assert.ok(+[...widths][0] >= 390 && +[...widths][0] <= 960, 'Breite passend zur Anzeige: ' + [...widths]);
     await page.waitForFunction(() => acts.find(x => x.id === 22).rating?.stars === 4.5, null, { timeout: 15000 });
     assert.deepEqual(await page.evaluate(() => acts.find(x => x.id === 22).rating), { stars: 4.5, count: 321, source: 'Tripadvisor', url: 'https://www.tripadvisor.com/x' });
     await page.waitForFunction(() => /Bewertung von Tripadvisor/.test(document.querySelector('#activitiesList')?.innerText || ''));
@@ -2342,6 +2349,12 @@ t('Aktivitäten durchsuchen: findet Orte überall (Google, Wikipedia, OSM), Reis
     assert.deepEqual(t2.slice(0, 3), ['Godaidō (Pavilion of the Five Masters)', '立石寺', 'Godaidō']);
     assert.match(await pav().innerText(), /\d+ m von dir · bei Tokio/);
     assert.equal(t2.at(-1), 'Godaido Hall');
+    // Nach einem Neustart (Sitzungs-Cache leer) kommt Google aus dem Gerätespeicher – keine neue Abfrage
+    await page.fill('#actSearch', '');
+    await page.evaluate(() => webCache.clear());
+    await page.fill('#actSearch', 'Godaido');
+    await page.waitForFunction(() => document.querySelectorAll('#webResults .web-item').length >= 7, null, { timeout: 8000 });
+    assert.equal(googleCalls, 3);
     // Zu kurzes Suchwort: keine allgemeine Suche
     await page.fill('#actSearch', 'Go');
     await page.waitForTimeout(300);
@@ -2368,6 +2381,25 @@ t('Akku: Dunkelmodus mit echtem Schwarz ohne Korn; Kartenkacheln einmal laden, d
     assert.match(urls[1], /^blob:/);
     assert.equal(hits, 1);
     assert.deepEqual(urls[2], ['https://tile.openstreetmap.de/5/1/2.png']);
+    assert.deepEqual(errors, []);
+});
+
+t('Abgefangene Fehler landen im Protokoll; Bilder in Anzeigegröße (Wikimedia-Stufen, Google-Breite)', async () => {
+    await open();
+    const r = await page.evaluate(() => {
+        try { JSON.parse('{kaputt'); } catch (e) { softErr(e); }
+        const log = appLogs.join('\n');
+        const wm = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/640px-X.jpg';
+        return { log, small: wmThumb(wm, 44), big: wmThumb(wm, 2000), dpr: devicePixelRatio,
+            g: wmThumb('https://lh3.googleusercontent.com/places/ABC=s4800-w700', 44) };
+    });
+    assert.match(r.log, /WARN Abgefangen: SyntaxError/);
+    // 44 CSS-px × Pixeldichte → kleinste passende Stufe; nie größer als das gespeicherte Bild
+    assert.equal(r.small, `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/${44 * r.dpr <= 120 ? 120 : 250}px-X.jpg`);
+    assert.equal(r.big, 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/500px-X.jpg');
+    assert.match(r.g, /^https:\/\/lh3\.googleusercontent\.com\/places\/ABC=w(120|250)$/);
+    // Fehler-Toasts gibt es dafür nicht
+    assert.equal(await page.locator('#toast.show').count(), 0);
     assert.deepEqual(errors, []);
 });
 

@@ -25,6 +25,15 @@ function pushLog(level, args) {
     appLogs.push(`[${time}] ${key}`);
     if (appLogs.length > MAX_LOGS + 100) appLogs.splice(0, appLogs.length - MAX_LOGS);
 }
+// Abgefangene Fehler, die bewusst nicht stören sollen (Speicher voll, kaputter Cache-Eintrag, fehlende Rechte …):
+// nur ins Protokoll, nicht in die Oberfläche. Ort = erste Zeile im Stack, gleiche Meldungen fasst pushLog zusammen.
+function softErr(e) {
+    try {
+        const where = (e && e.stack ? String(e.stack).split('\n').find(l => /:\d+:\d+/.test(l)) || '' : '').trim().replace(/^at\s+/, '');
+        pushLog('WARN', ['Abgefangen:', e && e.name ? `${e.name}: ${e.message}` : String(e), where ? `(${where})` : '']);
+    } catch (_) { /* Protokoll darf nie selbst einen Fehler werfen */ }
+}
+window.softErr = softErr;
 (function () {
     const orig = { log: console.log.bind(console), warn: console.warn.bind(console), error: console.error.bind(console) };
     console.log = (...a) => { pushLog('LOG', a); orig.log(...a); };
@@ -269,7 +278,7 @@ try {
         ['tp_google_key', 'tp_mapbox_key', 'tp_otm_key', 'tp_geoapify_key', 'tp_yelp_key'].forEach(k => localStorage.removeItem(k));
         localStorage.setItem('tp_ownkeys_v1', '1');
     }
-} catch (e) {}
+} catch (e) { softErr(e); }
 const userKey = k => { try { return (localStorage.getItem(k) || '').trim(); } catch (e) { return ''; } };
 let googleKey = userKey('tp_google_key_user');
 let mapboxKey = userKey('tp_mapbox_key_user');
@@ -452,7 +461,7 @@ function legWindow(i) {
         end = arrivalAt(day, dep, t.arr);
     } else {
         let est = null;
-        try { est = window.transit?.legInfo?.(i)?.est || null; } catch (e) {}
+        try { est = window.transit?.legInfo?.(i)?.est || null; } catch (e) { softErr(e); }
         const min = est ? est.min : null;
         if (dep != null) end = dep + (min != null ? (isFlight ? Math.max(30, min - 180) + 30 : min) : 120) * 60000;
         else end = start + (min != null ? min : 180) * 60000;
@@ -561,8 +570,8 @@ function normJournalGeoPhotos(e) {
 function readJsonKey(key, validate, fallback) {
     const raw = localStorage.getItem(key);
     if (raw === null) return fallback;
-    try { const v = JSON.parse(raw); if (validate(v)) return v; } catch (e) {}
-    try { localStorage.setItem(key + '_corrupt_backup', raw); } catch (e) {}
+    try { const v = JSON.parse(raw); if (validate(v)) return v; } catch (e) { softErr(e); }
+    try { localStorage.setItem(key + '_corrupt_backup', raw); } catch (e) { softErr(e); }
     return fallback;
 }
 function loadState() {
@@ -617,7 +626,7 @@ function loadState() {
             acts.forEach(a => { if (!a.manual && a.imgUrl && (!goodImgUrl(a.imgUrl) || !isBusiness(a))) { a.imgUrl = null; migrated = true; } });
             localStorage.setItem('tp_imgfix_v1', '1');
         }
-    } catch (e) {}
+    } catch (e) { softErr(e); }
     try {
         // Neue Bildquellen (Commons „zeigt“, Wikivoyage, Openverse): Karten ohne Bild gleich neu suchen
         // v3: Merker aus fehlgeschlagenen Suchen (Netz/Drosselung) zählten als „kein Bild“ – einmal neu suchen
@@ -636,7 +645,7 @@ function loadState() {
             acts.forEach(a => { if (!a.manual && a.titleDe) { delete a.titleDe; migrated = true; } });
             localStorage.setItem('tp_titlefix_v1', '1');
         }
-    } catch (e) {}
+    } catch (e) { softErr(e); }
     acts.forEach(a => { if (backfillCuisine(a)) migrated = true; });
     acts.forEach(a => {
         if (a.manual || a.descEdited) return;
@@ -904,7 +913,7 @@ function aiCacheSet(key, val) {
         while (idx.length > AI_CACHE_MAX) localStorage.removeItem(idx.shift());
         localStorage.setItem(key, val);
         localStorage.setItem(AI_CACHE_IDX, JSON.stringify(idx));
-    } catch (e) {}
+    } catch (e) { softErr(e); }
 }
 function clearAiCaches() {
     let n = 0;
@@ -913,7 +922,7 @@ function clearAiCaches() {
             const k = localStorage.key(i);
             if (k && (k.startsWith('tp_aisum_') || k.startsWith('tp_de_') || k === AI_CACHE_IDX || k.endsWith('_corrupt_backup'))) { localStorage.removeItem(k); n++; }
         }
-    } catch (e) {}
+    } catch (e) { softErr(e); }
     return n > 0;
 }
 const AI_NOTICE_RE = /notice|deprecated|error|important/i;
@@ -965,7 +974,7 @@ async function improveActDesc(id) {
 // Einstellungen → Eigene Schlüssel (optional, nur Google und Mapbox). Ohne Eintrag gilt der Schlüssel im Worker.
 const SOURCE_KEYS = [['key-google', 'tp_google_key_user'], ['key-mapbox', 'tp_mapbox_key_user']];
 function renderKeySettings() {
-    SOURCE_KEYS.forEach(([id, k]) => { const el = document.getElementById(id); if (el) { try { el.value = localStorage.getItem(k) || ''; } catch (e) {} } });
+    SOURCE_KEYS.forEach(([id, k]) => { const el = document.getElementById(id); if (el) { try { el.value = localStorage.getItem(k) || ''; } catch (e) { softErr(e); } } });
 }
 // „Testen“: prüft den eingetragenen (noch nicht gespeicherten) Schlüssel mit einer echten Abfrage
 // am Beispiel Tokyo Tower und zeigt das Ergebnis direkt unter dem Feld.
@@ -1019,7 +1028,7 @@ function saveKeySettings() {
         const el = document.getElementById(id);
         if (!el) return;
         const v = el.value.trim();
-        try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {}
+        try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) { softErr(e); }
     });
     googleKey = userKey('tp_google_key_user');
     mapboxKey = userKey('tp_mapbox_key_user');
@@ -1189,7 +1198,7 @@ async function aiSummarizeGerman(text) {
     if (!t) return t;
     if (splitSentences(t).length <= DESC_MAX_SENTENCES && t.length <= DESC_SUMMARY_LEN) return t;
     const cacheKey = 'tp_aisum_' + hashText(t);
-    try { const c = localStorage.getItem(cacheKey); if (c) return c; } catch (e) {}
+    try { const c = localStorage.getItem(cacheKey); if (c) return c; } catch (e) { softErr(e); }
     if (puterReady()) {
         const out = await puterSummary(t).catch(e => { console.warn('Puter-Zusammenfassung fehlgeschlagen:', e.message || e); return ''; });
         if (out) { aiCacheSet(cacheKey, out); return out; }
@@ -1208,7 +1217,7 @@ async function toGerman(text, fallback) {
     if (!t) return fallback || '';
     if (transCache.has(t)) return transCache.get(t);
     const skey = 'tp_de_' + hashText(t);
-    try { const c = localStorage.getItem(skey); if (c && !badTranslation(c, t)) { transCache.set(t, c); return c; } } catch (e) {}
+    try { const c = localStorage.getItem(skey); if (c && !badTranslation(c, t)) { transCache.set(t, c); return c; } } catch (e) { softErr(e); }
     const [out] = await translateManyToGerman([t.slice(0, 1500)]);
     if (out) { transCache.set(t, out); aiCacheSet(skey, out); return out; }
     transCache.set(t, t); // alle Anbieter gescheitert: nur in dieser Sitzung merken, beim nächsten Start erneut
@@ -1402,7 +1411,7 @@ async function aiTextRace(system, prompt) {
         });
         if (!res.ok) throw new Error(`Pollinations/${model}: HTTP ${res.status}`);
         let raw = await res.text();
-        try { const j = JSON.parse(raw); const c = j?.choices?.[0]?.message?.content; if (typeof c === 'string') raw = c; } catch (e) {}
+        try { const j = JSON.parse(raw); const c = j?.choices?.[0]?.message?.content; if (typeof c === 'string') raw = c; } catch (e) { softErr(e); }
         return raw;
     };
     const viaPuter = async () => {
@@ -1875,7 +1884,7 @@ async function pruneObscureSights() {
         console.log(`🧹 ${drop.size} unbekannte Sehenswürdigkeiten entfernt`);
     }
     // Nur abhaken, wenn die Prüfung wirklich durchlief (sonst beim nächsten Start erneut)
-    if (!unknown) try { localStorage.setItem('tp_sightfix_v1', '1'); } catch (e) {}
+    if (!unknown) try { localStorage.setItem('tp_sightfix_v1', '1'); } catch (e) { softErr(e); }
 }
 async function loadCategory(cityKey, cat, silent = false, limit = null) {
     const root = places.find(p => clean(p.name) === cityKey);
@@ -2141,7 +2150,7 @@ function displayName(n, i) {
 // Ein Icon je Aktivitätsart (statt Emoji als Platzhalter)
 const typeIcon = t => ({ '🍣 Restaurant': 'fork-knife', '🛍️ Shopping': 'shopping-bag', '🏔️ Ausflug': 'mountains' })[t] || 'bank';
 const ico = (name, fb) => `<i class="ph ph-${name}"${fb ? ` data-fb="${fb}"` : ''} aria-hidden="true"></i>`;
-function haptic(ms=10) { try { navigator.vibrate?.(ms); } catch(e) {} }
+function haptic(ms=10) { try { navigator.vibrate?.(ms); } catch (e) { softErr(e); } }
 // Erfolg spürbar machen: kurzer Puls (inkl. Icon-Morph) auf dem bestätigten Element.
 function uiPulse(el) {
     if (!el) return;
@@ -2269,7 +2278,7 @@ function requestUserLocationIfGranted() {
         navigator.permissions?.query({ name: 'geolocation' })
             .then(st => { if (st.state === 'granted') requestUserLocation(); })
             .catch(() => {});
-    } catch (e) {}
+    } catch (e) { softErr(e); }
 }
 
 // Standort-Knopf auf der Karte: erst zum eigenen Standort springen; ist man schon dort
@@ -2460,7 +2469,7 @@ function renderNotifyAsk() {
     try {
         show = places.length > 0 && 'Notification' in window && Notification.permission === 'default'
             && !window.Capacitor?.isNativePlatform?.() && !localStorage.getItem('tp_notify_asked');
-    } catch (e) {}
+    } catch (e) { softErr(e); }
     if (!show || !next) { box?.remove(); return; }
     if (!box) {
         box = document.createElement('div');
@@ -2472,7 +2481,7 @@ function renderNotifyAsk() {
         box.addEventListener('click', async e => {
             const b = e.target.closest('button[data-a]');
             if (!b) return;
-            try { localStorage.setItem('tp_notify_asked', '1'); } catch (err) {}
+            try { localStorage.setItem('tp_notify_asked', '1'); } catch (err) { softErr(err); }
             box.remove();
             if (b.dataset.a === 'yes') { await window.enableUpdateNotifications?.(); window.reminders?.check(); }
         });
@@ -2533,7 +2542,7 @@ function loadFxCcyPrefs() {
     try {
         const c = JSON.parse(localStorage.getItem(FX_CCY_KEY));
         if (c && c.from && c.to) { fxFrom = c.from; fxTo = c.to; }
-    } catch (e) {}
+    } catch (e) { softErr(e); }
 }
 // Der Auto-Abgleich in applyTripCountry greift nur bei einem Länderwechsel –
 // war das Land schon vorher gesetzt, blieb das Standardpaar EUR→USD stehen.
@@ -2543,7 +2552,7 @@ function ensureTripCurrencyInFx() {
     // Unterwegs sieht man Preise in der Landeswährung: einmalig Reisewährung oben, Euro unten
     // (vorher EUR → JPY mit Euro-Schnellbeträgen). Eine später selbst gewählte Richtung bleibt.
     let flipped = false;
-    try { flipped = !!localStorage.getItem('tp_fx_tripfirst'); localStorage.setItem('tp_fx_tripfirst', '1'); } catch (e) {}
+    try { flipped = !!localStorage.getItem('tp_fx_tripfirst'); localStorage.setItem('tp_fx_tripfirst', '1'); } catch (e) { softErr(e); }
     if (!flipped && cur !== 'EUR' && fxFrom === 'EUR' && fxTo === cur) { fxFrom = cur; fxTo = 'EUR'; }
     else if (fxFrom === cur || fxTo === cur) return;
     else { fxFrom = cur; fxTo = cur === 'EUR' ? 'USD' : 'EUR'; }
@@ -2553,14 +2562,14 @@ function ensureTripCurrencyInFx() {
     fxConvert('from');
 }
 function saveFxCcyPrefs() {
-    try { localStorage.setItem(FX_CCY_KEY, JSON.stringify({ from: fxFrom, to: fxTo })); } catch (e) {}
+    try { localStorage.setItem(FX_CCY_KEY, JSON.stringify({ from: fxFrom, to: fxTo })); } catch (e) { softErr(e); }
 }
 function loadFxCache() {
-    try { const c = JSON.parse(localStorage.getItem(FX_CACHE_KEY)); if (c && c.rates && c.rates.EUR) return c; } catch (e) {}
+    try { const c = JSON.parse(localStorage.getItem(FX_CACHE_KEY)); if (c && c.rates && c.rates.EUR) return c; } catch (e) { softErr(e); }
     return null;
 }
 function saveFxCache(rates) {
-    try { localStorage.setItem(FX_CACHE_KEY, JSON.stringify({ rates, ts: Date.now() })); } catch (e) {}
+    try { localStorage.setItem(FX_CACHE_KEY, JSON.stringify({ rates, ts: Date.now() })); } catch (e) { softErr(e); }
 }
 function fxPairRate() {
     if (!fxRates || !fxRates[fxFrom] || !fxRates[fxTo]) return null;
@@ -2633,7 +2642,7 @@ function fxChip(amount) {
 // Kursverlauf der letzten 30 Tage (Frankfurter-Zeitreihe, gecacht pro Währungspaar)
 const FX_HISTORY_KEY = 'tp_fx_history';
 function loadFxHistory(key) {
-    try { const c = JSON.parse(localStorage.getItem(FX_HISTORY_KEY)); if (c && c.key === key && Array.isArray(c.points) && c.points.length > 1) return c; } catch (e) {}
+    try { const c = JSON.parse(localStorage.getItem(FX_HISTORY_KEY)); if (c && c.key === key && Array.isArray(c.points) && c.points.length > 1) return c; } catch (e) { softErr(e); }
     return null;
 }
 let fxHistoryPts = null;
@@ -2706,7 +2715,7 @@ async function refreshFxHistory() {
         const points = Object.keys(data.rates || {}).sort().map(d => [d, unit(data.rates[d], fxTo) / unit(data.rates[d], fxFrom)])
             .filter(p => Number.isFinite(p[1]));
         if (points.length < 2) throw new Error('fx history leer');
-        try { localStorage.setItem(FX_HISTORY_KEY, JSON.stringify({ key, ts: Date.now(), points })); } catch (e) {}
+        try { localStorage.setItem(FX_HISTORY_KEY, JSON.stringify({ key, ts: Date.now(), points })); } catch (e) { softErr(e); }
         drawFxHistory(points);
     } catch (e) {
         if (cached) { drawFxHistory(cached.points); meta.textContent = 'Offline – letzter bekannter Verlauf'; return; }
@@ -2868,7 +2877,7 @@ function dailyBudgetInner() {
 function setDailyBudget(val, commit) {
     const n = parseDeNumber(val);
     if (n > 0) safeSetItem('tp_daily_budget', String(n));
-    else { try { localStorage.removeItem('tp_daily_budget'); } catch (e) {} }
+    else { try { localStorage.removeItem('tp_daily_budget'); } catch (e) { softErr(e); } }
     if (commit) renderBudget();
 }
 function setCatBudget(cat, val, commit) {
@@ -2907,7 +2916,7 @@ function patchBudgetSummary() {
 }
 function openBudgetModal() {
     // Kategorie: zuletzt benutzte, sonst „Essen“ (unterwegs die häufigste – nicht „Hotel“)
-    let last = ''; try { last = localStorage.getItem('tp_budget_lastcat') || ''; } catch (e) {}
+    let last = ''; try { last = localStorage.getItem('tp_budget_lastcat') || ''; } catch (e) { softErr(e); }
     const cats = BUDGET_CATS.map(([, c]) => c);
     const pick = cats.includes(last) ? last : 'Essen';
     const sel = document.getElementById('b-cat');
@@ -2963,7 +2972,7 @@ function addBudgetEntry() {
         ...(cur !== 'EUR' ? { origAmount: orig, cur } : {}),
         ...split
     });
-    try { localStorage.setItem('tp_budget_lastcat', catOf(document.getElementById('b-cat').value)); } catch (e) {}
+    try { localStorage.setItem('tp_budget_lastcat', catOf(document.getElementById('b-cat').value)); } catch (e) { softErr(e); }
     saveBudget(); renderBudget();
     document.getElementById('modal-budget').close();
     showToast(`✅ ${cur !== 'EUR' ? fmtMoney(orig, cur) + ' = ' : ''}${fmtEuro(amount)} erfasst`);
@@ -3048,7 +3057,7 @@ async function getActivePhrases() {
     try {
         const cached = JSON.parse(localStorage.getItem(cacheKey));
         if (Array.isArray(cached) && cached.length === JA_PHRASES.length) { phraseCache[ck] = cached; return cached; }
-    } catch (e) {}
+    } catch (e) { softErr(e); }
     // Jede Phrase einzeln übersetzen (nicht gruppenweise zusammengefasst) – ein Trenner
     // im Text käme beim Übersetzen sonst leicht durcheinander und würde Phrasen verschieben.
     const flat = JA_PHRASES.flatMap((grp, gi) => grp.items.map((it, ii) => ({ gi, ii, de: localizePhraseDe(it[2]) })));
@@ -3070,7 +3079,7 @@ async function getActivePhrases() {
     // Nur vollständig übersetzte Sprachführer cachen – sonst bliebe der deutsche Fallback für immer hängen.
     if (translated.some(t => !t)) { phrasesPartial = true; return result; }
     phraseCache[ck] = result;
-    try { localStorage.setItem(cacheKey, JSON.stringify(result)); } catch (e) {}
+    try { localStorage.setItem(cacheKey, JSON.stringify(result)); } catch (e) { softErr(e); }
     return result;
 }
 let phraseCat = '';
@@ -3271,7 +3280,7 @@ async function ttDictate() {
     }
     if (!TTRec) return;
     // Zweiter Tipp beendet die Aufnahme – auch wenn sie gerade mit Fehler hängt
-    if (ttRecOn) { try { ttRecOn.abort(); } catch (e) {} ttRecOn = null; btn?.classList.remove('on'); return; }
+    if (ttRecOn) { try { ttRecOn.abort(); } catch (e) { softErr(e); } ttRecOn = null; btn?.classList.remove('on'); return; }
     const rec = new TTRec();
     rec.lang = ttDictLang();
     rec.interimResults = true;
@@ -3416,7 +3425,7 @@ function packNormItems(arr) {
 // v1 = { Index: true } für die abgehakten festen Einträge (auch in älteren Backups).
 function loadPackStore() {
     let raw = {};
-    try { raw = readJsonKey('tp_pack', isObj, {}); } catch (e) {}
+    try { raw = readJsonKey('tp_pack', isObj, {}); } catch (e) { softErr(e); }
     let lists;
     if (Array.isArray(raw.lists)) {
         const seen = new Set();
@@ -3722,7 +3731,7 @@ function movePackItem(id, dir) {
         const el = grip.closest('.pack-item'), cont = document.getElementById('packItems');
         if (!el || !cont) return;
         e.preventDefault();
-        try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+        try { grip.setPointerCapture(e.pointerId); } catch (err) { softErr(err); }
         drag = { el, cont, id: grip.dataset.id, y: e.clientY, grab: e.clientY - el.getBoundingClientRect().top, pid: e.pointerId };
         packDragging = true;
         el.classList.add('pack-dragging');
@@ -4098,7 +4107,7 @@ const todoItems = raw => { try { const v = JSON.parse(raw || 'null'); return Arr
         localStorage.setItem('tp_todos', raw);
         window.__todosRescued = todoItems(raw).length;
         console.log(`🛟 ${window.__todosRescued} ToDos aus der Sicherung vor dem Cloud-Abgleich wiederhergestellt`);
-    } catch (e) {}
+    } catch (e) { softErr(e); }
 })();
 // Browser-Tab und installierte App teilen sich den Speicher. Ändert das andere
 // Fenster Reisedaten, lädt dieses neu (sofort oder sobald es wieder sichtbar
@@ -4257,7 +4266,7 @@ function savePreImportBackup(current, label) {
     try {
         const prev = JSON.parse(localStorage.getItem('tp_backup_before_import') || 'null');
         if (!todoItems(current.tp_todos).length && todoItems(prev?.data?.tp_todos).length) current = { ...current, tp_todos: prev.data.tp_todos };
-    } catch (e) {}
+    } catch (e) { softErr(e); }
     const json = JSON.stringify({ app: 'trip-planer', version: APP_VERSION, exportedAt: new Date().toISOString(), label, data: current });
     try { localStorage.setItem('tp_backup_before_import', json); return true; } catch (e) {
         clearAiCaches();
@@ -4274,7 +4283,7 @@ function replaceTripData(data, backupLabel, okMsg) {
         showToast('⚠️ Speicher reicht nicht für diese Daten – nichts geändert.', 5000);
         return;
     }
-    try { localStorage.setItem('tp_onboarded', '1'); } catch (e) {}
+    try { localStorage.setItem('tp_onboarded', '1'); } catch (e) { softErr(e); }
     showToast(okMsg);
     setTimeout(() => location.reload(), 800);
 }
@@ -4299,7 +4308,7 @@ function importTripData(file) {
 // seinerseits gesichert, d. h. ein erneuter Tipp macht auch das wieder rückgängig.
 function restorePreImportBackup() {
     let data = null;
-    try { data = validateBackup(JSON.parse(localStorage.getItem('tp_backup_before_import') || 'null')); } catch (e) {}
+    try { data = validateBackup(JSON.parse(localStorage.getItem('tp_backup_before_import') || 'null')); } catch (e) { softErr(e); }
     if (!data) { showToast('Keine gültige Sicherung vorhanden.'); updateUndoImportBtn(); return; }
     if (!confirm('Aktuelle Reise-Daten durch den Stand vor dem letzten Import ersetzen?')) return;
     replaceTripData(data, 'Automatische Sicherung vor Wiederherstellung', '↩️ Vorheriger Stand wiederhergestellt – App wird neu geladen…');
@@ -4345,7 +4354,7 @@ function clearTripForCountryChange(newCountry) {
     crawlerDone = false; actsGen++; catsLoading.clear(); Object.keys(actsPool).forEach(k => delete actsPool[k]);
     Object.keys(actsFill).forEach(k => delete actsFill[k]);
     Object.keys(cityBooted).forEach(k => delete cityBooted[k]);
-    try { localStorage.removeItem('tp_crawled'); sessionStorage.removeItem('tp_crawled_session'); } catch (e) {}
+    try { localStorage.removeItem('tp_crawled'); sessionStorage.removeItem('tp_crawled_session'); } catch (e) { softErr(e); }
     return true;
 }
 function saveSettings() {
@@ -4373,7 +4382,7 @@ function saveSettings() {
             renderPlaces(); renderActs(); drawMap(); renderPhrases();
             return;
         }
-        try { localStorage.setItem('tp_onboarded', '1'); } catch (e) {}
+        try { localStorage.setItem('tp_onboarded', '1'); } catch (e) { softErr(e); }
         showToast('✅ Einstellungen gespeichert');
         saved = true;
     } catch (e) {
@@ -4508,7 +4517,7 @@ function switchView(id, title, fromPop) {
     if (id === 'view-logs') renderLogs();
     if (id === 'view-settings') { updateSyncUI(); updateUndoImportBtn(); window.reminders?.renderSettings(); const tc = document.getElementById('set-trip-count'); if (tc) tc.textContent = String(Math.max(1, tripsLoad().length)); }
     if (id === 'view-emergency') window.emergency?.render();
-    try { localStorage.setItem('tp_lastview', JSON.stringify({ id, title: title || document.getElementById('pageTitle').innerText })); } catch (e) {}
+    try { localStorage.setItem('tp_lastview', JSON.stringify({ id, title: title || document.getElementById('pageTitle').innerText })); } catch (e) { softErr(e); }
 }
 
 // Verlauf: Zurück (Android-Geste, Browser) führt von einer Unterseite zur Startseite;
@@ -4522,12 +4531,12 @@ function syncHistory(id) {
         }
         if (history.state && history.state.tpview) history.replaceState({ tpview: id }, '', location.href);
         else history.pushState({ tpview: id }, '', location.href);
-    } catch (e) {}
+    } catch (e) { softErr(e); }
 }
 window.addEventListener('popstate', () => {
     if (popGuard) { popGuard = false; return; }
     const cur = document.querySelector('.view.active');
-    if (app.classList.contains('menu-open')) { setMenuOpen(false); try { history.pushState({ tpview: cur?.id || 'view-home' }, '', location.href); } catch (e) {} return; }
+    if (app.classList.contains('menu-open')) { setMenuOpen(false); try { history.pushState({ tpview: cur?.id || 'view-home' }, '', location.href); } catch (e) { softErr(e); } return; }
     if (cur && cur.id !== 'view-home') switchView('view-home', 'Start', true);
 });
 // Beim Neuladen (z. B. Pull-to-Refresh) auf der zuletzt geöffneten Seite
@@ -4541,7 +4550,7 @@ function handleLaunchParams() {
     const params = new URLSearchParams(location.search);
     const view = params.get('view'), action = params.get('action');
     if (!view && !action) return false;
-    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { softErr(e); }
     if (action === 'update') setTimeout(() => window.checkForUpdate?.(), 1500);
     const v = URL_VIEWS[view];
     if (!v) return false;
@@ -4557,7 +4566,7 @@ function restoreLastView() {
             // Anzahl kann sich seit dem letzten Speichern geändert haben (z.B. Löschung).
             switchView(saved.id, saved.id === 'view-places' ? '' : saved.title);
         }
-    } catch (e) {}
+    } catch (e) { softErr(e); }
 }
 
 // ─── VERSTECKTES LOGS-MENÜ ──────────────────────────────────────────────────
@@ -4634,11 +4643,11 @@ async function cachedTileUrl(url) {
     if (!res) {
         res = await fetch(url, { mode: 'cors' });
         if (!res.ok) throw new Error('tile ' + res.status);
-        c.put(tileKey(url), res.clone()).then(async () => {
-            if (++tilePuts % 50) return;
-            const keys = await c.keys();
+        // Erst speichern, dann anzeigen – sonst lädt dieselbe Kachel (z. B. über eine andere Subdomain) doppelt
+        await c.put(tileKey(url), res.clone()).catch(softErr);
+        if (++tilePuts % 50 === 0) c.keys().then(async keys => {
             for (let i = 0; i < keys.length - TILE_CACHE_MAX; i++) await c.delete(keys[i]);
-        }).catch(() => {});
+        }).catch(softErr);
     }
     return URL.createObjectURL(await res.blob());
 }
@@ -4811,7 +4820,7 @@ function swipeSheet(sheet, grab, done, follow = true) {
     sheet.addEventListener('pointermove', e => {
         if (y0 == null || e.pointerId !== id) return;
         dy = e.clientY - y0;
-        if (Math.abs(dy) > 6) { try { sheet.setPointerCapture(id); } catch (x) {} }
+        if (Math.abs(dy) > 6) { try { sheet.setPointerCapture(id); } catch (x) { softErr(x); } }
         if (follow && dy > 0) { sheet.style.transition = 'none'; sheet.style.transform = `translateY(${dy}px)`; }
         e.stopPropagation();
     });
@@ -4891,7 +4900,7 @@ function renderHomeSteps() {
     const box = document.getElementById('homeSteps');
     if (!box) return;
     let hide = false;
-    try { hide = localStorage.getItem('tp_steps_hide') === '1'; } catch (e) {}
+    try { hide = localStorage.getItem('tp_steps_hide') === '1'; } catch (e) { softErr(e); }
     const booked = places.some(p => attachCount(`hotel:${Number(p.id)}`) || p.transit) || attachCount('arrival') || attachCount('return');
     const steps = [
         { done: !!(tripName || tripCountry), label: 'Reise einrichten', hint: 'Name, Land und Startdatum', act: 'openSettings()' },
@@ -4903,7 +4912,7 @@ function renderHomeSteps() {
     box.innerHTML = `<div class="home-steps-head"><span class="home-card-title">So kommst du in Gang</span><button type="button" class="link-btn" onclick="hideHomeSteps()">Ausblenden</button></div>` +
         `<ol class="home-steps-list">${steps.map(x => `<li class="${x.done ? 'done' : ''}"><button type="button" onclick="${x.act}"${x.done ? ' aria-disabled="true"' : ''}><span class="step-check" aria-hidden="true">${x.done ? '✓' : ''}</span><span class="step-text"><b>${x.label}</b><small>${x.hint}</small></span></button></li>`).join('')}</ol>`;
 }
-function hideHomeSteps() { try { localStorage.setItem('tp_steps_hide', '1'); } catch (e) {} renderHomeSteps(); }
+function hideHomeSteps() { try { localStorage.setItem('tp_steps_hide', '1'); } catch (e) { softErr(e); } renderHomeSteps(); }
 
 // ─── PLACES ───────────────────────────────────────────────────────────────
 function renderPlaces() {
@@ -5114,11 +5123,11 @@ setInterval(() => {
     try {
         if (tripPosKey() === lastTripPosKey) return;
         renderPlaces(); renderHome?.();
-    } catch (e) {}
+    } catch (e) { softErr(e); }
 }, 60000);
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !places.length) return;
-    try { if (tripPosKey() !== lastTripPosKey) { renderPlaces(); renderHome?.(); } } catch (e) {}
+    try { if (tripPosKey() !== lastTripPosKey) { renderPlaces(); renderHome?.(); } } catch (e) { softErr(e); }
 });
 // Aufgeklappte Stationen und Anreise/Rückreise überstehen das Neu-Rendern (nicht dauerhaft gespeichert).
 const openStations = new Set(), openEnds = new Set();
@@ -5394,7 +5403,7 @@ let netFailCount = 0; // Bildersuche: scheiterte sie am Netz, gilt „kein Bild�
 function logFetchFail(url, e) {
     netFailCount++;
     // Nur Host + Pfad loggen: Query-Strings enthalten teils API-Keys, und die Logs lassen sich kopieren.
-    let host = '?', path = ''; try { const u = new URL(url); host = u.host; path = u.origin + u.pathname; } catch (_) {}
+    let host = '?', path = ''; try { const u = new URL(url); host = u.host; path = u.origin + u.pathname; } catch (_) { softErr(_); }
     console.warn(`Netzwerkfehler (${host}):`, e?.message || e?.name || String(e), path);
     throw e;
 }
@@ -5526,7 +5535,7 @@ async function runCrawler() {
     // Einmalig: Orte, deren Sehenswürdigkeiten noch nach „wer zuerst antwortet“ gefüllt wurden,
     // um weitere, bekannte Orte ergänzen (bis zu 8 weitere, u. a. aus der Wikivoyage-Stadtseite).
     let topUp = false;
-    try { topUp = !localStorage.getItem(TOPUP_KEY); } catch (e) {}
+    try { topUp = !localStorage.getItem(TOPUP_KEY); } catch (e) { softErr(e); }
     const count = (city, cat) => acts.filter(a => a.topPlace === city && a.type === cat.t).length;
     const limitFor = (city, cat) => topUp && cat.t === '🏯 Sehenswürdigkeit' ? Math.max(firstLimit(cat), count(city, cat) + 8) : firstLimit(cat);
     await mapPool(cities, 3, async city => {
@@ -5549,7 +5558,7 @@ async function runCrawler() {
 
     crawlerDone = true;
     localStorage.setItem('tp_crawled', '1');
-    if (topUp && navigator.onLine !== false) { try { localStorage.setItem(TOPUP_KEY, '1'); } catch (e) {} }
+    if (topUp && navigator.onLine !== false) { try { localStorage.setItem(TOPUP_KEY, '1'); } catch (e) { softErr(e); } }
     const totalMs = performance.now() - t0;
     console.log(`⏱️ Crawler fertig: ${(totalMs / 1000).toFixed(1)}s für ${cities.length} Orte`);
     // Nur melden, wenn wirklich etwas Neues da ist (früher auch „geladen (0.0s)“ ganz ohne Station)
@@ -6024,15 +6033,26 @@ function watchRating(card, a) {
 // Thumbnail-URLs: auf die nächstkleinere Stufe (das Original ist mindestens so breit);
 // Special:FilePath: 960 (ist das Original kleiner, kommt das Original).
 const WM_STEPS = [120, 250, 330, 500, 960, 1280];
-function wmThumb(url) {
+// Bild in der Größe laden, in der es angezeigt wird (CSS-Breite × Pixeldichte, auf Stufen gerundet, damit der
+// Browser-Cache greift): Vorschaubilder im Tagesplan brauchen ~130 px statt 640–960 px – spart Daten und Akku.
+function imgTargetPx(cssPx) {
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    return Math.ceil((cssPx || Math.min(window.innerWidth || 480, 520)) * dpr);
+}
+function wmThumb(url, cssPx) {
     if (typeof url !== 'string') return url;
+    const want = imgTargetPx(cssPx);
     if (/^https:\/\/upload\.wikimedia\.org\/.+\/thumb\//.test(url)) {
         return url.replace(/\/(\d+)px-([^/]+)$/, (m, n, rest) => {
-            const step = WM_STEPS.filter(x => x <= Number(n)).pop() || WM_STEPS[0];
+            const max = Math.max(Number(n), WM_STEPS[0]);
+            // kleinste Stufe, die reicht – aber nie größer als das gespeicherte Bild
+            const step = WM_STEPS.find(x => x >= want && x <= max) || WM_STEPS.filter(x => x <= max).pop() || WM_STEPS[0];
             return `/${step}px-${rest}`;
         });
     }
-    if (/\/wiki\/Special:FilePath\//.test(url)) return url.replace(/([?&]width=)\d+/, '$1960');
+    if (/\/wiki\/Special:FilePath\//.test(url)) return url.replace(/([?&]width=)\d+/, '$1' + (WM_STEPS.find(x => x >= want) || 960));
+    // Google-Fotos (lh3.googleusercontent.com/…=w700 bzw. =s4800-w700): Breite passend anfordern
+    if (/^https:\/\/lh\d\.googleusercontent\.com\//.test(url)) return url.replace(/=([swh]\d+)(-[swh]\d+)*$/, '') + `=w${WM_STEPS.find(x => x >= want) || 1280}`;
     return url;
 }
 function renderActImage(container, activity) {
@@ -6135,7 +6155,7 @@ function dayEntryHtml(e, inDay, entries, i) {
     const canDown = i < entries.length - 1 && entries[i + 1].done === e.done;
     const thumb = a
         ? (a.imgUrl
-            ? `<img src="${escHtml(wmThumb(a.imgUrl))}" class="dayplan-thumb" alt="" onerror="this.remove()">`
+            ? `<img src="${escHtml(wmThumb(a.imgUrl, 44))}" loading="lazy" decoding="async" class="dayplan-thumb" alt="" onerror="this.remove()">`
             : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico(typeIcon(a.type))}</div>`)
         : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
     const sub = a ? escHtml(String(a.type || '').replace(/^[^\p{L}]+/u, '')) : 'Eigener Punkt';
@@ -6227,7 +6247,7 @@ function initDayPlanSwipe(list) {
             if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
             st.lock = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : 'y';
             if (st.lock === 'y') { st = null; return; }
-            try { list.setPointerCapture(e.pointerId); } catch (err) {}
+            try { list.setPointerCapture(e.pointerId); } catch (err) { softErr(err); }
             dpContent(list).forEach(el => { el.getAnimations?.().forEach(a => a.cancel()); el.style.transition = 'none'; });
         }
         // Am ersten/letzten Tag nur mit Widerstand
@@ -6794,7 +6814,7 @@ function planLegRoute(i, items) {
     const city = clean(places[i + 1].name);
     const stops = (items || []).map(x => routeStop(x, x?.city || x?.topPlace || city)).filter(Boolean);
     let mode = 'transit';
-    try { mode = window.transit?.legInfo?.(i)?.est?.gm || mode; } catch (e) {}
+    try { mode = window.transit?.legInfo?.(i)?.est?.gm || mode; } catch (e) { softErr(e); }
     if (stops.length > MAPS_MAX_WAYPOINTS) showToast(`Google Maps zeigt höchstens ${MAPS_MAX_WAYPOINTS} Zwischenstopps – die ersten ${MAPS_MAX_WAYPOINTS} sind dabei.`, 4500);
     haptic();
     const enc = x => encodeURIComponent(x.key);
@@ -6909,10 +6929,26 @@ function webTypeOsm(cls, typ) {
     return '🏯 Sehenswürdigkeit';
 }
 const WEB_SKIP_GOOGLE = /^(locality|political|administrative_area|country|postal_code|route|sublocality|neighborhood)/;
+// Google-Suchergebnisse bleiben 14 Tage auf dem Gerät (max. 60 Suchwörter): gleiche Suche später oder nach
+// einem Neustart kostet keine weitere Abfrage – auch mit eigenem Schlüssel, wo der Worker-Cache nicht greift.
+const GSEARCH_KEY = 'tp_gsearch_v1', GSEARCH_TTL = 14 * 864e5, GSEARCH_MAX = 60;
+function gsearchCache() { return readJsonKey(GSEARCH_KEY, v => v && typeof v === 'object' && !Array.isArray(v), {}); }
 async function webGoogle(q, lang = 'de') {
     const cc = (langForCountry(tripCountry).cc || '').toUpperCase();
-    const box = (stationsBox() || []).map(n => n.toFixed(4)).join(',');
-    const d = await serverPlaces('google.search', { q, ...(lang !== 'de' ? { lang } : {}), ...(cc ? { region: cc } : {}), ...(box ? { box } : {}) });
+    const box = (stationsBox() || []).map(n => n.toFixed(1)).join(',');
+    const ck = [q.trim().toLowerCase(), lang, cc, box].join('|');
+    const cache = gsearchCache(), hit = cache[ck];
+    let d = hit && Date.now() - hit.t < GSEARCH_TTL ? hit.d : null;
+    if (!d) {
+        d = await serverPlaces('google.search', { q, ...(lang !== 'de' ? { lang } : {}), ...(cc ? { region: cc } : {}), ...(box ? { box } : {}) });
+        if (d && Array.isArray(d.places)) {
+            const c = gsearchCache();
+            c[ck] = { t: Date.now(), d: { places: d.places } };
+            const keys = Object.keys(c).sort((a, b) => c[a].t - c[b].t);
+            keys.slice(0, Math.max(0, keys.length - GSEARCH_MAX)).forEach(k => delete c[k]);
+            try { localStorage.setItem(GSEARCH_KEY, JSON.stringify(c)); } catch (e) { softErr(e); }
+        }
+    }
     return (d?.places || []).filter(p => p.displayName?.text && p.location && !WEB_SKIP_GOOGLE.test(p.primaryType || '')).map(p => ({
         gid: p.id || '', title: p.displayName.text, lat: p.location.latitude, lng: p.location.longitude, addr: p.formattedAddress || '',
         type: webTypeGoogle([p.primaryType, ...(p.types || [])]), src: 'Google', photoName: p.photos?.[0]?.name || '',
@@ -7023,7 +7059,7 @@ function scheduleWebSearch(q) {
         runWebSearch(actSearch.trim()).then(items => { webCache.set(key, { items }); })
             .catch(() => { webCache.delete(key); })
             .finally(() => { if (webNorm(actSearch) === key) renderWebSlot(); });
-    }, 600);
+    }, 900); // erst nach einer kurzen Tipp-Pause – „God“, „Goda“, „Godai“ lösen so keine eigenen Abfragen aus
 }
 function webAlreadyIn(r) {
     return acts.find(a => a.lat != null && distanceKm(a.lat, a.lng, r.lat, r.lng) < 0.2 && (webNorm(a.title) === webNorm(r.title) || webNorm(a.titleDe) === webNorm(r.title) || distanceKm(a.lat, a.lng, r.lat, r.lng) < 0.05));
@@ -7059,7 +7095,7 @@ function webSlotHtml() {
 let webMapOpen = '', webMapInst = null;
 const webMapKey = r => `${r.lat.toFixed(5)},${r.lng.toFixed(5)}`;
 function mountWebMap() {
-    if (webMapInst) { try { webMapInst.remove(); } catch (e) {} webMapInst = null; }
+    if (webMapInst) { try { webMapInst.remove(); } catch (e) { softErr(e); } webMapInst = null; }
     const el = document.querySelector('#webResults .web-map');
     const r = el && webCache.get(webNorm(actSearch))?.items?.[Number(el.closest('.web-item').dataset.i)];
     if (!r || !window.L) return;
@@ -7177,7 +7213,7 @@ function applyDefaultActsFilter() {
 // Station, an der man laut Reiseplan gerade ist (unterwegs: die nächste); vor/nach der Reise keine
 function routeCityOrder() {
     let idx = -1;
-    try { const pos = tripPosition(); idx = pos.cur >= 0 ? pos.cur : pos.leg >= 0 ? pos.next : pos.next; } catch (e) {}
+    try { const pos = tripPosition(); idx = pos.cur >= 0 ? pos.cur : pos.leg >= 0 ? pos.next : pos.next; } catch (e) { softErr(e); }
     const seq = idx > 0 ? [...places.slice(idx), ...places.slice(0, idx)] : places;
     return [...new Set(seq.map(p => clean(p.name)))];
 }
@@ -7396,7 +7432,7 @@ function saveRwPrompt(text) {
         const all = JSON.parse(localStorage.getItem('tp_rw_prompt') || '{}');
         if (text) all[rwPromptKey()] = text; else delete all[rwPromptKey()];
         localStorage.setItem('tp_rw_prompt', JSON.stringify(all));
-    } catch (e) {}
+    } catch (e) { softErr(e); }
 }
 function updateRwCounter() {
     const ta = document.getElementById('rw-prompt');
@@ -7509,7 +7545,7 @@ async function pollinationsStopsProvider(model, system, prompt, targetStops) {
         if (!res.ok) throw new Error(`Pollinations/${model} (POST): HTTP ${res.status}`);
         let raw = await res.text();
         // Falls die Antwort im OpenAI-Format kommt, den eigentlichen Text herausziehen.
-        try { const j = JSON.parse(raw); const c = j?.choices?.[0]?.message?.content; if (typeof c === 'string') raw = c; } catch (e) {}
+        try { const j = JSON.parse(raw); const c = j?.choices?.[0]?.message?.content; if (typeof c === 'string') raw = c; } catch (e) { softErr(e); }
         return parseAiStopsResponse(raw, targetStops);
     } catch (e) {
         if (e?.aiGarbage || /timeout/i.test(e?.message || '') || e?.name === 'AbortError') throw e;
@@ -7549,12 +7585,12 @@ window.addEventListener('message', e => {
 // Einmal angemeldet: die Brücke beim nächsten Start im Hintergrund laden, damit Puter ohne
 // Umweg über den Routenplaner zur Verfügung steht.
 function puterRemember() {
-    try { puterState.signedIn ? localStorage.setItem(PUTER_ON_KEY, '1') : localStorage.removeItem(PUTER_ON_KEY); } catch (e) {}
-    try { renderPuterSettings(); } catch (e) {}
+    try { puterState.signedIn ? localStorage.setItem(PUTER_ON_KEY, '1') : localStorage.removeItem(PUTER_ON_KEY); } catch (e) { softErr(e); }
+    try { renderPuterSettings(); } catch (e) { softErr(e); }
 }
 setTimeout(() => {
     let on = false;
-    try { on = localStorage.getItem(PUTER_ON_KEY) === '1'; } catch (e) {}
+    try { on = localStorage.getItem(PUTER_ON_KEY) === '1'; } catch (e) { softErr(e); }
     if (on && navigator.onLine !== false) puterBridgeReady().then(() => { if (puterState.signedIn) renderActs(); }).catch(() => {});
 }, 4000);
 function puterBridgeReady(retry = false) {
@@ -7734,7 +7770,7 @@ async function fixRegionStations() {
             done.add(key);
         } catch (e) { /* nächstes Mal erneut */ }
     }
-    try { localStorage.setItem(GEOFIX_KEY, JSON.stringify([...done].slice(-300))); } catch (e) {}
+    try { localStorage.setItem(GEOFIX_KEY, JSON.stringify([...done].slice(-300))); } catch (e) { softErr(e); }
     if (fixed.length) {
         saveData();
         showToast(`Standort korrigiert: ${fixed.join(', ')} (lag auf der Region statt auf der Stadt)`, 6000);
@@ -7766,12 +7802,12 @@ function refreshFarActs(cities) {
     console.log('Aktivitäten außerhalb des Orts entfernt, lade neu:', touched.join(', '));
     persist(); renderActs();
     crawlerDone = false;
-    try { sessionStorage.removeItem('tp_crawled_session'); } catch (e) {}
+    try { sessionStorage.removeItem('tp_crawled_session'); } catch (e) { softErr(e); }
     setTimeout(runCrawler, 400);
 }
 setTimeout(() => { fixRegionStations().catch(e => console.warn('Stations-Standorte prüfen:', e)); }, 8000);
 setTimeout(() => { try { refreshFarActs(); } catch (e) { console.warn('Aktivitäten prüfen:', e); } }, 1500);
-setTimeout(() => { try { renderKeySettings(); } catch (e) {} }, 0);
+setTimeout(() => { try { renderKeySettings(); } catch (e) { softErr(e); } }, 0);
 // Einmalig: Hotels, die der KI-Routenplaner früher als Vorschlag eingetragen hat (ohne Standort,
 // ohne Beleg, nicht selbst eingegeben), werden zum Hinweis im Eingabefeld statt zum Hotel.
 const STAYFIX_KEY = 'tp_stayfix_v1';
@@ -7988,11 +8024,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // auf '0' stand (z. B. nach dem Anlegen einer neuen Reise), sonst öffnet der Dialog bei jedem Start.
     let onboarded = localStorage.getItem('tp_onboarded');
     let hasPlaces = false;
-    try { hasPlaces = (JSON.parse(localStorage.getItem('tp_places')) || []).length > 0; } catch (e) {}
+    try { hasPlaces = (JSON.parse(localStorage.getItem('tp_places')) || []).length > 0; } catch (e) { softErr(e); }
     const hasTripData = !!localStorage.getItem('tp_tripname') || hasPlaces;
     if (onboarded !== '1' && hasTripData) onboarded = '1';
     if (onboarded === null) onboarded = '0';
-    try { localStorage.setItem('tp_onboarded', onboarded); } catch (e) {}
+    try { localStorage.setItem('tp_onboarded', onboarded); } catch (e) { softErr(e); }
     const isFirstRun = onboarded !== '1';
     loadState();
     ensureTripCurrencyInFx();
@@ -8043,7 +8079,7 @@ function tripLiveClear() { TRIP_DATA_KEYS.forEach(k => localStorage.removeItem(k
 function tripSnapshotLoad(id) {
     tripLiveClear();
     let data = {};
-    try { data = JSON.parse(localStorage.getItem(TRIP_SNAP_PREFIX + id) || '{}') || {}; } catch (e) {}
+    try { data = JSON.parse(localStorage.getItem(TRIP_SNAP_PREFIX + id) || '{}') || {}; } catch (e) { softErr(e); }
     Object.keys(data).forEach(k => { if (TRIP_DATA_KEYS.includes(k)) localStorage.setItem(k, data[k]); });
 }
 
@@ -8099,7 +8135,7 @@ function tripDelete(id) {
         localStorage.removeItem(TRIP_SNAP_PREFIX + id);
         tripsSave(rest);
         ['jp26_documents', 'jp26_journal_photos'].forEach(base => {
-            try { indexedDB.deleteDatabase(id === 'main' ? base : base + '_' + id); } catch (e) {}
+            try { indexedDB.deleteDatabase(id === 'main' ? base : base + '_' + id); } catch (e) { softErr(e); }
         });
         if (id !== tripActiveId()) { tripsOpenRender(); return; }
         tripSnapshotLoad(rest[0].id);

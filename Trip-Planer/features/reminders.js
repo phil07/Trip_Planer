@@ -182,7 +182,7 @@
             const s = loadSettings(), now = Date.now();
             const events = s.on ? buildEvents(s).filter(e => e.notifyTo > now).slice(0, 200)
                 .map(e => ({ key: e.key, body: e.text, from: e.notifyFrom, to: e.notifyTo })) : [];
-            try { await idbPut('schedule', { on: s.on, events, updated: now }); } catch (e) {}
+            try { await idbPut('schedule', { on: s.on, events, updated: now }); } catch (e) { window.softErr?.(e); }
         }, 300);
     }
 
@@ -221,7 +221,7 @@
             }
             if (changed) {
                 saveState(st);
-                try { const db = cleanMap(await idbGet('sent')); Object.assign(db, st.sent); await idbPut('sent', db); } catch (e) {}
+                try { const db = cleanMap(await idbGet('sent')); Object.assign(db, st.sent); await idbPut('sent', db); } catch (e) { window.softErr?.(e); }
             }
         } finally { checking = false; }
     }
@@ -236,7 +236,7 @@
             if (!reg || !('periodicSync' in reg)) return 'unsupported';
             if (!s.on || !notifyGranted()) { await reg.periodicSync.unregister(SYNC_TAG).catch(() => {}); return 'off'; }
             let state = 'granted';
-            try { state = (await navigator.permissions.query({ name: 'periodic-background-sync' })).state; } catch (e) {}
+            try { state = (await navigator.permissions.query({ name: 'periodic-background-sync' })).state; } catch (e) { window.softErr?.(e); }
             if (state !== 'granted') return 'denied';
             // Browser entscheidet selbst, wie oft er tatsächlich weckt (oft nur 1–2× täglich).
             await reg.periodicSync.register(SYNC_TAG, { minInterval: 60 * 60 * 1000 });
@@ -331,7 +331,7 @@
         // Erlaubnis ausschließlich auf Knopfdruck anfragen
         box.querySelector('#rem-perm-btn').addEventListener('click', async () => {
             if (!notifySupported()) return;
-            try { await Notification.requestPermission(); } catch (e) {}
+            try { await Notification.requestPermission(); } catch (e) { window.softErr?.(e); }
             await syncPermUi();
             if (notifyGranted()) { showToast('Erinnerungen per Benachrichtigung aktiv'); check(); }
             else if (Notification.permission === 'denied') showToast('Benachrichtigungen blockiert – in den Einstellungen erlauben');

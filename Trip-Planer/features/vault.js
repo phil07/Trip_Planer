@@ -140,7 +140,7 @@
     async function checkKey(password, meta) {
         const key = await derive(password, unb64(meta.salt));
         let ok = false;
-        try { ok = td.decode(await decWith(key, unb64(meta.iv), unb64(meta.check))) === CHECK; } catch (e) {}
+        try { ok = td.decode(await decWith(key, unb64(meta.iv), unb64(meta.check))) === CHECK; } catch (e) { window.softErr?.(e); }
         if (!ok) { const e = new Error('Falsches Passwort.'); e.code = 'bad-key'; throw e; }
         return key;
     }

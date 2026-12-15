@@ -10,7 +10,7 @@
     <script>
         (function(){
             var t = 'auto';
-            try { t = localStorage.getItem('tp_theme') || 'auto'; } catch (e) {}
+            try { t = localStorage.getItem('tp_theme') || 'auto'; } catch (e) { window.softErr?.(e); }
             if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             document.documentElement.setAttribute('data-theme', t);
         })();
@@ -904,7 +904,7 @@
   }
   function apkPlugin() {
     var C = window.Capacitor;
-    try { if (C && C.registerPlugin) return C.registerPlugin('ApkInstaller'); } catch (e) {}
+    try { if (C && C.registerPlugin) return C.registerPlugin('ApkInstaller'); } catch (e) { window.softErr?.(e); }
     return C && C.Plugins && C.Plugins.ApkInstaller || null;
   }
   async function installApkUpdate(version, url) {
@@ -924,7 +924,7 @@
       box.remove();
       showResultToast('Update fehlgeschlagen: ' + String(e && e.message || e).slice(0, 120), 'err');
     } finally {
-      try { handle && handle.remove && handle.remove(); } catch (e) {}
+      try { handle && handle.remove && handle.remove(); } catch (e) { window.softErr?.(e); }
     }
   }
   window.__updateProgress = { box: updateProgressBox, set: setUpdateProgress }; // für Tests

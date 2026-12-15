@@ -161,7 +161,7 @@
         navigator.geolocation.getCurrentPosition(pos => {
             btn.classList.remove('loading'); btn.disabled = false;
             const { latitude, longitude } = pos.coords;
-            try { userLocation = { lat: latitude, lng: longitude }; } catch (e) {}
+            try { userLocation = { lat: latitude, lng: longitude }; } catch (e) { window.softErr?.(e); }
             if (setLoc(latitude, longitude, 'gps')) showToast('📍 Standort übernommen');
         }, () => {
             btn.classList.remove('loading'); btn.disabled = false;
@@ -380,7 +380,7 @@
 
     // ─── Karten-Ebene „Tagebuch" ──────────────────────────────────────────
     let lmap = null, jLayer = null, layerOn = false;
-    try { layerOn = localStorage.getItem(LAYER_KEY) === '1'; } catch (e) {}
+    try { layerOn = localStorage.getItem(LAYER_KEY) === '1'; } catch (e) { window.softErr?.(e); }
     function entryCoords(e) {
         if (e.lat != null && e.lng != null) return [e.lat, e.lng];
         const c = stationCoords(e.place); // ältere Einträge ohne Position: Ort der Station
@@ -409,7 +409,7 @@
     }
     function setLayer(on) {
         layerOn = on;
-        try { localStorage.setItem(LAYER_KEY, on ? '1' : '0'); } catch (e) {}
+        try { localStorage.setItem(LAYER_KEY, on ? '1' : '0'); } catch (e) { window.softErr?.(e); }
         const b = $('jp-layer-btn');
         if (b) { b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
         refreshMapLayer();

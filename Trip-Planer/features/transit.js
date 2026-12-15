@@ -104,8 +104,8 @@
     function rerenderSoon() {
         clearTimeout(roadTimer);
         roadTimer = setTimeout(() => {
-            try { if (typeof renderPlaces === 'function') renderPlaces(); } catch (e) {}
-            try { if (typeof renderDayPlan === 'function') renderDayPlan(); } catch (e) {}
+            try { if (typeof renderPlaces === 'function') renderPlaces(); } catch (e) { window.softErr?.(e); }
+            try { if (typeof renderDayPlan === 'function') renderDayPlan(); } catch (e) { window.softErr?.(e); }
         }, 300);
     }
     async function fetchRoad(profile, a, b, key) {
@@ -121,7 +121,7 @@
             store[key] = { km: route.distance / 1000, min: route.duration / 60, at: Date.now() };
             const keys = Object.keys(store);
             if (keys.length > 200) keys.sort((x, y) => store[x].at - store[y].at).slice(0, keys.length - 200).forEach(k => delete store[k]);
-            try { localStorage.setItem(ROAD_KEY, JSON.stringify(store)); } catch (e) {}
+            try { localStorage.setItem(ROAD_KEY, JSON.stringify(store)); } catch (e) { window.softErr?.(e); }
             rerenderSoon();
         } catch (e) {
             roadFailed.add(key); // in dieser Sitzung nicht erneut fragen

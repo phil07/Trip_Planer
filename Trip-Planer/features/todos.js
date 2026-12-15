@@ -17,7 +17,7 @@
 
     function load() {
         let raw = {};
-        try { raw = readJsonKey(KEY, isObj, {}); } catch (e) {}
+        try { raw = readJsonKey(KEY, isObj, {}); } catch (e) { window.softErr?.(e); }
         const seen = new Set();
         return (Array.isArray(raw.items) ? raw.items : []).filter(isObj).map(x => ({
             id: typeof x.id === 'string' ? x.id.slice(0, 40) : '',
@@ -32,7 +32,7 @@
     function save(items) {
         const ok = writeJson(KEY, { v: 1, items }); // meldet volle Speicher selbst
         // Erinnerungen (Banner, Benachrichtigungen) neu planen: Fälligkeit/Erledigt kann sich geändert haben
-        try { window.reminders?.render(); } catch (e) {}
+        try { window.reminders?.render(); } catch (e) { window.softErr?.(e); }
         return ok;
     }
 

@@ -554,7 +554,7 @@
         if (!data) return '';
         // Wortpositionen nutzen, damit Werte unter ihrer Beschriftung gefunden werden (Spalten-Layout)
         let extra = [];
-        try { extra = labelLinesFromWords(data.words); } catch (e) {}
+        try { extra = labelLinesFromWords(data.words); } catch (e) { window.softErr?.(e); }
         return (data.text || '') + '\n' + extra.join('\n');
     }
     // Textstücke einer PDF-Seite zu Zeilen zusammensetzen. Manche PDFs (z. B. Booking.com-Belege) zerlegen
@@ -803,7 +803,7 @@
     // Aus, solange nicht eingeschaltet: Bilder enthalten Namen, E-Mail und Telefonnummer.
     const VISION_KEY = 'tp_vision_ai';
     function visionEnabled() { try { return JSON.parse(localStorage.getItem(VISION_KEY) || 'false') === true; } catch (e) { return false; } }
-    function setVisionEnabled(on) { try { localStorage.setItem(VISION_KEY, JSON.stringify(!!on)); } catch (e) {} }
+    function setVisionEnabled(on) { try { localStorage.setItem(VISION_KEY, JSON.stringify(!!on)); } catch (e) { window.softErr?.(e); } }
     // Anweisung je Art (Flug, Zug, Mietwagen, Unterkunft …) – dieselbe wie im Worker (features/extract-prompt.js)
     const visionPrompt = mode => window.TripExtractPrompt?.visionPrompt(mode) || '';
     const hhmm = v => { const m = /(\d{1,2})[:.](\d{2})/.exec(String(v || '')); return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
@@ -1043,7 +1043,7 @@
         const until = /^\d{4}-\d{2}-\d{2}$/.test(pick.until || '') ? pick.until : '';
         const more = !quiet && pick.kind === 'rental' && until ? spreadRental(ref, value, pick.start, until) : 0;
         saveData();
-        if (more) { try { window.renderPlaces?.(); window.renderDayPlan?.(); } catch (e) {} }
+        if (more) { try { window.renderPlaces?.(); window.renderDayPlan?.(); } catch (e) { window.softErr?.(e); } }
         const found = [value.train, value.from && `ab ${value.from}`, value.dep && `Abfahrt ${value.dep}`, value.arr && `Ankunft ${value.arr}`, value.terminal && `Terminal ${value.terminal}`,
             value.gate && `Gate ${value.gate}`, value.seat && `Sitz ${value.seat}`].filter(Boolean).join(' · ');
         toast(`Eingetragen: ${found}${more ? ` · auch in ${more} weitere${more === 1 ? ' Etappe' : ' Etappen'} bis ${until.split('-').reverse().slice(0, 2).join('.')}.` : ''}`);
@@ -1136,7 +1136,7 @@
         const all = (await api.all()).filter(d => /^(hotel:|leg:|arrival$|return$)/.test(d.ref || '') && !done.has(d.id));
         for (const d of all) {
             const ok = await suggest(d.id, d.ref, true);
-            if (ok) { done.add(d.id); try { localStorage.setItem(SCANNED_KEY, JSON.stringify([...done])); } catch (e) {} }
+            if (ok) { done.add(d.id); try { localStorage.setItem(SCANNED_KEY, JSON.stringify([...done])); } catch (e) { window.softErr?.(e); } }
         }
         // Erkennung verbessert (Fluglinie ausgeschrieben, Expedia-Layout): Bestätigungen von Verbindungen,
         // die noch leer sind, einmalig erneut lesen. Belegte Verbindungen bleiben unberührt (keine Rückfrage).
@@ -1146,7 +1146,7 @@
         for (const d of empty) {
             if (hasFullTransit(transitSlot(d.ref)?.get())) continue; // inzwischen von einer anderen Bestätigung gefüllt
             const ok = await suggest(d.id, d.ref, true);
-            if (ok) { again.add(d.id); try { localStorage.setItem(RESCAN_KEY, JSON.stringify([...again])); } catch (e) {} }
+            if (ok) { again.add(d.id); try { localStorage.setItem(RESCAN_KEY, JSON.stringify([...again])); } catch (e) { window.softErr?.(e); } }
         }
         // Hotelnamen-Erkennung verbessert (zerlegte Wörter in Booking.com-PDFs): Bestätigungen an Stationen
         // ohne Hotel einmalig erneut lesen. Eingetragen wird nur in leere Felder.
@@ -1155,7 +1155,7 @@
             && places.some(p => `hotel:${Number(p.id)}` === d.ref && !p.hotel));
         for (const d of noHotel) {
             const ok = await suggest(d.id, d.ref, true);
-            if (ok) { hot.add(d.id); try { localStorage.setItem(RESCAN_HOTEL_KEY, JSON.stringify([...hot])); } catch (e) {} }
+            if (ok) { hot.add(d.id); try { localStorage.setItem(RESCAN_HOTEL_KEY, JSON.stringify([...hot])); } catch (e) { window.softErr?.(e); } }
         }
     }
     // Nach dem Start, wenn Reisedaten und Dokumente geladen sind. Ohne Netz einfach später erneut.

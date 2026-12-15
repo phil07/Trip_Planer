@@ -191,7 +191,7 @@
     // ─── Bildverarbeitung ───────────────────────────────────────────────────
     async function decodeImage(file) {
         if (typeof createImageBitmap === 'function') {
-            try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) {}
+            try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { window.softErr?.(e); }
         }
         return new Promise((resolve, reject) => {
             const url = URL.createObjectURL(file), img = new Image();
@@ -224,7 +224,7 @@
             const thumb = await encodeScaled(bmp, THUMB_DIM, THUMB_Q).catch(() => null);
             if (blob.size > MAX_FILE) throw new Error('Bild ist auch verkleinert noch zu groß.');
             return { blob, thumb };
-        } finally { try { bmp.close?.(); } catch (e) {} }
+        } finally { try { bmp.close?.(); } catch (e) { window.softErr?.(e); } }
     }
     async function readHead(blob, n) {
         const part = blob.slice(0, n);
@@ -264,7 +264,7 @@
         try {
             navigator.storage?.persisted?.().then(p => p ? true : navigator.storage.persist?.())
                 .then(() => updateStorageInfo()).catch(() => {});
-        } catch (e) {}
+        } catch (e) { window.softErr?.(e); }
     }
     const fmtSize = b => b >= 1024 * 1024 ? (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
     async function updateStorageInfo() {
@@ -277,11 +277,11 @@
             const p = await navigator.storage?.persisted?.();
             if (p === true) parts.push('dauerhaft gespeichert');
             else if (p === false && docs.length) parts.push('Browser darf bei Speichermangel löschen');
-        } catch (e) {}
+        } catch (e) { window.softErr?.(e); }
         try {
             const est = await navigator.storage?.estimate?.();
             if (est && est.quota) parts.push(`frei ca. ${fmtSize(Math.max(0, est.quota - (est.usage || 0)))}`);
-        } catch (e) {}
+        } catch (e) { window.softErr?.(e); }
         el.textContent = parts.join(' · ');
     }
 
@@ -442,7 +442,7 @@
         if (!d || (!d.text && !d.data && !d.error)) return;
         if (d.error) { showToast(d.error === 'too-large' ? '⚠️ Geteilte Datei ist zu groß (max. 15 MB)' : '⚠️ Geteilte Datei konnte nicht gelesen werden', 5000); return; }
         const title = cleanTitle(d.title || String(d.name || '').replace(/\.[a-z0-9]{2,5}$/i, '')) || 'Buchung';
-        if (typeof window.switchView === 'function') { try { window.switchView('view-documents'); } catch (e) {} }
+        if (typeof window.switchView === 'function') { try { window.switchView('view-documents'); } catch (e) { window.softErr?.(e); } }
         if (d.data) {
             let file;
             try { const bin = atob(d.data); file = new File([Uint8Array.from(bin, c => c.charCodeAt(0))], d.name || 'Geteilt', { type: d.mime || '' }); }
@@ -460,7 +460,7 @@
         try { P = C.registerPlugin ? C.registerPlugin('ShareIntent') : C.Plugins?.ShareIntent; } catch (e) { P = C.Plugins?.ShareIntent || null; }
         if (!P?.take) return;
         const pull = () => P.take().then(d => whenLoaded().then(() => openShared(d))).catch(e => console.warn('Teilen:', e));
-        try { P.addListener?.('share', pull); } catch (e) {}
+        try { P.addListener?.('share', pull); } catch (e) { window.softErr?.(e); }
         pull();
     }
     function openAdd(preset) {
@@ -628,7 +628,7 @@
                 history.replaceState(null, '', location.pathname + location.hash);
                 if (text) setTimeout(() => openShared({ text, title: q.get('title') }), 600);
             }
-        } catch (e) {}
+        } catch (e) { window.softErr?.(e); }
         initNativeShare();
 
         viewer.addEventListener('click', e => {
@@ -668,7 +668,7 @@
         if (state === 'idle' || state === 'loading') await load();
         if (state !== 'ready') throw loadError || new Error('Dokumenten-Speicher nicht verfügbar.');
     }
-    function localChanged() { try { window.TripPlannerSync?.docsChanged?.(); } catch (e) {} }
+    function localChanged() { try { window.TripPlannerSync?.docsChanged?.(); } catch (e) { window.softErr?.(e); } }
     const syncApi = {
         async list() { await ensureLoaded(); return docs.map(d => ({ id: d.id, h: metaHash(d) })); },
         async all() { await ensureLoaded(); return docs.slice(); },

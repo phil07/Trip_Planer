@@ -210,7 +210,7 @@
                 </div>`;
             dlg.querySelector('#cal-export-go').addEventListener('click', () => {
                 const mode = dlg.querySelector('input[name="cal-mode"]:checked')?.value || 'all';
-                try { localStorage.setItem(MODE_KEY, mode); } catch (e) {}
+                try { localStorage.setItem(MODE_KEY, mode); } catch (e) { window.softErr?.(e); }
                 dlg.close();
                 exportIcs(mode === 'all');
             });
@@ -222,7 +222,7 @@
             if (typeof places === 'undefined' || !places.length) { showToast('Noch keine Stationen – lege zuerst deine Route an.'); return; }
             const dlg = ensureDialog();
             let mode = 'all';
-            try { mode = localStorage.getItem(MODE_KEY) === 'stations' ? 'stations' : 'all'; } catch (e) {}
+            try { mode = localStorage.getItem(MODE_KEY) === 'stations' ? 'stations' : 'all'; } catch (e) { window.softErr?.(e); }
             dlg.querySelector(`input[value="${mode}"]`).checked = true;
             const n = currentData().acts.length;
             dlg.querySelector('#cal-acts-count').textContent = n
