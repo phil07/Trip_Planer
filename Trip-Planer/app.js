@@ -4589,6 +4589,8 @@ function switchView(id, title, fromPop) {
     if (id === 'view-map' || id === 'view-activities' || id === 'view-dayplan') requestUserLocation();
     if (id === 'view-dayplan' && userLocation) refreshLocationQuiet();
     if (id === 'view-dayplan') healHotelGeo();
+    if (id === 'view-home' && homeStale) { homeStale = false; renderHome(); }
+    if (id === 'view-dayplan' && planStale) { planStale = false; renderDayPlan(); }
     if (id === 'view-budget') renderBudget();
     if (id === 'view-dayplan') requestAnimationFrame(scrollDayPlanToToday);
     if (id === 'view-phrases') renderPhrases();
@@ -5681,8 +5683,35 @@ function keepScrollAnchor(change) {
 function renderActs() {
     keepScrollAnchor(renderActsNow);
 }
+// ─── Aktivitätskarten nur neu bauen, wenn sich ihr Inhalt ändert ───────────
+// Nachgeladene Bilder, Kurzinfos und Bewertungen lösen renderActs() oft aus. Statt jedes Mal die ganze
+// Liste neu aufzubauen, bleiben unveränderte Karten (gleiches Objekt, gleiche Signatur) erhalten.
+const actCards = new Map(); // id → { a, sig, el }
+function actCardSig(a, meta, typeLabel) {
+    return JSON.stringify([meta, typeLabel, actTitle(a), a.title, a.type, a.topPlace, a.cuisine, a.badges, a.desc, a.notes, ideasHtml(a), a.descSrc,
+        puterReady() && !a.manual && !a.descPuter, ratingHtmlFor(a), a.day, a.time, a.lat, a.lng, a.manual, a.found, tripCountry]);
+}
+// Bild einer wiederverwendeten Karte nachziehen, falls es woanders gesetzt wurde (z. B. im Ort-Sheet)
+function syncActCardImg(el, a) {
+    const slot0 = el.querySelector('.act-img-slot');
+    // Ohne Bild und Suche schon gelaufen (z. B. am Netz gescheitert): wie beim Neuaufbau erneut versuchen
+    if (!a.imgUrl && slot0?._imgSearchDone) { slot0._imgSearchDone = false; renderActImage(slot0, a); return; }
+    if (el._img === a.imgUrl) return;
+    el._img = a.imgUrl;
+    const slot = el.querySelector('.act-img-slot'), cur = slot?.querySelector('img.act-img');
+    if (!slot || (a.imgUrl && cur && cur.src === new URL(wmThumb(a.imgUrl), location.href).href)) return;
+    renderActImage(slot, a);
+}
+// Start und Tagesplan zeigen Teile der Aktivitäten. Sind sie gerade nicht zu sehen, erst beim Öffnen
+// neu zeichnen (switchView) – sonst baut jedes nachgeladene Bild beide Ansichten im Hintergrund neu auf.
+let homeStale = false, planStale = false;
+const viewActive = id => document.getElementById(id)?.classList.contains('active');
+function renderHomeAndPlanLazy() {
+    if (viewActive('view-home')) { homeStale = false; renderHome(); } else homeStale = true;
+    if (viewActive('view-dayplan')) { planStale = false; renderDayPlan(); } else planStale = true;
+}
 function renderActsNow() {
-    renderHome(); renderDayPlan();
+    renderHomeAndPlanLazy();
     const fBar = document.getElementById('activityFilters');
     if (!fBar) { console.warn('renderActs: #activityFilters nicht gefunden'); return; }
     const cities = [...new Set(places.map(p => clean(p.name)))];
@@ -5795,7 +5824,7 @@ function renderActsNow() {
         return;
     }
 
-    const frag = document.createDocumentFragment();
+    const frag = document.createDocumentFragment(), usedCards = new Set();
     filtered.forEach(a => {
         // Entfernung zum selben Bezugspunkt wie die Sortierung: Standort vor Ort, sonst Hotel, sonst Stationsmitte.
         const dKm = distOf(a), o = currentFilter === '__here__' ? userLocation : origins[a.topPlace];
@@ -5806,6 +5835,15 @@ function renderActsNow() {
         // Tagesausflug: grobe Anfahrt mit Auto/Bahn dazu (Luftlinie × 1,3 bei ca. 55 km/h)
         const tripTime = a.type === TRIP_TYPE && isFinite(dKm) && dKm >= TRIP_MIN_KM ? `ca. ${fmtTripTime(dKm * 1.3 / 55 * 60)} Anfahrt` : '';
         const meta = [a.tripTitle ? `Ausflug ${a.tripTitle}` : '', currentFilter === a.topPlace ? '' : a.topPlace, liveDistance, tripTime].filter(Boolean).join(' · ');
+        // Unveränderte Karte wiederverwenden: kein Neuaufbau, aufgeklappte Texte/Menüs und Bilder bleiben
+        const sig = actCardSig(a, meta, typeLabel), cached = actCards.get(a.id);
+        usedCards.add(a.id);
+        if (cached && cached.a === a && cached.sig === sig) {
+            actResizeObs?.observe(cached.el);
+            syncActCardImg(cached.el, a);
+            frag.appendChild(cached.el);
+            return;
+        }
         const div = document.createElement('div');
         div.className = 'act-card';
         div.dataset.actId = String(a.id);
@@ -5890,9 +5928,12 @@ function renderActsNow() {
 
         const slot = div.querySelector('.act-img-slot');
         renderActImage(slot, a);
+        div._img = a.imgUrl;
+        actCards.set(a.id, { a, sig, el: div });
         watchRating(div, a);
         watchSeen(div, a);
     });
+    for (const id of actCards.keys()) if (!usedCards.has(id)) actCards.delete(id);
 
     if (filterCity()) {
         const footer = document.createElement('div');
@@ -6168,6 +6209,7 @@ function renderActImage(container, activity) {
                 // „Kein Bild“ nur merken, wenn die Suche wirklich durchlief – bei Netzfehlern/Drosselung beim
                 // nächsten Anzeigen erneut suchen, statt die Karte 3 Tage ohne Bild zu lassen.
                 const netFailed = navigator.onLine === false || netFailCount > netBefore;
+                container._imgSearchDone = !url; // Suche ohne Bild beendet: beim nächsten Anzeigen ggf. erneut
                 if (!url && !netFailed) { activity.imgTried = Date.now(); persist(); }
                 if (!url) console.log(`🖼️ ${activity.title}: ${netFailed ? 'Bildersuche am Netz gescheitert – später erneut' : 'kein Bild gefunden'}`);
                 if (url) {

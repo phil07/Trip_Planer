@@ -3243,6 +3243,41 @@ t('Sicherung: Datei-Export merkt sich den Zeitpunkt für den Offline-Check', asy
     assert.equal(await page.locator('#modal-offline [data-row="backup"] [data-act="export"]').count(), 0);
 });
 
+t('Aktivitätenliste: unveränderte Karten bleiben beim Neuzeichnen erhalten, geänderte werden neu gebaut', async () => {
+    await open();
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => setFilter('Tokio'));
+    await page.locator('#activitiesList [data-act-id="11"] .btn-plan-act').waitFor();
+    // Markieren, Menü aufklappen, dann neu zeichnen
+    await page.evaluate(() => {
+        document.querySelector('#activitiesList [data-act-id="11"]')._mark = 1;
+        document.querySelector('#activitiesList [data-act-id="12"]')._mark = 2;
+        document.querySelector('#activitiesList [data-act-id="11"] .act-more').open = true;
+        renderActs();
+    });
+    const r = await page.evaluate(() => ({
+        same: document.querySelector('#activitiesList [data-act-id="11"]')._mark === 1,
+        open: document.querySelector('#activitiesList [data-act-id="11"] .act-more').open,
+    }));
+    assert.ok(r.same, 'Karte wiederverwendet');
+    assert.ok(r.open, 'aufgeklapptes Menü bleibt offen');
+    // Inhalt ändert sich → nur diese Karte neu
+    await page.evaluate(() => { acts.find(a => a.id === 12).desc = 'Neue Kurzinfo'; renderActs(); });
+    const r2 = await page.evaluate(() => ({
+        rebuilt: document.querySelector('#activitiesList [data-act-id="12"]')._mark === undefined,
+        text: document.querySelector('#activitiesList [data-act-id="12"] .act-desc').textContent,
+        keep: document.querySelector('#activitiesList [data-act-id="11"]')._mark === 1,
+    }));
+    assert.ok(r2.rebuilt && r2.keep);
+    assert.equal(r2.text, 'Neue Kurzinfo');
+    // Start/Tagesplan werden im Hintergrund nicht mitgezeichnet, aber beim Öffnen aktuell
+    await page.evaluate(() => { acts.find(a => a.id === 11).title = 'Senso-ji Neu'; renderActs(); });
+    await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(3));
+    assert.match(await dayCard(day(3)).innerText(), /Senso-ji Neu/);
+    assert.deepEqual(errors, []);
+});
+
 t('Stufe 1: Ausgabe schnell erfassen – Betrag zuerst, Kategorie „Essen“, Ort = aktuelle Station', async () => {
     const seed = FIXTURE();
     seed.tp_start = day(-1); // Reise läuft: heute in Tokio
