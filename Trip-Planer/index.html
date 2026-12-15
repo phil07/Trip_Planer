@@ -51,6 +51,7 @@
     <link rel="stylesheet" href="features/packcategories.css">
     <link rel="stylesheet" href="features/todos.css">
 <link rel="stylesheet" href="features/poisheet.css">
+<link rel="stylesheet" href="features/offline.css">
     <link rel="stylesheet" href="redesign.css">
     </head>
 <body>
@@ -272,6 +273,7 @@
 
             <h3 class="set-head" id="set-backup">Backup</h3>
             <div class="set-group" role="group" aria-labelledby="set-backup">
+                <button type="button" class="set-row" data-click="offlineCheck.open()"><span class="set-ic"><i class="ph ph-wifi-slash" aria-hidden="true"></i></span><span class="set-t">Offline-Check und Sicherung<small id="offline-status">Karten, Taxi-Karten, Dokumente, Sicherung</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
                 <button type="button" class="set-row" data-expand="set-p-backup" aria-expanded="false" aria-controls="set-p-backup"><span class="set-ic"><i class="ph ph-archive" aria-hidden="true"></i></span><span class="set-t">Reisedaten sichern<small>Stationen, Aktivitäten, ToDos und Kosten als Datei</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
                 <div class="set-panel" id="set-p-backup"><div><div class="set-pin">
                     <div class="set-two">
@@ -578,6 +580,7 @@
 <script src="features/splitcosts.js" defer></script>
 <script src="features/openinghours.js" defer></script>
 <script src="features/poisheet.js" defer></script>
+<script src="features/offline.js" defer></script>
 <script src="features/vault.js" defer></script>
 <script src="features/extract-prompt.js" defer></script>
 <script src="features/bookingread.js" defer></script>

@@ -2458,6 +2458,7 @@ function renderHome() {
     renderPack();
     renderHomeSteps();
     renderNotifyAsk();
+    window.offlineCheck?.renderHome();
     window.reminders?.render();
 }
 
@@ -4249,6 +4250,7 @@ async function exportTripData() {
     a.href = url; a.download = `trip-planer-${slug}-${todayISO()}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+    try { localStorage.setItem('tp_last_export', String(Date.now())); } catch (e) { softErr(e); }
     showToast(`⬇️ Backup „${payload.label}" heruntergeladen`);
 }
 // Vollständiges Backup: Reisedaten + Dokumente in einer mit Passwort verschlüsselten Datei (.tpbackup).
@@ -4271,6 +4273,7 @@ async function exportFullBackup() {
         a.href = url; a.download = `trip-planer-${slug}-${todayISO()}.tpbackup`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
+        try { localStorage.setItem('tp_last_export', String(Date.now())); } catch (e) { softErr(e); }
         showResultToast(`Vollständiges Backup mit ${docs.length} Dokument${docs.length === 1 ? '' : 'en'} erstellt`, 'ok');
     } catch (e) {
         showResultToast('Backup fehlgeschlagen: ' + String(e && e.message || e).slice(0, 160), 'err');

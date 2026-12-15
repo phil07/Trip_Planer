@@ -1,0 +1,16 @@
+/* Offline-Check und Sicherung (features/offline.js) */
+.offline-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.offline-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 0; box-shadow: 0 -1px 0 var(--border); }
+.offline-row:first-child { box-shadow: none; }
+.offline-state { font-size: 22px; line-height: 1; color: var(--muted); }
+.offline-row.is-ok .offline-state { color: var(--label); }
+.offline-row.is-miss .offline-state { color: var(--primary-text); }
+.offline-row.is-busy .offline-state i { display: inline-block; animation: offline-spin 1s linear infinite; }
+@keyframes offline-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .offline-row.is-busy .offline-state i { animation: none; } }
+.offline-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.offline-t b { font-size: var(--fs-callout); font-weight: 600; }
+.offline-t b i { color: var(--muted); margin-right: 2px; }
+.offline-t small { font-size: var(--fs-footnote); color: var(--muted); line-height: 1.4; }
+.offline-act.btn { min-height: 36px; padding: 0 14px; font-size: var(--fs-footnote); width: auto; margin: 0; }
+#offline-title:focus { outline: none; }

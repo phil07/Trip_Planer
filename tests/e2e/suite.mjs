@@ -3200,6 +3200,49 @@ t('Ort-Sheet aus der Suche: Name vor Ort, Einplanen übernimmt den Treffer und �
     assert.deepEqual(errors, []);
 });
 
+t('Offline-Check: zeigt, was fehlt, lädt Kartenstücke nach; Hinweis auf dem Start kurz vor der Reise', async () => {
+    const seed = FIXTURE(); // Reise beginnt in 2 Tagen
+    await open(seed);
+    // Hinweis auf dem Start (2 Tage vorher), „Später“ blendet ihn für heute aus
+    await page.locator('#homeOffline').waitFor();
+    assert.match(await page.locator('#homeOffline').innerText(), /In 2 Tagen/);
+    let tiles = 0;
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    await page.route(/tile\.openstreetmap\.de/, r => { tiles++; r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PNG }); });
+    await page.locator('#homeOffline button', { hasText: 'Prüfen' }).click();
+    const dlg = page.locator('#modal-offline[open]');
+    await dlg.waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('#offline-list .offline-row').length === 7);
+    assert.match(await dlg.locator('[data-row="map"]').innerText(), /0 von \d+ Kartenstücken/);
+    assert.ok(await dlg.locator('[data-row="map"].is-miss').count());
+    assert.match(await dlg.locator('[data-row="docs"]').innerText(), /Noch keine/);
+    assert.match(await dlg.locator('[data-row="backup"]').innerText(), /noch keine Sicherungsdatei/);
+    await dlg.locator('#offline-fix').click();
+    await page.waitForFunction(() => document.querySelector('#offline-list [data-row="map"].is-ok'), null, { timeout: 20000 });
+    const need = await page.evaluate(() => offlineCheck.neededTiles().size);
+    assert.equal(tiles, need, 'jedes fehlende Kartenstück genau einmal geladen');
+    assert.ok(await page.evaluate(async () => !!(await (await caches.open(TILE_CACHE)).match([...offlineCheck.neededTiles().keys()][0]))));
+    // Ergebnis gemerkt, Status in den Einstellungen
+    assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('tp_offline_check')).t > 0));
+    await page.keyboard.press('Escape');
+    await go('view-settings', 'Einstellungen');
+    assert.match(await page.locator('#offline-status').innerText(), /Geprüft/);
+    await go('view-home', 'Start');
+    await page.locator('#homeOffline button', { hasText: 'Später' }).click();
+    await page.evaluate(() => renderHome());
+    assert.equal(await page.locator('#homeOffline').count(), 0);
+    assert.deepEqual(errors, []);
+});
+
+t('Sicherung: Datei-Export merkt sich den Zeitpunkt für den Offline-Check', async () => {
+    await open();
+    await page.evaluate(() => { localStorage.setItem('tp_last_export', String(Date.now() - 3600e3)); });
+    await page.evaluate(() => offlineCheck.open());
+    await page.waitForFunction(() => document.querySelectorAll('#offline-list .offline-row').length === 7);
+    assert.match(await page.locator('#modal-offline [data-row="backup"]').innerText(), /Datei vor 1 Std\./);
+    assert.equal(await page.locator('#modal-offline [data-row="backup"] [data-act="export"]').count(), 0);
+});
+
 t('Stufe 1: Ausgabe schnell erfassen – Betrag zuerst, Kategorie „Essen“, Ort = aktuelle Station', async () => {
     const seed = FIXTURE();
     seed.tp_start = day(-1); // Reise läuft: heute in Tokio
