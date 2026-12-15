@@ -2682,6 +2682,51 @@ t('Stationen: KI-Unterkunftsvorschlag ist kein Hotel; alte Vorschläge ohne Bele
     assert.deepEqual(errors, []);
 });
 
+t('Stationen: Hotel in einem anderen Ort benennt die Station nach dem Ort des Hotels', async () => {
+    await open();
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    await page.route(/nominatim\.openstreetmap\.org\/(search|reverse)/, r => {
+        const u = new URL(r.request().url()), q = u.searchParams.get('q') || '';
+        if (/reverse/.test(u.pathname)) return json(r, { address: +u.searchParams.get('lon') > 135.82 ? { city: 'Ōtsu', state: 'Shiga' } : { city: 'Kyoto' } });
+        if (/Biwako/.test(q) && !/Kyoto/.test(q)) return json(r, [{ lat: '35.0045', lon: '135.9500' }]);   // nur ohne Stationsname gefunden
+        if (/Gion/.test(q)) return json(r, [{ lat: '35.0037', lon: '135.7788' }]);
+        if (/^Ōtsu/.test(q)) return json(r, [{ lat: '35.0000', lon: '135.9600', addresstype: 'city' }]);
+        return json(r, []);
+    });
+    // Hotel in der Stadt selbst: Station bleibt
+    await page.evaluate(() => saveHotel(2, 'Gion Hotel'));
+    assert.equal(await page.evaluate(() => places[1].name), 'Kyoto');
+    // Hotel in Ōtsu: Station heißt jetzt Ōtsu, liegt dort, Aktivitäten und Tagesplan ziehen mit
+    const before = await page.evaluate(() => acts.filter(a => a.topPlace === 'Kyoto' && (a.day || a.favorite)).length);
+    await page.evaluate(() => saveHotel(2, 'Biwako Hotel'));
+    const st = await page.evaluate(() => ({ name: places[1].name, lat: places[1].lat, hotelLat: places[1].hotelLat, kyoto: acts.filter(a => a.topPlace === 'Kyoto').length, otsu: acts.filter(a => a.topPlace === 'Ōtsu' && (a.day || a.favorite) && a.title !== 'Kyoto').length }));
+    assert.deepEqual(st, { name: 'Ōtsu', lat: 35, hotelLat: 35.0045, kyoto: 0, otsu: before });
+    // Das ursprüngliche Ziel (≈ 17 km entfernt) ist jetzt ein Tagesausflug von Ōtsu aus
+    const trip = await page.evaluate(() => acts.filter(a => a.title === 'Kyoto').map(a => [a.topPlace, a.type === TRIP_TYPE, a.lat, a.favorite]));
+    assert.deepEqual(trip, [['Ōtsu', true, 35.0116, true]]);
+    assert.match(await page.locator('#toast').innerText(), /„Kyoto“ heißt jetzt „Ōtsu“.*Kyoto ist jetzt ein Tagesausflug/);
+    // Rückgängig: alter Name und Mittelpunkt, danach keine automatische Änderung mehr
+    await page.locator('#toast .toast-action').click();
+    assert.deepEqual(await page.evaluate(() => [places[1].name, places[1].nameFixed, acts.some(a => a.topPlace === 'Ōtsu'), acts.some(a => a.title === 'Kyoto')]), ['Kyoto', true, false, false]);
+    await page.evaluate(() => { places[1].hotel = ''; return saveHotel(2, 'Biwako Hotel'); });
+    assert.equal(await page.evaluate(() => places[1].name), 'Kyoto');
+    assert.deepEqual(errors, []);
+});
+
+t('Aktivitäten: Umkreis der Station zählt auch rund um das Hotel (große Gemeinden)', async () => {
+    await open();
+    const r = await page.evaluate(() => {
+        const st = places[1]; // Kyoto 35.0116/135.7681
+        const far = { topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', lat: 35.19, lng: 135.80 }; // ≈ 20 km nördlich
+        const before = actTooFar(far);
+        st.hotelLat = 35.17; st.hotelLng = 135.79;   // Hotel dort oben
+        return [before, actTooFar(far), Math.round(stationKm(st, far.lat, far.lng))];
+    });
+    assert.deepEqual(r, [true, false, 2]);
+    assert.deepEqual(errors, []);
+});
+
 t('Sehenswürdigkeiten: Wikivoyage-Stadtseite liefert „See“-Einträge, ohne Koordinaten über Wikipedia', async () => {
     await open();
     const cors = { 'access-control-allow-origin': '*' };

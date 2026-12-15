@@ -662,7 +662,7 @@ function loadState() {
     acts = acts.filter(a => {
         if (a.type !== TRIP_TYPE || a.manual || a.favorite || a.day || (a.notes || '').trim() || a.lat == null) return true;
         const st = stationOf(a.topPlace);
-        return !st || st.lat == null || distanceKm(st.lat, st.lng, a.lat, a.lng) >= TRIP_MIN_KM;
+        return !st || st.lat == null || stationKm(st, a.lat, a.lng) >= TRIP_MIN_KM;
     });
     if (acts.length !== beforeTrip) migrated = true;
     const beforeFar = acts.length;
@@ -1946,7 +1946,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                 // Der Artikel über die Stadt selbst („Miyazaki (city)“) ist keine Sehenswürdigkeit
                 if (dupNorm(p.title.replace(/\s*\(.*\)\s*$/, '')) === dupNorm(cityKey)) continue;
                 if (root.lat != null) {
-                    const km = distanceKm(root.lat, root.lng, p.lat, p.lng);
+                    const km = stationKm(root, p.lat, p.lng);
                     if (km > actMaxKm(cat.t) || (cat.t === TRIP_TYPE && km < TRIP_MIN_KM)) continue;
                 }
                 const k = normTitle(p.title);
@@ -2043,7 +2043,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                 ['Tagesausflüge', window.actSources ? window.actSources.dayTrips(cityKey, root.lat, root.lng, tripCountry) : Promise.resolve([])]
             ] : [
                 ['OpenTripMap', otmCatQuery(q.lat, q.lng, 10000, cat)],
-                ...(cat.t === '🏯 Sehenswürdigkeit' && window.actSources ? [['Wikivoyage', window.actSources.citySights(cityKey, root.lat, root.lng, ACT_MAX_KM)]] : []),
+                ...(cat.t === '🏯 Sehenswürdigkeit' && window.actSources ? [['Wikivoyage', window.actSources.citySights(cityKey, root.lat, root.lng, ACT_MAX_KM + (root.hotelLat != null ? distanceKm(root.lat, root.lng, root.hotelLat, root.hotelLng) : 0))]] : []),
                 ['Wikipedia(en)', wikiCatQuery('en', q.lat, q.lng, cat)],
                 ['Wikipedia(de)', wikiCatQuery('de', q.lat, q.lng, cat)],
                 ['Yelp', yelpCatQuery(q.lat, q.lng, 10000, cat)],
@@ -2219,10 +2219,17 @@ function fmtTripTime(min) {
 }
 const actMaxKm = type => type === TRIP_TYPE ? TRIP_MAX_KM : ACT_MAX_KM;
 const stationOf = city => places.find(p => clean(p.name) === city);
+// Entfernung eines Orts zur Station: zur Stationsmitte oder zum Hotel, je nachdem was näher ist.
+// Große Gemeinden (Semboku reicht vom Ortskern Kakunodate bis an den Tazawa-See) zählen so auch
+// rund um die Unterkunft als „bei der Station“.
+function stationKm(st, lat, lng) {
+    const c = distanceKm(st.lat, st.lng, lat, lng);
+    return st.hotelLat != null && st.hotelLng != null ? Math.min(c, distanceKm(st.hotelLat, st.hotelLng, lat, lng)) : c;
+}
 function actTooFar(a) {
     const st = stationOf(a.topPlace);
     if (!st || st.lat == null || st.lng == null || a.lat == null || a.lng == null) return false;
-    return distanceKm(st.lat, st.lng, a.lat, a.lng) > actMaxKm(a.type);
+    return stationKm(st, a.lat, a.lng) > actMaxKm(a.type);
 }
 // Bezugspunkt für die Sortierung: der eigene Standort, wenn man gerade an der Station ist,
 // sonst das Hotel der Station, sonst die Stationsmitte.
@@ -4476,14 +4483,80 @@ function saveSettings() {
 }
 
 // ─── HOTEL GEO LOOKUP ────────────────────────────────────────────────────
-async function lookupHotelGeo(hotelName, cityName) {
-    const q = `${hotelName} ${cityName} ${tripCountry}`;
+// Erst mit Stationsname suchen; liegt das Hotel in einem anderen Ort (Station „Nyuto Onsen“,
+// Hotel in Semboku), findet die Suche ohne Ort es trotzdem – aber nur in der Nähe der Station.
+async function lookupHotelGeo(hotelName, cityName, near) {
+    const one = async q => {
+        try {
+            const r = await nominatimFetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=3`);
+            const d = await r.json();
+            const hits = (Array.isArray(d) ? d : []).map(x => ({ lat: parseFloat(x.lat), lng: parseFloat(x.lon) })).filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lng));
+            return near?.lat != null ? hits.filter(x => distanceKm(near.lat, near.lng, x.lat, x.lng) <= HOTEL_NEAR_KM) : hits;
+        } catch(e) { return []; /* Netzwerkfehler loggt der Fetch-Helper */ }
+    };
+    const hit = (await one(`${hotelName} ${cityName} ${tripCountry}`))[0] || (await one(`${hotelName} ${tripCountry}`))[0];
+    return hit || null;
+}
+const HOTEL_NEAR_KM = 60;     // so weit darf das Hotel von der Station weg sein
+const HOTEL_MOVE_KM = 8;      // ab hier liegt das Hotel „in einem anderen Ort“ als die Station
+// Liegt die Unterkunft deutlich außerhalb der Station, übernimmt die Station den Ort des Hotels:
+// Name und Mittelpunkt werden zum Ort, in dem das Hotel liegt. Selbst umbenannte Stationen bleiben.
+async function adaptStationToHotel(placeId) {
+    const p = places.find(x => x.id === placeId);
+    if (!p || p.nameFixed || p.hotelLat == null || p.lat == null || navigator.onLine === false) return false;
+    if (distanceKm(p.lat, p.lng, p.hotelLat, p.hotelLng) < HOTEL_MOVE_KM) return false;
+    const hotel = p.hotel;
+    let town = '';
     try {
-        const r = await nominatimFetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`);
-        const d = await r.json();
-        if (d.length) return { lat: parseFloat(d[0].lat), lng: parseFloat(d[0].lon) };
-    } catch(e) { /* Fallback unten; Netzwerkfehler loggt der Fetch-Helper */ }
-    return null;
+        const r = await nominatimFetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${p.hotelLat}&lon=${p.hotelLng}&zoom=10&addressdetails=1&accept-language=de,en`);
+        town = townFromAddress((await r.json())?.address);
+    } catch (e) { return false; }
+    const cur = places.find(x => x.id === placeId);
+    if (!town || !cur || cur.hotel !== hotel || cur.nameFixed) return false;
+    const oldName = clean(cur.name);
+    if (sameTown(town, oldName) || places.some(x => x !== cur && sameTown(clean(x.name), town))) return false;
+    const geo = await geocodeCity(town, tripCountry);
+    const now = places.find(x => x.id === placeId);
+    if (!now || now.hotel !== hotel || clean(now.name) !== oldName) return false;
+    // Mittelpunkt des Orts nur nehmen, wenn er zum Hotel passt; sonst das Hotel selbst.
+    // Bei großen Gemeinden liegt der Ortskern oft weit weg (Semboku: Kakunodate ↔ Tazawa-See) – dann das Hotel.
+    const center = geo && distanceKm(geo.lat, geo.lng, now.hotelLat, now.hotelLng) <= HOTEL_MOVE_KM ? geo : { lat: now.hotelLat, lng: now.hotelLng };
+    const before = { lat: now.lat, lng: now.lng };
+    renameStation(now, town);
+    now.lat = center.lat; now.lng = center.lng;
+    // Der alte Ort war ja das Ziel: liegt er nicht mehr in der Stadt, wird er zum Tagesausflug.
+    const tripKm = distanceKm(before.lat, before.lng, center.lat, center.lng);
+    let trip = null;
+    if (tripKm >= TRIP_MIN_KM && tripKm <= TRIP_MAX_KM && !acts.some(a => a.topPlace === town && sameTown(a.title, oldName))) {
+        trip = normAct({ id: Date.now(), topPlace: town, type: TRIP_TYPE, title: oldName, desc: `Ursprüngliches Ziel – ca. ${Math.round(tripKm)} km von ${town}.`,
+            lat: before.lat, lng: before.lng, favorite: true, manual: true, day: '', dayOrder: 0, time: '' }, 0);
+        acts.push(trip);
+        persist();
+    }
+    saveJournal(); saveData(); renderDayPlan();
+    refreshFarActs([town]);
+    showUndoToast(`Station „${oldName}“ heißt jetzt „${town}“ – dort liegt deine Unterkunft.${trip ? ` ${oldName} ist jetzt ein Tagesausflug.` : ''}`, () => {
+        const back = places.find(x => x.id === placeId);
+        if (!back || clean(back.name) !== town) return;
+        if (trip) acts = acts.filter(a => a.id !== trip.id || a.day || (a.notes || '').trim());
+        renameStation(back, oldName);
+        back.lat = before.lat; back.lng = before.lng; back.nameFixed = true;
+        saveJournal(); saveData(); renderDayPlan();
+        refreshFarActs([oldName]);
+    }, 8000);
+    return true;
+}
+function townFromAddress(a) {
+    if (!a) return '';
+    const raw = a.city || a.town || a.village || a.municipality || '';
+    const name = String(raw).replace(/[\s-](shi|city|machi|cho|chō|mura|son)$/i, '').replace(/\s+(City|Town|Village)$/i, '').trim();
+    // Nur lateinische Namen übernehmen – ohne deutsche/englische Bezeichnung bleibt die Station.
+    return /\p{Script=Latin}/u.test(name) && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(name) ? name.slice(0, 80) : '';
+}
+function sameTown(a, b) {
+    const n = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const x = n(a), y = n(b);
+    return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x));
 }
 
 async function saveHotel(placeId, newHotel) {
@@ -4493,7 +4566,7 @@ async function saveHotel(placeId, newHotel) {
     p0.hotelByUser = !!newHotel; // selbst eingetragen bzw. aus einer Buchung übernommen
     if (!newHotel) { p0.hotelLat = null; p0.hotelLng = null; saveData(); showToast('Unterkunft entfernt.'); return; }
     showToast(`🔍 Suche Geodaten für "${newHotel}"…`, 5000);
-    const geo = await lookupHotelGeo(newHotel, clean(p0.name));
+    const geo = await lookupHotelGeo(newHotel, clean(p0.name), p0.lat != null ? { lat: p0.lat, lng: p0.lng } : null);
     // Nach dem await per id neu suchen: Liste kann inzwischen umsortiert/gelöscht sein.
     const p = places.find(x => x.id === placeId);
     if (!p || p.hotel !== newHotel) return;
@@ -4506,6 +4579,7 @@ async function saveHotel(placeId, newHotel) {
         showToast('⚠️ Kein Geodaten-Treffer – Marker bleibt am Stadtmittelpunkt.');
     }
     saveData();
+    if (geo) await adaptStationToHotel(placeId);
     window.taxiCard?.prefetch(); // Taxi-Adresse gleich übersetzen, solange Netz da ist
 }
 
@@ -5404,17 +5478,23 @@ function saveRenamePlace() {
     if (name === oldName) { document.getElementById('modal-rename').close(); return; }
     if (places.some(x => x !== p && clean(x.name) === name)) { showToast('⚠️ Diesen Ort gibt es schon'); return; }
     haptic();
-    const suffix = (p.name.match(/ \(Ankunft\)| \(Abreise\)/) || [''])[0];
-    p.name = name + suffix;
-    acts.forEach(a => { if (a.topPlace === oldName) a.topPlace = name; });
-    planPoints.forEach(x => { if (x.city === oldName) x.city = name; });
-    journal.forEach(e => { if (e.place && clean(e.place) === oldName) e.place = e.place.replace(oldName, name); });
+    renameStation(p, name);
+    p.nameFixed = true; // selbst gewählter Name – nicht mehr automatisch an das Hotel anpassen
     renamePlaceId = null;
     saveJournal();
     saveData();
     renderDayPlan();
     document.getElementById('modal-rename').close();
     showToast(`Umbenannt in „${name}“`);
+}
+function renameStation(p, name) {
+    const oldName = clean(p.name);
+    const suffix = (p.name.match(/ \(Ankunft\)| \(Abreise\)/) || [''])[0];
+    p.name = name + suffix;
+    acts.forEach(a => { if (a.topPlace === oldName) a.topPlace = name; });
+    planPoints.forEach(x => { if (x.city === oldName) x.city = name; });
+    journal.forEach(e => { if (e.place && clean(e.place) === oldName) e.place = e.place.replace(oldName, name); });
+    if (currentFilter === oldName) currentFilter = name;
 }
 // Text escapen und http(s)-/www-Adressen als Links ausgeben (öffnen im Browser).
 function linkify(text) {
@@ -6875,12 +6955,12 @@ async function healHotelGeo() {
     for (const p of places) {
         if (!p.hotel || p.hotelLat != null || hotelGeoTried.has(p.id + '|' + p.hotel) || navigator.onLine === false) continue;
         hotelGeoTried.add(p.id + '|' + p.hotel);
-        const name = p.hotel, geo = await lookupHotelGeo(name, clean(p.name));
+        const name = p.hotel, geo = await lookupHotelGeo(name, clean(p.name), p.lat != null ? { lat: p.lat, lng: p.lng } : null);
         const cur = places.find(x => x.id === p.id);
         if (!geo || !cur || cur.hotel !== name || cur.hotelLat != null) continue;
-        if (cur.lat != null && distanceKm(cur.lat, cur.lng, geo.lat, geo.lng) > 40) continue; // Treffer in einer anderen Stadt
         cur.hotelLat = geo.lat; cur.hotelLng = geo.lng;
         saveData();
+        await adaptStationToHotel(cur.id);
     }
 }
 // Offene Punkte mit Standort in die kürzeste Reihenfolge bringen (ohne Ortssuche, synchron).
@@ -7941,7 +8021,7 @@ function pruneFarActs(cities) {
         if (a.manual || a.favorite || a.day || (a.notes || '').trim() || a.lat == null || a.lng == null) return true;
         const st = stationOf(a.topPlace);
         if (!st || st.lat == null || st.lng == null) return true;
-        if (distanceKm(st.lat, st.lng, a.lat, a.lng) <= actMaxKm(a.type)) return true;
+        if (stationKm(st, a.lat, a.lng) <= actMaxKm(a.type)) return true;
         touched.add(a.topPlace);
         return false;
     });
