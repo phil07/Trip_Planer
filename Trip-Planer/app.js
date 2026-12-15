@@ -1886,24 +1886,28 @@ async function pruneObscureSights() {
     // Nur abhaken, wenn die Prüfung wirklich durchlief (sonst beim nächsten Start erneut)
     if (!unknown) try { localStorage.setItem('tp_sightfix_v1', '1'); } catch (e) { softErr(e); }
 }
-async function loadCategory(cityKey, cat, silent = false, limit = null) {
+// wide: nur auf ausdrücklichen Wunsch („Weitere laden“/Aktualisieren, wenn im Umkreis nichts Neues mehr
+// kommt) – dann gilt der 15-km-Umkreis nicht, es kommen die nächsten WIDE_BATCH weiter entfernten Orte.
+const WIDE_BATCH = 10, WIDE_RADIUS_M = 30000, WIDE_RING_KM = 18;
+async function loadCategory(cityKey, cat, silent = false, limit = null, wide = false) {
     const root = places.find(p => clean(p.name) === cityKey);
     if (!root) return 0;
-    const fid = cityKey + '|' + cat.t;
-    if (actsFill[fid]) return actsFill[fid];
+    const fid = cityKey + '|' + cat.t, runKey = fid + (wide ? '|wide' : '');
+    if (actsFill[runKey]) return actsFill[runKey];
     const gen = actsGen;
     const stale = () => gen !== actsGen || !places.some(p => clean(p.name) === cityKey);
-    actsFill[fid] = (async () => {
+    actsFill[runKey] = (async () => {
         let added = 0;
         catsLoading.add(fid);
         const isResto = cat.t === '🍣 Restaurant';
-        const cap = limit ?? (isResto ? 30 : cat.t === '🏯 Sehenswürdigkeit' ? 30 : 14);
+        const cap0 = limit ?? (isResto ? 30 : cat.t === '🏯 Sehenswürdigkeit' ? 30 : 14);
         // Bereits vorhandene Treffer für GENAU diesen Ort+diese Kategorie – zählt mit gegen
         // das Cap. Sonst könnten zwei getrennte Aufrufe (z. B. Hintergrund-Crawler beim
         // App-Start + erneutes Öffnen desselben Ortes) je bis zu `cap` NEUE Treffer
         // hinzufügen, weil jeder Aufruf sein eigenes lokales `picks` bei 0 startet – das
         // 5er-Limit galt dann pro Aufruf statt insgesamt pro Ort+Kategorie.
         const existingCount = acts.filter(a => a.topPlace === cityKey && a.type === cat.t).length;
+        const cap = wide ? existingCount + WIDE_BATCH : cap0;
         const seen = new Set(); // in diesem Lauf bereits versuchte Titel (normalisiert)
         // Google-Tageskontingent schonen: pro Kategorie-Ladevorgang nur für die ersten paar
         // neuen Restaurants eine Google-Bewertung nachfragen, nicht für alle gleichzeitig.
@@ -1932,7 +1936,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
         // Bezugspunkt wie bei der Anzeige-Sortierung: eigener Standort vor Ort, sonst Hotel, sonst Stationsmitte.
         const origin = actOrigin(cityKey) || root;
         const distO = p => distanceKm(origin.lat, origin.lng, p.lat, p.lng);
-        const poolKey = fid;
+        const poolKey = runKey;
         const pool = actsPool[poolKey] && Date.now() - actsPool[poolKey].at < POOL_TTL_MS ? actsPool[poolKey] : (actsPool[poolKey] = { at: 0, items: [] });
         // Schon vorhanden? Gleicher Name, oder gleicher Name ohne Gattungswort („Eda-jinja“ = „Eda Shrine“) in der Nähe.
         const inActs = p => acts.some(a => a.topPlace === cityKey && (a.title === p.title || normTitle(a.title) === normTitle(p.title)
@@ -1947,7 +1951,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                 if (dupNorm(p.title.replace(/\s*\(.*\)\s*$/, '')) === dupNorm(cityKey)) continue;
                 if (root.lat != null) {
                     const km = stationKm(root, p.lat, p.lng);
-                    if (km > actMaxKm(cat.t) || (cat.t === TRIP_TYPE && km < TRIP_MIN_KM)) continue;
+                    if ((!wide && km > actMaxKm(cat.t)) || (cat.t === TRIP_TYPE && km < TRIP_MIN_KM)) continue;
                 }
                 const k = normTitle(p.title);
                 const dupe = pool.items.find(q => titlesMatch(normTitle(q.title), k));
@@ -1993,7 +1997,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
                 ...(det.otmDetail?.wikidata || p.wikidata ? { wikidata: det.otmDetail?.wikidata || p.wikidata } : {}),
                 ...(p.voyage ? { voyage: p.voyage } : {}),
                 ...(cat.t === '🍣 Restaurant' && cuisineOf(p.categories, p.title).length ? { cuisine: cuisineOf(p.categories, p.title) } : {}),
-                hours: window.openingHours?.fromOsm(p.openingHours) || null });
+                hours: window.openingHours?.fromOsm(p.openingHours) || null, ...(wide && actTooFar({ topPlace: cityKey, type: cat.t, lat: p.lat, lng: p.lng }) ? { wide: true } : {}) });
             added++;
             console.log(`📝 ${p.title} (${cityKey}, ${cat.t}): ${splitSentences(det.desc || '').length} Sätze, ${(det.desc || '').length} Zeichen — "${det.desc}"`);
             return true;
@@ -2039,18 +2043,23 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
             pool.at = Date.now();
             // Alle Quellen parallel, um den Bezugspunkt (Hotel/Standort) herum.
             const q = origin.lat != null ? origin : root;
+            const R = wide ? WIDE_RADIUS_M : 10000;
+            // Wikipedia sucht höchstens 10 km weit – im erweiterten Lauf zusätzlich rund um vier Punkte im Ring.
+            const ring = !wide ? [] : [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([dy, dx]) => ({
+                lat: q.lat + dy * WIDE_RING_KM / 111, lng: q.lng + dx * WIDE_RING_KM / (111 * Math.cos(q.lat * Math.PI / 180)) }));
             const sources = cat.t === TRIP_TYPE ? [
                 ['Tagesausflüge', window.actSources ? window.actSources.dayTrips(cityKey, root.lat, root.lng, tripCountry) : Promise.resolve([])]
             ] : [
-                ['OpenTripMap', otmCatQuery(q.lat, q.lng, 10000, cat)],
-                ...(cat.t === '🏯 Sehenswürdigkeit' && window.actSources ? [['Wikivoyage', window.actSources.citySights(cityKey, root.lat, root.lng, ACT_MAX_KM + (root.hotelLat != null ? distanceKm(root.lat, root.lng, root.hotelLat, root.hotelLng) : 0))]] : []),
+                ['OpenTripMap', otmCatQuery(q.lat, q.lng, R, cat)],
+                ...(cat.t === '🏯 Sehenswürdigkeit' && window.actSources ? [['Wikivoyage', window.actSources.citySights(cityKey, root.lat, root.lng, wide ? WIDE_RADIUS_M / 1000 + 20 : ACT_MAX_KM + (root.hotelLat != null ? distanceKm(root.lat, root.lng, root.hotelLat, root.hotelLng) : 0))]] : []),
                 ['Wikipedia(en)', wikiCatQuery('en', q.lat, q.lng, cat)],
                 ['Wikipedia(de)', wikiCatQuery('de', q.lat, q.lng, cat)],
-                ['Yelp', yelpCatQuery(q.lat, q.lng, 10000, cat)],
-                ['Mapbox', mapboxCatQuery(q.lat, q.lng, 10000, cat)],
-                ['Geoapify', geoapifyCatQuery(q.lat, q.lng, 10000, cat)]
+                ...ring.map((pt, i) => [`Wikipedia(en) Ring ${i + 1}`, wikiCatQuery('en', pt.lat, pt.lng, cat)]),
+                ['Yelp', yelpCatQuery(q.lat, q.lng, R, cat)],
+                ['Mapbox', mapboxCatQuery(q.lat, q.lng, R, cat)],
+                ['Geoapify', geoapifyCatQuery(q.lat, q.lng, R, cat)]
             ];
-            if (isResto) sources.push(['Google Places', googlePlacesRestoQuery(q.lat, q.lng, 10000)], ['OpenStreetMap', osmRestoQuery(q.lat, q.lng, 2500)]);
+            if (isResto) sources.push(['Google Places', googlePlacesRestoQuery(q.lat, q.lng, wide ? 50000 : 10000)], ['OpenStreetMap', osmRestoQuery(q.lat, q.lng, wide ? 8000 : 2500)]);
             let late = false;
             const running = sources.map(([name, p]) =>
                 p.then(async list => {
@@ -2075,9 +2084,9 @@ async function loadCategory(cityKey, cat, silent = false, limit = null) {
         }
         return added;
     })();
-    const run = actsFill[fid];
+    const run = actsFill[runKey];
     const n = await run;
-    if (actsFill[fid] === run) delete actsFill[fid];
+    if (actsFill[runKey] === run) delete actsFill[runKey];
     return n;
 }
 
@@ -2228,7 +2237,7 @@ function stationKm(st, lat, lng) {
 }
 function actTooFar(a) {
     const st = stationOf(a.topPlace);
-    if (!st || st.lat == null || st.lng == null || a.lat == null || a.lng == null) return false;
+    if (a.wide || !st || st.lat == null || st.lng == null || a.lat == null || a.lng == null) return false;
     return stationKm(st, a.lat, a.lng) > actMaxKm(a.type);
 }
 // Bezugspunkt für die Sortierung: der eigene Standort, wenn man gerade an der Station ist,
@@ -6058,7 +6067,7 @@ function renderActsNow() {
         const footer = document.createElement('div');
         footer.style.cssText = 'padding:8px 12px 16px;text-align:center;';
         footer.innerHTML = `<button class="btn-icon load-more-footer">${ico('arrows-clockwise')} Weitere Aktivitäten laden</button>`;
-        footer.querySelector('.load-more-footer').addEventListener('click', () => loadMoreActs(filterCity(), false, currentTypeFilter));
+        footer.querySelector('.load-more-footer').addEventListener('click', () => loadMoreActs(filterCity(), false, currentTypeFilter, true));
         frag.appendChild(footer);
     } else if (currentFilter === 'Alle') {
         const notice = document.createElement('div');
@@ -7079,7 +7088,9 @@ function planDayRoute(city, items, keepOrder, day) {
     openMapsLink(url);
 }
 
-async function loadMoreActs(city, silent = false, typeFilter = 'Alle') {
+// userAsked: ausdrücklich angetippt. Kommt dann in einer Kategorie im Umkreis nichts Neues mehr,
+// wird dort ohne Umkreisgrenze weitergesucht (nächste zuerst) – nie automatisch im Hintergrund.
+async function loadMoreActs(city, silent = false, typeFilter = 'Alle', userAsked = false) {
     if (!city || city === 'Alle' || city === '__favs__' || activityLoadInProgress
         || !places.some(p => clean(p.name) === city)) return 0;
 
@@ -7090,7 +7101,16 @@ async function loadMoreActs(city, silent = false, typeFilter = 'Alle') {
         // Bei ausgewählter Kategorie nur diese nachladen, sonst alle Kategorien.
         const cats = typeFilter === 'Alle' ? CATS : CATS.filter(c => c.t === typeFilter);
         // Füllt pro Kategorie nach: jeweils min. 10 aus allen Quellen (Overpass/OTM/Wikipedia).
-        for (const cat of cats) added += await loadCategory(city, cat, silent);
+        let widened = false;
+        for (const cat of cats) {
+            let n = await loadCategory(city, cat, silent);
+            if (!n && userAsked) {
+                if (!widened && !silent) showToast(`Im Umkreis nichts Neues – suche weiter entfernt …`, 4500);
+                widened = true;
+                n = await loadCategory(city, cat, true, null, true);
+            }
+            added += n;
+        }
     } finally {
         activityLoadInProgress = false;
         if (!silent) showToast(added ? `✅ ${added} neue Aktivitäten für ${city}` : '🔍 Keine weiteren neuen Aktivitäten gefunden');
@@ -7121,7 +7141,7 @@ async function refreshActivities() {
     showToast(`Aktivitäten werden neu geladen …`, 4000);
     let total = 0;
     try {
-        for (const city of cities) total += await loadMoreActs(city, true, currentTypeFilter);
+        for (const city of cities) total += await loadMoreActs(city, true, currentTypeFilter, true);
     } finally {
         btn?.classList.remove('spinning');
     }
@@ -8018,7 +8038,7 @@ function pruneFarActs(cities) {
     const only = cities ? new Set(cities) : null, touched = new Set();
     acts = acts.filter(a => {
         if (only && !only.has(a.topPlace)) return true;
-        if (a.manual || a.favorite || a.day || (a.notes || '').trim() || a.lat == null || a.lng == null) return true;
+        if (a.wide || a.manual || a.favorite || a.day || (a.notes || '').trim() || a.lat == null || a.lng == null) return true;
         const st = stationOf(a.topPlace);
         if (!st || st.lat == null || st.lng == null) return true;
         if (stationKm(st, a.lat, a.lng) <= actMaxKm(a.type)) return true;

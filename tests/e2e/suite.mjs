@@ -2727,6 +2727,36 @@ t('Aktivitäten: Umkreis der Station zählt auch rund um das Hotel (große Gemei
     assert.deepEqual(errors, []);
 });
 
+t('Aktivitäten: „Weitere laden“ sucht ohne Umkreisgrenze, wenn im Umkreis nichts Neues kommt – nur auf Wunsch', async () => {
+    await open();
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    const geo = [];
+    await page.route(/wikivoyage\.org|wikipedia\.org/, r => {
+        const u = decodeURIComponent(r.request().url());
+        if (/list=geosearch/.test(u)) { geo.push(u); return json(r, { query: { geosearch: [
+            { title: 'Enryaku-ji Temple', lat: 35.20, lon: 135.80, type: 'landmark' },      // ≈ 21 km nördlich
+            { title: 'Hikone Castle', lat: 35.276, lon: 136.252, type: 'landmark' } ] } }); }   // ≈ 52 km
+        return json(r, { query: { geosearch: [], pages: [] }, parse: { wikitext: '' } });
+    });
+    const S = '🏯 Sehenswürdigkeit';
+    const titles = () => page.evaluate(() => acts.filter(a => a.topPlace === 'Kyoto' && a.type === '🏯 Sehenswürdigkeit' && !a.favorite).map(a => [a.title, !!a.wide]));
+    await page.evaluate(() => { acts = acts.filter(a => !(a.topPlace === 'Kyoto' && a.type === '🏯 Sehenswürdigkeit' && !a.favorite)); });
+    // Ohne Wunsch (Hintergrund): nichts außerhalb des Umkreises, keine Ring-Abfragen
+    assert.equal(await page.evaluate(s => loadMoreActs('Kyoto', true, s), S), 0);
+    assert.deepEqual(await titles(), []);
+    assert.ok(geo.every(u => /gscoord=35\.0/.test(u)));
+    // Auf Wunsch: weiter entfernt, nächste zuerst
+    const n = await page.evaluate(s => loadMoreActs('Kyoto', true, s, true), S);
+    assert.ok(n >= 1);
+    assert.deepEqual((await titles())[0], ['Enryaku-ji Temple', true]);
+    assert.ok(geo.some(u => /gscoord=35\.1/.test(u)), 'Ring-Abfrage im Norden');
+    // Bleibt beim Aufräumen erhalten
+    await page.evaluate(() => refreshFarActs(['Kyoto']));
+    assert.ok((await titles()).some(t => t[0] === 'Enryaku-ji Temple'));
+    assert.deepEqual(errors, []);
+});
+
 t('Sehenswürdigkeiten: Wikivoyage-Stadtseite liefert „See“-Einträge, ohne Koordinaten über Wikipedia', async () => {
     await open();
     const cors = { 'access-control-allow-origin': '*' };
