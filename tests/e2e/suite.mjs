@@ -25,10 +25,14 @@ function findChrome() {
     }
     return null;
 }
-let chromium = null;
-try { ({ chromium } = await import('playwright-core')); } catch (e) { /* nicht installiert */ }
-const chrome = findChrome();
+let chromium = null, importErr = '';
+try { ({ chromium } = await import('playwright-core')); } catch (e) { importErr = e.message; /* nicht installiert */ }
+// Sonst der Browser, den playwright-core selbst installiert hat (CI: npx playwright-core install chromium)
+const own = (() => { try { const p = chromium?.executablePath(); return p && fs.existsSync(p) ? p : null; } catch (e) { return null; } })();
+const chrome = findChrome() || own;
 const SKIP = !chromium || !chrome ? 'playwright-core oder Chromium fehlt' : false;
+// In CI nie still überspringen – sonst ist die Prüfung grün, obwohl kein Test lief
+if (SKIP && process.env.CI) throw new Error(`Browser-Tests: ${SKIP} – playwright-core: ${chromium ? 'ok' : importErr}, Browser: ${chrome || '–'}, PLAYWRIGHT_BROWSERS_PATH=${process.env.PLAYWRIGHT_BROWSERS_PATH || '–'}`);
 
 let server, base, browser;
 const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
