@@ -5784,7 +5784,9 @@ function renderActsNow() {
         hereLocating = true; hereTriedAt = Date.now();
         refreshLocationQuiet(10000).then(() => { hereLocating = false; hereFailed = !userLocation; if (currentFilter === '__here__') renderActs(); });
     }
-    const nearMe = a => userLocation && a.lat != null && a.lng != null && distanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng) <= HERE_RADIUS_KM;
+    // Ausflüge liegen per Definition weiter weg (ab TRIP_MIN_KM) – für sie gilt der Ausflugs-Umkreis, sonst 15 km
+    const nearMe = a => userLocation && a.lat != null && a.lng != null
+        && distanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng) <= (a.type === TRIP_TYPE ? TRIP_MAX_KM : HERE_RADIUS_KM);
     let filtered = currentFilter === 'Alle' ? acts
         : currentFilter === '__favs__' ? acts.filter(a => a.favorite)
         : currentFilter === '__here__' ? acts.filter(nearMe)
@@ -5816,12 +5818,13 @@ function renderActsNow() {
         console.warn('renderActs: #typeFilters nicht gefunden');
     }
     // Beim Öffnen eines Ortes: alle Kategorien für genau diesen Ort im Hintergrund füllen.
-    if (currentFilter && isCityFilter(currentFilter)
-        && places.some(p => clean(p.name) === currentFilter) && !cityBooted[currentFilter]) {
-        cityBooted[currentFilter] = true;
+    // „Mein Standort“: die nächste Station in der Nähe (dort hängen auch die Ausflüge).
+    const bootCity = isCityFilter(currentFilter) ? currentFilter : currentFilter === '__here__' ? filterCity() : null;
+    if (bootCity && places.some(p => clean(p.name) === bootCity) && !cityBooted[bootCity]) {
+        cityBooted[bootCity] = true;
         // Erstes Laden bewusst klein (5 pro Kategorie) – schnell nutzbar, Rest kommt
         // per "Weitere Aktivitäten laden" / automatisch beim Scrollen.
-        CATS.forEach(cat => loadCategory(currentFilter, cat, true, firstLimit(cat)).catch(e => {
+        CATS.forEach(cat => loadCategory(bootCity, cat, true, firstLimit(cat)).catch(e => {
             if (!navigator.onLine || bgLoadWarned) return; // offline: nicht pro Kategorie loggen
             bgLoadWarned = true;
             console.warn('Background category load failed:', cat.t || cat, e?.message || e);
@@ -5851,7 +5854,7 @@ function renderActsNow() {
         const catBusy = isCityFilter(currentFilter) && catsLoading.has(currentFilter + '|' + currentTypeFilter);
         const msg = sq ? `Keine Treffer für „${esc(actSearch.trim())}“ in deinen Aktivitäten.`
             : currentFilter === '__favs__' ? '♡ Noch keine Favoriten markiert.'
-            : currentFilter === '__here__' ? (userLocation ? `Keine Aktivitäten im Umkreis von ${HERE_RADIUS_KM} km um deinen Standort.`
+            : currentFilter === '__here__' ? (userLocation ? (currentTypeFilter === TRIP_TYPE ? `Keine Ausflüge bis ${TRIP_MAX_KM} km von deinem Standort.` : `Keine Aktivitäten im Umkreis von ${HERE_RADIUS_KM} km um deinen Standort.`)
                 : hereFailed ? 'Standort nicht verfügbar – bitte die Standortfreigabe für die App erlauben.' : 'Standort wird ermittelt …')
             : catBusy ? `⏳ ${currentTypeFilter} wird geladen…`
             : crawlerDone ? 'Keine Aktivitäten gefunden.' : 'Wird geladen…';

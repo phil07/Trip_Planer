@@ -3296,6 +3296,23 @@ t('Start wartet nicht auf Karte und seltene Module; Karte und Modul-Knöpfe gehe
     assert.deepEqual(errors, []);
 });
 
+t('Mein Standort: Ausflüge erscheinen trotz größerer Entfernung (Ausflugs-Umkreis statt 15 km)', async () => {
+    const seed = FIXTURE();
+    seed.tp_acts = JSON.stringify([...JSON.parse(seed.tp_acts),
+        { id: 61, topPlace: 'Tokio', type: '🏔️ Ausflug', title: 'Kamakura', desc: 'Ausflug', lat: 35.3192, lng: 139.5467 },
+        { id: 62, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Weit weg', desc: 'x', lat: 35.3192, lng: 139.5467 },
+        { id: 63, topPlace: 'Tokio', type: '🏔️ Ausflug', title: 'Zu weit', desc: 'x', lat: 33.0, lng: 135.0 }]);
+    await open(seed);
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => { userLocation = { lat: 35.6812, lng: 139.7671 }; setFilter('__here__'); useType('🏔️ Ausflug'); });
+    const txt = await page.locator('#activitiesList').innerText();
+    assert.match(txt, /Kamakura/);          // ~45 km: als Ausflug sichtbar
+    assert.doesNotMatch(txt, /Zu weit/);     // über 200 km
+    await page.evaluate(() => useType('Alle'));
+    assert.doesNotMatch(await page.locator('#activitiesList').innerText(), /Weit weg/); // normale Orte bleiben bei 15 km
+    assert.deepEqual(errors, []);
+});
+
 t('Stufe 1: Ausgabe schnell erfassen – Betrag zuerst, Kategorie „Essen“, Ort = aktuelle Station', async () => {
     const seed = FIXTURE();
     seed.tp_start = day(-1); // Reise läuft: heute in Tokio
