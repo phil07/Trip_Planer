@@ -2461,6 +2461,40 @@ t('Strenge CSP aus _headers: App startet, Ansichten und Dialoge ohne Verstoß', 
     assert.deepEqual(errors, []);
 });
 
+t('Wikipedia, OSM-Suche und Übersetzung laufen über den eigenen Worker (/api/proxy); ohne Worker direkt', async () => {
+    await open();
+    const via = [], direct = [];
+    await page.route(/\/api\/proxy\?/, r => {
+        const u = new URL(r.request().url()).searchParams.get('u');
+        via.push(u);
+        r.fulfill({ contentType: 'application/json', body: /nominatim/.test(u) ? '[]' : /translate/.test(u) ? '[[["Hallo","こんにちは"]]]' : '{"query":{"pages":[]}}' });
+    });
+    await page.route(/(wikipedia\.org|nominatim\.openstreetmap\.org|translate\.googleapis\.com)\//, r => { direct.push(r.request().url()); r.fulfill({ contentType: 'application/json', body: '{}' }); });
+    await page.evaluate(async () => {
+        proxyOff = false;
+        await fetchWikiJson('https://de.wikipedia.org/w/api.php?action=query&titles=Tokio&format=json');
+        await nominatimFetch('https://nominatim.openstreetmap.org/search?format=json&q=Kyoto');
+        await fetchWithTimeout('https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=de&dt=t&q=x');
+    });
+    assert.equal(via.length, 3);
+    assert.match(via[0], /^https:\/\/de\.wikipedia\.org\/w\/api\.php\?action=query&titles=Tokio&format=json&origin=\*$/);
+    assert.match(via[1], /nominatim\.openstreetmap\.org\/search/);
+    assert.deepEqual(direct, []);
+    // Andere Adressen nie über den Worker
+    await page.evaluate(() => fetchWithTimeout('https://api.open-meteo.com/v1/forecast?x=1').catch(() => {}));
+    assert.equal(via.length, 3);
+    // Worker ohne Weiterleitung (404): direkt, und für die Sitzung nicht mehr über den Worker
+    await page.unroute(/\/api\/proxy\?/);
+    await page.route(/\/api\/proxy\?/, r => { via.push('404'); r.fulfill({ status: 404, body: 'nicht gefunden' }); });
+    await page.evaluate(async () => {
+        await fetchWikiJson('https://en.wikipedia.org/w/api.php?action=query&titles=Osaka&format=json');
+        await fetchWikiJson('https://en.wikipedia.org/w/api.php?action=query&titles=Nara&format=json');
+    });
+    assert.equal(via.filter(x => x === '404').length, 1);
+    assert.equal(direct.length, 2);
+    assert.deepEqual(errors, []);
+});
+
 t('Aktivitäten: Stationen in Reise-Reihenfolge – Standort, aktuelle, folgende, zuletzt die besuchten', async () => {
     // Vor der Reise: wie die Route
     await open();

@@ -73,10 +73,10 @@ const OPS = {
 // Grobe Bremse pro IP (je Worker-Instanz): schützt das Kontingent vor Dauerschleifen und Skripten.
 const RATE_MAX = 240, RATE_WINDOW_MS = 10 * 60 * 1000;
 const hits = new Map();
-export function rateLimited(ip, now = Date.now()) {
+export function rateLimited(ip, now = Date.now(), max = RATE_MAX) {
     const h = hits.get(ip);
     if (!h || now > h.reset) { hits.set(ip, { n: 1, reset: now + RATE_WINDOW_MS }); if (hits.size > 5000) hits.clear(); return false; }
-    return ++h.n > RATE_MAX;
+    return ++h.n > max;
 }
 
 const cors = request => request.headers.get('Origin') === NATIVE_ORIGIN

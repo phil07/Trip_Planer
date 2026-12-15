@@ -3,6 +3,7 @@ import { handleShare } from './share.js';
 import { handleTranslate } from './translate.js';
 import { handleExtract, handleSummarize } from './extract.js';
 import { handlePlaces } from './places.js';
+import { handleProxy } from './proxy.js';
 
 const VAPID_SUBJECT = 'mailto:iphilipp07@gmail.com';
 
@@ -111,6 +112,7 @@ export default {
         if (url.pathname === '/api/extract') return handleExtract(request, env, url);
         if (url.pathname === '/api/summarize') return handleSummarize(request, env, url);
         if (url.pathname === '/api/places') return handlePlaces(request, env, url);
+        if (url.pathname === '/api/proxy') return handleProxy(request, env, url);
         return env.ASSETS.fetch(request);
     }
 };

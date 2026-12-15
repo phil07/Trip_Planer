@@ -5412,10 +5412,32 @@ function logFetchFail(url, e) {
 // Hintergrund-Ladefehler nur einmal pro Offline-/Fehlerphase loggen.
 let bgLoadWarned = false;
 window.addEventListener('online', () => { bgLoadWarned = false; });
+// Öffentliche Abfragen (Wikipedia/Wikivoyage/Wikidata, OSM-Suche, Google-Übersetzung) laufen über den eigenen
+// Worker (worker/proxy.js): Die Dienste sehen nicht IP und Standort des Handys, gleiche Abfragen kommen aus dem
+// Cloudflare-Cache. Fehlt der Worker oder ist er nicht erreichbar, fragt die App wie bisher direkt.
+const PROXY_API = (window.Capacitor?.isNativePlatform?.() ? 'https://japan.iphilipp07-869.workers.dev' : '') + '/api/proxy';
+const PROXY_RE = [/^https:\/\/[a-z]{2,3}(-[a-z]{2,4})?\.(wikipedia|wikivoyage)\.org\/w\/api\.php\?/, /^https:\/\/(www\.wikidata|commons\.wikimedia)\.org\/w\/api\.php\?/,
+    /^https:\/\/nominatim\.openstreetmap\.org\/(search|reverse)\?/, /^https:\/\/translate\.googleapis\.com\/translate_a\/single\?/];
+let proxyOff = false;
+async function proxyFetch(url, init = {}) {
+    if (!proxyOff && typeof url === 'string' && PROXY_RE.some(r => r.test(url))) {
+        try {
+            const res = await fetch(`${PROXY_API}?u=${encodeURIComponent(url)}`, init);
+            // Weiterleitung fehlt oder ist gesperrt (alter Worker, lokaler Server): für diese Sitzung direkt fragen
+            if (res.status === 403 || res.status === 404 || res.status === 405) proxyOff = true;
+            else if (res.status !== 502 && res.status !== 400) return res; // Antwort des Dienstes (auch 429) gilt
+        } catch (e) {
+            if (init.signal?.aborted) throw e;
+            softErr(e); // Worker nicht erreichbar – einmal direkt versuchen
+        }
+    }
+    return fetch(url, init);
+}
+window.proxyFetch = proxyFetch;
 function fetchWithTimeout(url, ms = 8000, options = {}) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(new Error('timeout')), ms);
-    return fetch(url, { ...options, signal: ctrl.signal }).catch(e => logFetchFail(url, e)).finally(() => clearTimeout(timer));
+    return proxyFetch(url, { ...options, signal: ctrl.signal }).catch(e => logFetchFail(url, e)).finally(() => clearTimeout(timer));
 }
 // Wikipedia/Wikidata/Wikivoyage/Commons drosseln bei vielen gleichzeitigen Anfragen (HTTP 429).
 // Deshalb höchstens 4 gleichzeitig und bei 429/503 bis zu zweimal mit Pause erneut.
@@ -5437,7 +5459,7 @@ async function fetchWikiJson(url, hi = false) {
     await wikiSlot(hi);
     try {
         for (let attempt = 0; ; attempt++) {
-            const res = await fetch(url + '&origin=*', { signal: AbortSignal.timeout(8000) }).catch(e => logFetchFail(url, e));
+            const res = await proxyFetch(url + '&origin=*', { signal: AbortSignal.timeout(8000) }).catch(e => logFetchFail(url, e));
             if ((res.status === 429 || res.status === 503) && attempt < 2) {
                 const wait = Number(res.headers.get('retry-after')) * 1000 || 1500 * (attempt + 1);
                 await new Promise(r => setTimeout(r, Math.min(wait, 8000)));
@@ -5451,7 +5473,7 @@ async function fetchWikiJson(url, hi = false) {
 // Nominatim erlaubt max. 1 Request/Sekunde – serielle Warteschlange mit ≥1,1 s Abstand.
 let nomQueueTail = Promise.resolve();
 function nominatimFetch(url, ms = 10000) {
-    const run = nomQueueTail.then(() => fetch(url, { signal: AbortSignal.timeout(ms) })).catch(e => logFetchFail(url, e));
+    const run = nomQueueTail.then(() => proxyFetch(url, { signal: AbortSignal.timeout(ms) })).catch(e => logFetchFail(url, e));
     nomQueueTail = run.catch(() => {}).then(() => new Promise(r => setTimeout(r, 1100)));
     return run;
 }
