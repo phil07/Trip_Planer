@@ -2,7 +2,7 @@
 importScripts('version.js'); // sets self.APP_VERSION – single source of truth
 importScripts('features/reminders-sw.js'); // Erinnerungen vor Stationswechseln (Periodic Sync)
 const CACHE = 'trip-planer-' + self.APP_VERSION;
-const PRECACHE = ['./', './index.html', './style.css', './app.js', './sync.js', './version.js', './handlers.js', './manifest.json',
+const PRECACHE = ['./', './index.html', './style.css', './app.js', './sync.js', './version.js', './handlers.js', './boot.js', './pwa.js', './theme.js', './manifest.json',
   './icons/icon-192.svg', './icons/icon-512.svg', './icons/icon-192-v2.png', './icons/icon-512-v2.png',
   './icons/icon-192-maskable-v2.png', './icons/icon-512-maskable-v2.png',
   './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/leaflet/images/layers.png',

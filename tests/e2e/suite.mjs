@@ -2429,6 +2429,38 @@ t('Kein Inline-JavaScript: keine on…-Attribute im DOM; data-click & Co. funkti
     assert.deepEqual(errors, []);
 });
 
+t('Strenge CSP aus _headers: App startet, Ansichten und Dialoge ohne Verstoß', async () => {
+    const csp = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8').match(/Content-Security-Policy: (.+)/)[1]
+        .replace(/; upgrade-insecure-requests/, ''); // Test-Server läuft über http
+    assert.match(csp, /script-src 'self'(?![^;]*'unsafe-inline')/);
+    ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, locale: 'de-DE' });
+    page = await ctx.newPage();
+    errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
+    // Alle eigenen Seiten mit der echten CSP ausliefern
+    await page.route(/127\.0\.0\.1.*\.html/, async r => {
+        const res = await r.fetch();
+        await r.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': csp } });
+    });
+    await page.addInitScript(s => {
+        window.__csp = [];
+        document.addEventListener('securitypolicyviolation', e => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+        if (!localStorage.getItem('__seeded')) { localStorage.setItem('__seeded', '1'); Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v)); sessionStorage.setItem('tp_crawled_session', '1'); }
+    }, FIXTURE());
+    await page.goto(base + 'index.html');
+    await page.waitForFunction(() => typeof switchView === 'function' && document.documentElement.classList.contains('booted'));
+    for (const [v, ti] of [['view-places', ''], ['view-activities', 'Aktivitäten'], ['view-dayplan', 'Tagesplan'], ['view-budget', 'Reisekosten'], ['view-map', 'Karte'], ['view-settings', 'Einstellungen'], ['view-home', 'Start']]) await go(v, ti);
+    await page.evaluate(() => showDialog('modal-place'));
+    await page.locator('#modal-place [data-click="closeDialog(this)"]').first().click();
+    assert.equal(await page.evaluate(() => document.getElementById('modal-place').open), false);
+    assert.deepEqual(await page.evaluate(() => window.__csp.filter(v => !/^(img-src|connect-src|font-src|style-src-elem) https?:/.test(v))), []);
+    await page.goto(base + 'datenschutz.html');
+    assert.ok(['light', 'dark'].includes(await page.evaluate(() => document.documentElement.dataset.theme)));
+    assert.deepEqual(await page.evaluate(() => window.__csp), []);
+    assert.deepEqual(errors, []);
+});
+
 t('Aktivitäten: Stationen in Reise-Reihenfolge – Standort, aktuelle, folgende, zuletzt die besuchten', async () => {
     // Vor der Reise: wie die Route
     await open();
