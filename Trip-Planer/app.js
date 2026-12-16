@@ -2078,14 +2078,12 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
             }
             const rating = await fetchRating(p, det, cat, allowGoogle);
             if (stale() || inActs(p)) return false;
-            acts.push({ id: Date.now() + Math.random(), topPlace: cityKey, type: cat.t, title: p.title, desc: det.desc, imgUrl: det.imgUrl, lat: p.lat, lng: p.lng, rating,
+            // Noch nicht einfügen: takeNearest fügt in Entfernungs-Reihenfolge ein, nicht in Antwort-Reihenfolge
+            return ({ id: Date.now() + Math.random(), topPlace: cityKey, type: cat.t, title: p.title, desc: det.desc, imgUrl: det.imgUrl, lat: p.lat, lng: p.lng, rating,
                 ...(det.otmDetail?.wikidata || p.wikidata ? { wikidata: det.otmDetail?.wikidata || p.wikidata } : {}),
                 ...(p.voyage ? { voyage: p.voyage } : {}),
                 ...(cat.t === '🍣 Restaurant' && cuisineOf(p.categories, p.title).length ? { cuisine: cuisineOf(p.categories, p.title) } : {}),
                 hours: window.openingHours?.fromOsm(p.openingHours) || null, ...(festW ? { festWhen: festW } : {}), ...(wide && actTooFar({ topPlace: cityKey, type: cat.t, lat: p.lat, lng: p.lng }) ? { wide: true } : {}) });
-            added++;
-            console.log(`📝 ${p.title} (${cityKey}, ${cat.t}): ${splitSentences(det.desc || '').length} Sätze, ${(det.desc || '').length} Zeichen — "${det.desc}"`);
-            return true;
         }
         // Die n nächsten noch nicht angezeigten Kandidaten übernehmen; Ausfälle werden mit den
         // nächstnäheren aufgefüllt. maxKm begrenzt (für Nachzügler-Quellen) auf „näher als bisher Gezeigtes“.
@@ -2109,7 +2107,16 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
                     batch.push(p);
                 }
                 batch.forEach(p => { p.taken = true; seen.add(normTitle(p.title)); });
-                const ok = await mapPool(batch, 8, addOne);
+                const made = await mapPool(batch, 8, addOne);
+                // In der Reihenfolge der Auswahl (nächste zuerst) einfügen – parallel geladene Details sind
+                // unterschiedlich schnell fertig, sonst stünde ein fernerer Ort vor einem näheren.
+                const ok = batch.map((p, i) => {
+                    const a = made[i];
+                    if (!a || stale() || inActs(p)) return false;
+                    acts.push(a); added++;
+                    console.log(`📝 ${p.title} (${cityKey}, ${cat.t}): ${splitSentences(a.desc || '').length} Sätze, ${(a.desc || '').length} Zeichen — "${a.desc}"`);
+                    return true;
+                });
                 batch.forEach((p, i) => { if (ok[i]) shownMaxKm = Math.max(shownMaxKm, distO(p)); });
                 got += ok.filter(Boolean).length;
             }
