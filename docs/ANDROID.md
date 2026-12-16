@@ -28,7 +28,7 @@ Lege `release.jks` und `release.jks.base64` nie ins Repo. `*.jks` steht zwar in 
 2. Der Workflow `.github/workflows/android-release.yml` baut die APK und hängt sie als `trip-planer-v235.apk` an die Release.
 3. Die App prüft die neueste Release. Ist sie neuer als die installierte Version, erscheint ein Hinweis zum Herunterladen. Installieren bestätigt der Nutzer selbst.
 
-Die Versionsnummer in `Trip-Planer/version.js` sollte mit dem Release-Tag übereinstimmen, sonst zeigt die App nach dem Update eine falsche Version.
+Die Versionsnummer in `Trip-Planer/version.js` ist der Release-Tag; der Workflow prüft vor dem Build, dass sie gültig und neu ist, und nach dem Build, dass APK und Tag dieselbe Version tragen (siehe `docs/RELEASE.md`). Android-Backup und Geräteübertragung sind abgeschaltet, Details in `docs/BACKUP.md`.
 
 ## Lokal bauen
 

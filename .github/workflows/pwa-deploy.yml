@@ -31,10 +31,19 @@ jobs:
       HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # Keine Veröffentlichung einer geänderten App mit alter oder ungültiger Versionsnummer
+      - name: Versionsprüfung
+        id: ver
+        env:
+          BASE: ${{ github.event.before }}
+        run: node scripts/check-version.mjs --base "$BASE"
 
       - name: Unit-Tests (vor dem Veröffentlichen)
         run: |
@@ -43,10 +52,6 @@ jobs:
 
       - name: Build (Trip-Planer/ → dist/, verkleinert)
         run: npm run build
-
-      - name: Version
-        id: ver
-        run: echo "version=$(sed -n "s/.*APP_VERSION = '\(v[0-9]*\)'.*/\1/p" Trip-Planer/version.js)" >> "$GITHUB_OUTPUT"
 
       - name: Hinweis, wenn die Cloudflare-Secrets fehlen
         if: env.HAS_TOKEN != 'true'

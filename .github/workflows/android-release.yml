@@ -1,7 +1,11 @@
 name: Android-APK
 
-# Baut bei jedem Push auf main eine signierte APK und legt dafür eine Release an, getaggt mit der Version aus
-# Trip-Planer/version.js. Gibt es diese Version schon, passiert nichts. Die App prüft die neueste Release.
+# Baut bei jedem Push auf main, der die App ändert, eine signierte APK und legt dafür eine Release an,
+# getaggt mit der Version aus Trip-Planer/version.js. Die App prüft die neueste Release.
+# Vor dem Build: Versionsprüfung (scripts/check-version.mjs). Ändert ein Push die App, muss die Version neu
+# sein – existiert der Tag schon, schlägt der Lauf fehl, statt still zu überspringen. Pushes ohne
+# App-Änderung (nur Doku/Tests) bauen nichts und sagen das im Protokoll. Manuell gestartet gilt: Tag darf
+# noch nicht existieren.
 on:
   push:
     branches: [main]
@@ -20,12 +24,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # Historie und Tags für die Versionsprüfung
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
+      - name: Versionsprüfung (Format, erhöht, kein Rückschritt)
+        id: check
+        env:
+          BASE: ${{ github.event.before }}
+        run: node scripts/check-version.mjs --base "$BASE"
+
+      - name: Release-Tag prüfen
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.version }}
+          APP_CHANGED: ${{ steps.check.outputs.app_changed }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          exists=false
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || gh release view "$TAG" >/dev/null 2>&1; then exists=true; fi
+          if [ "$exists" = true ]; then
+            if [ "$APP_CHANGED" = true ] || [ "$MANUAL" = true ]; then
+              echo "::error::Release/Tag $TAG existiert bereits. Für ein neues Release APP_VERSION in Trip-Planer/version.js erhöhen."
+              exit 1
+            fi
+            echo "::notice::Keine App-Änderung in diesem Push – $TAG ist bereits veröffentlicht, kein neues APK."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-java@v4
+        if: steps.ver.outputs.new == 'true'
         with:
           distribution: temurin
           java-version: '21'
@@ -36,22 +72,6 @@ jobs:
       - name: Android-Lizenzen akzeptieren
         if: steps.ver.outputs.new == 'true'
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-
-      - name: Version aus version.js lesen und prüfen, ob schon eine Release existiert
-        id: ver
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          TAG=$(sed -n "s/.*APP_VERSION = '\([^']*\)'.*/\1/p" Trip-Planer/version.js)
-          [ -n "$TAG" ] || { echo "::error::APP_VERSION nicht gefunden"; exit 1; }
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "new=false" >> "$GITHUB_OUTPUT"
-            echo "Release $TAG gibt es schon, nichts zu tun."
-          else
-            echo "new=true" >> "$GITHUB_OUTPUT"
-          fi
 
       - if: steps.ver.outputs.new == 'true'
         run: npm ci
@@ -82,6 +102,21 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
         # Ein zweiter Versuch nach einer Minute, falls ein Paket-Server kurz überlastet ist
         run: ./gradlew assembleRelease || { echo "::warning::Erster Build-Versuch fehlgeschlagen, neuer Versuch in 60 s"; sleep 60; ./gradlew assembleRelease; }
+
+      # APK und Tag müssen dieselbe Version tragen: versionName im Manifest und version.js der Web-App im APK
+      - name: Version im APK prüfen
+        if: steps.ver.outputs.new == 'true'
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          name=$("$AAPT" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          web=$(unzip -p "$APK" assets/public/version.js | sed -n "s/.*APP_VERSION = '\([^']*\)'.*/\1/p")
+          echo "versionName=$name, version.js=$web, Tag=$TAG"
+          [ "$name" = "$TAG" ] || { echo "::error::versionName $name passt nicht zum Tag $TAG"; exit 1; }
+          [ "$web" = "$TAG" ] || { echo "::error::version.js im APK ($web) passt nicht zum Tag $TAG"; exit 1; }
 
       - name: Release mit APK anlegen
         if: steps.ver.outputs.new == 'true'

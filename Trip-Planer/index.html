@@ -271,16 +271,17 @@
             </div>
 
             <h3 class="set-head" id="set-backup">Backup</h3>
+            <p class="settings-hint" id="backup-status" aria-live="polite"></p>
             <div class="set-group" role="group" aria-labelledby="set-backup">
                 <button type="button" class="set-row" data-click="offlineCheck.open()"><span class="set-ic"><i class="ph ph-wifi-slash" aria-hidden="true"></i></span><span class="set-t">Offline-Check und Sicherung<small id="offline-status">Karten, Taxi-Karten, Dokumente, Sicherung</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
-                <button type="button" class="set-row" data-expand="set-p-backup" aria-expanded="false" aria-controls="set-p-backup"><span class="set-ic"><i class="ph ph-archive" aria-hidden="true"></i></span><span class="set-t">Reisedaten sichern<small>Stationen, Aktivitäten, ToDos und Kosten als Datei</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
+                <button type="button" class="set-row" data-expand="set-p-backup" aria-expanded="false" aria-controls="set-p-backup"><span class="set-ic"><i class="ph ph-archive" aria-hidden="true"></i></span><span class="set-t">Nur Reisedaten exportieren<small>Aktive Reise als Datei – ohne Dokumente, unverschlüsselt</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
                 <div class="set-panel" id="set-p-backup"><div><div class="set-pin">
                     <div class="set-two">
-                        <button type="button" class="set-btn" data-click="exportTripData()"><i class="ph ph-download-simple" aria-hidden="true"></i> Sichern</button>
+                        <button type="button" class="set-btn" data-click="exportTripData()"><i class="ph ph-download-simple" aria-hidden="true"></i> Exportieren</button>
                         <button type="button" class="set-btn" data-click="clickId('importFileInput')"><i class="ph ph-upload-simple" aria-hidden="true"></i> Wiederherstellen</button>
                     </div>
                     <input type="file" id="importFileInput" accept="application/json,.json,.tpbackup" hidden data-change="importTripData(this.files[0])">
-                    <p class="settings-hint set-after">Wiederherstellen erkennt beide Arten von Sicherungen.</p>
+                    <p class="settings-hint set-after">Kein vollständiges Backup: Dokumente fehlen. Wiederherstellen erkennt beide Arten von Dateien (.json und .tpbackup).</p>
                     <button type="button" id="btnUndoImport" class="link-btn undo-import-btn" hidden data-click="restorePreImportBackup()">Letzten Import rückgängig machen</button>
                 </div></div></div>
                 <button type="button" class="set-row" id="set-row-full" data-expand="set-p-full" aria-expanded="false" aria-controls="set-p-full" hidden><span class="set-ic"><i class="ph ph-lock-simple" aria-hidden="true"></i></span><span class="set-t">Alles sichern, verschlüsselt<small>Mit Dokumenten, mit Passwort geschützt</small></span><i class="ph ph-caret-right set-chev" aria-hidden="true"></i></button>
