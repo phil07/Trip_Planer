@@ -116,7 +116,7 @@
             <div class="jp-photo-edit" id="jp-photo-edit"></div>
             <label class="jp-chip jp-add-photo" for="jp-file"><i class="ph ph-camera" data-fb="📷" aria-hidden="true"></i> Fotos hinzufügen</label>
             <input type="file" id="jp-file" accept="image/*" multiple hidden>
-            <div class="jp-hint">Fotos bleiben nur auf diesem Gerät und sind <b>nicht</b> im JSON-Backup enthalten.</div>`;
+            <div class="jp-hint">Fotos liegen auf diesem Gerät. Gesichert werden sie mit „Alles sichern, verschlüsselt“ (vollständiges Backup) – <b>nicht</b> im JSON-Export und nicht in Google Drive.</div>`;
         textGroup.after(ph); // „Position auf der Karte“ entfällt: der Ort wird als Text eingegeben
         $('jp-file').addEventListener('change', onFiles);
         $('jp-photo-edit').addEventListener('click', ev => {

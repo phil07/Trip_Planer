@@ -199,6 +199,31 @@
         return metaHash(d);
     }
 
+    async function removeTripDoc(name, id) {
+        if (name === DB_NAME) return syncApi.remove(id);
+        const db = await openOtherDb(name, false);
+        if (!db) return;
+        try { await otherTx(db, STORE, 'readwrite', st => st.delete(id)); } finally { db.close(); }
+    }
+    // Zugriff auf die Dokumente einer beliebigen Reise für den Drive-Abgleich (gleiche Methoden wie syncApi).
+    // Die aktive Reise nutzt den geladenen Bestand, andere Reisen werden einmal gelesen.
+    // unreadable > 0: Dokumente, die sich hier nicht entschlüsseln lassen – dann löscht der Abgleich nichts in Drive.
+    async function tripStore(name) {
+        if (name === DB_NAME) {
+            await ensureLoaded();
+            return { list: syncApi.list, get: syncApi.get, put: syncApi.put, remove: syncApi.remove, unreadable: unreadableCount, live: true };
+        }
+        const r = await readTripDocs(name);
+        const map = new Map(r.docs.map(d => [d.id, d]));
+        return {
+            list: async () => [...map.values()].map(d => ({ id: d.id, h: metaHash(d) })),
+            get: async id => map.get(id) || null,
+            put: async raw => { const h = await writeTripDoc(name, raw); const d = normDoc(raw); if (d) map.set(d.id, d); return h; },
+            remove: async id => { await removeTripDoc(name, id); map.delete(id); },
+            unreadable: r.unreadable, live: false
+        };
+    }
+
     // ─── Normalisieren (Datenbank-Inhalte nie ungeprüft anzeigen) ───────────
     const REF_RE = /^(?:(?:hotel|leg):-?\d{1,20}(?:\.\d+)?|arrival|return)$/;
     const cleanTitle = t => (typeof t === 'string' ? t : '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX);
@@ -763,6 +788,7 @@
         // Dokumente einer bestimmten Reise (Datenbankname wie tripDbName) lesen bzw. dort ablegen
         tripDocs: readTripDocs,
         putTripDoc: writeTripDoc,
+        tripStore,
         dbName: DB_NAME
     };
 

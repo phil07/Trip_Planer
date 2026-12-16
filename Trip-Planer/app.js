@@ -4158,7 +4158,7 @@ async function renderVaultBox() {
     if (!window.tripVault?.supported()) { box.innerHTML = ''; return; }
     const on = await s.hasVaultKey();
     if (on) {
-        box.innerHTML = `<div class="settings-field"><p class="settings-hint">${ico('lock-simple', '🔒')} <b>Verschlüsselung aktiv.</b> Reisedaten und Dokumente werden mit deinem Sync-Passwort verschlüsselt, bevor sie in Google Drive landen.</p>
+        box.innerHTML = `<div class="settings-field"><p class="settings-hint">${ico('lock-simple', '🔒')} <b>Verschlüsselung aktiv.</b> Reisedaten und Dokumente aller Reisen werden mit deinem Sync-Passwort verschlüsselt, bevor sie in Google Drive landen. Tagebuchfotos sichert nur das vollständige Backup.</p>
             <label class="settings-check"><input type="checkbox" id="docsMobile" ${s.docsOnMobile() ? 'checked' : ''}> Dokumente auch über mobile Daten übertragen</label>
             <label class="set-row set-switch-row bio-row" id="bioRow" for="bioToggle" hidden><span class="set-ic">${ico('fingerprint')}</span><span class="set-t">Mit Fingerabdruck sperren<small>Ver- und Entschlüsseln nur nach Fingerabdruck, nach 5 Minuten im Hintergrund wieder gesperrt</small></span><input type="checkbox" class="set-sw" id="bioToggle"></label></div>`;
         box.querySelector('#docsMobile').onchange = e => s.setDocsOnMobile(e.target.checked);
@@ -4212,7 +4212,7 @@ function renderFullBackupBox() {
     box.dataset.ready = '1';
     document.getElementById('set-row-full')?.removeAttribute('hidden');
     document.getElementById('set-p-full')?.removeAttribute('hidden');
-    box.innerHTML = `<p class="settings-hint">Vollständiges Backup: alle Reisen mit allen Dokumenten, mit Passwort verschlüsselt (AES-256). Das Passwort legst du beim Sichern fest. Zum Wiederherstellen – auch auf einem neuen Gerät – unter „Wiederherstellen“ die .tpbackup-Datei wählen.</p>
+    box.innerHTML = `<p class="settings-hint">Vollständiges Backup: alle Reisen mit allen Dokumenten und Tagebuchfotos, mit Passwort verschlüsselt (AES-256). Das Passwort legst du beim Sichern fest. Zum Wiederherstellen – auch auf einem neuen Gerät – unter „Wiederherstellen“ die .tpbackup-Datei wählen.</p>
         <div class="set-two"><button type="button" class="set-btn" id="btnFullBackup">${ico('lock-simple', '🔒')} Verschlüsselt sichern</button>
         <button type="button" class="set-btn" data-click="clickId('importFileInput')">${ico('upload-simple')} Wiederherstellen</button></div>`;
     box.querySelector('#btnFullBackup').onclick = exportFullBackup;
@@ -4352,11 +4352,94 @@ async function exportTripData() {
     showResultToast(`Nur Reisedaten exportiert („${payload.label}“) – ohne Dokumente, unverschlüsselt. Für eine vollständige Sicherung „Alles sichern, verschlüsselt“ nutzen.`, 'ok');
     renderBackupStatus();
 }
-// Vollständiges Backup: ALLE Reisen mit ihren Dokumenten in einer mit Passwort verschlüsselten Datei
-// (.tpbackup, PBKDF2 + AES-256-GCM, siehe features/vault.js). Format 2 enthält zusätzlich zu `data`
-// (aktive Reise, für ältere App-Versionen) die Liste `trips` und zu jedem Dokument die Reise (`docTrips`).
-const BACKUP_FORMAT = 2;
+// Vollständiges Backup: ALLE Reisen mit ihren Dokumenten und Tagebuchfotos in einer mit Passwort verschlüsselten
+// Datei (.tpbackup, PBKDF2 + AES-256-GCM, siehe features/vault.js). Format 2 enthält zusätzlich zu `data`
+// (aktive Reise, für ältere App-Versionen) die Liste `trips` und zu jedem Dokument die Reise (`docTrips`);
+// Format 3 außerdem die Tagebuchfotos (Bild, Vorschau, Maße, Datum, SHA-256) mit ihrer Reise (`photoTrips`).
+// Die Zuordnung Foto → Eintrag steht wie bisher in den Reisedaten (tp_journal, Eintrag.photos in Reihenfolge).
+const BACKUP_FORMAT = 3;
 const docDbOf = id => id === 'main' ? 'jp26_documents' : 'jp26_documents_' + id;
+const photoDbOf = id => id === 'main' ? 'jp26_journal_photos' : 'jp26_journal_photos_' + id;
+// Foto-Datenbank einer Reise öffnen (wie features/journalplus.js); eine fehlende wird beim Lesen nicht angelegt.
+function openPhotoDb(name, create) {
+    return new Promise((resolve, reject) => {
+        let req, missing = false;
+        try { req = indexedDB.open(name, 1); } catch (e) { reject(e); return; }
+        req.onupgradeneeded = e => {
+            if (!create && e.oldVersion === 0) { missing = true; req.transaction.abort(); return; }
+            if (!req.result.objectStoreNames.contains('photos')) req.result.createObjectStore('photos', { keyPath: 'id' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => missing ? resolve(null) : reject(req.error);
+    });
+}
+const photoTx = (db, mode, fn) => new Promise((resolve, reject) => {
+    const tx = db.transaction('photos', mode), req = fn(tx.objectStore('photos'));
+    tx.oncomplete = () => resolve(req ? req.result : undefined);
+    tx.onabort = tx.onerror = () => reject(tx.error || new Error('Fotospeicher'));
+});
+// Alle Fotos einer Reise mit Prüfsumme; broken = Datensätze ohne lesbares Bild.
+async function readTripPhotos(tripId) {
+    if (!window.indexedDB) return { photos: [], broken: 0 };
+    const db = await openPhotoDb(photoDbOf(tripId), false);
+    if (!db) return { photos: [], broken: 0 };
+    try {
+        const rows = await photoTx(db, 'readonly', st => st.getAll());
+        const photos = []; let broken = 0;
+        for (const r of Array.isArray(rows) ? rows : []) {
+            if (!r || typeof r.id !== 'string' || !JOURNAL_PHOTO_ID.test(r.id) || !(r.blob instanceof Blob)) { broken++; continue; }
+            try {
+                const sha = await window.tripVault.sha256(await r.blob.arrayBuffer());
+                photos.push({ id: r.id, blob: r.blob, thumb: r.thumb instanceof Blob ? r.thumb : null, w: r.w, h: r.h, created: r.created, name: r.name, sha });
+            } catch (e) { broken++; }
+        }
+        return { photos, broken };
+    } finally { db.close(); }
+}
+// Fotos aus einem Backup in die Datenbank einer Reise schreiben – in EINER Transaktion (ganz oder gar nicht).
+// Gleiche ID und gleicher Inhalt: übersprungen (kein Duplikat). Gleiche ID, anderer Inhalt: das vorhandene Foto
+// bleibt, das aus dem Backup bekommt eine neue ID (remap: alte → neue ID, für die Einträge der Reise).
+async function writeTripPhotos(tripId, photos) {
+    const out = { added: 0, dup: 0, remap: {} };
+    if (!photos.length) return out;
+    const db = await openPhotoDb(photoDbOf(tripId), true);
+    try {
+        const existing = new Map(((await photoTx(db, 'readonly', st => st.getAll())) || []).map(r => [r.id, r]));
+        const puts = [];
+        for (const ph of photos) {
+            const have = existing.get(ph.id);
+            let id = ph.id;
+            if (have) {
+                let same = false;
+                try { same = have.blob instanceof Blob && (await window.tripVault.sha256(await have.blob.arrayBuffer())) === ph.sha; } catch (e) { same = false; }
+                if (same) { out.dup++; continue; }
+                id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+                out.remap[ph.id] = id;
+            }
+            puts.push({ id, blob: ph.blob, thumb: ph.thumb || null, w: ph.w, h: ph.h, created: Number.isFinite(ph.created) ? ph.created : Date.now(), ...(ph.name ? { name: ph.name } : {}) });
+        }
+        if (puts.length) await photoTx(db, 'readwrite', st => { puts.forEach(r => st.put(r)); });
+        out.added = puts.length;
+        return out;
+    } finally { db.close(); }
+}
+// Foto-IDs in den Tagebucheinträgen einer Reise umschreiben (nach Kollisionen beim Wiederherstellen).
+function remapJournalPhotos(data, remap) {
+    if (!data || !data.tp_journal || !Object.keys(remap).length) return data;
+    try {
+        const j = JSON.parse(data.tp_journal);
+        if (!Array.isArray(j)) return data;
+        j.forEach(e => { if (e && Array.isArray(e.photos)) e.photos = e.photos.map(id => remap[id] || id); });
+        return Object.assign({}, data, { tp_journal: JSON.stringify(j) });
+    } catch (e) { return data; }
+}
+// Foto-IDs, auf die die Tagebucheinträge einer Reise verweisen (Reihenfolge wie im Eintrag)
+function journalPhotoRefs(data) {
+    try {
+        const j = JSON.parse((data && data.tp_journal) || '[]');
+        return { entries: Array.isArray(j) ? j.length : 0, refs: Array.isArray(j) ? j.flatMap(e => Array.isArray(e && e.photos) ? e.photos.filter(id => typeof id === 'string') : []) : [] };
+    } catch (e) { return { entries: 0, refs: [] }; }
+}
 const TRIP_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 function fullBackupAvailable() {
     const v = window.tripVault, api = window.documentsFeature?.sync;
@@ -4367,8 +4450,8 @@ async function collectAllTrips(api) {
     const active = tripActiveId();
     let list = tripsLoad();
     if (!list.some(t => t.id === active)) list = list.concat([{ id: active, name: tripName || 'Reise', created: '' }]);
-    const trips = [], docs = [], docTrips = [];
-    let unreadable = 0;
+    const trips = [], docs = [], docTrips = [], photos = [], photoTrips = [];
+    let unreadable = 0, brokenPhotos = 0, missingPhotos = 0, entries = 0;
     for (const t of list) {
         let data = {};
         if (t.id === active) TRIP_DATA_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) data[k] = v; });
@@ -4377,8 +4460,14 @@ async function collectAllTrips(api) {
         const r = await api.tripDocs(docDbOf(t.id));
         r.docs.forEach(d => { docs.push(d); docTrips.push(t.id); });
         unreadable += r.unreadable;
+        const ph = await readTripPhotos(t.id);
+        ph.photos.forEach(x => { photos.push(x); photoTrips.push(t.id); });
+        brokenPhotos += ph.broken;
+        const j = journalPhotoRefs(data), have = new Set(ph.photos.map(x => x.id));
+        entries += j.entries;
+        missingPhotos += j.refs.filter(id => !have.has(id)).length;
     }
-    return { active, trips, docs, docTrips, unreadable };
+    return { active, trips, docs, docTrips, unreadable, photos, photoTrips, brokenPhotos, missingPhotos, entries };
 }
 async function exportFullBackup() {
     const v = window.tripVault, api = window.documentsFeature?.sync;
@@ -4390,6 +4479,8 @@ async function exportFullBackup() {
     try { all = await collectAllTrips(api); }
     catch (e) { showResultToast('Backup nicht möglich: Dokumente konnten nicht gelesen werden (' + String(e && e.message || e).slice(0, 120) + ')', 'err'); return; }
     if (all.unreadable && !confirm(`${all.unreadable} Dokument(e) lassen sich auf diesem Gerät nicht entschlüsseln und fehlen im Backup. Trotzdem ein Backup mit den übrigen ${all.docs.length} Dokument(en) erstellen?`)) return;
+    const lostPhotos = all.brokenPhotos + all.missingPhotos;
+    if (lostPhotos && !confirm(`${lostPhotos} Tagebuchfoto(s) sind auf diesem Gerät beschädigt oder fehlen und können nicht gesichert werden. Trotzdem ein Backup mit den übrigen ${all.photos.length} Foto(s) erstellen? Es gilt dann nicht als vollständig.`)) return;
     const pw = await v.askPassword({ title: 'Backup-Passwort', action: 'Backup erstellen', confirm: true, bio: false,
         hint: 'Mit diesem Passwort wird die Backup-Datei verschlüsselt. Am einfachsten nimmst du dein Sync-Passwort. Ohne das Passwort lässt sich das Backup nicht öffnen – es gibt keine Hintertür.' });
     if (!pw) return;
@@ -4398,11 +4489,16 @@ async function exportFullBackup() {
         const label = tripName || 'Reise';
         const payload = { app: 'trip-planer', version: APP_VERSION, format: BACKUP_FORMAT, exportedAt: new Date().toISOString(), label,
             data: validateTripSnapshot(all.trips.find(t => t.id === all.active)?.data) || {},
-            activeTrip: all.active, trips: all.trips, docTrips: all.docTrips };
-        const blob = await v.buildBackup(pw, payload, all.docs);
+            activeTrip: all.active, trips: all.trips, docTrips: all.docTrips, photoTrips: all.photoTrips };
+        const blob = await v.buildBackup(pw, payload, all.docs, all.photos);
         // Probe: die fertige Datei mit demselben Passwort öffnen – erst dann gilt sie als Sicherung.
+        // Geprüft werden Reisen, Dokumente, Tagebucheinträge, Anzahl und Inhalt (SHA-256) jedes Fotos und die Zuordnungen.
         const check = await v.openBackup(pw, new Uint8Array(await blob.arrayBuffer()));
-        if (check.docs.length !== all.docs.length || (check.payload.trips || []).length !== all.trips.length) throw new Error('Prüfung der Backup-Datei fehlgeschlagen');
+        const plan = validateFullBackup(check.payload, check.docs, check.photos);
+        const entriesIn = plan ? plan.trips.reduce((n, t) => n + journalPhotoRefs(t.data).entries, 0) : -1;
+        if (!plan || check.docs.length !== all.docs.length || plan.trips.length !== all.trips.length || entriesIn !== all.entries) throw new Error('Prüfung der Backup-Datei fehlgeschlagen');
+        if (check.photos.length !== all.photos.length || check.photos.some((ph, i) => !ph.ok || ph.sha !== all.photos[i].sha || ph.blob.size !== all.photos[i].blob.size))
+            throw new Error('Prüfung der Backup-Datei fehlgeschlagen: Tagebuchfotos unvollständig');
         const url = URL.createObjectURL(blob);
         const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'reise';
         const a = document.createElement('a');
@@ -4410,10 +4506,12 @@ async function exportFullBackup() {
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
         try {
-            localStorage.setItem(FULL_BACKUP_KEY, JSON.stringify({ at: Date.now(), trips: all.trips.length, docs: all.docs.length, missing: all.unreadable }));
+            localStorage.setItem(FULL_BACKUP_KEY, JSON.stringify({ at: Date.now(), trips: all.trips.length, docs: all.docs.length, missing: all.unreadable,
+                photos: all.photos.length, entries: all.entries, photosMissing: lostPhotos }));
         } catch (e) { softErr(e); }
-        const n = all.docs.length, t = all.trips.length;
-        showResultToast(`Vollständiges verschlüsseltes Backup erstellt: ${t} Reise${t === 1 ? '' : 'n'}, ${n} Dokument${n === 1 ? '' : 'e'}${all.unreadable ? ` (${all.unreadable} nicht lesbar, fehlen)` : ''}`, all.unreadable ? 'err' : 'ok');
+        const n = all.docs.length, t = all.trips.length, f = all.photos.length;
+        const gaps = [all.unreadable ? `${all.unreadable} Dokument(e) nicht lesbar` : '', lostPhotos ? `${lostPhotos} Foto(s) beschädigt/fehlend` : ''].filter(Boolean).join(', ');
+        showResultToast(`${gaps ? 'Backup erstellt, aber NICHT vollständig' : 'Vollständiges verschlüsseltes Backup erstellt'}: ${t} Reise${t === 1 ? '' : 'n'}, ${n} Dokument${n === 1 ? '' : 'e'}, ${f} Foto${f === 1 ? '' : 's'}${gaps ? ` (${gaps})` : ''}`, gaps ? 'err' : 'ok');
     } catch (e) {
         showResultToast('Backup fehlgeschlagen – keine Datei gespeichert: ' + String(e && e.message || e).slice(0, 160), 'err');
     }
@@ -4430,8 +4528,9 @@ function validateTripSnapshot(data) {
     if (!base && Object.keys(data).some(k => EXPORT_KEYS.includes(k) || k.startsWith('jp26_'))) return null;
     return out;
 }
-// Prüft ein Backup im Format 2: alle Reisen gültig, Dokument-Zuordnung passend. Sonst null (nichts ändern).
-function validateFullBackup(payload, docs) {
+// Prüft ein Backup ab Format 2: alle Reisen gültig, Dokument- und Foto-Zuordnung passend. Sonst null (nichts ändern).
+function validateFullBackup(payload, docs, photos) {
+    photos = photos || [];
     if (!isObj(payload) || payload.app !== 'trip-planer' || !Array.isArray(payload.trips)) return null;
     if (!payload.trips.length || payload.trips.length > 100) return null;
     const trips = [];
@@ -4444,7 +4543,10 @@ function validateFullBackup(payload, docs) {
     if (new Set(trips.map(t => t.id)).size !== trips.length) return null;
     const docTrips = Array.isArray(payload.docTrips) ? payload.docTrips : [];
     if (docTrips.length !== docs.length || !docTrips.every(id => trips.some(t => t.id === id))) return null;
-    return { trips, docTrips, active: trips.some(t => t.id === payload.activeTrip) ? payload.activeTrip : trips[0].id };
+    const photoTrips = Array.isArray(payload.photoTrips) ? payload.photoTrips : [];
+    if (photoTrips.length !== photos.length || !photoTrips.every(id => trips.some(t => t.id === id))) return null;
+    if (!photos.every(ph => typeof ph.id === 'string' && JOURNAL_PHOTO_ID.test(ph.id))) return null;
+    return { trips, docTrips, photoTrips, active: trips.some(t => t.id === payload.activeTrip) ? payload.activeTrip : trips[0].id };
 }
 async function importFullBackup(bytes) {
     const v = window.tripVault, api = window.documentsFeature?.sync;
@@ -4477,18 +4579,22 @@ async function importFullBackup(bytes) {
 // - Dokumente kommen in die Datenbank ihrer Reise; vorhandene bleiben.
 // Ist dieses Gerät noch leer (neues Gerät), wird danach die im Backup aktive Reise geöffnet.
 async function importFullBackupV2(res, api) {
-    const plan = validateFullBackup(res.payload, res.docs);
+    const photos = res.photos || [];
+    const plan = validateFullBackup(res.payload, res.docs, photos);
     if (!plan) { showToast('⚠️ Backup-Datei unvollständig oder ungültig – nichts geändert', 5000); return; }
     const localActive = tripActiveId(), localList = tripsLoad();
     const localEmpty = !places.length && !acts.length && !planPoints.length;
-    const nT = plan.trips.length, nD = res.docs.length;
-    if (!confirm(`Backup mit ${nT} Reise${nT === 1 ? '' : 'n'} und ${nD} Dokument${nD === 1 ? '' : 'en'} wiederherstellen?\n\nVorhandene Reisen und Dokumente auf diesem Gerät bleiben erhalten. Die aktuelle Reise wird nur ersetzt, wenn das Backup dieselbe Reise enthält – ihr bisheriger Stand wird vorher gesichert („Letzten Import rückgängig machen“).`)) return;
+    const nT = plan.trips.length, nD = res.docs.length, nP = photos.length, badP = photos.filter(p => !p.ok).length;
+    if (!confirm(`Backup mit ${nT} Reise${nT === 1 ? '' : 'n'}, ${nD} Dokument${nD === 1 ? '' : 'en'} und ${nP} Tagebuchfoto${nP === 1 ? '' : 's'} wiederherstellen?${badP ? `\n\nAchtung: ${badP} Foto(s) im Backup sind beschädigt und werden übersprungen.` : ''}\n\nVorhandene Reisen und Dokumente auf diesem Gerät bleiben erhalten. Die aktuelle Reise wird nur ersetzt, wenn das Backup dieselbe Reise enthält – ihr bisheriger Stand wird vorher gesichert („Letzten Import rückgängig machen“).`)) return;
     // Ziel-ID je Reise festlegen
     const idMap = {}, newList = localList.slice(), snaps = {};
     plan.trips.forEach((t, i) => {
         if (t.id === localActive) { idMap[t.id] = t.id; return; }
         const local = localList.find(x => x.id === t.id);
         const same = local && localStorage.getItem(TRIP_SNAP_PREFIX + t.id) === JSON.stringify(t.data);
+        // Wiederholter Import: eine schon angelegte gleiche Kopie wiederverwenden statt eine weitere anzulegen
+        const twin = local && !same && localList.find(x => x.id !== localActive && localStorage.getItem(TRIP_SNAP_PREFIX + x.id) === JSON.stringify(t.data));
+        if (twin) { idMap[t.id] = twin.id; return; }
         const id = !local || same ? t.id : 't' + Date.now().toString(36) + i;
         idMap[t.id] = id;
         if (!same) { snaps[id] = t.data; newList.push({ id, name: local ? `${t.name} (Backup)` : t.name, created: t.created || new Date().toISOString() }); }
@@ -4499,7 +4605,23 @@ async function importFullBackupV2(res, api) {
         try { await api.putTripDoc(docDbOf(idMap[plan.docTrips[i]]), res.docs[i]); }
         catch (e) { failed++; console.warn('Dokument aus Backup nicht übernommen:', e && e.message); }
     }
-    // 2. Weitere Reisen als Snapshot + Reiseliste
+    // 2. Tagebuchfotos je Reise (eine Transaktion pro Reise); beschädigte werden übersprungen und gemeldet
+    let photosAdded = 0, photosDup = 0, photosFailed = 0;
+    for (const srcId of [...new Set(plan.photoTrips)]) {
+        const list = photos.filter((p, i) => plan.photoTrips[i] === srcId && p.ok);
+        try {
+            const r = await writeTripPhotos(idMap[srcId], list);
+            photosAdded += r.added; photosDup += r.dup;
+            if (Object.keys(r.remap).length) {
+                const tid = idMap[srcId];
+                if (snaps[tid]) snaps[tid] = remapJournalPhotos(snaps[tid], r.remap);
+                const t = plan.trips.find(x => x.id === srcId);
+                if (t && srcId === localActive) t.data = remapJournalPhotos(t.data, r.remap);
+            }
+        } catch (e) { photosFailed += list.length; console.warn('Tagebuchfotos aus Backup nicht übernommen:', e && e.name || 'Fehler'); }
+    }
+    photosFailed += badP;
+    // 3. Weitere Reisen als Snapshot + Reiseliste
     try {
         Object.keys(snaps).forEach(id => localStorage.setItem(TRIP_SNAP_PREFIX + id, JSON.stringify(snaps[id])));
         tripsSave(newList);
@@ -4509,9 +4631,11 @@ async function importFullBackupV2(res, api) {
         showToast('⚠️ Gerätespeicher voll – Reisen nicht wiederhergestellt' + (nD - failed ? ' (Dokumente wurden übernommen)' : ''), 6000);
         return;
     }
-    if (failed) showResultToast(`${failed} von ${nD} Dokument(en) konnten nicht übernommen werden`, 'err');
-    const summary = `✅ ${nT} Reise${nT === 1 ? '' : 'n'} und ${nD - failed} Dokument${nD - failed === 1 ? '' : 'e'} wiederhergestellt – App wird neu geladen…`;
-    // 3. Aktive Reise: gleiche ID → ersetzen; neues, leeres Gerät → die im Backup aktive Reise öffnen
+    const problems = [failed ? `${failed} von ${nD} Dokument(en)` : '', photosFailed ? `${photosFailed} von ${nP} Foto(s)` : ''].filter(Boolean).join(' und ');
+    if (problems) showResultToast(`${problems} konnten nicht übernommen werden (beschädigt oder Speicher voll)`, 'err');
+    const nPh = photosAdded + photosDup;
+    const summary = `${problems ? '⚠️' : '✅'} ${nT} Reise${nT === 1 ? '' : 'n'}, ${nD - failed} Dokument${nD - failed === 1 ? '' : 'e'} und ${nPh} Foto${nPh === 1 ? '' : 's'} wiederhergestellt – App wird neu geladen…`;
+    // 4. Aktive Reise: gleiche ID → ersetzen; neues, leeres Gerät → die im Backup aktive Reise öffnen
     const same = plan.trips.find(t => t.id === localActive);
     if (same) { replaceTripData(same.data, 'Automatische Sicherung vor Import', summary); return; }
     const target = idMap[plan.active];
@@ -4533,7 +4657,8 @@ function renderBackupStatus() {
     const when = ts => new Date(ts).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
     const parts = [];
     if (!fullBackupAvailable()) parts.push('Dokumentensicherung hier nicht verfügbar');
-    parts.push(full?.at ? `Vollständiges Backup: ${when(full.at)} (${full.trips} Reise${full.trips === 1 ? '' : 'n'}, ${full.docs} Dokument${full.docs === 1 ? '' : 'e'})` : 'Noch kein vollständiges Backup');
+    const gaps = full ? (full.missing || 0) + (full.photosMissing || 0) : 0;
+    parts.push(full?.at ? `${gaps ? 'Letztes Backup UNVOLLSTÄNDIG' : 'Vollständiges Backup'}: ${when(full.at)} (${full.trips} Reise${full.trips === 1 ? '' : 'n'}, ${full.docs} Dokument${full.docs === 1 ? '' : 'e'}${full.photos != null ? `, ${full.photos} Foto${full.photos === 1 ? '' : 's'}` : ', ohne Tagebuchfotos'}${gaps ? `, ${gaps} fehlen` : ''})` : 'Noch kein vollständiges Backup');
     if (json) parts.push(`Nur Reisedaten exportiert: ${when(json)}`);
     el.textContent = parts.join(' · ');
 }
