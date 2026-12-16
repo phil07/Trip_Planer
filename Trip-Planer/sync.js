@@ -619,7 +619,8 @@ function syncDocs() {
 }
 async function syncDocsNow() {
   const api = docsApi();
-  if (!api || !getMeta().enabled || !(await hasKey())) return { skipped: 'off' };
+  if (!api || !getMeta().enabled) return { skipped: 'off' };
+  if (!(await hasKey())) { setMeta({ docsInfo: 'Dokumente nicht gesichert – Sync-Passwort (Verschlüsselung) fehlt' }); return { skipped: 'nokey' }; }
   if (!docsAllowed()) { setMeta({ docsInfo: 'Dokumente warten auf WLAN' }); return { skipped: 'mobile' }; }
   const tripId = activeTripId(), prefix = DOC_PREFIX + tripId + '-';
   const baseKey = DOC_BASE_PREFIX + tripId;
@@ -686,13 +687,21 @@ async function syncDocsNow() {
 })();
 
 // UI Helper
-function syncStatusText() {
+// Zustand des Abgleichs: off | pending | error | ok – mit Text für die Einstellungen.
+function syncState() {
   const meta = getMeta();
-  if (!meta.enabled) return 'Sync deaktiviert';
-  if (meta.authExpired) return 'Anmeldung abgelaufen – „Jetzt synchronisieren“ antippen, dann läuft der automatische Abgleich weiter';
-  if (!meta.lastSync) return 'Noch nicht synchronisiert';
-  return 'Zuletzt: ' + new Date(meta.lastSync).toLocaleString('de-DE') + (meta.docsInfo ? ' · ' + meta.docsInfo : '');
+  const last = meta.lastSync ? new Date(meta.lastSync).toLocaleString('de-DE') : '';
+  const docs = meta.docsInfo ? ' · ' + meta.docsInfo : '';
+  if (!meta.enabled) return { state: 'off', text: 'Sync deaktiviert – Daten liegen nur auf diesem Gerät' };
+  if (meta.authExpired) return { state: 'pending', text: 'Ausstehend: Anmeldung abgelaufen – „Jetzt synchronisieren“ antippen, dann läuft der automatische Abgleich weiter' };
+  if (meta.lastError) return { state: 'error', text: 'Fehlgeschlagen: ' + meta.lastError + (last ? ' · zuletzt erfolgreich ' + last : '') };
+  if (!meta.lastSync) return { state: 'pending', text: 'Ausstehend: noch nicht synchronisiert' };
+  let changed = false;
+  try { changed = (meta.syncedHash || {})[activeTripId()] !== hashData(buildPayload().data); } catch (e) { changed = false; }
+  if (changed) return { state: 'pending', text: 'Ausstehend: lokale Änderungen noch nicht übertragen · zuletzt ' + last + docs };
+  return { state: 'ok', text: 'Synchronisiert: ' + last + docs };
 }
+function syncStatusText() { return syncState().text; }
 
 let docsTimer = null, changeTimer = null, autoBusy = false, autoStarted = false, lastAuto = 0;
 // Automatischer Abgleich: beim Start, beim Zurückkehren in die App, nach Änderungen, wieder online
@@ -776,6 +785,7 @@ window.TripPlannerSync = {
   importRemoteTrips,
   deleteRemote,
   statusText: syncStatusText,
+  status: syncState,
   isEnabled: () => !!getMeta().enabled
 };
 // Automatischen Abgleich starten, sobald die Seite steht (nur wenn Sync verbunden ist)

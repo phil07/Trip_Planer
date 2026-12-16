@@ -391,12 +391,24 @@
     async function openBackup(password, bytes) {
         const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
         if (!isBackup(u)) throw new Error('Keine vollständige Backup-Datei.');
+        // AES-GCM prüft die Unversehrtheit: falsches Passwort und veränderte Bytes fallen hier auf (bad-key).
         const plain = await decWith(await derive(password, u.subarray(5, 21)), u.subarray(21, 33), u.subarray(33));
-        const hl = new DataView(plain.buffer, plain.byteOffset, plain.byteLength).getUint32(0);
-        const payload = JSON.parse(td.decode(plain.subarray(4, 4 + hl)));
-        const docs = [];
-        let p = 4 + hl;
-        for (let i = 0; i < (payload.docCount || 0) && p < plain.length; i++) { const r = unpackDoc(plain, p); docs.push(r.doc); p = r.end; }
+        const corrupt = msg => { const e = new Error(msg); e.code = 'corrupt'; return e; };
+        let payload, docs = [], p;
+        try {
+            const hl = new DataView(plain.buffer, plain.byteOffset, plain.byteLength).getUint32(0);
+            if (hl <= 0 || 4 + hl > plain.length) throw corrupt('Backup-Kopf beschädigt.');
+            payload = JSON.parse(td.decode(plain.subarray(4, 4 + hl)));
+            p = 4 + hl;
+            const n = Number.isInteger(payload && payload.docCount) && payload.docCount >= 0 ? payload.docCount : 0;
+            for (let i = 0; i < n; i++) {
+                if (p >= plain.length) throw corrupt(`Backup unvollständig: ${i} von ${n} Dokumenten enthalten.`);
+                const r = unpackDoc(plain, p);
+                if (r.end > plain.length) throw corrupt('Backup unvollständig: Dokument abgeschnitten.');
+                docs.push(r.doc); p = r.end;
+            }
+        } catch (e) { throw e.code === 'corrupt' ? e : corrupt('Backup-Datei beschädigt oder unbekanntes Format.'); }
+        if (p !== plain.length) throw corrupt('Backup-Datei enthält unerwartete Daten.');
         return { payload, docs };
     }
 

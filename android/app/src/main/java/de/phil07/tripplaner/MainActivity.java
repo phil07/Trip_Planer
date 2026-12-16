@@ -2,6 +2,9 @@ package de.phil07.tripplaner;
 
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Environment;
+
+import java.io.File;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -17,6 +20,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         registerPlugin(SpeechOutputPlugin.class);
         registerPlugin(BiometricVaultPlugin.class);
         super.onCreate(savedInstanceState);
+        removeLeftoverFiles();
         // Bis die Web-Oberfläche steht, Hintergrund in der Designfarbe statt Weiß (kein heller Blitz im dunklen Modus).
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         int bg = night ? 0xFF0B0C0F : 0xFFEEF0F3;
@@ -29,6 +33,23 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
             wv.getSettings().setSupportMultipleWindows(true);
             wv.setWebChromeClient(new PopupChromeClient(getBridge()));
             android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
+        }
+    }
+
+    // Unverschlüsselte Zwischendateien entfernen: Kamerafotos aus Datei-Feldern (z. B. ein fotografierter
+    // Reisepass – die App speichert ihn danach verschlüsselt) und heruntergeladene Updates. Nur ältere als
+    // 10 Minuten, damit ein gerade laufendes Foto nach einem Neustart der Activity nicht verloren geht.
+    private void removeLeftoverFiles() {
+        long cutoff = System.currentTimeMillis() - 10 * 60 * 1000L;
+        deleteOld(getExternalFilesDir(Environment.DIRECTORY_PICTURES), cutoff);
+        deleteOld(new File(getCacheDir(), "update"), cutoff);
+    }
+
+    private static void deleteOld(File dir, long cutoff) {
+        File[] files = dir == null ? null : dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isFile() && f.lastModified() < cutoff && !f.delete()) f.deleteOnExit();
         }
     }
 

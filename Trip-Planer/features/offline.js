@@ -7,7 +7,7 @@
     'use strict';
     const RESULT_KEY = 'tp_offline_check';   // { t, ok, missing }
     const HOME_LATER_KEY = 'tp_offline_later'; // Datum (ISO), an dem „Später“ getippt wurde
-    const EXPORT_KEY = 'tp_last_export';      // Zeitpunkt der letzten Sicherungsdatei (app.js)
+    const FULL_KEY = 'tp_last_full_backup';   // letztes vollständiges, verschlüsseltes Backup (app.js)
     const TILE_URL = (s, z, x, y) => `https://${s}.tile.openstreetmap.de/${z}/${x}/${y}.png`;
     // Umkreis je Zoomstufe (km): weit genug für Orientierung, eng genug für wenige hundert Kacheln
     const ZOOM_KM = { 11: 6, 12: 4, 13: 2.5, 14: 1.5, 15: 0.8 };
@@ -85,10 +85,11 @@
     function backupInfo() {
         const meta = readJ('tp_sync_meta') || {};
         const cloud = meta.enabled && meta.lastSync ? Date.parse(meta.lastSync) : 0;
-        const file = Number(localStorage.getItem(EXPORT_KEY)) || 0;
+        // Nur ein vollständiges Backup (mit Dokumenten) zählt – der reine JSON-Export nicht.
+        const file = Number((readJ(FULL_KEY) || {}).at) || 0;
         const ok = (cloud && Date.now() - cloud < 2 * DAY) || (file && Date.now() - file < 14 * DAY);
         const parts = [cloud ? `Google Drive ${ago(cloud)}` : (meta.enabled ? 'Google Drive verbunden' : 'Google Drive aus'),
-            file ? `Datei ${ago(file)}` : 'noch keine Sicherungsdatei'];
+            file ? `vollständiges Backup ${ago(file)}` : 'noch kein vollständiges Backup'];
         return { ok: !!ok, text: parts.join(' · ') };
     }
 
@@ -156,7 +157,7 @@
             const b = e.target.closest('[data-act]'); if (!b) return;
             const a = b.dataset.act;
             if (a === 'reload') location.reload();
-            else if (a === 'export') { dlg.close(); exportTripData().then(() => renderSettingsLine()); }
+            else if (a === 'export') { dlg.close(); (window.fullBackupAvailable?.() ? exportFullBackup() : exportTripData()).then(() => renderSettingsLine()); }
             else if (a === 'docs') { dlg.close(); switchView('view-documents', 'Dokumente'); }
         });
         return dlg;

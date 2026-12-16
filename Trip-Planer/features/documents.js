@@ -35,6 +35,7 @@
     let pendingUrl = null;
     let editId = null;         // gesetzt = Dialog im Umbenennen-Modus
     let persistAsked = false;
+    let unreadableCount = 0;   // Dokumente, die sich nicht entschlüsseln ließen (fehlen sonst still im Backup)
 
     // ─── IndexedDB ──────────────────────────────────────────────────────────
     // Verständliche Fehlermeldungen für Quota, fehlendes IndexedDB, privaten Modus.
@@ -111,27 +112,91 @@
         keyP.catch(() => { keyP = null; });
         return keyP;
     }
-    async function enc(bytes) {
+    // Jeder Inhalt bekommt einen eigenen zufälligen IV (12 Byte) – nie zweimal derselbe.
+    async function encK(key, bytes) {
         const iv = crypto.getRandomValues(new Uint8Array(12));
-        return { iv, ct: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await getKey(), bytes) };
+        return { iv, ct: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes) };
     }
-    async function dec(box) {
-        return crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, await getKey(), box.ct);
-    }
+    const decK = (key, box) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, key, box.ct);
     // Datensatz für IndexedDB: Titel, Bild und Vorschau sind verschlüsselt.
     // Im Klartext bleiben nur Kategorie, Typ und Datum für Sortierung und Anzeige.
-    async function sealRecord(d) {
-        const title = await enc(new TextEncoder().encode(JSON.stringify({ title: d.title })));
-        const blob = await enc(await d.blob.arrayBuffer());
-        const thumb = d.thumb ? Object.assign(await enc(await d.thumb.arrayBuffer()), { type: d.thumb.type }) : null;
+    async function sealRecordK(key, d) {
+        const title = await encK(key, new TextEncoder().encode(JSON.stringify({ title: d.title })));
+        const blob = await encK(key, await d.blob.arrayBuffer());
+        const thumb = d.thumb ? Object.assign(await encK(key, await d.thumb.arrayBuffer()), { type: d.thumb.type }) : null;
         return { id: d.id, cat: d.cat, kind: d.kind, created: d.created, ref: d.ref || '', v: 2,
             title, blob: Object.assign(blob, { type: d.blob.type }), thumb };
     }
-    async function openRecord(row) {
-        const { title } = JSON.parse(new TextDecoder().decode(await dec(row.title)));
-        const blob = new Blob([await dec(row.blob)], { type: row.blob.type || '' });
-        const thumb = row.thumb ? new Blob([await dec(row.thumb)], { type: row.thumb.type || '' }) : null;
+    async function openRecordK(key, row) {
+        const { title } = JSON.parse(new TextDecoder().decode(await decK(key, row.title)));
+        const blob = new Blob([await decK(key, row.blob)], { type: row.blob.type || '' });
+        const thumb = row.thumb ? new Blob([await decK(key, row.thumb)], { type: row.thumb.type || '' }) : null;
         return { id: row.id, title, cat: row.cat, kind: row.kind, created: row.created, ref: row.ref, blob, thumb };
+    }
+    const sealRecord = async d => sealRecordK(await getKey(), d);
+    const openRecord = async row => openRecordK(await getKey(), row);
+
+    // ─── Dokumente anderer Reisen (eigene Datenbank, eigener Schlüssel) ─────
+    // Für das vollständige Backup aller Reisen und dessen Wiederherstellung. Eine noch nicht
+    // vorhandene Datenbank wird beim Lesen nicht angelegt.
+    function openOtherDb(name, create) {
+        return new Promise((resolve, reject) => {
+            let req, missing = false;
+            try { req = indexedDB.open(name, DB_VERSION); } catch (e) { reject(dbError(e)); return; }
+            req.onupgradeneeded = e => {
+                if (!create && e.oldVersion === 0) { missing = true; req.transaction.abort(); return; }
+                const db = req.result;
+                if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+                if (!db.objectStoreNames.contains(KEY_STORE)) db.createObjectStore(KEY_STORE, { keyPath: 'id' });
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => missing ? resolve(null) : reject(dbError(req.error));
+        });
+    }
+    function otherTx(db, store, mode, fn) {
+        return new Promise((resolve, reject) => {
+            let tx, req;
+            try { tx = db.transaction(store, mode); req = fn(tx.objectStore(store)); } catch (e) { reject(dbError(e)); return; }
+            tx.oncomplete = () => resolve(req ? req.result : undefined);
+            tx.onabort = tx.onerror = () => reject(dbError(tx.error || (req && req.error)));
+        });
+    }
+    async function otherKey(db, create) {
+        const existing = await otherTx(db, KEY_STORE, 'readonly', st => st.get('doc-key'));
+        if (existing && existing.key) return existing.key;
+        if (!create) return null;
+        const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+        await otherTx(db, KEY_STORE, 'readwrite', st => st.put({ id: 'doc-key', key }));
+        return key;
+    }
+    // Liefert { docs, unreadable } – unreadable zählt Dokumente, die sich nicht entschlüsseln ließen.
+    async function readTripDocs(name) {
+        if (name === DB_NAME) { await ensureLoaded(); return { docs: docs.slice(), unreadable: unreadableCount }; }
+        const db = await openOtherDb(name, false);
+        if (!db) return { docs: [], unreadable: 0 };
+        try {
+            const rows = await otherTx(db, STORE, 'readonly', st => st.getAll());
+            const key = await otherKey(db, false);
+            const out = []; let unreadable = 0;
+            for (const row of (Array.isArray(rows) ? rows : [])) {
+                try {
+                    const d = row && row.v === 2 ? (key ? normDoc(await openRecordK(key, row)) : null) : normDoc(row);
+                    if (d) out.push(d); else unreadable++;
+                } catch (e) { unreadable++; }
+            }
+            return { docs: out, unreadable };
+        } finally { db.close(); }
+    }
+    async function writeTripDoc(name, raw) {
+        if (name === DB_NAME) return syncApi.put(raw);
+        const d = normDoc(raw);
+        if (!d) throw new Error('Ungültiges Dokument.');
+        const db = await openOtherDb(name, true);
+        try {
+            const rec = await sealRecordK(await otherKey(db, true), d);
+            await otherTx(db, STORE, 'readwrite', st => st.put(rec));
+        } finally { db.close(); }
+        return metaHash(d);
     }
 
     // ─── Normalisieren (Datenbank-Inhalte nie ungeprüft anzeigen) ───────────
@@ -168,12 +233,15 @@
         try {
             const rows = await dbGetAll();
             const loaded = [], legacy = [];
+            let bad = 0;
             for (const row of (Array.isArray(rows) ? rows : [])) {
                 try {
                     if (row && row.v === 2) loaded.push(normDoc(await openRecord(row)));
                     else if (row && row.blob instanceof Blob) { const d = normDoc(row); if (d) { loaded.push(d); legacy.push(d); } }
-                } catch (e) { console.warn('Dokument nicht lesbar', row && row.id, e); }
+                    else bad++;
+                } catch (e) { bad++; console.warn('Dokument nicht lesbar:', e && e.name || 'Fehler'); }
             }
+            unreadableCount = bad + loaded.filter(x => !x).length;
             docs = loaded.filter(Boolean);
             // Altbestand (unverschlüsselt, vor dieser Version) nachträglich verschlüsseln
             for (const d of legacy) {
@@ -690,7 +758,12 @@
             await dbDelete(id);
             docs.splice(i, 1);
         },
-        refresh() { render(); refsChanged(); }
+        refresh() { render(); refsChanged(); },
+        unreadable: () => unreadableCount,
+        // Dokumente einer bestimmten Reise (Datenbankname wie tripDbName) lesen bzw. dort ablegen
+        tripDocs: readTripDocs,
+        putTripDoc: writeTripDoc,
+        dbName: DB_NAME
     };
 
     // Anhänge außerhalb der Dokumente-Seite (Stationen, Tagesplan): öffnen und hinzufügen per data-Attribut.

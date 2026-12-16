@@ -4148,6 +4148,7 @@ function updateSyncUI() {
     if (nowBtn) nowBtn.style.display = enabled ? '' : 'none';
     renderVaultBox();
     renderFullBackupBox();
+    renderBackupStatus();
 }
 // Verschlüsselung (features/vault.js + sync.js): Status und Einrichtung auf der Einstellungen-Seite.
 async function renderVaultBox() {
@@ -4211,8 +4212,9 @@ function renderFullBackupBox() {
     box.dataset.ready = '1';
     document.getElementById('set-row-full')?.removeAttribute('hidden');
     document.getElementById('set-p-full')?.removeAttribute('hidden');
-    box.innerHTML = `<p class="settings-hint">Enthält zusätzlich alle Dokumente dieser Reise. Das Passwort legst du beim Sichern fest.</p>
-        <button type="button" class="set-btn" id="btnFullBackup">${ico('lock-simple', '🔒')} Verschlüsselt sichern</button>`;
+    box.innerHTML = `<p class="settings-hint">Vollständiges Backup: alle Reisen mit allen Dokumenten, mit Passwort verschlüsselt (AES-256). Das Passwort legst du beim Sichern fest. Zum Wiederherstellen – auch auf einem neuen Gerät – unter „Wiederherstellen“ die .tpbackup-Datei wählen.</p>
+        <div class="set-two"><button type="button" class="set-btn" id="btnFullBackup">${ico('lock-simple', '🔒')} Verschlüsselt sichern</button>
+        <button type="button" class="set-btn" data-click="clickId('importFileInput')">${ico('upload-simple')} Wiederherstellen</button></div>`;
     box.querySelector('#btnFullBackup').onclick = exportFullBackup;
 }
 // Einstellungen: Zeilen mit data-expand klappen ihren Bereich direkt auf der Seite auf.
@@ -4330,9 +4332,11 @@ function askText({ title, label, value = '', placeholder = '', okLabel = 'OK', r
         d.showModal(); inp.focus(); inp.select();
     });
 }
+// Nur Reisedaten der aktiven Reise als JSON – OHNE Dokumente und UNVERSCHLÜSSELT. Kein vollständiges Backup.
+const FULL_BACKUP_KEY = 'tp_last_full_backup', JSON_EXPORT_KEY = 'tp_last_json_export';
 async function exportTripData() {
     const suggestion = tripName || 'Reise';
-    const label = await askText({ title: 'Backup speichern', label: 'Name für dieses Backup', value: suggestion, okLabel: 'Speichern' });
+    const label = await askText({ title: 'Nur Reisedaten exportieren', label: 'Name der Datei (ohne Dokumente, unverschlüsselt)', value: suggestion, okLabel: 'Exportieren' });
     if (label === null) return; // abgebrochen
     const data = {};
     EXPORT_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) data[k] = v; });
@@ -4344,53 +4348,194 @@ async function exportTripData() {
     a.href = url; a.download = `trip-planer-${slug}-${todayISO()}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    try { localStorage.setItem('tp_last_export', String(Date.now())); } catch (e) { softErr(e); }
-    showToast(`⬇️ Backup „${payload.label}" heruntergeladen`);
+    try { localStorage.setItem(JSON_EXPORT_KEY, String(Date.now())); } catch (e) { softErr(e); }
+    showResultToast(`Nur Reisedaten exportiert („${payload.label}“) – ohne Dokumente, unverschlüsselt. Für eine vollständige Sicherung „Alles sichern, verschlüsselt“ nutzen.`, 'ok');
+    renderBackupStatus();
 }
-// Vollständiges Backup: Reisedaten + Dokumente in einer mit Passwort verschlüsselten Datei (.tpbackup).
+// Vollständiges Backup: ALLE Reisen mit ihren Dokumenten in einer mit Passwort verschlüsselten Datei
+// (.tpbackup, PBKDF2 + AES-256-GCM, siehe features/vault.js). Format 2 enthält zusätzlich zu `data`
+// (aktive Reise, für ältere App-Versionen) die Liste `trips` und zu jedem Dokument die Reise (`docTrips`).
+const BACKUP_FORMAT = 2;
+const docDbOf = id => id === 'main' ? 'jp26_documents' : 'jp26_documents_' + id;
+const TRIP_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+function fullBackupAvailable() {
+    const v = window.tripVault, api = window.documentsFeature?.sync;
+    return !!(v && v.supported() && api && api.tripDocs);
+}
+// Alle Reisen samt Daten (aktive aus dem Live-Stand, andere aus ihrem Snapshot) und Dokumenten einsammeln.
+async function collectAllTrips(api) {
+    const active = tripActiveId();
+    let list = tripsLoad();
+    if (!list.some(t => t.id === active)) list = list.concat([{ id: active, name: tripName || 'Reise', created: '' }]);
+    const trips = [], docs = [], docTrips = [];
+    let unreadable = 0;
+    for (const t of list) {
+        let data = {};
+        if (t.id === active) TRIP_DATA_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) data[k] = v; });
+        else { try { data = JSON.parse(localStorage.getItem(TRIP_SNAP_PREFIX + t.id) || '{}') || {}; } catch (e) { data = {}; } }
+        trips.push({ id: t.id, name: String(t.name || ''), created: t.created || '', data });
+        const r = await api.tripDocs(docDbOf(t.id));
+        r.docs.forEach(d => { docs.push(d); docTrips.push(t.id); });
+        unreadable += r.unreadable;
+    }
+    return { active, trips, docs, docTrips, unreadable };
+}
 async function exportFullBackup() {
     const v = window.tripVault, api = window.documentsFeature?.sync;
-    if (!v || !api) { showToast('Vollständiges Backup ist hier nicht verfügbar'); return; }
-    const pw = await v.askPassword({ title: 'Backup-Passwort', action: 'Backup erstellen', confirm: true,
-        hint: 'Mit diesem Passwort wird die Backup-Datei verschlüsselt. Am einfachsten nimmst du dein Sync-Passwort. Ohne das Passwort lässt sich das Backup nicht öffnen.' });
+    if (!fullBackupAvailable()) {
+        showResultToast('Dokumentensicherung nicht verfügbar: Dieser Browser kann nicht verschlüsseln oder hat keinen Dokumentenspeicher. Möglich ist nur „Nur Reisedaten exportieren“ (ohne Dokumente).', 'err');
+        return;
+    }
+    let all;
+    try { all = await collectAllTrips(api); }
+    catch (e) { showResultToast('Backup nicht möglich: Dokumente konnten nicht gelesen werden (' + String(e && e.message || e).slice(0, 120) + ')', 'err'); return; }
+    if (all.unreadable && !confirm(`${all.unreadable} Dokument(e) lassen sich auf diesem Gerät nicht entschlüsseln und fehlen im Backup. Trotzdem ein Backup mit den übrigen ${all.docs.length} Dokument(en) erstellen?`)) return;
+    const pw = await v.askPassword({ title: 'Backup-Passwort', action: 'Backup erstellen', confirm: true, bio: false,
+        hint: 'Mit diesem Passwort wird die Backup-Datei verschlüsselt. Am einfachsten nimmst du dein Sync-Passwort. Ohne das Passwort lässt sich das Backup nicht öffnen – es gibt keine Hintertür.' });
     if (!pw) return;
     try {
-        showResultToast('Backup wird erstellt …', 'ok');
-        const data = {};
-        EXPORT_KEYS.forEach(k => { const val = localStorage.getItem(k); if (val !== null) data[k] = val; });
+        showResultToast('Backup wird erstellt und geprüft …', 'ok');
         const label = tripName || 'Reise';
-        const docs = await api.all();
-        const blob = await v.buildBackup(pw, { app: 'trip-planer', version: APP_VERSION, exportedAt: new Date().toISOString(), label, data }, docs);
+        const payload = { app: 'trip-planer', version: APP_VERSION, format: BACKUP_FORMAT, exportedAt: new Date().toISOString(), label,
+            data: validateTripSnapshot(all.trips.find(t => t.id === all.active)?.data) || {},
+            activeTrip: all.active, trips: all.trips, docTrips: all.docTrips };
+        const blob = await v.buildBackup(pw, payload, all.docs);
+        // Probe: die fertige Datei mit demselben Passwort öffnen – erst dann gilt sie als Sicherung.
+        const check = await v.openBackup(pw, new Uint8Array(await blob.arrayBuffer()));
+        if (check.docs.length !== all.docs.length || (check.payload.trips || []).length !== all.trips.length) throw new Error('Prüfung der Backup-Datei fehlgeschlagen');
         const url = URL.createObjectURL(blob);
         const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'reise';
         const a = document.createElement('a');
         a.href = url; a.download = `trip-planer-${slug}-${todayISO()}.tpbackup`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
-        try { localStorage.setItem('tp_last_export', String(Date.now())); } catch (e) { softErr(e); }
-        showResultToast(`Vollständiges Backup mit ${docs.length} Dokument${docs.length === 1 ? '' : 'en'} erstellt`, 'ok');
+        try {
+            localStorage.setItem(FULL_BACKUP_KEY, JSON.stringify({ at: Date.now(), trips: all.trips.length, docs: all.docs.length, missing: all.unreadable }));
+        } catch (e) { softErr(e); }
+        const n = all.docs.length, t = all.trips.length;
+        showResultToast(`Vollständiges verschlüsseltes Backup erstellt: ${t} Reise${t === 1 ? '' : 'n'}, ${n} Dokument${n === 1 ? '' : 'e'}${all.unreadable ? ` (${all.unreadable} nicht lesbar, fehlen)` : ''}`, all.unreadable ? 'err' : 'ok');
     } catch (e) {
-        showResultToast('Backup fehlgeschlagen: ' + String(e && e.message || e).slice(0, 160), 'err');
+        showResultToast('Backup fehlgeschlagen – keine Datei gespeichert: ' + String(e && e.message || e).slice(0, 160), 'err');
     }
+    renderBackupStatus();
+}
+// Daten einer Reise aus einem Backup prüfen: nur bekannte Schlüssel, nur Texte, JSON-Werte im erwarteten Format.
+function validateTripSnapshot(data) {
+    if (!isObj(data)) return null;
+    if (!Object.keys(data).length) return {};
+    const base = validateBackup({ app: 'trip-planer', data });
+    const out = Object.assign({}, base || {});
+    TRIP_EXTRA_KEYS.forEach(k => { if (typeof data[k] === 'string') out[k] = data[k]; });
+    // Enthält die Reise Reisedaten-Schlüssel, müssen sie gültig sein (sonst wäre base null)
+    if (!base && Object.keys(data).some(k => EXPORT_KEYS.includes(k) || k.startsWith('jp26_'))) return null;
+    return out;
+}
+// Prüft ein Backup im Format 2: alle Reisen gültig, Dokument-Zuordnung passend. Sonst null (nichts ändern).
+function validateFullBackup(payload, docs) {
+    if (!isObj(payload) || payload.app !== 'trip-planer' || !Array.isArray(payload.trips)) return null;
+    if (!payload.trips.length || payload.trips.length > 100) return null;
+    const trips = [];
+    for (const t of payload.trips) {
+        if (!isObj(t) || typeof t.id !== 'string' || !TRIP_ID_RE.test(t.id)) return null;
+        const data = validateTripSnapshot(t.data);
+        if (!data) return null;
+        trips.push({ id: t.id, name: String(t.name || data.tp_tripname || 'Reise').slice(0, 80), created: typeof t.created === 'string' ? t.created : '', data });
+    }
+    if (new Set(trips.map(t => t.id)).size !== trips.length) return null;
+    const docTrips = Array.isArray(payload.docTrips) ? payload.docTrips : [];
+    if (docTrips.length !== docs.length || !docTrips.every(id => trips.some(t => t.id === id))) return null;
+    return { trips, docTrips, active: trips.some(t => t.id === payload.activeTrip) ? payload.activeTrip : trips[0].id };
 }
 async function importFullBackup(bytes) {
     const v = window.tripVault, api = window.documentsFeature?.sync;
-    if (!v || !api) { showToast('⚠️ Vollständige Backups können hier nicht geöffnet werden', 4000); return; }
+    if (!fullBackupAvailable()) { showToast('⚠️ Vollständige Backups können hier nicht geöffnet werden (keine Verschlüsselung oder kein Dokumentenspeicher)', 5000); return; }
     let res = null;
     for (;;) {
-        const pw = await v.askPassword({ title: 'Backup-Passwort', action: 'Öffnen', hint: 'Dieses Backup ist verschlüsselt. Gib das Passwort ein, mit dem es erstellt wurde.' });
+        const pw = await v.askPassword({ title: 'Backup-Passwort', action: 'Öffnen', bio: false, hint: 'Dieses Backup ist verschlüsselt. Gib das Passwort ein, mit dem es erstellt wurde.' });
         if (!pw) return;
         try { res = await v.openBackup(pw, bytes); break; }
-        catch (e) { showResultToast(e.code === 'bad-key' ? 'Falsches Passwort' : 'Backup nicht lesbar: ' + e.message, 'err'); if (e.code !== 'bad-key') return; }
+        catch (e) {
+            if (e.code === 'bad-key') { showResultToast('Falsches Passwort – oder die Datei ist beschädigt. Nichts geändert.', 'err'); continue; }
+            showResultToast('Backup nicht lesbar – nichts geändert: ' + String(e && e.message || e).slice(0, 140), 'err');
+            return;
+        }
     }
+    if (Array.isArray(res.payload?.trips)) return importFullBackupV2(res, api);
+    // Format 1 (bis v425): nur die aktive Reise
     const data = validateBackup(res.payload);
     if (!data) { showToast('⚠️ Keine gültige Trip-Planer-Backup-Datei – nichts geändert', 4000); return; }
     const label = typeof res.payload.label === 'string' && res.payload.label ? `„${res.payload.label.slice(0, 80)}"` : 'dieses Backup';
     if (!confirm(`Aktuelle Reise-Daten durch ${label} ersetzen und ${res.docs.length} Dokument(e) übernehmen? Die bisherigen Reisedaten werden vorher gesichert („Letzten Import rückgängig machen“). Vorhandene Dokumente bleiben erhalten.`)) return;
     let failed = 0;
-    for (const d of res.docs) { try { await api.put(d); } catch (e) { failed++; console.warn('Dokument aus Backup', e); } }
-    if (failed) showResultToast(`${failed} Dokument(e) konnten nicht übernommen werden`, 'err');
+    for (const d of res.docs) { try { await api.put(d); } catch (e) { failed++; console.warn('Dokument aus Backup nicht übernommen:', e && e.message); } }
+    if (failed) showResultToast(`${failed} von ${res.docs.length} Dokument(en) konnten nicht übernommen werden`, 'err');
     replaceTripData(data, 'Automatische Sicherung vor Import', '✅ Backup importiert – App wird neu geladen…');
+}
+// Format 2: alle Reisen. Nichts wird gelöscht:
+// - Reise mit der ID der aktiven Reise ersetzt deren Daten (mit „Letzten Import rückgängig machen“),
+// - unbekannte Reisen kommen dazu, eine abweichende gleichnamige ID wird als Kopie „(Backup)“ angelegt,
+// - Dokumente kommen in die Datenbank ihrer Reise; vorhandene bleiben.
+// Ist dieses Gerät noch leer (neues Gerät), wird danach die im Backup aktive Reise geöffnet.
+async function importFullBackupV2(res, api) {
+    const plan = validateFullBackup(res.payload, res.docs);
+    if (!plan) { showToast('⚠️ Backup-Datei unvollständig oder ungültig – nichts geändert', 5000); return; }
+    const localActive = tripActiveId(), localList = tripsLoad();
+    const localEmpty = !places.length && !acts.length && !planPoints.length;
+    const nT = plan.trips.length, nD = res.docs.length;
+    if (!confirm(`Backup mit ${nT} Reise${nT === 1 ? '' : 'n'} und ${nD} Dokument${nD === 1 ? '' : 'en'} wiederherstellen?\n\nVorhandene Reisen und Dokumente auf diesem Gerät bleiben erhalten. Die aktuelle Reise wird nur ersetzt, wenn das Backup dieselbe Reise enthält – ihr bisheriger Stand wird vorher gesichert („Letzten Import rückgängig machen“).`)) return;
+    // Ziel-ID je Reise festlegen
+    const idMap = {}, newList = localList.slice(), snaps = {};
+    plan.trips.forEach((t, i) => {
+        if (t.id === localActive) { idMap[t.id] = t.id; return; }
+        const local = localList.find(x => x.id === t.id);
+        const same = local && localStorage.getItem(TRIP_SNAP_PREFIX + t.id) === JSON.stringify(t.data);
+        const id = !local || same ? t.id : 't' + Date.now().toString(36) + i;
+        idMap[t.id] = id;
+        if (!same) { snaps[id] = t.data; newList.push({ id, name: local ? `${t.name} (Backup)` : t.name, created: t.created || new Date().toISOString() }); }
+    });
+    // 1. Dokumente (fügen nur hinzu bzw. ersetzen gleiche IDs)
+    let failed = 0;
+    for (let i = 0; i < nD; i++) {
+        try { await api.putTripDoc(docDbOf(idMap[plan.docTrips[i]]), res.docs[i]); }
+        catch (e) { failed++; console.warn('Dokument aus Backup nicht übernommen:', e && e.message); }
+    }
+    // 2. Weitere Reisen als Snapshot + Reiseliste
+    try {
+        Object.keys(snaps).forEach(id => localStorage.setItem(TRIP_SNAP_PREFIX + id, JSON.stringify(snaps[id])));
+        tripsSave(newList);
+    } catch (e) {
+        Object.keys(snaps).forEach(id => { if (!localList.some(x => x.id === id)) localStorage.removeItem(TRIP_SNAP_PREFIX + id); });
+        try { tripsSave(localList); } catch (e2) { softErr(e2); }
+        showToast('⚠️ Gerätespeicher voll – Reisen nicht wiederhergestellt' + (nD - failed ? ' (Dokumente wurden übernommen)' : ''), 6000);
+        return;
+    }
+    if (failed) showResultToast(`${failed} von ${nD} Dokument(en) konnten nicht übernommen werden`, 'err');
+    const summary = `✅ ${nT} Reise${nT === 1 ? '' : 'n'} und ${nD - failed} Dokument${nD - failed === 1 ? '' : 'e'} wiederhergestellt – App wird neu geladen…`;
+    // 3. Aktive Reise: gleiche ID → ersetzen; neues, leeres Gerät → die im Backup aktive Reise öffnen
+    const same = plan.trips.find(t => t.id === localActive);
+    if (same) { replaceTripData(same.data, 'Automatische Sicherung vor Import', summary); return; }
+    const target = idMap[plan.active];
+    if (localEmpty && target && target !== localActive) {
+        tripSnapshotSave(localActive);
+        tripSnapshotLoad(target);
+        localStorage.setItem(TRIP_ACTIVE_KEY, target);
+        try { localStorage.setItem('tp_onboarded', '1'); } catch (e) { softErr(e); }
+    }
+    showToast(summary);
+    setTimeout(() => location.reload(), 800);
+}
+// Kurzer Stand der Sicherungen in den Einstellungen (Backup-Bereich)
+function renderBackupStatus() {
+    const el = document.getElementById('backup-status');
+    if (!el) return;
+    let full = null, json = 0;
+    try { full = JSON.parse(localStorage.getItem(FULL_BACKUP_KEY) || 'null'); json = Number(localStorage.getItem(JSON_EXPORT_KEY)) || 0; } catch (e) { softErr(e); }
+    const when = ts => new Date(ts).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+    const parts = [];
+    if (!fullBackupAvailable()) parts.push('Dokumentensicherung hier nicht verfügbar');
+    parts.push(full?.at ? `Vollständiges Backup: ${when(full.at)} (${full.trips} Reise${full.trips === 1 ? '' : 'n'}, ${full.docs} Dokument${full.docs === 1 ? '' : 'e'})` : 'Noch kein vollständiges Backup');
+    if (json) parts.push(`Nur Reisedaten exportiert: ${when(json)}`);
+    el.textContent = parts.join(' · ');
 }
 // Nur echte Exporte dieser App akzeptieren und jeden Wert prüfen, bevor irgendetwas gelöscht wird.
 function validateBackup(payload) {

@@ -3360,7 +3360,7 @@ t('Offline-Check: zeigt, was fehlt, lädt Kartenstücke nach; Hinweis auf dem St
     assert.match(await dlg.locator('[data-row="map"]').innerText(), /0 von \d+ Kartenstücken/);
     assert.ok(await dlg.locator('[data-row="map"].is-miss').count());
     assert.match(await dlg.locator('[data-row="docs"]').innerText(), /Noch keine/);
-    assert.match(await dlg.locator('[data-row="backup"]').innerText(), /noch keine Sicherungsdatei/);
+    assert.match(await dlg.locator('[data-row="backup"]').innerText(), /noch kein vollständiges Backup/);
     await dlg.locator('#offline-fix').click();
     await page.waitForFunction(() => document.querySelector('#offline-list [data-row="map"].is-ok'), null, { timeout: 20000 });
     const need = await page.evaluate(() => offlineCheck.neededTiles().size);
@@ -3378,13 +3378,157 @@ t('Offline-Check: zeigt, was fehlt, lädt Kartenstücke nach; Hinweis auf dem St
     assert.deepEqual(errors, []);
 });
 
-t('Sicherung: Datei-Export merkt sich den Zeitpunkt für den Offline-Check', async () => {
+t('Sicherung: nur ein vollständiges Backup zählt für den Offline-Check, der JSON-Export nicht', async () => {
     await open();
-    await page.evaluate(() => { localStorage.setItem('tp_last_export', String(Date.now() - 3600e3)); });
+    await page.evaluate(() => { localStorage.setItem('tp_last_json_export', String(Date.now() - 3600e3)); });
     await page.evaluate(() => offlineCheck.open());
     await page.waitForFunction(() => document.querySelectorAll('#offline-list .offline-row').length === 7);
-    assert.match(await page.locator('#modal-offline [data-row="backup"]').innerText(), /Datei vor 1 Std\./);
+    assert.match(await page.locator('#modal-offline [data-row="backup"]').innerText(), /noch kein vollständiges Backup/);
+    assert.equal(await page.locator('#modal-offline [data-row="backup"] [data-act="export"]').count(), 1);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { localStorage.setItem('tp_last_full_backup', JSON.stringify({ at: Date.now() - 3600e3, trips: 2, docs: 3, missing: 0 })); });
+    await page.evaluate(() => offlineCheck.open());
+    await page.waitForFunction(() => /vollständiges Backup vor 1 Std\./.test(document.querySelector('#modal-offline [data-row="backup"]')?.innerText || ''));
     assert.equal(await page.locator('#modal-offline [data-row="backup"] [data-act="export"]').count(), 0);
+    // Einstellungen zeigen beide Arten getrennt
+    await page.keyboard.press('Escape');
+    await go('view-settings', 'Einstellungen');
+    await page.evaluate(() => renderBackupStatus());
+    assert.match(await page.locator('#backup-status').innerText(), /Vollständiges Backup: .*2 Reisen, 3 Dokumente.*Nur Reisedaten exportiert/);
+});
+
+t('Nur Reisedaten exportieren: Datei ohne Dokumente, klar als solche benannt', async () => {
+    await open();
+    await go('view-settings', 'Einstellungen');
+    await page.click('[data-expand="set-p-backup"]');
+    const dl = page.waitForEvent('download');
+    await page.locator('#set-p-backup [data-click="exportTripData()"]').click();
+    await page.waitForFunction(() => document.getElementById('modal-asktext')?.open);
+    assert.match(await page.locator('#asktext-title').innerText(), /Nur Reisedaten exportieren/);
+    await page.click('#asktext-ok');
+    const json = JSON.parse(fs.readFileSync(await (await dl).path(), 'utf8'));
+    assert.equal(json.app, 'trip-planer');
+    assert.ok(json.data.tp_places && !('docs' in json) && !('trips' in json));
+    await page.waitForFunction(() => /Nur Reisedaten exportiert.*ohne Dokumente, unverschlüsselt/.test([...document.querySelectorAll('.sys-toast')].map(t => t.textContent).join(' ')));
+    assert.ok(await page.evaluate(() => Number(localStorage.getItem('tp_last_json_export')) > 0));
+    assert.equal(await page.evaluate(() => localStorage.getItem('tp_last_full_backup')), null);
+});
+
+t('Vollständiges Backup: alle Reisen und deren Dokumente, Wiederherstellung auf neuem Gerät, nichts gelöscht', async () => {
+    // Zweite Reise „Korea“ als Snapshot mit eigenem Dokument
+    const korea = { tp_tripname: 'Korea', tp_tripcountry: 'Südkorea', tp_start: '2027-05-01', tp_places: JSON.stringify([{ id: 1, name: 'Seoul', nights: 3, lat: 37.56, lng: 126.97 }]) };
+    await open({ ...FIXTURE(), tp_trips: JSON.stringify([{ id: 'main', name: 'Japan', created: '' }, { id: 'tkorea', name: 'Korea', created: '' }]), tp_active_trip: 'main', 'tp_trip_data:tkorea': JSON.stringify(korea) });
+    const png = [...PNG];
+    await page.evaluate(async bytes => {
+        const mk = (id, title) => ({ id, title, cat: 'passport', kind: 'image', created: 1, blob: new Blob([new Uint8Array(bytes)], { type: 'image/png' }) });
+        await documentsFeature.sync.put(mk('dj1', 'Pass Japan Geheim'));
+        await documentsFeature.sync.putTripDoc('jp26_documents_tkorea', mk('dk1', 'Visum Korea Geheim'));
+    }, png);
+    await go('view-settings', 'Einstellungen');
+    const dl = page.waitForEvent('download');
+    await page.click('[data-expand="set-p-full"]');
+    await page.click('#btnFullBackup');
+    await enterPw('backup-passwort', true);
+    const bytes = fs.readFileSync(await (await dl).path());
+    assert.equal(bytes.subarray(0, 5).toString(), 'TPBK1');
+    for (const secret of ['Tokio', 'Seoul', 'Pass Japan Geheim', 'Visum Korea Geheim']) assert.equal(bytes.includes(Buffer.from(secret)), false, secret);
+    await page.waitForFunction(() => /Vollständiges verschlüsseltes Backup erstellt: 2 Reisen, 2 Dokumente/.test([...document.querySelectorAll('.sys-toast')].map(t => t.textContent).join(' ')));
+    assert.deepEqual(await page.evaluate(() => { const f = JSON.parse(localStorage.getItem('tp_last_full_backup')); return [f.trips, f.docs]; }), [2, 2]);
+    await ctx.close();
+
+    // Neues Gerät: leere App, ein eigenes Dokument schon vorhanden (bleibt erhalten)
+    await open({ tp_onboarded: '1', tp_places: '[]', tp_acts: '[]', tp_plan: '[]' });
+    await page.evaluate(async bytes => { await documentsFeature.sync.put({ id: 'local1', title: 'Lokal', cat: 'other', kind: 'image', created: 2, blob: new Blob([new Uint8Array(bytes)], { type: 'image/png' }) }); }, png);
+    await go('view-settings', 'Einstellungen');
+    const dialogs = [];
+    page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
+    await page.setInputFiles('#importFileInput', { name: 'x.tpbackup', mimeType: 'application/octet-stream', buffer: bytes });
+    await enterPw('backup-passwort', false);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tp_trips') || '[]').length === 2 && /Tokio/.test(localStorage.getItem('tp_places') || ''));
+    await page.waitForLoadState('load');
+    await page.waitForFunction(() => typeof switchView === 'function' && window.documentsFeature);
+    assert.match(dialogs[0], /2 Reisen und 2 Dokumenten/);
+    const st = await page.evaluate(async () => ({
+        trips: tripsLoad().map(t => t.id).sort(),
+        korea: JSON.parse(localStorage.getItem('tp_trip_data:tkorea')).tp_tripname,
+        main: (await documentsFeature.sync.all()).map(d => d.title).sort(),
+        k: (await documentsFeature.sync.tripDocs('jp26_documents_tkorea')).docs.map(d => d.title)
+    }));
+    assert.deepEqual(st, { trips: ['main', 'tkorea'], korea: 'Korea', main: ['Lokal', 'Pass Japan Geheim'], k: ['Visum Korea Geheim'] });
+    assert.deepEqual(errors, []);
+});
+
+t('Vollständiges Backup: falsches Passwort, beschädigte und ungültige Dateien ändern nichts', async () => {
+    await open();
+    const r = await page.evaluate(async () => {
+        const v = tripVault;
+        const doc = { id: 'x1', title: 'Geheim', cat: 'other', kind: 'image', created: 1, blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }) };
+        const blob = await v.buildBackup('richtig-richtig', { app: 'trip-planer', format: 2, trips: [{ id: 'main', name: 'A', data: { tp_tripname: 'A' } }], docTrips: ['main'], data: { tp_tripname: 'A' } }, [doc]);
+        const u = new Uint8Array(await blob.arrayBuffer());
+        const tryOpen = async (pw, bytes) => { try { const x = await v.openBackup(pw, bytes); return 'ok:' + x.docs.length; } catch (e) { return e.code || e.message; } };
+        const flipped = u.slice(); flipped[flipped.length - 5] ^= 0xff;
+        const cut = u.slice(0, u.length - 20);
+        return {
+            ok: await tryOpen('richtig-richtig', u), wrong: await tryOpen('falsch-falsch', u), flipped: await tryOpen('richtig-richtig', flipped),
+            cut: await tryOpen('richtig-richtig', cut), notBackup: await tryOpen('richtig-richtig', new Uint8Array(40)),
+            // Zuordnung Dokument → Reise muss passen, Reise-IDs und -Daten müssen gültig sein
+            badDocTrips: validateFullBackup({ app: 'trip-planer', trips: [{ id: 'main', data: {} }], docTrips: [] }, [doc]),
+            badId: validateFullBackup({ app: 'trip-planer', trips: [{ id: '../x', data: {} }], docTrips: [] }, []),
+            badData: validateFullBackup({ app: 'trip-planer', trips: [{ id: 'main', data: { tp_places: '{kaputt' } }], docTrips: [] }, []),
+            good: !!validateFullBackup({ app: 'trip-planer', trips: [{ id: 'main', data: { tp_places: '[]' } }], docTrips: ['main'] }, [doc])
+        };
+    });
+    assert.deepEqual(r, { ok: 'ok:1', wrong: 'bad-key', flipped: 'bad-key', cut: 'bad-key', notBackup: 'Keine vollständige Backup-Datei.', badDocTrips: null, badId: null, badData: null, good: true });
+    // Über die Oberfläche: falsches Passwort → Meldung, Reisedaten unverändert
+    const before = await page.evaluate(() => localStorage.getItem('tp_places'));
+    const bytes = Buffer.from(await page.evaluate(async () => [...new Uint8Array(await (await tripVault.buildBackup('richtig-richtig', { app: 'trip-planer', data: { tp_places: '[]' } }, [])).arrayBuffer())]));
+    await go('view-settings', 'Einstellungen');
+    await page.setInputFiles('#importFileInput', { name: 'x.tpbackup', mimeType: 'application/octet-stream', buffer: bytes });
+    await enterPw('falsch-falsch', false);
+    await page.waitForFunction(() => /Falsches Passwort – oder die Datei ist beschädigt/.test([...document.querySelectorAll('.sys-toast')].map(t => t.textContent).join(' ')));
+    await page.click('#vault-pw-cancel');
+    assert.equal(await page.evaluate(() => localStorage.getItem('tp_places')), before);
+});
+
+t('Dokumente ohne Schlüssel sind nicht lesbar und werden beim Backup gemeldet statt still weggelassen', async () => {
+    await open({ ...FIXTURE(), tp_trips: JSON.stringify([{ id: 'main', name: 'Japan' }, { id: 'tx', name: 'X' }]), 'tp_trip_data:tx': JSON.stringify({ tp_tripname: 'X' }) });
+    const r = await page.evaluate(async () => {
+        await documentsFeature.sync.putTripDoc('jp26_documents_tx', { id: 'k1', title: 'Geheim', cat: 'other', kind: 'image', created: 1, blob: new Blob([new Uint8Array([9])], { type: 'image/png' }) });
+        const ok = (await documentsFeature.sync.tripDocs('jp26_documents_tx')).docs.length;
+        // Schlüssel weg (z. B. andere Browser-Installation): Inhalt bleibt verschlüsselt und unlesbar
+        await new Promise((res, rej) => { const q = indexedDB.open('jp26_documents_tx'); q.onsuccess = () => { const tx = q.result.transaction('keys', 'readwrite'); tx.objectStore('keys').clear(); tx.oncomplete = () => { q.result.close(); res(); }; tx.onerror = rej; }; });
+        const after = await documentsFeature.sync.tripDocs('jp26_documents_tx');
+        // Eine nie angelegte Reise erzeugt keine leere Datenbank
+        const none = await documentsFeature.sync.tripDocs('jp26_documents_gibtsnicht');
+        const dbs = indexedDB.databases ? (await indexedDB.databases()).map(d => d.name) : [];
+        return { ok, after: [after.docs.length, after.unreadable], none: [none.docs.length, none.unreadable], created: dbs.includes('jp26_documents_gibtsnicht') };
+    });
+    assert.deepEqual(r, { ok: 1, after: [0, 1], none: [0, 0], created: false });
+    const dialogs = [];
+    page.on('dialog', d => { dialogs.push(d.message()); d.dismiss(); });
+    await go('view-settings', 'Einstellungen');
+    await page.click('[data-expand="set-p-full"]');
+    await page.click('#btnFullBackup');
+    await page.waitForFunction(() => true);
+    await page.waitForTimeout(300);
+    assert.match(dialogs[0] || '', /1 Dokument\(e\) lassen sich auf diesem Gerät nicht entschlüsseln/);
+    assert.equal(await page.evaluate(() => !!document.getElementById('modal-vault-pw')?.open), false); // abgebrochen, kein Backup
+});
+
+t('Cloud-Sync: Status zeigt aus, ausstehend, fehlgeschlagen und erfolgreich', async () => {
+    await open();
+    const s = await page.evaluate(() => {
+        const set = m => localStorage.setItem('tp_sync_meta', JSON.stringify(m));
+        const out = [];
+        set({}); out.push(TripPlannerSync.status().state);
+        set({ enabled: true }); out.push(TripPlannerSync.status().state);
+        set({ enabled: true, lastSync: new Date().toISOString(), lastError: 'Netzwerkfehler' }); out.push(TripPlannerSync.status().text);
+        set({ enabled: true, lastSync: new Date().toISOString(), syncedHash: { main: 'alt' } }); out.push(TripPlannerSync.status().state);
+        return out;
+    });
+    assert.deepEqual(s.slice(0, 2), ['off', 'pending']);
+    assert.match(s[2], /^Fehlgeschlagen: Netzwerkfehler · zuletzt erfolgreich/);
+    assert.equal(s[3], 'pending');
 });
 
 t('Aktivitätenliste: unveränderte Karten bleiben beim Neuzeichnen erhalten, geänderte werden neu gebaut', async () => {
