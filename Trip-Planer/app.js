@@ -7501,12 +7501,15 @@ function planLegRoute(i, items) {
     if (stops.length) url += `&waypoints=${stops.slice(0, MAPS_MAX_WAYPOINTS).map(enc).join('%7C')}`;
     openMapsLink(url);
 }
+// Normaler Tag: ab dem eigenen Standort (heute) bzw. der Unterkunft durch alle Punkte und zum
+// Schluss zurück zur Unterkunft der Station. Ohne Tag (Favoritenliste) offen bis zum letzten Stopp.
 function planDayRoute(city, items, keepOrder, day) {
     const root = places.find(p => clean(p.name) === city);
     let stops = (items || acts.filter(a => a.topPlace === city && a.favorite)).map(x => routeStop(x, city)).filter(Boolean);
     if (!stops.length) { showToast(`Keine Einträge für ${city || 'diesen Tag'}`); return; }
 
     const here = hereFor(day, root) || (isTodayDay(day) ? { here: true } : null);
+    const home = day && root ? stayStop(root) : null;
     let origin = here ? { ...here, key: '' } : root ? stayStop(root) : null;
     if (!origin) { origin = stops[0]; stops = stops.slice(1); }
     if (!stops.length) { showToast('Nur ein Eintrag – nutze dafür die Navigation.'); return; }
@@ -7517,12 +7520,17 @@ function planDayRoute(city, items, keepOrder, day) {
         const geo = stops.filter(x => x.lat != null), rest = stops.filter(x => x.lat == null);
         stops = [...nearestNeighborOrder(origin, geo), ...rest];
     }
-    const destination = stops[stops.length - 1];
-    const waypoints = stops.slice(0, -1);
+    const destination = home || stops[stops.length - 1];
+    const waypoints = home ? stops : stops.slice(0, -1);
     if (waypoints.length > MAPS_MAX_WAYPOINTS) showToast(`Google Maps zeigt höchstens ${MAPS_MAX_WAYPOINTS} Zwischenstopps – die ersten ${MAPS_MAX_WAYPOINTS} sind dabei.`, 4500);
+    // Mit Mietwagen angereist: auch die Tagesroute mit dem Auto. ÖPNV kann Maps nicht mit
+    // Zwischenstopps – sonst zu Fuß.
+    let mode = waypoints.length ? 'walking' : 'transit';
+    const ri = root ? places.indexOf(root) : -1;
+    try { if (ri > 0 && window.transit?.legInfo?.(ri - 1)?.est?.gm === 'driving') mode = 'driving'; } catch (e) { softErr(e); }
     const enc = x => encodeURIComponent(x.key);
     // Start am eigenen Standort: origin weglassen, dann nimmt Google Maps „Mein Standort“
-    let url = `https://www.google.com/maps/dir/?api=1${origin.here ? '' : `&origin=${enc(origin)}`}&destination=${enc(destination)}&travelmode=${waypoints.length ? 'walking' : 'transit'}`;
+    let url = `https://www.google.com/maps/dir/?api=1${origin.here ? '' : `&origin=${enc(origin)}`}&destination=${enc(destination)}&travelmode=${mode}`;
     if (waypoints.length) url += `&waypoints=${waypoints.slice(0, MAPS_MAX_WAYPOINTS).map(enc).join('%7C')}`;
     openMapsLink(url);
 }

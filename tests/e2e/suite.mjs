@@ -1371,15 +1371,16 @@ t('Tagesplan: Route planen auch mit eigenen Einträgen ohne Koordinaten', async 
     assert.equal(await btn.innerText(), 'Route');
     await btn.click();
     const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
-    // Start an der Unterkunft, Reihenfolge des Tagesplans, eigene Einträge über Name und Ort
+    // Start an der Unterkunft, Reihenfolge des Tagesplans, eigene Einträge über Name und Ort,
+    // zum Schluss zurück zur Unterkunft
     assert.match(url, /origin=35\.6955,139\.7006/);
-    assert.match(url, /waypoints=35\.7148,139\.7967\|Tokyo Tower, Tokio/);
-    assert.match(url, /destination=teamLab Planets, Tokio/);
+    assert.match(url, /waypoints=35\.7148,139\.7967\|Tokyo Tower, Tokio\|teamLab Planets, Tokio$/);
+    assert.match(url, /destination=35\.6955,139\.7006&/);
     // Nur eigene Einträge, keine Koordinaten: Knopf trotzdem aktiv
     await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); renderDayPlan(); });
     assert.match(await card.locator('h3').innerText(), /2 Punkte/);
     await card.locator('.dp-route').click(); // nur eigene Einträge ohne Koordinaten: Route geht trotzdem
-    assert.match(decodeURIComponent(await page.evaluate(() => window.__opened.pop())), /destination=teamLab Planets, Tokio/);
+    assert.match(decodeURIComponent(await page.evaluate(() => window.__opened.pop())), /waypoints=Tokyo Tower, Tokio\|teamLab Planets, Tokio$/);
     assert.deepEqual(errors, []);
 });
 
@@ -1481,9 +1482,14 @@ t('Tagesplan: normaler Tag optimiert als offener Weg (nah zuerst), Route mit all
     assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Nah 1', 'Nah 2', 'Mitte', 'Fern 2', 'Fern 3']);
     await card().locator('.dp-route').click();
     const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
-    assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.74\|35\.6955,139\.76\|35\.6955,139\.78$/);
-    assert.match(url, /destination=35\.6955,139\.8&/);
+    assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.74\|35\.6955,139\.76\|35\.6955,139\.78\|35\.6955,139\.8$/);
+    assert.match(url, /destination=35\.6955,139\.7006&/); // zum Schluss zurück zur Unterkunft
     assert.match(url, /travelmode=walking/);
+    // Mit dem Mietwagen angereist (Kyoto → Osaka): Tagesroute in Osaka mit dem Auto, Ende an der Unterkunft
+    await page.evaluate(() => { const o = places.find(p => clean(p.name) === 'Osaka'); planDayRoute('Osaka', [{ text: 'A', lat: o.lat + 0.01, lng: o.lng }, { text: 'B', lat: o.lat + 0.02, lng: o.lng }], true, '2099-01-01'); });
+    const osakaUrl = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    assert.match(osakaUrl, /travelmode=driving/);
+    assert.match(osakaUrl, /waypoints=[^&]+\|[^&]+$/);
     assert.deepEqual(errors, []);
 });
 
@@ -1534,15 +1540,15 @@ t('Tagesplan: nah zuerst, außer die Reihenfolge wurde von Hand gesetzt – ein 
     const card = () => dayCard(day(3));
     await card().locator('.dp-route').click();
     let url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
-    assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.76$/);
-    assert.match(url, /destination=35\.6955,139\.8&/);
+    assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.76\|35\.6955,139\.8$/);
+    assert.match(url, /destination=35\.6955,139\.7006&/);
     assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Nah', 'Mitte', 'Fern']);
     // Von Hand verschoben: Reihenfolge bleibt so
     await page.evaluate(() => moveDayEntry('pt', 903, 1));
     assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Mitte', 'Nah', 'Fern']);
     await card().locator('.dp-route').click();
     url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
-    assert.match(url, /waypoints=35\.6955,139\.76\|35\.6955,139\.72$/);
+    assert.match(url, /waypoints=35\.6955,139\.76\|35\.6955,139\.72\|35\.6955,139\.8$/);
     await page.evaluate(() => renderDayPlan());
     assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Mitte', 'Nah', 'Fern'], 'Handsortierung bleibt beim Neuzeichnen');
     // Neuer Punkt am Tag: wieder automatisch (der Punkt ohne Standort kommt ans Ende)
@@ -1572,15 +1578,15 @@ t('Tagesplan-Route: Unterkunft ohne Koordinaten wird nachverortet; heute vor Ort
     let url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     // Ab dem Hotel im Osten: erst Ost, dann West 2, zuletzt West 1 (nicht ab der Stationsmitte im Westen)
     assert.match(url, /origin=35\.6955,139\.8&/);
-    assert.match(url, /waypoints=35\.6955,139\.78\|35\.6955,139\.7$/);
-    assert.match(url, /destination=35\.6955,139\.66&/);
+    assert.match(url, /waypoints=35\.6955,139\.78\|35\.6955,139\.7\|35\.6955,139\.66$/);
+    assert.match(url, /destination=35\.6955,139\.8&/); // zurück zum Hotel
     // Heute und in der Stadt: Start am eigenen Standort (Maps nimmt „Mein Standort“, kein origin)
     await page.evaluate(d => { window.todayISO = () => d; userLocation = { lat: 35.6955, lng: 139.65 }; }, await page.evaluate(() => planPoints[0].day));
     await card().locator('.dp-route').click();
     url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     assert.doesNotMatch(url, /origin=/);
-    assert.match(url, /waypoints=35\.6955,139\.66\|35\.6955,139\.7$/);
-    assert.match(url, /destination=35\.6955,139\.78&/);
+    assert.match(url, /waypoints=35\.6955,139\.66\|35\.6955,139\.7\|35\.6955,139\.78$/);
+    assert.match(url, /destination=35\.6955,139\.8&/); // ab „Mein Standort“, zum Schluss zum Hotel
     assert.deepEqual(errors, []);
 });
 
@@ -1665,8 +1671,8 @@ t('Tagesplan: abgehakte Punkte zählen nicht als Stopp und fehlen in der Google-
     await btn.click();
     const url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
     assert.doesNotMatch(url, /139\.74/);
-    assert.match(url, /waypoints=35\.6955,139\.72$/);
-    assert.match(url, /destination=35\.6955,139\.76&/);
+    assert.match(url, /waypoints=35\.6955,139\.72\|35\.6955,139\.76$/);
+    assert.match(url, /destination=35\.6955,139\.7006&/);
     assert.deepEqual(errors, []);
 });
 
