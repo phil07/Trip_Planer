@@ -1482,6 +1482,85 @@ const DAM_TITLE_RE = /\sDam(?:\s*\([^)]*\))?$|(?:staudamm|talsperre|stausee|stau
 const EVENT_TITLE_RE = /\b(?:battle|schlacht|siege|belagerung|rebellion|aufstand|uprising|revolt|incident|vorfall|famine|hungersnot|massacre|massaker|earthquake|erdbeben|fire of|brand von|restoration|treaty|vertrag|timeline|history of|diocese|bistum|department|foundation|stiftung|company|corporation|association|verein|election|festival of|conference|konferenz|bombing|riot)\b/i;
 const NOT_SIGHT_KIND_RE = /universität|hochschule|college|schule|bildungseinrichtung|bahnhof|haltestelle|krankenhaus|campus|university|school|railway station|train station|metro station|hospital/i;
 const protectedAct = a => a.manual || a.favorite || a.day || (a.notes || '').trim();
+// ─── Feste nur, wenn sie während des Aufenthalts stattfinden ─────────────
+// Ein Fest (Paper Balloon Festival am 10. Februar) ist nur sinnvoll, wenn man dann an der Station ist.
+// Das Datum steht in der Kurzinfo oder im Wikipedia-Artikel; ohne erkennbares Datum fliegt es raus.
+const FEST_TITLE_RE = /\b(?:festival|matsuri|fest|festspiele|volksfest|feuerwerk|fireworks|hanabi|parade|carnival|karneval|illumination)\b|祭|まつり|花火/i;
+const isFestAct = a => FEST_TITLE_RE.test(String(a.title || '')) || FEST_TITLE_RE.test(String(a.orig || ''));
+const MONTH_NAMES = { january: 1, januar: 1, jänner: 1, february: 2, februar: 2, march: 3, märz: 3, maerz: 3, april: 4, may: 5, mai: 5, june: 6, juni: 6,
+    july: 7, juli: 7, august: 8, september: 9, october: 10, oktober: 10, november: 11, december: 12, dezember: 12 };
+const MONTH_RE = Object.keys(MONTH_NAMES).join('|');
+// Liefert { d: ['02-10', …], m: [2, …] } oder null, wenn kein Datum erkennbar ist.
+function festWhen(text) {
+    const t = String(text || ''), d = new Set(), m = new Set();
+    const pad = n => String(n).padStart(2, '0');
+    const addDay = (mo, day) => { if (mo && day >= 1 && day <= 31) { d.add(`${pad(mo)}-${pad(day)}`); m.add(mo); } };
+    const addSpan = (mo, a, b) => { for (let k = a; k <= Math.min(b || a, a + 14); k++) addDay(mo, k); };
+    for (const x of t.matchAll(new RegExp(`\\b(\\d{1,2})\\.?\\s*(?:(?:und|bis|and|to|–|-)\\s*(\\d{1,2})\\.?\\s*)?(${MONTH_RE})\\b`, 'gi'))) addSpan(MONTH_NAMES[x[3].toLowerCase()], +x[1], +x[2]);
+    for (const x of t.matchAll(new RegExp(`\\b(${MONTH_RE})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*(?:–|-|to|and|bis)\\s*(\\d{1,2}))?\\b`, 'gi'))) addSpan(MONTH_NAMES[x[1].toLowerCase()], +x[2], +x[3]);
+    for (const x of t.matchAll(/(\d{1,2})月(?:(\d{1,2})日)?/g)) x[2] ? addDay(+x[1], +x[2]) : +x[1] <= 12 && m.add(+x[1]);
+    // Nur Monat („im Februar“, „early August“); „may“ allein ist meist das Hilfsverb
+    for (const x of t.matchAll(new RegExp(`\\b(${MONTH_RE})\\b`, 'gi'))) {
+        const w = x[1].toLowerCase();
+        if (w === 'may' && x[1] !== 'May') continue;
+        if (w === 'may' && !/(?:in|early|late|mid-?|of|every|each|until|from)\s*$/i.test(t.slice(Math.max(0, x.index - 8), x.index))) continue;
+        m.add(MONTH_NAMES[w]);
+    }
+    return d.size || m.size ? { d: [...d], m: [...m] } : null;
+}
+// Aufenthalt an der Station (erste bis letzte Nacht, Abreisetag inklusive)
+function stayRange(city) {
+    let from = '', to = '';
+    places.forEach((p, i) => {
+        const cd = computedData[i];
+        if (clean(p.name) !== city || !cd?.isoStart) return;
+        if (!from || cd.isoStart < from) from = cd.isoStart;
+        if (!to || cd.isoEnd > to) to = cd.isoEnd;
+    });
+    return from ? { from, to } : null;
+}
+function festInStay(city, when) {
+    const r = stayRange(city);
+    if (!r || !when) return !r; // ohne Reisedaten nichts aussortieren; ohne Datum: nicht im Zeitraum belegbar
+    const days = [];
+    for (let t = parseISODate(r.from), end = parseISODate(r.to); t <= end && days.length < 400; t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1)) days.push(t);
+    if (when.d.length) return days.some(t => when.d.includes(`${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`));
+    return days.some(t => when.m.includes(t.getMonth() + 1));
+}
+function festLabel(a) {
+    const w = a.festWhen;
+    if (!w || (!w.d?.length && !w.m?.length)) return '';
+    const mon = n => new Date(2000, n - 1, 1).toLocaleDateString('de-DE', { month: 'short' });
+    if (w.d.length) return `Fest am ${w.d.slice(0, 2).map(x => `${+x.slice(3)}. ${mon(+x.slice(0, 2))}`).join(' / ')}`;
+    return `Fest im ${w.m.slice(0, 2).map(n => new Date(2000, n - 1, 1).toLocaleDateString('de-DE', { month: 'long' })).join(' / ')}`;
+}
+// Datum aus Kurzinfo, sonst aus der Einleitung des (englischen) Wikipedia-Artikels
+async function resolveFestWhen(title, desc) {
+    let w = festWhen(desc);
+    if (w) return w;
+    try {
+        const en = await fetchWikiJson(`https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=extracts&exintro=1&explaintext=1&exchars=1500&redirects=1&format=json`);
+        w = festWhen(Object.values(en?.query?.pages || {})[0]?.extract || '');
+    } catch (e) { /* ohne Netz: kein Datum */ }
+    return w || { d: [], m: [] };
+}
+// Vorhandene automatisch gefundene Feste prüfen und die außerhalb des Aufenthalts entfernen.
+let festCheckRunning = false;
+async function pruneFestActs() {
+    if (festCheckRunning || navigator.onLine === false) return;
+    festCheckRunning = true;
+    try {
+        for (const a of acts.filter(x => isFestAct(x) && !protectedAct(x) && !x.festWhen)) {
+            const w = await resolveFestWhen(a.title, a.desc);
+            const cur = acts.find(x => x.id === a.id);
+            if (cur) cur.festWhen = w;
+        }
+        const before = acts.length;
+        acts = acts.filter(a => !isFestAct(a) || protectedAct(a) || !a.festWhen || festInStay(a.topPlace, a.festWhen));
+        if (acts.length !== before) console.log(`${before - acts.length} Feste außerhalb des Aufenthalts entfernt`);
+        persist(); renderActs();
+    } finally { festCheckRunning = false; }
+}
 const famousAnyway = a => (Array.isArray(a.badges) && a.badges.length > 0) || !!a.voyage;
 const nonSightByName = a => a.type === '🏯 Sehenswürdigkeit' && NOT_SIGHT_TITLE_RE.test(`${a.title} ${a.titleDe || ''}`) && !famousAnyway(a);
 function notASight(text, cat) {
@@ -1991,13 +2070,19 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
             if (det.skip) { console.log(`  · übersprungen (kein Ausflugsziel): ${p.title}`); return false; }
             const allowGoogle = googleRatingCalls < GOOGLE_RATING_CAP;
             if (allowGoogle) googleRatingCalls++;
+            // Feste nur, wenn sie in die Tage an dieser Station fallen
+            let festW = null;
+            if (FEST_TITLE_RE.test(p.title)) {
+                festW = await resolveFestWhen(p.title, det.desc);
+                if (!festInStay(cityKey, festW)) { console.log(`  · übersprungen (Fest außerhalb des Aufenthalts): ${p.title}`); return false; }
+            }
             const rating = await fetchRating(p, det, cat, allowGoogle);
             if (stale() || inActs(p)) return false;
             acts.push({ id: Date.now() + Math.random(), topPlace: cityKey, type: cat.t, title: p.title, desc: det.desc, imgUrl: det.imgUrl, lat: p.lat, lng: p.lng, rating,
                 ...(det.otmDetail?.wikidata || p.wikidata ? { wikidata: det.otmDetail?.wikidata || p.wikidata } : {}),
                 ...(p.voyage ? { voyage: p.voyage } : {}),
                 ...(cat.t === '🍣 Restaurant' && cuisineOf(p.categories, p.title).length ? { cuisine: cuisineOf(p.categories, p.title) } : {}),
-                hours: window.openingHours?.fromOsm(p.openingHours) || null, ...(wide && actTooFar({ topPlace: cityKey, type: cat.t, lat: p.lat, lng: p.lng }) ? { wide: true } : {}) });
+                hours: window.openingHours?.fromOsm(p.openingHours) || null, ...(festW ? { festWhen: festW } : {}), ...(wide && actTooFar({ topPlace: cityKey, type: cat.t, lat: p.lat, lng: p.lng }) ? { wide: true } : {}) });
             added++;
             console.log(`📝 ${p.title} (${cityKey}, ${cat.t}): ${splitSentences(det.desc || '').length} Sätze, ${(det.desc || '').length} Zeichen — "${det.desc}"`);
             return true;
@@ -5962,7 +6047,7 @@ function renderActsNow() {
         const typeLabel = a.type === TRIP_TYPE ? 'Tagesausflug' : String(a.type || '').replace(/^[^\p{L}]+/u, '');
         // Tagesausflug: grobe Anfahrt mit Auto/Bahn dazu (Luftlinie × 1,3 bei ca. 55 km/h)
         const tripTime = a.type === TRIP_TYPE && isFinite(dKm) && dKm >= TRIP_MIN_KM ? `ca. ${fmtTripTime(dKm * 1.3 / 55 * 60)} Anfahrt` : '';
-        const meta = [a.tripTitle ? `Ausflug ${a.tripTitle}` : '', currentFilter === a.topPlace ? '' : a.topPlace, liveDistance, tripTime].filter(Boolean).join(' · ');
+        const meta = [a.tripTitle ? `Ausflug ${a.tripTitle}` : '', festLabel(a), currentFilter === a.topPlace ? '' : a.topPlace, liveDistance, tripTime].filter(Boolean).join(' · ');
         // Unveränderte Karte wiederverwenden: kein Neuaufbau, aufgeklappte Texte/Menüs und Bilder bleiben
         const sig = actCardSig(a, meta, typeLabel), cached = actCards.get(a.id);
         usedCards.add(a.id);
@@ -8079,6 +8164,7 @@ setTimeout(async () => {
     } catch (e) { console.warn('Unterkünfte prüfen:', e); }
 }, 3000);
 setTimeout(() => { try { enrichActs(); } catch (e) { console.warn('Kurzinfos anreichern:', e); } }, 6000);
+setTimeout(() => { pruneFestActs().catch(e => console.warn('Feste prüfen:', e)); }, 7000);
 // Ladeindikator während der KI-Abfrage: Spinner im Button, Button/Abbrechen
 // deaktiviert, Antwort-Chips gesperrt (kein Ändern der Antworten mitten in der
 // laufenden Anfrage) und Hinweistext mit eigenem Spinner.

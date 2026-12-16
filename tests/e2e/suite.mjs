@@ -2757,6 +2757,40 @@ t('Aktivitäten: „Weitere laden“ sucht ohne Umkreisgrenze, wenn im Umkreis n
     assert.deepEqual(errors, []);
 });
 
+t('Aktivitäten: Feste nur, wenn sie in den Aufenthalt an der Station fallen', async () => {
+    await open();
+    const cors = { 'access-control-allow-origin': '*' };
+    await page.route(/wikipedia\.org/, r => {
+        const u = decodeURIComponent(r.request().url());
+        const extract = /Gion Matsuri/.test(u) ? 'The Gion Matsuri takes place annually during the month of July.' : 'A local event.';
+        r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ query: { pages: { 1: { extract } } } }) });
+    });
+    // Datumserkennung
+    const w = await page.evaluate(() => [festWhen('Am 10. Februar steigen Papierballons auf.'), festWhen('Held on August 2–4 each year.'), festWhen('Visitors may come.'), festWhen('毎年2月10日')]);
+    assert.deepEqual(w[0], { d: ['02-10'], m: [2] });
+    assert.deepEqual(w[1], { d: ['08-02', '08-03', '08-04'], m: [8] });
+    assert.equal(w[2], null);
+    assert.deepEqual(w[3], { d: ['02-10'], m: [2] });
+    // Kyoto-Aufenthalt: ein Tag darin, einer weit außerhalb
+    const r = await page.evaluate(() => {
+        const st = stayRange('Kyoto'), t = parseISODate(st.from);
+        const de = d => `${d.getDate()}. ${d.toLocaleDateString('de-DE', { month: 'long' })}`;
+        const out = new Date(t.getFullYear(), t.getMonth() + 6, 15);
+        const mk = (id, title, desc, extra = {}) => ({ id, topPlace: 'Kyoto', type: '🏯 Sehenswürdigkeit', title, desc, lat: 35.01, lng: 135.77, ...extra });
+        acts.push(mk(9101, 'Lantern Festival', `Jedes Jahr am ${de(t)} leuchten Laternen.`), mk(9102, 'Paper Balloon Festival', `Am ${de(out)} steigen Ballons auf.`),
+            mk(9103, 'Gion Matsuri', 'Großes Fest.'), mk(9104, 'Fire Festival', `Am ${de(out)}.`, { favorite: true }), mk(9105, 'Kyoto Tower', 'Turm.'));
+        return st.from <= st.to;
+    });
+    assert.ok(r);
+    await page.evaluate(() => pruneFestActs());
+    const left = await page.evaluate(() => acts.filter(a => a.id > 9100 && a.id < 9200).map(a => a.title));
+    // Im Zeitraum bleibt; außerhalb fliegt raus (Favorit bleibt); Gion (Juli) nur, wenn der Aufenthalt in den Juli fällt
+    const july = await page.evaluate(() => { const s = stayRange('Kyoto'); return festInStay('Kyoto', { d: [], m: [7] }); });
+    assert.deepEqual(left, ['Lantern Festival', ...(july ? ['Gion Matsuri'] : []), 'Fire Festival', 'Kyoto Tower']);
+    assert.match(await page.evaluate(() => festLabel(acts.find(a => a.id === 9101))), /^Fest am \d+\. /);
+    assert.deepEqual(errors, []);
+});
+
 t('Sehenswürdigkeiten: Wikivoyage-Stadtseite liefert „See“-Einträge, ohne Koordinaten über Wikipedia', async () => {
     await open();
     const cors = { 'access-control-allow-origin': '*' };
