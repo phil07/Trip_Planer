@@ -3217,7 +3217,7 @@ t('Stufe 1: Erststart ohne zweiten Reise-Knopf, Erinnerungen als Karte statt ung
     assert.equal(await page.evaluate(() => localStorage.getItem('tp_notify_asked')), '1');
 });
 
-t('Start unterwegs: „Als Nächstes“ mit Uhrzeit, Schnellzugriffe, Tag im Überblick, keine Statistik', async () => {
+t('Start unterwegs: „Als Nächstes“ mit Uhrzeit, keine Schnellzugriffe, Tag im Überblick, keine Statistik', async () => {
     const seed = FIXTURE();
     seed.tp_start = day(-1); // Reise läuft: heute in Tokio
     seed.tp_acts = JSON.stringify([
@@ -3230,13 +3230,11 @@ t('Start unterwegs: „Als Nächstes“ mit Uhrzeit, Schnellzugriffe, Tag im Üb
     assert.match(await page.locator('#homeToday').innerText(), /Senso-ji/);
     assert.equal(await page.locator('#homeToday .home-route-btn.primary').count(), 1, 'nur „Los“ ist rot');
     assert.equal(await page.locator('#homeNext .home-route-btn.primary').count(), 0);
-    assert.deepEqual(await page.locator('#homeQuick .home-quick-btn').allInnerTexts(), ['Umrechnen', 'Sprache', 'Dokumente', 'Tagebuch']);
+    assert.equal(await page.locator('#homeQuick, .home-quick-btn').count(), 0);
     assert.match(await page.locator('#homeDay .home-day-count').innerText(), /1 von 2 erledigt/);
     assert.match(await page.locator('#homeDay .home-day-row.is-done').innerText(), /Frühstück/);
     assert.match(await page.locator('#homeDay .home-day-row.is-next').innerText(), /Senso-ji/);
     assert.equal(await page.locator('#homeStats').isVisible(), false);
-    await page.click('#homeQuick .home-quick-btn >> text=Umrechnen');
-    await page.waitForFunction(() => document.getElementById('view-currency').classList.contains('active'));
     assert.deepEqual(errors, []);
 });
 
@@ -3244,7 +3242,6 @@ t('Start vor der Reise: kein „Heute“-Block, Statistik sichtbar', async () =>
     await open();
     assert.equal(await page.locator('#view-home.is-trip').count(), 0);
     assert.equal(await page.locator('#homeToday').isVisible(), false);
-    assert.equal(await page.locator('#homeQuick').isVisible(), false);
     assert.ok(await page.locator('#homeStats').isVisible());
 });
 

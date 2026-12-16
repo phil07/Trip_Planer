@@ -2585,10 +2585,10 @@ function homeInLabel(t) {
 }
 function renderHomeToday(during) {
     const home = document.getElementById('view-home'), box = document.getElementById('homeToday');
-    const quick = document.getElementById('homeQuick'), day = document.getElementById('homeDay');
+    const day = document.getElementById('homeDay');
     if (!home || !box) return;
     home.classList.toggle('is-trip', !!during);
-    if (!during) { box.hidden = quick.hidden = day.hidden = true; box.innerHTML = quick.innerHTML = day.innerHTML = ''; return; }
+    if (!during) { box.hidden = day.hidden = true; box.innerHTML = day.innerHTML = ''; return; }
     const T = todayISO(), entries = dayEntries(T), next = homeNextEntry();
     // 1. Als Nächstes
     box.hidden = false;
@@ -2615,14 +2615,7 @@ function renderHomeToday(during) {
                 <button type="button" class="home-route-btn" data-click="switchView('view-dayplan','Tagesplan')">${ico('list-checks')} Tagesplan</button>
             </div>`;
     }
-    // 2. Schnellzugriffe: was man unterwegs oft braucht
-    quick.hidden = false;
-    quick.innerHTML = [['currency-circle-dollar', 'Umrechnen', "switchView('view-currency','Währungsrechner')"],
-        ['translate', 'Sprache', "switchView('view-phrases', textOf('menu-phrases-label'))"],
-        ['file-text', 'Dokumente', "switchView('view-documents','Dokumente')"],
-        ['notebook', 'Tagebuch', "switchView('view-journal','Tagebuch')"]]
-        .map(([i, l, act]) => `<button type="button" class="home-quick-btn" data-click="${act}">${ico(i)}<span>${l}</span></button>`).join('');
-    // 3. Der Tag im Überblick (erledigt durchgestrichen), Tipp öffnet den Tagesplan
+    // 2. Der Tag im Überblick (erledigt durchgestrichen), Tipp öffnet den Tagesplan
     day.hidden = !entries.length;
     if (entries.length) {
         const byTime = [...entries].sort((x, y) => (minOf(entryTime(x)) ?? 1e4) - (minOf(entryTime(y)) ?? 1e4) || x.order - y.order);
