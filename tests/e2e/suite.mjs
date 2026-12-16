@@ -1487,6 +1487,42 @@ t('Tagesplan: normaler Tag optimiert als offener Weg (nah zuerst), Route mit all
     assert.deepEqual(errors, []);
 });
 
+t('Tagesplan: Reihenfolge nach echter Fahrstrecke (OSRM), gemerkt; ohne Antwort Luftlinie', async () => {
+    const seed = FIXTURE(); // Hotel Tokio 35.6955,139.7006
+    const P = (id, text, lng, o) => ({ id, day: day(3), city: 'Tokio', text, lat: 35.6955, lng, dayOrder: o, done: false });
+    seed.tp_plan = JSON.stringify([P(1101, 'Nah', 139.75, 0), P(1102, 'Mitte', 139.80, 1), P(1103, 'Fern', 139.85, 2)]);
+    await open(seed);
+    await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); });
+    // „Nah“ liegt in Luftlinie nah, ist per Straße aber nur von „Fern“ aus kurz erreichbar (wie Nyuto Onsen)
+    let asked = 0, release;
+    const gate = new Promise(r => { release = r; });
+    await page.route(/router\.project-osrm\.org\/table/, async r => {
+        asked++;
+        await gate;
+        const pts = new URL(r.request().url()).pathname.split('/').pop().split(';').map(c => c.split(',').map(Number));
+        const km = (a, b) => Math.hypot((a[0] - b[0]) * 90.6, (a[1] - b[1]) * 111) * 1000;
+        const nah = p => Math.abs(p[0] - 139.75) < 0.001, fern = p => Math.abs(p[0] - 139.85) < 0.001;
+        const distances = pts.map(a => pts.map(b => a === b ? 0 : (nah(a) || nah(b)) && !(fern(a) || fern(b)) ? 50000 : km(a, b)));
+        r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', distances }) });
+    });
+    await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(3));
+    const card = () => dayCard(day(3));
+    // Bis die Antwort da ist: Luftlinie
+    assert.deepEqual(await card().locator('.dayplan-item-title').allInnerTexts(), ['Nah', 'Mitte', 'Fern']);
+    release();
+    await page.waitForFunction(d => [...document.querySelectorAll(`#dayPlanList .dayplan-card[data-day="${d}"] .dayplan-item-title`)].map(e => e.textContent).join('|')
+        === 'Mitte|Fern|Nah', day(3));
+    assert.equal(asked, 1);
+    // Gemerkt (auch über einen Neustart) und unabhängig von der Reihenfolge der Punkte
+    await page.evaluate(() => renderDayPlan());
+    assert.equal(asked, 1);
+    assert.ok(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('tp_road_tables'))).length === 1));
+    // Nahe Punkte (zu Fuß in der Stadt) fragen keinen Routendienst
+    assert.equal(await page.evaluate(() => roadTableWanted([{ lat: 35.69, lng: 139.70 }, { lat: 35.69, lng: 139.71 }, { lat: 35.70, lng: 139.70 }])), false);
+    assert.deepEqual(errors, []);
+});
+
 t('Tagesplan: nah zuerst, außer die Reihenfolge wurde von Hand gesetzt – ein neuer Punkt sortiert wieder automatisch', async () => {
     const seed = FIXTURE();
     const P = (id, text, lat, lng, o) => ({ id, day: day(3), city: 'Tokio', text, lat, lng, dayOrder: o, done: false });
@@ -3217,7 +3253,7 @@ t('Stufe 1: Erststart ohne zweiten Reise-Knopf, Erinnerungen als Karte statt ung
     assert.equal(await page.evaluate(() => localStorage.getItem('tp_notify_asked')), '1');
 });
 
-t('Start unterwegs: „Als Nächstes“ mit Uhrzeit, Schnellzugriffe, Tag im Überblick, keine Statistik', async () => {
+t('Start unterwegs: „Als Nächstes“ mit Uhrzeit, keine Schnellzugriffe, Tag im Überblick, keine Statistik', async () => {
     const seed = FIXTURE();
     seed.tp_start = day(-1); // Reise läuft: heute in Tokio
     seed.tp_acts = JSON.stringify([
@@ -3230,13 +3266,11 @@ t('Start unterwegs: „Als Nächstes“ mit Uhrzeit, Schnellzugriffe, Tag im Üb
     assert.match(await page.locator('#homeToday').innerText(), /Senso-ji/);
     assert.equal(await page.locator('#homeToday .home-route-btn.primary').count(), 1, 'nur „Los“ ist rot');
     assert.equal(await page.locator('#homeNext .home-route-btn.primary').count(), 0);
-    assert.deepEqual(await page.locator('#homeQuick .home-quick-btn').allInnerTexts(), ['Umrechnen', 'Sprache', 'Dokumente', 'Tagebuch']);
+    assert.equal(await page.locator('#homeQuick, .home-quick-btn').count(), 0);
     assert.match(await page.locator('#homeDay .home-day-count').innerText(), /1 von 2 erledigt/);
     assert.match(await page.locator('#homeDay .home-day-row.is-done').innerText(), /Frühstück/);
     assert.match(await page.locator('#homeDay .home-day-row.is-next').innerText(), /Senso-ji/);
     assert.equal(await page.locator('#homeStats').isVisible(), false);
-    await page.click('#homeQuick .home-quick-btn >> text=Umrechnen');
-    await page.waitForFunction(() => document.getElementById('view-currency').classList.contains('active'));
     assert.deepEqual(errors, []);
 });
 
@@ -3244,7 +3278,6 @@ t('Start vor der Reise: kein „Heute“-Block, Statistik sichtbar', async () =>
     await open();
     assert.equal(await page.locator('#view-home.is-trip').count(), 0);
     assert.equal(await page.locator('#homeToday').isVisible(), false);
-    assert.equal(await page.locator('#homeQuick').isVisible(), false);
     assert.ok(await page.locator('#homeStats').isVisible());
 });
 

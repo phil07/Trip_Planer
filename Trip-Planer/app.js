@@ -2585,10 +2585,10 @@ function homeInLabel(t) {
 }
 function renderHomeToday(during) {
     const home = document.getElementById('view-home'), box = document.getElementById('homeToday');
-    const quick = document.getElementById('homeQuick'), day = document.getElementById('homeDay');
+    const day = document.getElementById('homeDay');
     if (!home || !box) return;
     home.classList.toggle('is-trip', !!during);
-    if (!during) { box.hidden = quick.hidden = day.hidden = true; box.innerHTML = quick.innerHTML = day.innerHTML = ''; return; }
+    if (!during) { box.hidden = day.hidden = true; box.innerHTML = day.innerHTML = ''; return; }
     const T = todayISO(), entries = dayEntries(T), next = homeNextEntry();
     // 1. Als Nächstes
     box.hidden = false;
@@ -2615,14 +2615,7 @@ function renderHomeToday(during) {
                 <button type="button" class="home-route-btn" data-click="switchView('view-dayplan','Tagesplan')">${ico('list-checks')} Tagesplan</button>
             </div>`;
     }
-    // 2. Schnellzugriffe: was man unterwegs oft braucht
-    quick.hidden = false;
-    quick.innerHTML = [['currency-circle-dollar', 'Umrechnen', "switchView('view-currency','Währungsrechner')"],
-        ['translate', 'Sprache', "switchView('view-phrases', textOf('menu-phrases-label'))"],
-        ['file-text', 'Dokumente', "switchView('view-documents','Dokumente')"],
-        ['notebook', 'Tagebuch', "switchView('view-journal','Tagebuch')"]]
-        .map(([i, l, act]) => `<button type="button" class="home-quick-btn" data-click="${act}">${ico(i)}<span>${l}</span></button>`).join('');
-    // 3. Der Tag im Überblick (erledigt durchgestrichen), Tipp öffnet den Tagesplan
+    // 2. Der Tag im Überblick (erledigt durchgestrichen), Tipp öffnet den Tagesplan
     day.hidden = !entries.length;
     if (entries.length) {
         const byTime = [...entries].sort((x, y) => (minOf(entryTime(x)) ?? 1e4) - (minOf(entryTime(y)) ?? 1e4) || x.order - y.order);
@@ -6848,7 +6841,7 @@ function renderDayPlanNow() {
             onRoute();
             if (r && r.undo) {
                 renderDayPlan();
-                showUndoToast(`Für die Route nach kürzestem Weg sortiert – ca. ${fmtKm(r.saved)} km kürzer`, r.undo, 6000);
+                showUndoToast(`Für die Route nach kürzestem Weg sortiert – ca. ${fmtKm(r.saved)} km kürzer${r.road ? ' (Straße)' : ''}`, r.undo, 6000);
             }
         });
         list.appendChild(card);
@@ -7105,10 +7098,11 @@ function nearestNeighborOrder(start, points) {
 // offener Weg: kein Rückweg zur Unterkunft, man läuft von nah nach fern weiter. Bis 8 Punkte
 // werden alle Reihenfolgen geprüft (exakt), darüber Nächster-Nachbar plus 2-opt (nahe am Optimum).
 // Liefert die neue Reihenfolge als Indizes in pts.
-function shortestOrder(start, end, pts) {
+// dist(a, b) ersetzt die Luftlinie, z. B. durch echte Straßen-km (roadTable).
+function shortestOrder(start, end, pts, dist) {
     const n = pts.length;
     if (n < 2) return pts.map((_, i) => i);
-    const d = (a, b) => distanceKm(a.lat, a.lng, b.lat, b.lng);
+    const d = dist || ((a, b) => distanceKm(a.lat, a.lng, b.lat, b.lng));
     const cost = ord => { let c = d(start, pts[ord[0]]); for (let k = 1; k < n; k++) c += d(pts[ord[k - 1]], pts[ord[k]]); return c + (end ? d(pts[ord[n - 1]], end) : 0); };
     if (n <= 8) {
         let best = null, bestC = Infinity;
@@ -7202,6 +7196,72 @@ async function healHotelGeo() {
         await adaptStationToHotel(cur.id);
     }
 }
+// ─── Echte Fahrstrecke für die Tagesreihenfolge ─────────────────────────
+// Luftlinie täuscht in Bergen und an Seen: Zwei Orte können nah beieinander liegen, ohne dass
+// eine Straße sie verbindet. Liegen die Punkte eines Tages weiter auseinander (Ausflug mit dem
+// Auto), fragt die App einmal OSRM nach der Straßen-km-Matrix aller Punkte (inkl. Unterkunft)
+// und merkt sie sich. Bis die Antwort da ist – oder ohne Netz – gilt die Luftlinie.
+const ROAD_TABLE_KEY = 'tp_road_tables', ROAD_TABLE_MIN_KM = 4;
+const roadTablePending = new Set(), roadTableFailed = new Set();
+let roadTables = null;
+function roadTableStore() {
+    if (!roadTables) { roadTables = readJsonKey(ROAD_TABLE_KEY, isObj, {}); }
+    return roadTables;
+}
+// Schlüssel unabhängig von der Reihenfolge – sonst würde jedes Umsortieren eine neue Abfrage auslösen.
+const roadCoord = p => `${Number(p.lat).toFixed(3)},${Number(p.lng).toFixed(3)}`;
+const roadTableKey = nodes => [...new Set(nodes.map(roadCoord))].sort().join(';');
+function roadTableWanted(nodes) {
+    if (nodes.length < 3 || nodes.length > 25) return false;
+    return nodes.some((a, i) => nodes.some((b, j) => j > i && distanceKm(a.lat, a.lng, b.lat, b.lng) >= ROAD_TABLE_MIN_KM));
+}
+async function fetchRoadTable(key) {
+    roadTablePending.add(key);
+    try {
+        const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 12000);
+        const pts = key.split(';');
+        const coords = pts.map(c => c.split(',').reverse().join(',')).join(';');
+        const r = await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?annotations=distance`, { signal: ctl.signal });
+        clearTimeout(tm);
+        const d = await r.json();
+        const m = d && d.code === 'Ok' && Array.isArray(d.distances) ? d.distances : null;
+        if (!m || m.length !== pts.length) throw new Error('keine Matrix');
+        const store = roadTableStore();
+        store[key] = { m: m.map(row => row.map(v => v == null ? null : Math.round(v) / 1000)), at: Date.now() };
+        const keys = Object.keys(store);
+        if (keys.length > 40) keys.sort((x, y) => store[x].at - store[y].at).slice(0, keys.length - 40).forEach(k => delete store[k]);
+        safeSetItem(ROAD_TABLE_KEY, JSON.stringify(store));
+        if (typeof renderDayPlan === 'function') renderDayPlan(); // autoOrderDay sortiert dann nach Straßen-km
+    } catch (e) {
+        roadTableFailed.add(key); // in dieser Sitzung nicht erneut fragen
+    } finally {
+        roadTablePending.delete(key);
+    }
+}
+// Abstandsfunktion nach Straßen-km für genau diese Punkte – oder null (Luftlinie; Abfrage läuft im Hintergrund).
+function roadTable(nodes) {
+    if (!roadTableWanted(nodes)) return null;
+    const key = roadTableKey(nodes), hit = roadTableStore()[key];
+    if (!hit) {
+        if (!roadTablePending.has(key) && !roadTableFailed.has(key) && navigator.onLine !== false) fetchRoadTable(key);
+        return null;
+    }
+    const pos = new Map(key.split(';').map((c, i) => [c, i])), idx = new Map(nodes.map(p => [p, pos.get(roadCoord(p))]));
+    // Ohne Straßenverbindung (null) zählt die dreifache Luftlinie – so landet so ein Sprung hinten.
+    return (a, b) => {
+        const v = hit.m[idx.get(a)]?.[idx.get(b)];
+        return typeof v === 'number' ? v : distanceKm(a.lat, a.lng, b.lat, b.lng) * 3;
+    };
+}
+const roadTableReady = nodes => roadTableWanted(nodes) && !!roadTableStore()[roadTableKey(nodes)];
+function dayRouteNodes(day) {
+    const open = dayEntries(day).filter(e => !e.done);
+    if (open.length < 2) return null;
+    const { start, end } = dayRouteEnds(day, open);
+    if (!start) return null;
+    const pts = open.filter(e => e.ref.lat != null && e.ref.lng != null).map(e => ({ lat: Number(e.ref.lat), lng: Number(e.ref.lng) }));
+    return [start, ...pts, ...(end ? [end] : [])];
+}
 // Offene Punkte mit Standort in die kürzeste Reihenfolge bringen (ohne Ortssuche, synchron).
 // Liefert null, wenn nichts zu tun ist, sonst Infos für Meldung und Rückgängig.
 function applyShortestDayOrder(day) {
@@ -7215,8 +7275,10 @@ function applyShortestDayOrder(day) {
     const unplaced = open.length - slots.length;
     if (slots.length < 2) return { tooFew: true, unplaced };
     const pts = slots.map(i => ({ lat: Number(open[i].ref.lat), lng: Number(open[i].ref.lng) }));
-    const ord = shortestOrder(start, end, pts);
-    const pathKm = seq => { let c = distanceKm(start.lat, start.lng, seq[0].lat, seq[0].lng); for (let k = 1; k < seq.length; k++) c += distanceKm(seq[k - 1].lat, seq[k - 1].lng, seq[k].lat, seq[k].lng); return c + (end ? distanceKm(seq[seq.length - 1].lat, seq[seq.length - 1].lng, end.lat, end.lng) : 0); };
+    const road = roadTable([start, ...pts, ...(end ? [end] : [])]);
+    const dk = road || ((a, b) => distanceKm(a.lat, a.lng, b.lat, b.lng));
+    const ord = shortestOrder(start, end, pts, dk);
+    const pathKm = seq => { let c = dk(start, seq[0]); for (let k = 1; k < seq.length; k++) c += dk(seq[k - 1], seq[k]); return c + (end ? dk(seq[seq.length - 1], end) : 0); };
     if (ord.every((v, k) => v === k)) return { same: true, unplaced };
     const before = pathKm(pts), after = pathKm(ord.map(i => pts[i]));
     const prev = entries.map(e => [e.ref, e.ref.dayOrder]);
@@ -7224,7 +7286,7 @@ function applyShortestDayOrder(day) {
     slots.forEach((slot, k) => { next[slot] = open[slots[ord[k]]]; });
     [...next, ...entries.filter(e => e.done)].forEach((e, k) => { e.ref.dayOrder = k; });
     persist();
-    return { saved: before - after, unplaced, undo: () => { prev.forEach(([ref, o]) => { ref.dayOrder = o; }); persist(); renderDayPlan(); } };
+    return { saved: before - after, road: !!road, unplaced, undo: () => { prev.forEach(([ref, o]) => { ref.dayOrder = o; }); persist(); renderDayPlan(); } };
 }
 const fmtKm = km => km >= 10 ? String(Math.round(km)) : km.toFixed(1).replace('.', ',');
 // Reihenfolge immer automatisch: Beim Zeichnen eines Tages die offenen Punkte nach dem kürzesten
@@ -7235,7 +7297,8 @@ const dayAutoSig = new Map();
 function autoOrderDay(day) {
     if (dayOrderManual()[day]) return;
     const open = dayEntries(day).filter(e => !e.done);
-    const sig = open.map(e => `${e.kind}${e.id}${e.ref.lat != null ? '+' : ''}`).sort().join(',');
+    const nodes = dayRouteNodes(day);
+    const sig = open.map(e => `${e.kind}${e.id}${e.ref.lat != null ? '+' : ''}`).sort().join(',') + (nodes && roadTableReady(nodes) ? '|road' : '');
     if (dayAutoSig.get(day) === sig) return;
     const r = applyShortestDayOrder(day);
     if (!r.noStart) dayAutoSig.set(day, sig); // ohne Startpunkt (Unterkunft noch nicht verortet) später erneut

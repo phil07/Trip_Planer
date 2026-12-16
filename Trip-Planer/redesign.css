@@ -153,15 +153,10 @@ body .set-page .theme-btn::after { display: none; }
 .home-next-btns { display: flex; gap: 8px; margin-top: 10px; }
 /* Unterwegs („Heute“): Statistik weg, nächster Punkt mit großer Uhrzeit, Schnellzugriffe, Tag im Überblick */
 #view-home.is-trip .home-stats { display: none; }
-.home-today[hidden], .home-quick[hidden], .home-day[hidden] { display: none !important; }
+.home-today[hidden], .home-day[hidden] { display: none !important; }
 .home-today-time { margin-top: 8px; font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 #view-home .home-today .home-card-title { margin-top: 4px; font-size: 20px; }
-.home-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.home-quick-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 72px; padding: 12px 4px;
-  border: 0; border-radius: var(--rd-radius); background: var(--bg-elevated); box-shadow: inset 0 0 0 1px var(--border); color: var(--label);
-  font: inherit; font-size: var(--fs-caption, 12px); font-weight: 600; cursor: pointer; transition: transform .2s var(--ease-out, ease); }
-.home-quick-btn i { font-size: 22px; }
-.home-quick-btn:active, .home-day-card:active { transform: scale(.98); }
+.home-day-card:active { transform: scale(.98); }
 .home-day-card { display: block; width: 100%; padding: 16px; border: 0; border-radius: 20px; background: var(--bg-elevated); box-shadow: inset 0 0 0 1px var(--border);
   color: var(--label); font: inherit; text-align: left; cursor: pointer; transition: transform .2s var(--ease-out, ease); }
 .home-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
