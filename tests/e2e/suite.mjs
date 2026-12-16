@@ -735,7 +735,7 @@ t('Cloud: Sync-Passwort verschlüsselt Reisedaten und Dokumente, zweites Gerät 
     await page.click('[data-expand="set-p-cloud"]'); // Abschnitt „Cloud (Google Drive)“ aufklappen
     await page.click('#btnVaultSetup');
     await enterPw('korrekt-pferd-batterie', true);
-    await page.waitForFunction(() => /Dokument verschlüsselt gesichert/.test(document.getElementById('sync-status').textContent));
+    await page.waitForFunction(() => /Vollständig synchronisiert: 1 Reise, 1 Dokument verschlüsselt/.test(document.getElementById('sync-status').textContent));
     const body = tripFile().body.toString();
     assert.doesNotMatch(body, /Tokio/);
     assert.match(body, /"enc":2/); // Schlüsselpaar (seit v387)
@@ -3474,7 +3474,7 @@ t('Vollständiges Backup: alle Reisen und deren Dokumente, Wiederherstellung auf
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('tp_trips') || '[]').length === 2 && /Tokio/.test(localStorage.getItem('tp_places') || ''));
     await page.waitForLoadState('load');
     await page.waitForFunction(() => typeof switchView === 'function' && window.documentsFeature);
-    assert.match(dialogs[0], /2 Reisen und 2 Dokumenten/);
+    assert.match(dialogs[0], /2 Reisen, 2 Dokumenten und 0 Tagebuchfotos/);
     const st = await page.evaluate(async () => ({
         trips: tripsLoad().map(t => t.id).sort(),
         korea: JSON.parse(localStorage.getItem('tp_trip_data:tkorea')).tp_tripname,
@@ -3540,6 +3540,270 @@ t('Dokumente ohne Schlüssel sind nicht lesbar und werden beim Backup gemeldet s
     await page.waitForTimeout(300);
     assert.match(dialogs[0] || '', /1 Dokument\(e\) lassen sich auf diesem Gerät nicht entschlüsseln/);
     assert.equal(await page.evaluate(() => !!document.getElementById('modal-vault-pw')?.open), false); // abgebrochen, kein Backup
+});
+
+// Tagebuchfotos direkt in die Foto-Datenbank einer Reise legen (wie features/journalplus.js)
+const seedPhotos = (dbName, recs) => page.evaluate(([name, list]) => new Promise((res, rej) => {
+    const q = indexedDB.open(name, 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('photos', { keyPath: 'id' });
+    q.onsuccess = () => {
+        const tx = q.result.transaction('photos', 'readwrite');
+        list.forEach(r => tx.objectStore('photos').put({ id: r.id, w: r.w, h: r.h, created: r.created,
+            blob: new Blob([r.data], { type: 'image/jpeg' }), thumb: new Blob(['T' + r.data], { type: 'image/jpeg' }) }));
+        tx.oncomplete = () => { q.result.close(); res(); }; tx.onerror = rej;
+    };
+    q.onerror = rej;
+}), [dbName, recs]);
+const readPhotos = dbName => page.evaluate(name => new Promise((res, rej) => {
+    const q = indexedDB.open(name, 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('photos', { keyPath: 'id' });
+    q.onsuccess = () => {
+        const r = q.result.transaction('photos').objectStore('photos').getAll();
+        r.onsuccess = () => { q.result.close(); Promise.all(r.result.map(async x => ({ id: x.id, w: x.w, h: x.h, created: x.created, type: x.blob.type, data: await x.blob.text(), thumb: x.thumb ? await x.thumb.text() : null }))).then(res, rej); };
+    };
+    q.onerror = rej;
+}), dbName);
+const toasts = () => page.evaluate(() => [...document.querySelectorAll('.sys-toast')].map(t => t.textContent).join(' '));
+
+t('Vollständiges Backup: Tagebuchfotos aller Reisen – verschlüsselt, geprüft, auf neuem Gerät zugeordnet, ohne Duplikate', async () => {
+    const korea = { tp_tripname: 'Korea', tp_places: JSON.stringify([{ id: 1, name: 'Seoul', nights: 3 }]),
+        tp_journal: JSON.stringify([{ id: 'jk', date: '2027-05-01', text: 'Seoul', photos: ['pkorea001', 'pkorea002'] }]) };
+    const seed = { ...FIXTURE(), tp_trips: JSON.stringify([{ id: 'main', name: 'Japan' }, { id: 'tkorea', name: 'Korea' }]), tp_active_trip: 'main', 'tp_trip_data:tkorea': JSON.stringify(korea),
+        tp_journal: JSON.stringify([{ id: 'j1', date: day(1), text: 'Shibuya', photos: ['pjapan002', 'pjapan001'] }, { id: 'j2', date: day(2), text: 'Ohne Foto', photos: [] }]) };
+    await open(seed);
+    await seedPhotos('jp26_journal_photos', [{ id: 'pjapan001', data: 'FOTOJAPAN-EINS', w: 1600, h: 1200, created: 111 }, { id: 'pjapan002', data: 'FOTOJAPAN-ZWEI', w: 900, h: 1600, created: 222 }]);
+    await seedPhotos('jp26_journal_photos_tkorea', [{ id: 'pkorea001', data: 'FOTOKOREA-EINS', w: 10, h: 20, created: 333 }, { id: 'pkorea002', data: 'FOTOKOREA-ZWEI', w: 30, h: 40, created: 444 }]);
+    await go('view-settings', 'Einstellungen');
+    const dl = page.waitForEvent('download');
+    await page.click('[data-expand="set-p-full"]');
+    await page.click('#btnFullBackup');
+    await enterPw('backup-passwort', true);
+    const bytes = fs.readFileSync(await (await dl).path());
+    for (const secret of ['FOTOJAPAN', 'FOTOKOREA', 'Shibuya']) assert.equal(bytes.includes(Buffer.from(secret)), false, secret); // nichts im Klartext
+    await page.waitForFunction(() => /Vollständiges verschlüsseltes Backup erstellt: 2 Reisen, 0 Dokumente, 4 Fotos/.test([...document.querySelectorAll('.sys-toast')].map(t => t.textContent).join(' ')));
+    assert.match(await page.locator('#backup-status').innerText(), /Vollständiges Backup: .*4 Fotos/);
+    await ctx.close();
+
+    // Neues, leeres Gerät
+    const restore = async () => {
+        await go('view-settings', 'Einstellungen');
+        await page.setInputFiles('#importFileInput', { name: 'x.tpbackup', mimeType: 'application/octet-stream', buffer: bytes });
+        const loaded = page.waitForEvent('load', { timeout: 20000 }); // App lädt nach der Wiederherstellung neu
+        await enterPw('backup-passwort', false);
+        await loaded;
+        await page.waitForFunction(() => typeof switchView === 'function' && window.documentsFeature);
+    };
+    await open({ tp_onboarded: '1', tp_places: '[]', tp_acts: '[]', tp_plan: '[]' });
+    const dialogs = [];
+    page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
+    await restore();
+    assert.match(dialogs[0], /2 Reisen, 0 Dokumenten und 4 Tagebuchfotos/);
+    const japan = await readPhotos('jp26_journal_photos'), kor = await readPhotos('jp26_journal_photos_tkorea');
+    assert.deepEqual(japan.map(x => [x.id, x.data, x.thumb, x.w, x.h, x.created, x.type]),
+        [['pjapan001', 'FOTOJAPAN-EINS', 'TFOTOJAPAN-EINS', 1600, 1200, 111, 'image/jpeg'], ['pjapan002', 'FOTOJAPAN-ZWEI', 'TFOTOJAPAN-ZWEI', 900, 1600, 222, 'image/jpeg']]);
+    assert.deepEqual(kor.map(x => [x.id, x.data]), [['pkorea001', 'FOTOKOREA-EINS'], ['pkorea002', 'FOTOKOREA-ZWEI']]);
+    // Zuordnung und Reihenfolge der Fotos im Eintrag bleiben
+    assert.deepEqual(await page.evaluate(() => journal.map(e => [e.id, e.photos])), [['j1', ['pjapan002', 'pjapan001']], ['j2', []]]);
+    assert.deepEqual(JSON.parse(JSON.parse(await page.evaluate(() => localStorage.getItem('tp_trip_data:tkorea'))).tp_journal)[0].photos, ['pkorea001', 'pkorea002']);
+
+    // Wiederholter Import: keine doppelten Fotos, Reisen oder Dokumente
+    await restore();
+    assert.equal((await readPhotos('jp26_journal_photos')).length, 2);
+    assert.equal((await readPhotos('jp26_journal_photos_tkorea')).length, 2);
+    assert.equal(await page.evaluate(() => tripsLoad().length), 2);
+
+    // Gleiche ID, anderer Inhalt: das vorhandene Foto bleibt, das aus dem Backup bekommt eine neue ID
+    await seedPhotos('jp26_journal_photos', [{ id: 'pjapan001', data: 'ANDERES-FOTO', w: 1, h: 1, created: 1 }]);
+    await restore();
+    const after = await readPhotos('jp26_journal_photos');
+    assert.equal(after.length, 3);
+    assert.ok(after.some(x => x.id === 'pjapan001' && x.data === 'ANDERES-FOTO'));
+    const moved = after.find(x => x.data === 'FOTOJAPAN-EINS');
+    assert.notEqual(moved.id, 'pjapan001');
+    assert.deepEqual(await page.evaluate(() => journal[0].photos), ['pjapan002', moved.id]);
+    assert.deepEqual(errors, []);
+});
+
+t('Vollständiges Backup: fehlende oder beschädigte Fotos – nicht als vollständig gemeldet, beim Import verständlicher Fehler', async () => {
+    await open({ ...FIXTURE(), tp_journal: JSON.stringify([{ id: 'j1', date: day(1), text: 'x', photos: ['pda0000001', 'pfehlt0001'] }]) });
+    await seedPhotos('jp26_journal_photos', [{ id: 'pda0000001', data: 'DA', w: 1, h: 1, created: 1 }]);
+    const dialogs = [];
+    page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
+    await go('view-settings', 'Einstellungen');
+    const dl = page.waitForEvent('download');
+    await page.click('[data-expand="set-p-full"]');
+    await page.click('#btnFullBackup');
+    await enterPw('backup-passwort', true);
+    await dl;
+    assert.match(dialogs[0], /1 Tagebuchfoto\(s\) sind auf diesem Gerät beschädigt oder fehlen/);
+    await page.waitForFunction(() => /Backup erstellt, aber NICHT vollständig: .*1 Foto.*1 Foto\(s\) beschädigt\/fehlend/.test([...document.querySelectorAll('.sys-toast')].map(t => t.textContent).join(' ')));
+    assert.match(await page.locator('#backup-status').innerText(), /Letztes Backup UNVOLLSTÄNDIG/);
+
+    // Backup, in dem ein Foto nicht zu seiner Prüfsumme passt: übersprungen und gemeldet, der Rest kommt an
+    const bytes = Buffer.from(await page.evaluate(async () => {
+        const ph = (id, txt, sha) => ({ id, blob: new Blob([txt], { type: 'image/jpeg' }), thumb: null, w: 1, h: 1, created: 1, sha });
+        const good = ph('pgut000001', 'GUT'), bad = ph('pkaputt001', 'KAPUTT', 'ff'.repeat(32));
+        const data = { tp_places: localStorage.getItem('tp_places'), tp_journal: JSON.stringify([{ id: 'j9', text: 'y', photos: ['pgut000001', 'pkaputt001'] }]) };
+        const blob = await tripVault.buildBackup('richtig-richtig', { app: 'trip-planer', format: 3, data, activeTrip: 'main', trips: [{ id: 'main', name: 'A', data }], docTrips: [], photoTrips: ['main', 'main'] }, [], [good, bad]);
+        return [...new Uint8Array(await blob.arrayBuffer())];
+    }));
+    dialogs.length = 0;
+    await page.setInputFiles('#importFileInput', { name: 'x.tpbackup', mimeType: 'application/octet-stream', buffer: bytes });
+    const loaded = page.waitForEvent('load', { timeout: 20000 });
+    await enterPw('richtig-richtig', false);
+    await page.waitForFunction(() => /1 von 2 Foto\(s\) konnten nicht übernommen werden/.test([...document.querySelectorAll('.sys-toast')].map(t => t.textContent).join(' ')));
+    assert.match(dialogs[0], /1 Foto\(s\) im Backup sind beschädigt und werden übersprungen/);
+    await loaded;
+    await page.waitForFunction(() => typeof switchView === 'function' && window.documentsFeature);
+    const ids = (await readPhotos('jp26_journal_photos')).map(x => x.id).sort();
+    assert.deepEqual(ids, ['pda0000001', 'pgut000001']); // vorhandenes Foto bleibt, beschädigtes nicht übernommen
+});
+
+t('Vollständiges Backup: ältere Formate (1 und 2) lassen sich weiter wiederherstellen', async () => {
+    await open({ tp_onboarded: '1', tp_places: '[]', tp_acts: '[]', tp_plan: '[]' });
+    page.on('dialog', d => d.accept());
+    const make = fmt => page.evaluate(async fmt => {
+        const doc = { id: 'alt' + fmt, title: 'Alt ' + fmt, cat: 'other', kind: 'image', created: 1, blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }) };
+        const data = { tp_tripname: 'Alt' + fmt, tp_places: JSON.stringify([{ id: 1, name: 'Format' + fmt, nights: 1 }]) };
+        const payload = fmt === 1 ? { app: 'trip-planer', label: 'alt', data }
+            : { app: 'trip-planer', format: 2, data, activeTrip: 'main', trips: [{ id: 'main', name: 'Alt', data }], docTrips: ['main'] };
+        return [...new Uint8Array(await (await tripVault.buildBackup('richtig-richtig', payload, [doc])).arrayBuffer())];
+    }, fmt);
+    for (const fmt of [2, 1]) {
+        const bytes = Buffer.from(await make(fmt));
+        await go('view-settings', 'Einstellungen');
+        await page.setInputFiles('#importFileInput', { name: 'x.tpbackup', mimeType: 'application/octet-stream', buffer: bytes });
+        await enterPw('richtig-richtig', false);
+        await page.waitForFunction(f => new RegExp('Format' + f).test(localStorage.getItem('tp_places') || ''), fmt);
+        await page.waitForTimeout(1200);
+        await page.waitForFunction(() => typeof switchView === 'function' && window.documentsFeature);
+        assert.ok((await page.evaluate(async () => (await documentsFeature.sync.all()).map(d => d.title))).includes('Alt ' + fmt));
+    }
+});
+
+// ─── Google Drive: Dokumente aller Reisen ───────────────────────────────────
+async function driveWithVault(seed) {
+    const drive = fakeDrive(), calls = [];
+    let fail = null;
+    await open(seed);
+    await page.route(/^https:\/\/www\.googleapis\.com\//, r => {
+        const req = r.request(), u = new URL(req.url());
+        if (req.method() !== 'OPTIONS') calls.push(req.method() + ' ' + u.pathname);
+        if (fail && req.method() !== 'OPTIONS') { const f = fail(req, u); if (f === 'abort') return r.abort(); if (f) return r.fulfill({ status: f, headers: { 'access-control-allow-origin': '*' }, body: '{}' }); }
+        return drive.handle(r);
+    });
+    await page.evaluate(() => {
+        localStorage.setItem('tp_sync_token', JSON.stringify({ token: 't', exp: Date.now() + 3600e3 }));
+        localStorage.setItem('tp_sync_meta', JSON.stringify({ enabled: true }));
+        TripPlannerSync._setRetryBase(5);
+    });
+    return { drive, calls, setFail: f => { fail = f; } };
+}
+const twoTrips = () => ({ ...FIXTURE(), tp_trips: JSON.stringify([{ id: 'main', name: 'Japan' }, { id: 'tkorea', name: 'Korea' }]), tp_active_trip: 'main',
+    'tp_trip_data:tkorea': JSON.stringify({ tp_tripname: 'Korea', tp_places: JSON.stringify([{ id: 1, name: 'Seoul', nights: 2 }]) }) });
+const addDocs = () => page.evaluate(async () => {
+    const mk = (id, title) => ({ id, title, cat: 'other', kind: 'image', created: 1, blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }) });
+    await documentsFeature.sync.put(mk('dj1', 'Pass Japan Geheim'));
+    await documentsFeature.sync.putTripDoc('jp26_documents_tkorea', mk('dk1', 'Visum Korea Geheim'));
+});
+
+t('Drive: Dokumente aller Reisen – auch nicht geöffneter – verschlüsselt, kein Doppel-Upload, Änderungen übertragen', async () => {
+    const { drive, calls } = await driveWithVault(twoTrips());
+    await addDocs();
+    // Ohne Tresor: kein Dokument geht nach Drive
+    await page.evaluate(() => TripPlannerSync.syncNow());
+    assert.deepEqual(await page.evaluate(() => TripPlannerSync.syncDocs()), { skipped: 'nokey' });
+    assert.equal([...drive.files.values()].some(f => f.name.startsWith('tp-doc-')), false);
+    assert.equal(await page.evaluate(() => TripPlannerSync.status().state), 'nokey');
+    // Tresor einrichten, dann abgleichen
+    const setup = page.evaluate(() => TripPlannerSync.setupVault());
+    await enterPw('korrekt-pferd-batterie', true);
+    await setup;
+    await page.evaluate(() => TripPlannerSync.syncNow());
+    const r = await page.evaluate(() => TripPlannerSync.syncDocs());
+    assert.equal(r.up, 2); assert.equal(r.trips, 2);
+    const names = [...drive.files.values()].map(f => f.name);
+    assert.ok(names.includes('tp-doc-main-dj1.bin') && names.includes('tp-doc-tkorea-dk1.bin'), names.join());
+    for (const f of drive.files.values()) for (const secret of ['Geheim', 'Seoul']) assert.equal(f.body.includes(Buffer.from(secret)), false, f.name + ' ' + secret);
+    assert.ok(names.includes('trip-planer-tkorea.json'), 'Reisedaten der nicht geöffneten Reise hochgeladen');
+    const st = await page.evaluate(() => TripPlannerSync.status());
+    assert.equal(st.state, 'ok');
+    assert.match(st.text, /Vollständig synchronisiert: 2 Reisen, 2 Dokumente verschlüsselt/);
+    // Wiederholter Abgleich: nichts wird erneut hochgeladen
+    const before = calls.filter(c => c.startsWith('PATCH') || c.startsWith('POST')).length;
+    assert.deepEqual(await page.evaluate(() => TripPlannerSync.syncDocs().then(x => [x.up, x.down])), [0, 0]);
+    assert.equal(calls.filter(c => c.startsWith('PATCH') || c.startsWith('POST')).length, before);
+    // Geändertes Dokument der nicht geöffneten Reise: neue Version wird übertragen
+    await page.evaluate(async () => {
+        const d = (await documentsFeature.sync.tripDocs('jp26_documents_tkorea')).docs[0];
+        await documentsFeature.sync.putTripDoc('jp26_documents_tkorea', Object.assign({}, d, { title: 'Visum Korea neu' }));
+    });
+    assert.equal(await page.evaluate(() => TripPlannerSync.syncDocs().then(x => x.up)), 1);
+    assert.equal([...drive.files.values()].filter(f => f.name.startsWith('tp-doc-')).length, 2, 'keine Duplikate in Drive');
+    assert.deepEqual(errors, []);
+});
+
+t('Drive: Netzabbruch und fehlgeschlagener Upload – Status nicht vollständig, nächster Lauf setzt fort; 503 wird wiederholt', async () => {
+    const { drive, calls, setFail } = await driveWithVault(twoTrips());
+    await addDocs();
+    const setup = page.evaluate(() => TripPlannerSync.setupVault());
+    await enterPw('korrekt-pferd-batterie', true);
+    await setup;
+    await page.evaluate(() => TripPlannerSync.syncNow());
+    // Upload der Korea-Datei scheitert dauerhaft (Netz weg) → nicht vollständig
+    let created = 0;
+    setFail((req, u) => {
+        if (req.method() === 'POST' && /tp-doc-tkorea/.test(req.postData() || '')) return 'abort';
+        return null;
+    });
+    const r1 = await page.evaluate(() => TripPlannerSync.syncDocs());
+    assert.equal(r1.up, 1);
+    assert.equal(r1.pending + r1.failed, 1);
+    const st1 = await page.evaluate(() => TripPlannerSync.status());
+    assert.notEqual(st1.state, 'ok');
+    assert.match(st1.text, /1 Dokument\(e\)/);
+    // Netz wieder da, aber erst 503: wird wiederholt; bereits übertragenes Japan-Dokument nicht erneut
+    setFail((req, u) => { if (req.method() === 'POST' && /tp-doc-tkorea/.test(req.postData() || '') && !created++) return 503; return null; });
+    const patchesBefore = calls.filter(c => c.startsWith('PATCH /upload')).length;
+    const r2 = await page.evaluate(() => TripPlannerSync.syncDocs());
+    assert.deepEqual([r2.up, r2.failed, r2.pending], [1, 0, 0]);
+    assert.equal(calls.filter(c => c.startsWith('PATCH /upload')).length - patchesBefore, 1, 'nur das fehlende Dokument hochgeladen');
+    assert.equal(await page.evaluate(() => TripPlannerSync.status().state), 'ok');
+    // Dauerhafter Serverfehler: Status „fehlgeschlagen“, nicht vollständig
+    await page.evaluate(async () => {
+        const d = (await documentsFeature.sync.tripDocs('jp26_documents_tkorea')).docs[0];
+        await documentsFeature.sync.putTripDoc('jp26_documents_tkorea', Object.assign({}, d, { title: 'Neu' }));
+    });
+    setFail(req => req.method() === 'PATCH' ? 500 : null);
+    const r3 = await page.evaluate(() => TripPlannerSync.syncDocs());
+    assert.equal(r3.failed, 1);
+    const st3 = await page.evaluate(() => TripPlannerSync.status());
+    assert.equal(st3.state, 'error');
+    assert.match(st3.text, /Fehlgeschlagen: 1 Dokument\(e\) nicht übertragen \(Korea\)/);
+    assert.equal([...drive.files.values()].filter(f => f.name.startsWith('tp-doc-')).length, 2);
+});
+
+t('Drive: Löschungen nur ohne Konflikt – in der Cloud gelöscht, hier geändert: bleibt und wird wieder hochgeladen', async () => {
+    const { drive } = await driveWithVault(twoTrips());
+    await addDocs();
+    const setup = page.evaluate(() => TripPlannerSync.setupVault());
+    await enterPw('korrekt-pferd-batterie', true);
+    await setup;
+    await page.evaluate(() => TripPlannerSync.syncNow());
+    await page.evaluate(() => TripPlannerSync.syncDocs());
+    // Anderes Gerät löscht das Korea-Dokument, hier wurde es inzwischen umbenannt
+    for (const [id, f] of drive.files) if (f.name === 'tp-doc-tkorea-dk1.bin') drive.files.delete(id);
+    await page.evaluate(async () => {
+        const d = (await documentsFeature.sync.tripDocs('jp26_documents_tkorea')).docs[0];
+        await documentsFeature.sync.putTripDoc('jp26_documents_tkorea', Object.assign({}, d, { title: 'Umbenannt' }));
+    });
+    await page.evaluate(() => TripPlannerSync.syncDocs());
+    assert.deepEqual(await page.evaluate(async () => (await documentsFeature.sync.tripDocs('jp26_documents_tkorea')).docs.map(d => d.title)), ['Umbenannt']);
+    assert.ok([...drive.files.values()].some(f => f.name === 'tp-doc-tkorea-dk1.bin'));
+    // Ohne lokale Änderung wird eine Löschung in der Cloud übernommen
+    for (const [id, f] of drive.files) if (f.name === 'tp-doc-main-dj1.bin') drive.files.delete(id);
+    await page.evaluate(() => TripPlannerSync.syncDocs());
+    assert.deepEqual(await page.evaluate(async () => (await documentsFeature.sync.all()).map(d => d.id)), []);
 });
 
 t('Cloud-Sync: Status zeigt aus, ausstehend, fehlgeschlagen und erfolgreich', async () => {

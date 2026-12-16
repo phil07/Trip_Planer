@@ -372,13 +372,41 @@
         return { doc: { id: h.id, title: h.title, cat: h.cat, kind: h.kind, created: h.created, ref: h.ref, blob, thumb }, end: p };
     }
 
+    // ─── Tagebuchfoto-Paket: [4 Byte Kopflänge][Kopf als JSON][Bild][Vorschau] ─
+    // Bild und Vorschau unverändert (gleiche Bytes, gleicher MIME-Typ); sha = SHA-256 des Bildes zur Prüfung.
+    const hex = buf => Array.from(new Uint8Array(buf), x => x.toString(16).padStart(2, '0')).join('');
+    const sha256 = async bytes => hex(await crypto.subtle.digest('SHA-256', bytes));
+    async function packPhoto(rec) {
+        const blob = new Uint8Array(await rec.blob.arrayBuffer());
+        const thumb = rec.thumb instanceof Blob ? new Uint8Array(await rec.thumb.arrayBuffer()) : new Uint8Array(0);
+        const head = te.encode(JSON.stringify({ id: rec.id, type: rec.blob.type || '', size: blob.length, thumbType: rec.thumb instanceof Blob ? rec.thumb.type || '' : '',
+            thumbSize: thumb.length, w: rec.w, h: rec.h, created: rec.created, name: typeof rec.name === 'string' ? rec.name : '', sha: rec.sha || await sha256(blob) }));
+        const out = new Uint8Array(4 + head.length + blob.length + thumb.length);
+        new DataView(out.buffer).setUint32(0, head.length);
+        out.set(head, 4); out.set(blob, 4 + head.length); out.set(thumb, 4 + head.length + blob.length);
+        return out;
+    }
+    function unpackPhoto(u, offset) {
+        const view = new DataView(u.buffer, u.byteOffset, u.byteLength);
+        const hl = view.getUint32(offset);
+        const h = JSON.parse(td.decode(u.subarray(offset + 4, offset + 4 + hl)));
+        let p = offset + 4 + hl;
+        if (!Number.isInteger(h.size) || h.size < 0 || !Number.isInteger(h.thumbSize) || h.thumbSize < 0) throw new Error('Fotokopf ungültig');
+        const bytes = u.slice(p, p + h.size); p += h.size;
+        const thumb = h.thumbSize ? new Blob([u.slice(p, p + h.thumbSize)], { type: h.thumbType }) : null; p += h.thumbSize;
+        return { photo: { id: h.id, w: h.w, h: h.h, created: h.created, name: h.name || '', sha: h.sha || '', type: h.type || '', bytes, thumb }, end: p };
+    }
+
     // ─── Vollständiges Backup (eine Datei, eigenes Salt, Passwort beim Öffnen) ─
-    // Aufbau: "TPBK1" + Salt(16) + IV(12) + Geheimtext von [4 Byte Länge][JSON-Nutzdaten][Dokument-Pakete …]
+    // Aufbau: "TPBK1" + Salt(16) + IV(12) + Geheimtext von [4 Byte Länge][JSON-Nutzdaten][Dokument-Pakete …][Foto-Pakete …]
+    // Foto-Pakete gibt es ab Backup-Format 3 (photoCount im Kopf); ältere Dateien enden nach den Dokumenten.
     const MAGIC = te.encode('TPBK1');
-    async function buildBackup(password, payload, docs) {
-        const head = te.encode(JSON.stringify(Object.assign({}, payload, { docCount: docs.length })));
+    async function buildBackup(password, payload, docs, photos) {
+        photos = photos || [];
+        const head = te.encode(JSON.stringify(Object.assign({}, payload, { docCount: docs.length }, photos.length ? { photoCount: photos.length } : {})));
         const packs = [];
         for (const d of docs) packs.push(await packDoc(d));
+        for (const ph of photos) packs.push(await packPhoto(ph));
         const plain = new Uint8Array(4 + head.length + packs.reduce((n, p) => n + p.length, 0));
         new DataView(plain.buffer).setUint32(0, head.length);
         plain.set(head, 4);
@@ -394,7 +422,7 @@
         // AES-GCM prüft die Unversehrtheit: falsches Passwort und veränderte Bytes fallen hier auf (bad-key).
         const plain = await decWith(await derive(password, u.subarray(5, 21)), u.subarray(21, 33), u.subarray(33));
         const corrupt = msg => { const e = new Error(msg); e.code = 'corrupt'; return e; };
-        let payload, docs = [], p;
+        let payload, docs = [], photos = [], p;
         try {
             const hl = new DataView(plain.buffer, plain.byteOffset, plain.byteLength).getUint32(0);
             if (hl <= 0 || 4 + hl > plain.length) throw corrupt('Backup-Kopf beschädigt.');
@@ -407,9 +435,22 @@
                 if (r.end > plain.length) throw corrupt('Backup unvollständig: Dokument abgeschnitten.');
                 docs.push(r.doc); p = r.end;
             }
+            const np = Number.isInteger(payload && payload.photoCount) && payload.photoCount >= 0 ? payload.photoCount : 0;
+            for (let i = 0; i < np; i++) {
+                if (p >= plain.length) throw corrupt(`Backup unvollständig: ${i} von ${np} Fotos enthalten.`);
+                const r = unpackPhoto(plain, p);
+                if (r.end > plain.length) throw corrupt('Backup unvollständig: Foto abgeschnitten.');
+                photos.push(r.photo); p = r.end;
+            }
         } catch (e) { throw e.code === 'corrupt' ? e : corrupt('Backup-Datei beschädigt oder unbekanntes Format.'); }
         if (p !== plain.length) throw corrupt('Backup-Datei enthält unerwartete Daten.');
-        return { payload, docs };
+        // Jedes Foto gegen seine Prüfsumme prüfen: beschädigte werden gemeldet, nicht still übernommen.
+        for (const ph of photos) {
+            ph.ok = !!ph.sha && (await sha256(ph.bytes)) === ph.sha;
+            ph.blob = new Blob([ph.bytes], { type: ph.type });
+            delete ph.bytes;
+        }
+        return { payload, docs, photos };
     }
 
     // ─── Passwort-Dialog ──────────────────────────────────────────────────
@@ -465,7 +506,7 @@
     }
 
     window.tripVault = { supported, hasKey, create, unlock, forget, encryptJson, decryptJson, encryptBytes, decryptBytes,
-        packDoc, unpackDoc, buildBackup, openBackup, isBackup, askPassword,
+        packDoc, unpackDoc, buildBackup, openBackup, isBackup, askPassword, sha256,
         bioAvailable, bioEnabled, enableBiometric, disableBiometric, lock, isUnlocked: () => !!memKey,
         ensureKeypair, canSealSilently };
 })();

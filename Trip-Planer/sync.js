@@ -262,17 +262,34 @@ async function requestToken() {
 }
 
 // Drive Wrapper
+// Ratenbegrenzung (429) und Serverfehler (5xx) werden mit wachsender Pause bis zu dreimal wiederholt
+// (Retry-After wird beachtet). Netzabbrüche nur bei Anfragen, die sich gefahrlos wiederholen lassen –
+// ein erneutes POST könnte sonst eine Datei doppelt anlegen.
+const RETRY_STATUS = new Set([429, 500, 502, 503, 504]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let retryBaseMs = 800;
+async function fetchRetry(url, opts) {
+  const safe = (opts.method || 'GET') !== 'POST';
+  for (let attempt = 0; ; attempt++) {
+    let r;
+    try { r = await fetch(url, opts); }
+    catch (e) { if (!safe || attempt >= 3 || navigator.onLine === false) throw e; await sleep(retryBaseMs * 2 ** attempt); continue; }
+    if (!RETRY_STATUS.has(r.status) || attempt >= 3) return r;
+    const after = Number(r.headers.get('retry-after'));
+    await sleep(Math.min(30000, after > 0 ? after * 1000 : retryBaseMs * 2 ** attempt + Math.random() * 250));
+  }
+}
 async function drive(url, opts = {}) {
   let token = getToken();
   if (!token) token = await obtainToken();
-  const r = await fetch(url, Object.assign({}, opts, {
+  const r = await fetchRetry(url, Object.assign({}, opts, {
     headers: Object.assign({ 'Authorization': 'Bearer ' + token }, opts.headers)
   }));
   if (r.status === 401) {
     // Token ungültig
     localStorage.removeItem(TOKEN_KEY);
     token = await obtainToken();
-    const r2 = await fetch(url, Object.assign({}, opts, {
+    const r2 = await fetchRetry(url, Object.assign({}, opts, {
       headers: Object.assign({ 'Authorization': 'Bearer ' + token }, opts.headers)
     }));
     return r2;
@@ -604,102 +621,192 @@ async function ensureKeypair() {
 
 // ─── Dokumente abgleichen (nur mit Sync-Passwort) ────────────────────────────
 // Jedes Dokument ist eine eigene verschlüsselte Datei tp-doc-<Reise>-<Dokument>.bin.
-// base merkt sich den zuletzt abgeglichenen Stand, damit Löschungen auf beiden Seiten erkannt werden.
+// base merkt sich pro Reise den zuletzt abgeglichenen Stand, damit Löschungen auf beiden Seiten erkannt
+// werden. Ein Durchlauf gleicht ALLE Reisen ab – nicht nur die geöffnete. Der Stand wird nach jedem
+// einzelnen Dokument gespeichert: Bricht der Abgleich ab (Netz weg, App geschlossen), setzt der nächste
+// dort fort und lädt bereits übertragene Dateien nicht erneut hoch.
 const docsApi = () => window.documentsFeature && window.documentsFeature.sync;
 const onMobileData = () => { const c = navigator.connection; return !!(c && (c.type === 'cellular' || c.saveData)); };
 const docsAllowed = () => !onMobileData() || localStorage.getItem(MOBILE_KEY) === '1';
+const docDbName = tripId => tripId === 'main' ? 'jp26_documents' : 'jp26_documents_' + tripId;
+// Alle Reisen dieses Geräts (Liste aus app.js, die geöffnete immer dabei)
+function localTrips() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(TRIPS_KEY) || '[]') || []; } catch (e) { list = []; }
+  const out = list.filter(t => t && typeof t.id === 'string').map(t => ({ id: t.id, name: String(t.name || 'Reise') }));
+  const active = activeTripId();
+  if (!out.some(t => t.id === active)) out.unshift({ id: active, name: localStorage.getItem('tp_tripname') || 'Reise' });
+  return out;
+}
 let docsRunning = null, docsAgain = false;
 function syncDocs() {
   if (docsRunning) { docsAgain = true; return docsRunning; }
+  setMeta({ docsBusy: true });
   docsRunning = syncDocsNow().finally(() => {
     docsRunning = null;
+    setMeta({ docsBusy: false });
+    try { window.updateSyncUI?.(); } catch (e) { window.softErr?.(e); }
     if (docsAgain) { docsAgain = false; syncDocs().catch(() => {}); }
   });
   return docsRunning;
 }
+// Netzabbruch: zählt als „ausstehend“ (nächster Lauf setzt fort). Server- und Ratenfehler, die auch nach den
+// Wiederholungen bleiben, zählen als „fehlgeschlagen“.
+const transient = e => e instanceof TypeError;
 async function syncDocsNow() {
   const api = docsApi();
   if (!api || !getMeta().enabled) return { skipped: 'off' };
-  if (!(await hasKey())) { setMeta({ docsInfo: 'Dokumente nicht gesichert – Sync-Passwort (Verschlüsselung) fehlt' }); return { skipped: 'nokey' }; }
-  if (!docsAllowed()) { setMeta({ docsInfo: 'Dokumente warten auf WLAN' }); return { skipped: 'mobile' }; }
-  const tripId = activeTripId(), prefix = DOC_PREFIX + tripId + '-';
-  const baseKey = DOC_BASE_PREFIX + tripId;
+  // Ohne Tresor wird nie etwas hochgeladen – Dokumente gehen nur verschlüsselt nach Drive.
+  if (!(await hasKey())) { setMeta({ docsInfo: 'Dokumente nicht gesichert – Sync-Passwort (Verschlüsselung) fehlt', docsState: 'nokey' }); return { skipped: 'nokey' }; }
+  if (!docsAllowed()) { setMeta({ docsInfo: 'Dokumente warten auf WLAN', docsState: 'pending' }); return { skipped: 'mobile' }; }
+  const startedAt = new Date().toISOString(), startTrip = activeTripId();
+  const trips = localTrips(), perTrip = {};
+  let up = 0, down = 0, failed = 0, pending = 0, total = 0, aborted = false;
+  for (const trip of trips) {
+    if (activeTripId() !== startTrip) { aborted = true; break; } // Reise gewechselt: nächster Lauf übernimmt
+    const r = await syncTripDocs(api, trip.id, trip.id === startTrip);
+    perTrip[trip.id] = { name: trip.name, docs: r.docs, failed: r.failed, pending: r.pending, at: new Date().toISOString() };
+    up += r.up; down += r.down; failed += r.failed; pending += r.pending; total += r.docs;
+    if (r.fatal) { aborted = true; setMeta(Object.assign({ docsTrips: perTrip, docsState: 'pending' }, r.fatal instanceof NeedsLogin ? { authExpired: true } : {})); throw r.fatal; }
+  }
+  const okTrips = Object.values(perTrip).filter(t => !t.failed && !t.pending).length;
+  const complete = !aborted && !failed && !pending;
+  const m = getMeta();
+  setMeta({
+    docsTrips: perTrip,
+    docsState: complete ? 'ok' : failed ? 'error' : 'pending',
+    docsTotal: total, docsPending: pending + failed, docsTripCount: trips.length, docsOkTrips: okTrips,
+    // „Vollständig“ nur, wenn in diesem Lauf alle Reisen ohne Fehler durchliefen und seitdem nichts geändert wurde
+    docsFullAt: complete && !(m.docsDirtyAt && m.docsDirtyAt > startedAt) ? new Date().toISOString() : m.docsFullAt || '',
+    docsDirtyAt: complete && !(m.docsDirtyAt && m.docsDirtyAt > startedAt) ? '' : m.docsDirtyAt || '',
+    docsInfo: complete ? `${total} Dokument${total === 1 ? '' : 'e'} aus ${trips.length} Reise${trips.length === 1 ? '' : 'n'} verschlüsselt gesichert`
+      : `${pending + failed} von ${total} Dokument(en) nicht übertragen`
+  });
+  // Reisedaten nicht geöffneter Reisen, die hier noch nicht hochgeladen sind, mitnehmen
+  try { await pushInactiveTrips(); } catch (e) { console.warn('Reisen abgleichen:', e && e.message); }
+  return { up, down, failed, pending, trips: trips.length };
+}
+async function syncTripDocs(api, tripId, isActive) {
+  const res = { up: 0, down: 0, failed: 0, pending: 0, docs: 0, fatal: null };
+  const store = isActive && api.tripStore ? await api.tripStore(api.dbName) : api.tripStore ? await api.tripStore(docDbName(tripId)) : null;
+  if (!store) return res;
+  const prefix = DOC_PREFIX + tripId + '-', baseKey = DOC_BASE_PREFIX + tripId;
   const base = read(baseKey);
-  const local = new Map((await api.list()).map(d => [d.id, d.h]));
+  const local = new Map((await store.list()).map(d => [d.id, d.h]));
   const remote = new Map();
   (await listFiles(prefix)).forEach(f => { if (f.name.endsWith('.bin')) remote.set(f.name.slice(prefix.length, -4), f); });
-  const next = {}, seen = new Set();
-  let up = 0, down = 0, changedLocal = false, failed = 0;
+  const next = Object.assign({}, base);
+  const save = () => write(baseKey, next);
+  let changedLocal = false;
   const upload = async (id, fileId) => {
-    const d = await api.get(id);
+    const d = await store.get(id);
     if (!d) return;
     const body = await vault().encryptBytes(await vault().packDoc(d));
     const r = await putFile(prefix + id + '.bin', body, 'application/octet-stream', fileId);
     next[id] = { h: local.get(id), m: r.modifiedTime, f: r.id };
-    up++;
+    res.up++;
   };
   const download = async (id, f) => {
     const bytes = await downloadBytes(f.id);
     if (!bytes) return false;
     const { doc } = vault().unpackDoc(await vault().decryptBytes(bytes));
     doc.id = id;
-    next[id] = { h: await api.put(doc), m: f.modifiedTime, f: f.id };
-    down++; changedLocal = true;
+    next[id] = { h: await store.put(doc), m: f.modifiedTime, f: f.id };
+    res.down++; changedLocal = true;
     return true;
   };
+  // Lassen sich hier Dokumente nicht entschlüsseln, fehlen sie in `local` – dann nie in Drive löschen.
+  const unsure = store.unreadable > 0;
   for (const id of new Set([...local.keys(), ...remote.keys()])) {
-    if (activeTripId() !== tripId) break; // Reise gewechselt: abbrechen, nächster Lauf übernimmt
-    seen.add(id);
+    if (isActive && activeTripId() !== tripId) break; // Reise gewechselt
     const b = base[id], f = remote.get(id), has = local.has(id);
     try {
       if (has && !f) {
-        if (b) { await api.remove(id); changedLocal = true; }   // in der Cloud gelöscht
+        // In der Cloud gelöscht: nur übernehmen, wenn das Dokument hier seitdem nicht geändert wurde – sonst wieder hochladen.
+        if (b && local.get(id) === b.h) { await store.remove(id); delete next[id]; changedLocal = true; }
         else await upload(id, null);
       } else if (!has && f) {
-        if (b) await drive(`${METADATA}${f.id}`, { method: 'DELETE' }); // hier gelöscht
-        else if (!(await download(id, f))) await drive(`${METADATA}${f.id}`, { method: 'DELETE' }); // leere Datei aufräumen
+        if (b && !unsure && b.m === f.modifiedTime) { // hier gelöscht, in der Cloud unverändert → dort löschen
+          const r = await drive(`${METADATA}${f.id}`, { method: 'DELETE' });
+          if (!r.ok && r.status !== 404) throw await driveError(r, 'Löschen');
+          delete next[id];
+        } else if (b && unsure) { res.pending++; }  // evtl. nur nicht lesbar: nichts löschen, später erneut
+        else if (!(await download(id, f))) {          // neu in der Cloud oder dort geändert → übernehmen
+          if (!b) { const r = await drive(`${METADATA}${f.id}`, { method: 'DELETE' }); if (!r.ok && r.status !== 404) throw await driveError(r, 'Löschen'); } // leere Datei aufräumen
+        }
       } else if (has && f) {
-        if (!b || local.get(id) !== b.h) await upload(id, f.id);       // neu oder hier geändert
+        if (!b || local.get(id) !== b.h) await upload(id, f.id);      // neu oder hier geändert (bei Konflikt gewinnt dieses Gerät, Inhalt ist unveränderlich)
         else if (b.m !== f.modifiedTime) { if (!(await download(id, f))) await upload(id, f.id); } // in der Cloud geändert
-        else next[id] = b;
       }
     } catch (e) {
-      failed++;
-      if (b) next[id] = b;
-      console.warn('Dokument-Sync', id, e);
-      if (e.code === 'need-password' || e.code === 'locked') throw e;
+      if (e instanceof NeedsLogin || e.code === 'need-password' || e.code === 'locked') { res.fatal = e; save(); break; }
+      if (transient(e)) res.pending++; else res.failed++;
+      console.warn('Dokument-Sync fehlgeschlagen:', e && e.message ? String(e.message).slice(0, 120) : 'Fehler');
     }
+    save(); // nach jedem Dokument: fortsetzbar
   }
-  Object.keys(base).forEach(id => { if (!seen.has(id) && !(id in next)) next[id] = base[id]; });
-  write(baseKey, next);
-  if (changedLocal) api.refresh();
-  const n = Object.keys(next).length;
-  setMeta({ docsInfo: failed ? `${failed} Dokument(e) nicht übertragen` : `${n} Dokument${n === 1 ? '' : 'e'} verschlüsselt gesichert` });
-  return { up, down, failed };
+  save();
+  res.docs = new Set([...local.keys()].concat(Object.keys(next))).size;
+  if (changedLocal && store.live) api.refresh();
+  return res;
+}
+// Reisedaten nicht geöffneter Reisen hochladen, wenn ihr gespeicherter Stand hier neuer ist als der zuletzt
+// abgeglichene – aber nur, wenn sich die Datei in Drive seitdem nicht geändert hat (sonst beim Öffnen der Reise abgleichen).
+async function pushInactiveTrips() {
+  const active = activeTripId();
+  for (const t of localTrips()) {
+    if (t.id === active) continue;
+    let data = null;
+    try { data = JSON.parse(localStorage.getItem(SNAP_PREFIX + t.id) || 'null'); } catch (e) { data = null; }
+    if (!data || typeof data !== 'object') continue;
+    const m = getMeta();
+    if ((m.syncedHash || {})[t.id] === hashData(data)) continue;
+    let fileId = (m.fileIds || {})[t.id] || null;
+    if (fileId) {
+      const mod = await fileModified(fileId).catch(() => null);
+      if (!mod || mod !== (m.remoteSeen || {})[t.id]) continue;
+    } else if (await findFile(fileNameFor(t.id))) continue;
+    const payload = { app: 'trip-planer', version: APP_VERSION, exportedAt: new Date().toISOString(), changedAt: localChangedAt(t.id) || new Date().toISOString(), data };
+    const r = await writeFile(t.id, payload, fileId);
+    rememberFile(t.id, r.id || fileId, r.modifiedTime, data, r.rev);
+  }
 }
 
 // Alte Einzeldatei aus Stufe 1 in die neue Struktur übernehmen
 (function migrateMeta() {
   const m = getMeta();
+  if (m.docsBusy) setMeta({ docsBusy: false }); // App während eines Abgleichs geschlossen
   if (m.fileId) {
     setMeta({ fileIds: Object.assign({ main: m.fileId }, m.fileIds), fileId: null });
   }
 })();
 
 // UI Helper
-// Zustand des Abgleichs: off | pending | error | ok – mit Text für die Einstellungen.
+// Zustand des Abgleichs mit Text für die Einstellungen:
+// off | running | auth (Anmeldung abgelaufen) | nokey (Sync-Passwort fehlt) | error | pending | ok.
+// „ok“ (vollständig synchronisiert) nur, wenn Reisedaten UND die Dokumente aller Reisen ohne Fehler abgeglichen sind.
 function syncState() {
   const meta = getMeta();
-  const last = meta.lastSync ? new Date(meta.lastSync).toLocaleString('de-DE') : '';
-  const docs = meta.docsInfo ? ' · ' + meta.docsInfo : '';
+  const when = iso => iso ? new Date(iso).toLocaleString('de-DE') : '';
+  const last = when(meta.lastSync), full = when(meta.docsFullAt);
   if (!meta.enabled) return { state: 'off', text: 'Sync deaktiviert – Daten liegen nur auf diesem Gerät' };
-  if (meta.authExpired) return { state: 'pending', text: 'Ausstehend: Anmeldung abgelaufen – „Jetzt synchronisieren“ antippen, dann läuft der automatische Abgleich weiter' };
+  if (meta.docsBusy || docsRunning) return { state: 'running', text: 'Synchronisierung läuft …' + (full ? ' · zuletzt vollständig ' + full : '') };
+  if (meta.authExpired) return { state: 'auth', text: 'Anmeldung abgelaufen – „Jetzt synchronisieren“ antippen, dann läuft der automatische Abgleich weiter' };
   if (meta.lastError) return { state: 'error', text: 'Fehlgeschlagen: ' + meta.lastError + (last ? ' · zuletzt erfolgreich ' + last : '') };
   if (!meta.lastSync) return { state: 'pending', text: 'Ausstehend: noch nicht synchronisiert' };
+  if (meta.docsState === 'nokey') return { state: 'nokey', text: 'Sync-Passwort fehlt – Reisedaten werden abgeglichen, Dokumente aber nicht gesichert · Verschlüsselung einrichten' };
+  const trips = meta.docsTrips || {};
+  const bad = Object.values(trips).filter(t => t.failed).map(t => t.name);
+  const tripsTxt = n => `${n} Reise${n === 1 ? '' : 'n'}`, docsTxt = n => `${n} Dokument${n === 1 ? '' : 'e'}`;
+  if (meta.docsState === 'error') return { state: 'error', text: `Fehlgeschlagen: ${meta.docsPending || 0} Dokument(e) nicht übertragen` + (bad.length ? ` (${bad.slice(0, 3).join(', ')})` : '') + (full ? ' · zuletzt vollständig ' + full : '') };
   let changed = false;
   try { changed = (meta.syncedHash || {})[activeTripId()] !== hashData(buildPayload().data); } catch (e) { changed = false; }
-  if (changed) return { state: 'pending', text: 'Ausstehend: lokale Änderungen noch nicht übertragen · zuletzt ' + last + docs };
-  return { state: 'ok', text: 'Synchronisiert: ' + last + docs };
+  const pendingDocs = meta.docsState === 'pending' ? meta.docsPending || 0 : 0;
+  if (changed || pendingDocs || meta.docsDirtyAt || !meta.docsState) {
+    const what = [changed ? 'lokale Änderungen' : '', pendingDocs ? `${pendingDocs} Dokument(e)` : meta.docsDirtyAt || !meta.docsState ? 'Dokumente' : ''].filter(Boolean).join(' und ');
+    return { state: 'pending', text: `Ausstehend: ${what} noch nicht übertragen` + (full ? ' · zuletzt vollständig ' + full : last ? ' · zuletzt ' + last : '') };
+  }
+  return { state: 'ok', text: `Vollständig synchronisiert: ${tripsTxt(meta.docsTripCount || 1)}, ${docsTxt(meta.docsTotal || 0)} verschlüsselt · ${full || last}` };
 }
 function syncStatusText() { return syncState().text; }
 
@@ -776,7 +883,7 @@ window.TripPlannerSync = {
   syncNow,
   syncDocs,
   // Dokument hier geändert: kurz sammeln, dann abgleichen
-  docsChanged: () => { clearTimeout(docsTimer); docsTimer = setTimeout(() => syncDocs().catch(() => {}), 4000); },
+  docsChanged: () => { setMeta({ docsDirtyAt: new Date().toISOString() }); clearTimeout(docsTimer); docsTimer = setTimeout(() => syncDocs().catch(() => {}), 4000); },
   setupVault,
   enableBiometric,
   hasVaultKey: hasKey,
@@ -785,6 +892,8 @@ window.TripPlannerSync = {
   importRemoteTrips,
   deleteRemote,
   statusText: syncStatusText,
+  // Nur für Tests: Pause zwischen Wiederholungen verkürzen
+  _setRetryBase: ms => { retryBaseMs = ms; },
   status: syncState,
   isEnabled: () => !!getMeta().enabled
 };
