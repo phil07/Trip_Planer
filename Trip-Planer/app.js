@@ -4893,7 +4893,11 @@ function switchView(id, title, fromPop) {
     if (!fromPop) syncHistory(id);
     if (id === 'view-map') ensureMap().then(ok => ok && setTimeout(() => map.invalidateSize(), 60));
     if (id === 'view-map' || id === 'view-activities' || id === 'view-dayplan') requestUserLocation();
-    if (id === 'view-dayplan' && userLocation) refreshLocationQuiet();
+    if (id === 'view-dayplan') {
+        // Heute startet die Reihenfolge am eigenen Standort: frisch holen und bei Ortswechsel neu sortieren
+        const before = hereCell();
+        refreshLocationQuiet().then(() => { if (hereCell() !== before && document.getElementById('view-dayplan')?.classList.contains('active')) renderDayPlan(); });
+    }
     if (id === 'view-dayplan') healHotelGeo();
     if (id === 'view-home' && homeStale) { homeStale = false; renderHome(); }
     if (id === 'view-dayplan' && planStale) { planStale = false; renderDayPlan(); }
@@ -7170,10 +7174,18 @@ function setDayOrderManual(day, on) {
 // Ist man heute schon in der Stadt, zählt der eigene Standort als Start (dann startet auch
 // Google Maps dort). Sonst die Unterkunft – ohne deren Koordinaten wäre die Stationsmitte
 // (oft das Rathaus) ein falscher Start, der die Reihenfolge verdreht.
-// Ist man in der Nähe der Station (30 km), startet Optimieren und Route am eigenen Standort statt an der Unterkunft.
+// Heute startet der Tag immer am eigenen Standort (unterwegs, egal wie weit von der Station).
+// An anderen Tagen nur, wenn man in der Nähe der Station (30 km) ist – sonst an der Unterkunft.
+const isTodayDay = day => !!day && day === todayISO();
+// Grobe Zelle (ca. 5 km) des eigenen Standorts: Erst ein echter Ortswechsel sortiert heute neu,
+// nicht jeder Schritt beim Gehen.
+const hereCell = () => userLocation ? `${Math.round(userLocation.lat * 20)},${Math.round(userLocation.lng * 20)}` : '';
 function hereFor(day, place) {
-    if (!userLocation || !place || place.lat == null) return null;
-    return distanceKm(userLocation.lat, userLocation.lng, place.lat, place.lng) <= 30 ? { lat: userLocation.lat, lng: userLocation.lng, here: true } : null;
+    if (!userLocation) return null;
+    const here = { lat: userLocation.lat, lng: userLocation.lng, here: true };
+    if (isTodayDay(day)) return here;
+    if (!place || place.lat == null) return null;
+    return distanceKm(userLocation.lat, userLocation.lng, place.lat, place.lng) <= 30 ? here : null;
 }
 function dayRouteEnds(day, open) {
     const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
@@ -7298,7 +7310,7 @@ function autoOrderDay(day) {
     if (dayOrderManual()[day]) return;
     const open = dayEntries(day).filter(e => !e.done);
     const nodes = dayRouteNodes(day);
-    const sig = open.map(e => `${e.kind}${e.id}${e.ref.lat != null ? '+' : ''}`).sort().join(',') + (nodes && roadTableReady(nodes) ? '|road' : '');
+    const sig = open.map(e => `${e.kind}${e.id}${e.ref.lat != null ? '+' : ''}`).sort().join(',') + (nodes && roadTableReady(nodes) ? '|road' : '') + (isTodayDay(day) ? `|@${hereCell()}` : '');
     if (dayAutoSig.get(day) === sig) return;
     const r = applyShortestDayOrder(day);
     if (!r.noStart) dayAutoSig.set(day, sig); // ohne Startpunkt (Unterkunft noch nicht verortet) später erneut
@@ -7341,7 +7353,9 @@ function stayStop(p) {
 // Wechseltag: von der Unterkunft der Station i über die Tagespunkte (in Plan-Reihenfolge) zur
 // Unterkunft der Station i+1, mit dem Verkehrsmittel der Etappe (Mietwagen → Auto usw.).
 function planLegRoute(i, items) {
-    const here = hereFor(null, places[i]);
+    const day = computedData[i]?.isoEnd || null;
+    // Heute ohne bekannten Standort: Start weglassen, dann nimmt Google Maps „Mein Standort“
+    const here = hereFor(day, places[i]) || (isTodayDay(day) ? { here: true } : null);
     const origin = here ? { ...here, key: '' } : stayStop(places[i]), destination = stayStop(places[i + 1]);
     if (!origin || !destination) return;
     const city = clean(places[i + 1].name);
@@ -7360,7 +7374,7 @@ function planDayRoute(city, items, keepOrder, day) {
     let stops = (items || acts.filter(a => a.topPlace === city && a.favorite)).map(x => routeStop(x, city)).filter(Boolean);
     if (!stops.length) { showToast(`Keine Einträge für ${city || 'diesen Tag'}`); return; }
 
-    const here = hereFor(day, root);
+    const here = hereFor(day, root) || (isTodayDay(day) ? { here: true } : null);
     let origin = here ? { ...here, key: '' } : root ? stayStop(root) : null;
     if (!origin) { origin = stops[0]; stops = stops.slice(1); }
     if (!stops.length) { showToast('Nur ein Eintrag – nutze dafür die Navigation.'); return; }

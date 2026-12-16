@@ -1584,6 +1584,33 @@ t('Tagesplan-Route: Unterkunft ohne Koordinaten wird nachverortet; heute vor Ort
     assert.deepEqual(errors, []);
 });
 
+t('Tagesplan: heute startet der Tag immer am eigenen Standort – auch am Wechseltag und weit weg von der Station', async () => {
+    const seed = FIXTURE(); // Wechsel Tokio → Kyoto an day(6)
+    const P = (id, text, lat, lng, o) => ({ id, day: day(6), city: 'Kyoto', text, lat, lng, dayOrder: o, done: false });
+    seed.tp_plan = JSON.stringify([P(1201, 'Hamamatsu', 34.71, 137.73, 0), P(1202, 'Gifu', 35.42, 136.76, 1)]);
+    await open(seed);
+    await page.evaluate(() => { acts.forEach(a => { a.favorite = false; }); saveData(); window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+    await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(6));
+    const card = () => dayCard(day(6));
+    // Nicht heute: Start an der Unterkunft in Tokio
+    await card().locator('.dp-route').click();
+    let url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    assert.match(url, /origin=35\.6955,139\.7006&/);
+    // Heute, Standort in Nagoya (über 250 km von Tokio): Start dort – auch ohne Standort lässt Maps den Start weg
+    await page.evaluate(d => { window.todayISO = () => d; userLocation = null; }, day(6));
+    await card().locator('.dp-route').click();
+    url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    assert.doesNotMatch(url, /origin=/);
+    await page.evaluate(() => { userLocation = { lat: 35.18, lng: 136.90 }; });
+    assert.deepEqual(await page.evaluate(d => { const e = dayRouteEnds(d, dayEntries(d)); return [e.start.lat, e.start.here]; }, day(6)), [35.18, true]);
+    await card().locator('.dp-route').click();
+    url = decodeURIComponent(await page.evaluate(() => window.__opened.pop()));
+    assert.doesNotMatch(url, /origin=/);
+    assert.match(url, /destination=/);
+    assert.deepEqual(errors, []);
+});
+
 t('Aktivitäten: Standort an einer Station wählt diese, sonst „Mein Standort“', async () => {
     await open({ ...FIXTURE(), tp_start: day(-5) }); // Tokio 4 Nächte vorbei → jetzt in Kyoto
     const setGeo = (lat, lng) => page.evaluate(([la, ln]) => { userLocation = null; Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: ok => setTimeout(() => ok({ coords: { latitude: la, longitude: ln } }), 20) } }); }, [lat, lng]);
