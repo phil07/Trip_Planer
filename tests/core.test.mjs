@@ -90,3 +90,63 @@ test('config: Google-Anmeldung nur mit Web-Client-ID und Scope drive.appdata', (
     [c.TP_DRIVE_API, c.TP_DRIVE_UPLOAD].every((u) => u.startsWith('https://www.googleapis.com/')),
   );
 });
+
+// ───────────────────────── softErr ─────────────────────────
+const loadErrors = () => {
+  const { ctx } = run(
+    `${read('core/logging.js')}\n${read('core/errors.js')}\n;__out = { softErr, getLogs };`,
+    { console: fakeConsole(), setTimeout, __out: null },
+  );
+  return ctx.__out;
+};
+
+test('softErr: protokolliert Fehler mit Kontext und Ort, wirft selbst nie', () => {
+  const { softErr, getLogs } = loadErrors();
+  const e = new Error('Speicher voll');
+  e.stack = 'Error: Speicher voll\n    at save (app.js:12:34)';
+  assert.equal(softErr(e, 'Backup'), undefined);
+  assert.match(
+    getLogs()[0],
+    /WARN Abgefangen \(Backup\): Error: Speicher voll \(save \(app\.js:12:34\)\)$/,
+  );
+  softErr(null);
+  softErr({
+    get name() {
+      throw new Error('kaputt');
+    },
+  });
+  assert.match(getLogs()[1], /Abgefangen: null/);
+});
+
+test('softErr mit retry: wiederholt bis zum Erfolg und liefert das Ergebnis', async () => {
+  const { softErr, getLogs } = loadErrors();
+  let calls = 0;
+  const res = await softErr(new Error('Netz weg'), 'Drive', {
+    baseMs: 1,
+    retry: async () => {
+      calls++;
+      if (calls < 2) throw new Error('noch weg');
+      return 'ok';
+    },
+  });
+  assert.equal(res, 'ok');
+  assert.equal(calls, 2);
+  assert.match(getLogs().join('\n'), /Abgefangen \(Drive, Versuch 1\/3\): Error: noch weg/);
+});
+
+test('softErr mit retry: höchstens 3 Versuche, danach der letzte Fehler', async () => {
+  const { softErr } = loadErrors();
+  let calls = 0;
+  await assert.rejects(
+    softErr(new Error('aus'), 'Drive', {
+      baseMs: 1,
+      attempts: 10, // mehr als 3 ist nicht erlaubt
+      retry: () => {
+        calls++;
+        throw new Error(`Fehler ${calls}`);
+      },
+    }),
+    /Fehler 3/,
+  );
+  assert.equal(calls, 3);
+});

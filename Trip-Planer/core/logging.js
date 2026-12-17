@@ -1,6 +1,6 @@
 // ─── LOG-CAPTURE (Diagnose ohne Browser-DevTools, z. B. Chrome für Android) ─────
 // Klassisches Skript (kein ES-Modul): die Namen hier sind für app.js und die übrigen Skripte
-// sichtbar. Wird vor app.js geladen.
+// sichtbar. Wird vor app.js geladen; softErr steht in core/errors.js.
 // Fängt console.log/warn/error ab und speichert sie zusätzlich in einem Puffer, der
 // über den "Logs"-Tab im Menü einsehbar & kopierbar ist – wichtig, weil auf dem Handy
 // (ohne angeschlossenes Desktop-DevTools) sonst niemand an diese Meldungen kommt.
@@ -35,29 +35,6 @@ function pushLog(level, args) {
   appLogs.push(`[${time}] ${key}`);
   if (appLogs.length > MAX_LOGS + 100) appLogs.splice(0, appLogs.length - MAX_LOGS);
 }
-// Abgefangene Fehler, die bewusst nicht stören sollen (Speicher voll, kaputter Cache-Eintrag, fehlende Rechte …):
-// nur ins Protokoll, nicht in die Oberfläche. Ort = erste Zeile im Stack, gleiche Meldungen fasst pushLog zusammen.
-function softErr(e) {
-  try {
-    const where = (
-      e && e.stack
-        ? String(e.stack)
-            .split('\n')
-            .find((l) => /:\d+:\d+/.test(l)) || ''
-        : ''
-    )
-      .trim()
-      .replace(/^at\s+/, '');
-    pushLog('WARN', [
-      'Abgefangen:',
-      e && e.name ? `${e.name}: ${e.message}` : String(e),
-      where ? `(${where})` : '',
-    ]);
-  } catch (_) {
-    /* Protokoll darf nie selbst einen Fehler werfen */
-  }
-}
-window.softErr = softErr;
 // Leitet console.log/warn/error und unbehandelte Fehler zusätzlich in den Puffer um (nur einmal).
 let logCaptureOn = false;
 function initLogCapture() {
