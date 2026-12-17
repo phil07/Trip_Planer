@@ -8316,6 +8316,11 @@ t(
       await page.waitForTimeout(800);
       assert.equal(asked, 1, 'beim Start einmal gefragt');
       assert.equal(await page.locator('#updateToast').count(), expectToast ? 1 : 0);
+      if (expectToast) {
+        // per Tastatur bedienbar: Rolle Knopf, im Tab-Ablauf
+        assert.equal(await page.getAttribute('#updateToast', 'role'), 'button');
+        assert.equal(await page.getAttribute('#updateToast', 'tabindex'), '0');
+      }
       assert.doesNotMatch(
         await page.evaluate(() =>
           [...document.querySelectorAll('.sys-toast')].map((t) => t.textContent).join('|'),

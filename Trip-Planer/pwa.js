@@ -292,9 +292,19 @@ function showApkUpdateToast(version, url) {
   t.id = 'updateToast';
   t.textContent = '🔄 Version ' + version + ' verfügbar – tippen zum Herunterladen';
   t.className = 'sys-toast sys-toast--update';
-  t.addEventListener('click', () => {
+  // Als Knopf bedienbar (Tastatur, Screenreader), Aussehen bleibt das der Meldung
+  t.setAttribute('role', 'button');
+  t.tabIndex = 0;
+  const go = () => {
     t.remove();
     installApkUpdate(version, url);
+  };
+  t.addEventListener('click', go);
+  t.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      go();
+    }
   });
   document.body.appendChild(t);
 }
