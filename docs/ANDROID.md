@@ -13,12 +13,12 @@ base64 -w0 release.jks > release.jks.base64
 
 Dann unter GitHub im Repo unter **Settings → Secrets and variables → Actions** diese Secrets anlegen:
 
-| Secret | Inhalt |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Inhalt von `release.jks.base64` |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore-Passwort |
-| `ANDROID_KEY_ALIAS` | `tripplaner` |
-| `ANDROID_KEY_PASSWORD` | Schlüssel-Passwort |
+| Secret                      | Inhalt                          |
+| --------------------------- | ------------------------------- |
+| `ANDROID_KEYSTORE_BASE64`   | Inhalt von `release.jks.base64` |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore-Passwort               |
+| `ANDROID_KEY_ALIAS`         | `tripplaner`                    |
+| `ANDROID_KEY_PASSWORD`      | Schlüssel-Passwort              |
 
 Lege `release.jks` und `release.jks.base64` nie ins Repo. `*.jks` steht zwar in `.gitignore`, die `.base64`-Datei nicht. Lösche sie nach dem Kopieren ins Secret.
 

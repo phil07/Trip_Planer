@@ -4,18 +4,18 @@
 
 Stand: Commit `8e4d44b` auf `main` (App-Version v431).
 
-| Messgröße | Wert |
-|---|---|
-| Unit-Tests (`npm test`) | 189 |
-| Browser-Tests (`npm run test:e2e`) | 166 |
-| `Trip-Planer/app.js` | 8.929 Zeilen, 571 KB |
-| `Trip-Planer/sync.js` | 903 Zeilen, 47 KB |
-| `Trip-Planer/index.html` | 587 Zeilen, 46 KB |
-| Cache-Version | `trip-planer-v431` (`sw.js` leitet den Cache aus `APP_VERSION` in `version.js` ab) |
+| Messgröße                          | Wert                                                                               |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| Unit-Tests (`npm test`)            | 189                                                                                |
+| Browser-Tests (`npm run test:e2e`) | 166                                                                                |
+| `Trip-Planer/app.js`               | 8.929 Zeilen, 571 KB                                                               |
+| `Trip-Planer/sync.js`              | 903 Zeilen, 47 KB                                                                  |
+| `Trip-Planer/index.html`           | 587 Zeilen, 46 KB                                                                  |
+| Cache-Version                      | `trip-planer-v431` (`sw.js` leitet den Cache aus `APP_VERSION` in `version.js` ab) |
 
 Sicherungspunkt: Tag `pre-improvements-20261216` auf `8e4d44b`. Der Tag konnte aus der
 Arbeitsumgebung nicht zu GitHub übertragen werden (Proxy erlaubt nur Branch-Pushes) – bei Bedarf
-in GitHub unter *Releases → Tags* auf diesen Commit anlegen.
+in GitHub unter _Releases → Tags_ auf diesen Commit anlegen.
 
 ### Abweichungen vom Auftrag
 

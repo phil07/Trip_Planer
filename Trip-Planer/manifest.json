@@ -34,10 +34,7 @@
       "purpose": "maskable"
     }
   ],
-  "categories": [
-    "travel",
-    "navigation"
-  ],
+  "categories": ["travel", "navigation"],
   "shortcuts": [
     {
       "name": "Start",
@@ -78,9 +75,7 @@
     "android_app_link_targets": [
       {
         "url": "https://japan.iphilipp07-869.workers.dev/*",
-        "rel": [
-          "launch_handler"
-        ]
+        "rel": ["launch_handler"]
       }
     ]
   },

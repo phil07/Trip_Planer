@@ -34,32 +34,32 @@ Route, Stationen, Aktivitäten, Tagesplan, Budget, Dokumente und Notfall-Infos i
 
 Entstanden für eine Japan-Reise, funktioniert Trip Planer inzwischen für **jedes Reiseland**: Sprache, Währung, Notrufnummern und Routenvorschläge folgen dem gewählten Land. Alles läuft im Browser – keine Registrierung, kein Build-Schritt. Die Reise liegt lokal; ein Abgleich über den eigenen Google Drive ist optional. Einmal geladen, steht die App auch ohne Internet zur Verfügung.
 
-| | |
-| --- | --- |
-| 📴 **Offline zuerst** | Service Worker und lokale Speicherung: Plan, Sprachführer und Notfall-Infos funktionieren im Flugmodus |
+|                                    |                                                                                                                                                                                                          |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 📴 **Offline zuerst**              | Service Worker und lokale Speicherung: Plan, Sprachführer und Notfall-Infos funktionieren im Flugmodus                                                                                                   |
 | 🔒 **Deine Daten bleiben bei dir** | Lokal im Browser, Dokumente verschlüsselt auf dem Gerät. Optionaler Abgleich nur im versteckten App-Ordner deines Google Drive, mit Sync-Passwort Ende-zu-Ende verschlüsselt. Export und Import als JSON |
-| 🌐 **Für jedes Land** | Sprachführer, Währung, Notrufnummern und Routen passen sich dem Reiseland an |
-| ⚡ **Ohne Build** | Reines HTML, CSS und JavaScript – ein statischer Server genügt |
+| 🌐 **Für jedes Land**              | Sprachführer, Währung, Notrufnummern und Routen passen sich dem Reiseland an                                                                                                                             |
+| ⚡ **Ohne Build**                  | Reines HTML, CSS und JavaScript – ein statischer Server genügt                                                                                                                                           |
 
 ## ✨ Funktionen
 
-| Funktion | Beschreibung |
-| --- | --- |
-| **Route & Stationen** | Stationen mit Nächten und Unterkunft, Verbindungen mit Strecke und geschätzter Dauer je Verkehrsmittel, Links zu Fahrplanauskünften, Kartenansicht |
-| **Buchungen einlesen** | Bestätigung als PDF oder Foto anhängen – Hotel, Zug/Flug, Abfahrtszeit und Sitz werden erkannt und eingetragen |
-| **Aktivitäten & Essen** | Sehenswürdigkeiten und Restaurants je Station mit Fotos, Kurzinfos, Öffnungszeiten und Ruhetagen |
-| **Tagesplan** | Gemerkte Aktivitäten je Tag mit Uhrzeit, Wetter und Regentag-Hinweis, Vorschläge in der Nähe, Kalenderexport (`.ics`) |
-| **KI-Routen-Assistent** | Routenvorschläge und Optimierung nach deinen Wünschen |
-| **Notfall-Infos** | Notrufnummern des Reiselandes, Notfall-Sätze zum Zeigen, persönlicher Notfall-Ausweis |
-| **Sprachführer & Taxi-Karte** | Wichtige Sätze mit Vorlesen und Live-Übersetzung, Zieladresse groß in der Landessprache |
-| **Budget** | Ausgaben erfassen, auf Mitreisende aufteilen, Währungsrechner mit Kursverlauf |
-| **Dokumente** | Pass, Tickets und Buchungen als Foto oder PDF – offline und verschlüsselt auf dem Gerät |
-| **Tagebuch, Packlisten & ToDos** | Einträge mit Fotos, Ort und Reise-Rückschau; mehrere Packlisten; Aufgaben mit Fälligkeit |
-| **Erinnerungen** | Hinweis vor Check-out und Stationswechsel, auf Wunsch als Benachrichtigung |
-| **Mehrere Reisen & Teilen** | Beliebig viele Reisen anlegen, wechseln und einzeln löschen; die aktive Reise per Link oder QR-Code teilen (Kurzlink verschlüsselt, 30 Tage gültig) |
+| Funktion                             | Beschreibung                                                                                                                                                                                         |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Route & Stationen**                | Stationen mit Nächten und Unterkunft, Verbindungen mit Strecke und geschätzter Dauer je Verkehrsmittel, Links zu Fahrplanauskünften, Kartenansicht                                                   |
+| **Buchungen einlesen**               | Bestätigung als PDF oder Foto anhängen – Hotel, Zug/Flug, Abfahrtszeit und Sitz werden erkannt und eingetragen                                                                                       |
+| **Aktivitäten & Essen**              | Sehenswürdigkeiten und Restaurants je Station mit Fotos, Kurzinfos, Öffnungszeiten und Ruhetagen                                                                                                     |
+| **Tagesplan**                        | Gemerkte Aktivitäten je Tag mit Uhrzeit, Wetter und Regentag-Hinweis, Vorschläge in der Nähe, Kalenderexport (`.ics`)                                                                                |
+| **KI-Routen-Assistent**              | Routenvorschläge und Optimierung nach deinen Wünschen                                                                                                                                                |
+| **Notfall-Infos**                    | Notrufnummern des Reiselandes, Notfall-Sätze zum Zeigen, persönlicher Notfall-Ausweis                                                                                                                |
+| **Sprachführer & Taxi-Karte**        | Wichtige Sätze mit Vorlesen und Live-Übersetzung, Zieladresse groß in der Landessprache                                                                                                              |
+| **Budget**                           | Ausgaben erfassen, auf Mitreisende aufteilen, Währungsrechner mit Kursverlauf                                                                                                                        |
+| **Dokumente**                        | Pass, Tickets und Buchungen als Foto oder PDF – offline und verschlüsselt auf dem Gerät                                                                                                              |
+| **Tagebuch, Packlisten & ToDos**     | Einträge mit Fotos, Ort und Reise-Rückschau; mehrere Packlisten; Aufgaben mit Fälligkeit                                                                                                             |
+| **Erinnerungen**                     | Hinweis vor Check-out und Stationswechsel, auf Wunsch als Benachrichtigung                                                                                                                           |
+| **Mehrere Reisen & Teilen**          | Beliebig viele Reisen anlegen, wechseln und einzeln löschen; die aktive Reise per Link oder QR-Code teilen (Kurzlink verschlüsselt, 30 Tage gültig)                                                  |
 | **Google-Drive-Abgleich (optional)** | Reisen im App-Ordner deines Google-Kontos sichern und auf anderen Geräten laden, mit Sync-Passwort verschlüsselt. Gleichzeitige Änderungen werden erkannt, nichts wird stillschweigend überschrieben |
-| **Export & Import** | Backup als JSON oder als vollständiges, mit Passwort verschlüsseltes Backup inklusive Dokumente |
-| **Hell, Dunkel & Android** | Helles und dunkles Design; zusätzlich als Android-App ([Anleitung](docs/ANDROID.md)) |
+| **Export & Import**                  | Backup als JSON oder als vollständiges, mit Passwort verschlüsseltes Backup inklusive Dokumente                                                                                                      |
+| **Hell, Dunkel & Android**           | Helles und dunkles Design; zusätzlich als Android-App ([Anleitung](docs/ANDROID.md))                                                                                                                 |
 
 <details open>
 <summary><b>Alle Menüpunkte im Überblick</b></summary>
@@ -89,11 +89,11 @@ Alle Funktionen in 44 Sekunden – mit echten Screenshots der App. Auf das Bild 
 <a href="docs/video/produktvideo.mp4"><img src="docs/video/produktvideo.jpg" width="560" alt="Produktvideo Querformat"/></a>
 <a href="docs/video/produktvideo-hochformat.mp4"><img src="docs/video/produktvideo-hochformat.jpg" width="158" alt="Produktvideo Hochformat"/></a>
 
-| Fassung | Datei |
-| --- | --- |
-| Querformat 1920×1080 (YouTube, Website) | [`produktvideo.mp4`](docs/video/produktvideo.mp4) |
-| Hochformat 1080×1920 (Reels, TikTok, Shorts) | [`produktvideo-hochformat.mp4`](docs/video/produktvideo-hochformat.mp4) |
-| Text zum Teilen · Storyboard | [`share-copy.txt`](docs/video/share-copy.txt) · [`storyboard.md`](docs/video/storyboard.md) |
+| Fassung                                      | Datei                                                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Querformat 1920×1080 (YouTube, Website)      | [`produktvideo.mp4`](docs/video/produktvideo.mp4)                                           |
+| Hochformat 1080×1920 (Reels, TikTok, Shorts) | [`produktvideo-hochformat.mp4`](docs/video/produktvideo-hochformat.mp4)                     |
+| Text zum Teilen · Storyboard                 | [`share-copy.txt`](docs/video/share-copy.txt) · [`storyboard.md`](docs/video/storyboard.md) |
 
 Musik: „Happy Beats / Business Moves Vol. 1“ – Sascha Ende, ende.app ([CC BY 4.0](https://ende.app/en/standard-license)). Die Quellen zum Neu-Erzeugen liegen in [`docs/video/quelle/`](docs/video/quelle/README.md).
 
@@ -107,23 +107,23 @@ python -m http.server --directory Trip-Planer 8080
 
 Anschließend `http://localhost:8080` öffnen. Service Worker und PWA-Installation benötigen HTTP(S) – `file://` genügt nicht.
 
-**Als App installieren:** im Browser-Menü *Installieren* bzw. *Zum Startbildschirm hinzufügen* wählen. Nach dem ersten Laden stehen die Grundfunktionen offline zur Verfügung.
+**Als App installieren:** im Browser-Menü _Installieren_ bzw. _Zum Startbildschirm hinzufügen_ wählen. Nach dem ersten Laden stehen die Grundfunktionen offline zur Verfügung.
 
 ## 🧱 Projektstruktur
 
-| Pfad | Inhalt |
-| --- | --- |
-| `Trip-Planer/` | Die App: `index.html`, `app.js`, `style.css`, `sw.js`, `manifest.json`, `version.js` |
-| `Trip-Planer/features/` | Funktionsmodule (Wetter, Notfall, Taxi-Karte, Dokumente, Buchungen einlesen, Tresor/Verschlüsselung, Kostenaufteilung, Kalender, Erinnerungen, ToDos …) |
-| `Trip-Planer/sync.js` | Optionaler Abgleich über Google Drive (Scope `drive.appdata`) |
-| `Trip-Planer/datenschutz.html`, `nutzungsbedingungen.html`, `impressum.html` | Rechtliche Seiten, im App-Design |
-| `worker/` | Cloudflare-Worker: liefert die App aus, verschlüsselte Kurzlinks fürs Teilen (`/api/share`, KV wird beim Deploy automatisch angelegt), Übersetzung, Buchungen auslesen und Kurzinfos über Workers AI (`/api/translate`, `/api/extract`, `/api/summarize`), vorbereitet Web-Push ([Einrichtung](docs/push-setup.md)) |
-| `puter_bridge/` | Eigener Worker für die zusätzliche KI-Quelle, getrennt von der App ([README](puter_bridge/README.md)) |
-| `android/`, `native/`, `capacitor.config.json` | Android-App (Capacitor) mit nativer Google-Anmeldung ([Anleitung](docs/ANDROID.md)) |
-| `.github/workflows/` | Tests, Deployment der Web-App und Android-Release |
-| `docs/screenshots/`, `docs/video/` | Screenshots der README und Produktvideo; Aufnahme- und Render-Skripte in `docs/video/quelle/` |
-| `tests/` | Unit-Tests (Kalender, Kostenaufteilung, Datenspeicherung, Reisedaten, Buchungen einlesen, KI-Auslesen, Übersetzung, Aktivitäten-Quellen, Teilen-Worker, PWA/Service Worker, Startseite, Funktionsmodule) und Browser-Tests in `tests/e2e/` |
-| `wrangler.jsonc` | Deployment der App als statische Cloudflare-Assets |
+| Pfad                                                                         | Inhalt                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Trip-Planer/`                                                               | Die App: `index.html`, `app.js`, `style.css`, `sw.js`, `manifest.json`, `version.js`                                                                                                                                                                                                                                |
+| `Trip-Planer/features/`                                                      | Funktionsmodule (Wetter, Notfall, Taxi-Karte, Dokumente, Buchungen einlesen, Tresor/Verschlüsselung, Kostenaufteilung, Kalender, Erinnerungen, ToDos …)                                                                                                                                                             |
+| `Trip-Planer/sync.js`                                                        | Optionaler Abgleich über Google Drive (Scope `drive.appdata`)                                                                                                                                                                                                                                                       |
+| `Trip-Planer/datenschutz.html`, `nutzungsbedingungen.html`, `impressum.html` | Rechtliche Seiten, im App-Design                                                                                                                                                                                                                                                                                    |
+| `worker/`                                                                    | Cloudflare-Worker: liefert die App aus, verschlüsselte Kurzlinks fürs Teilen (`/api/share`, KV wird beim Deploy automatisch angelegt), Übersetzung, Buchungen auslesen und Kurzinfos über Workers AI (`/api/translate`, `/api/extract`, `/api/summarize`), vorbereitet Web-Push ([Einrichtung](docs/push-setup.md)) |
+| `puter_bridge/`                                                              | Eigener Worker für die zusätzliche KI-Quelle, getrennt von der App ([README](puter_bridge/README.md))                                                                                                                                                                                                               |
+| `android/`, `native/`, `capacitor.config.json`                               | Android-App (Capacitor) mit nativer Google-Anmeldung ([Anleitung](docs/ANDROID.md))                                                                                                                                                                                                                                 |
+| `.github/workflows/`                                                         | Tests, Deployment der Web-App und Android-Release                                                                                                                                                                                                                                                                   |
+| `docs/screenshots/`, `docs/video/`                                           | Screenshots der README und Produktvideo; Aufnahme- und Render-Skripte in `docs/video/quelle/`                                                                                                                                                                                                                       |
+| `tests/`                                                                     | Unit-Tests (Kalender, Kostenaufteilung, Datenspeicherung, Reisedaten, Buchungen einlesen, KI-Auslesen, Übersetzung, Aktivitäten-Quellen, Teilen-Worker, PWA/Service Worker, Startseite, Funktionsmodule) und Browser-Tests in `tests/e2e/`                                                                          |
+| `wrangler.jsonc`                                                             | Deployment der App als statische Cloudflare-Assets                                                                                                                                                                                                                                                                  |
 
 ## ☁️ Deployment
 
@@ -150,18 +150,18 @@ Die Browser-Tests starten einen lokalen Server, stubben das Netzwerk und prüfen
 
 Die App braucht keinen eigenen Datenserver: Reisedaten liegen auf dem Gerät. Der eigene Cloudflare-Worker liefert die App aus, speichert verschlüsselte Teilen-Kurzlinks und reicht Anfragen an Cloudflare Workers AI weiter. Für aktuelle Inhalte ruft die App bei Bedarf öffentliche Dienste auf; einige nur mit eigenem API-Schlüssel aus den Einstellungen:
 
-| Zweck | Dienst |
-| --- | --- |
-| Orte und Karten | OpenStreetMap/Nominatim, Overpass, Esri (Satellitenkarte), OpenTripMap, Mapbox, Geoapify, Yelp Fusion, Tripadvisor, Google Places |
-| Wege und Fahrzeiten | OSRM (Auto), routing.openstreetmap.de (zu Fuß) |
-| Fotos und Kurzinfos | Wikimedia Commons, Wikipedia/Wikidata, Openverse, Mapillary (Straßenansicht) |
-| Wetter | Open-Meteo |
-| Wechselkurse | Frankfurter |
-| Übersetzung | Google Translate, Cloudflare Workers AI (eigener Worker), MyMemory |
-| KI | Pollinations, Puter (über eine eigene Brücke, siehe `puter_bridge/`), Cloudflare Workers AI (Kurzinfos, Buchungen auslesen) |
-| Bibliotheken bei Bedarf | pdf.js, Tesseract.js und ZXing (cdnjs, jsDelivr), Google Fonts |
-| Android-Updates | GitHub Releases |
-| Optionaler Abgleich | Google Drive (nur mit deiner Anmeldung) |
+| Zweck                   | Dienst                                                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Orte und Karten         | OpenStreetMap/Nominatim, Overpass, Esri (Satellitenkarte), OpenTripMap, Mapbox, Geoapify, Yelp Fusion, Tripadvisor, Google Places |
+| Wege und Fahrzeiten     | OSRM (Auto), routing.openstreetmap.de (zu Fuß)                                                                                    |
+| Fotos und Kurzinfos     | Wikimedia Commons, Wikipedia/Wikidata, Openverse, Mapillary (Straßenansicht)                                                      |
+| Wetter                  | Open-Meteo                                                                                                                        |
+| Wechselkurse            | Frankfurter                                                                                                                       |
+| Übersetzung             | Google Translate, Cloudflare Workers AI (eigener Worker), MyMemory                                                                |
+| KI                      | Pollinations, Puter (über eine eigene Brücke, siehe `puter_bridge/`), Cloudflare Workers AI (Kurzinfos, Buchungen auslesen)       |
+| Bibliotheken bei Bedarf | pdf.js, Tesseract.js und ZXing (cdnjs, jsDelivr), Google Fonts                                                                    |
+| Android-Updates         | GitHub Releases                                                                                                                   |
+| Optionaler Abgleich     | Google Drive (nur mit deiner Anmeldung)                                                                                           |
 
 Es gelten die jeweiligen Datenschutzregeln der Dienste. Ohne Verbindung bleiben gespeicherte Daten und bereits geladene Inhalte nutzbar.
 

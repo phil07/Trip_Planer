@@ -2,13 +2,13 @@
 
 ## Drei Wege, die Reise zu sichern
 
-| | Vollständiges Backup (`.tpbackup`) | Nur Reisedaten (`.json`) | Google-Drive-Sync |
-|---|---|---|---|
-| Inhalt | **alle Reisen** mit **allen Dokumenten** und **allen Tagebuchfotos** | nur die aktive Reise, **keine Dokumente, keine Fotos** | Reisedaten und **Dokumente aller Reisen**, **keine Tagebuchfotos** |
-| Verschlüsselung | ja: PBKDF2-SHA-256 (600 000 Runden) → AES-256-GCM, eigenes Salt je Datei | **nein** (Klartext) | ja, mit dem Sync-Passwort (Tresor) |
-| Passwort | wird beim Sichern festgelegt | – | Sync-Passwort |
-| In der App | Einstellungen → Backup → „Alles sichern, verschlüsselt“ | Einstellungen → Backup → „Nur Reisedaten exportieren“ | Einstellungen → Cloud |
-| Zählt im Offline-Check als Sicherung | ja | nein | ja, wenn kürzlich erfolgreich |
+|                                      | Vollständiges Backup (`.tpbackup`)                                       | Nur Reisedaten (`.json`)                               | Google-Drive-Sync                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------ | ------------------------------------------------------------------ |
+| Inhalt                               | **alle Reisen** mit **allen Dokumenten** und **allen Tagebuchfotos**     | nur die aktive Reise, **keine Dokumente, keine Fotos** | Reisedaten und **Dokumente aller Reisen**, **keine Tagebuchfotos** |
+| Verschlüsselung                      | ja: PBKDF2-SHA-256 (600 000 Runden) → AES-256-GCM, eigenes Salt je Datei | **nein** (Klartext)                                    | ja, mit dem Sync-Passwort (Tresor)                                 |
+| Passwort                             | wird beim Sichern festgelegt                                             | –                                                      | Sync-Passwort                                                      |
+| In der App                           | Einstellungen → Backup → „Alles sichern, verschlüsselt“                  | Einstellungen → Backup → „Nur Reisedaten exportieren“  | Einstellungen → Cloud                                              |
+| Zählt im Offline-Check als Sicherung | ja                                                                       | nein                                                   | ja, wenn kürzlich erfolgreich                                      |
 
 Der JSON-Export ist ausdrücklich **kein** vollständiges Backup: Die App benennt ihn so („Nur Reisedaten
 exportiert – ohne Dokumente, unverschlüsselt“) und der Offline-Check rechnet ihn nicht als Sicherung.
@@ -108,18 +108,18 @@ Dateien nicht erneut hoch. Wird die App mitten im Abgleich geschlossen, gilt das
 
 **Konflikte und Löschungen** (je Dokument, gegen den zuletzt abgeglichenen Stand):
 
-| Lage | Ergebnis |
-|---|---|
-| neu hier | hochladen |
-| neu in Drive | übernehmen |
-| hier geändert | hochladen |
-| in Drive geändert | übernehmen |
-| beide geändert | dieses Gerät gewinnt (der Inhalt eines Dokuments ist unveränderlich – es geht nur um Titel, Kategorie, Verknüpfung) |
-| hier gelöscht, in Drive unverändert | in Drive löschen |
-| hier gelöscht, in Drive inzwischen geändert | **nicht** löschen, wieder übernehmen |
-| in Drive gelöscht, hier unverändert | hier löschen |
-| in Drive gelöscht, hier inzwischen geändert | **nicht** löschen, wieder hochladen |
-| Dokumente hier nicht entschlüsselbar | in Drive wird nichts gelöscht |
+| Lage                                        | Ergebnis                                                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| neu hier                                    | hochladen                                                                                                           |
+| neu in Drive                                | übernehmen                                                                                                          |
+| hier geändert                               | hochladen                                                                                                           |
+| in Drive geändert                           | übernehmen                                                                                                          |
+| beide geändert                              | dieses Gerät gewinnt (der Inhalt eines Dokuments ist unveränderlich – es geht nur um Titel, Kategorie, Verknüpfung) |
+| hier gelöscht, in Drive unverändert         | in Drive löschen                                                                                                    |
+| hier gelöscht, in Drive inzwischen geändert | **nicht** löschen, wieder übernehmen                                                                                |
+| in Drive gelöscht, hier unverändert         | hier löschen                                                                                                        |
+| in Drive gelöscht, hier inzwischen geändert | **nicht** löschen, wieder hochladen                                                                                 |
+| Dokumente hier nicht entschlüsselbar        | in Drive wird nichts gelöscht                                                                                       |
 
 ## Grenzen
 

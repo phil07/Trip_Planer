@@ -1,246 +1,732 @@
 <!doctype html>
 <html lang="de">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Beispiele: Ort-Sheet und Heute</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<style>
-:root {
-  --font: "Plus Jakarta Sans", system-ui, sans-serif;
-  --bg: #000; --el: #121316; --sec: #1C1E22; --border: rgba(255,255,255,.08);
-  --label: #F3F4F6; --muted: #A9AEB9; --brand: #FF4D5E; --ok: #4ADE80; --blue: #6FB7FF; --sun: #FFD60A;
-  --page: #0B0B0D;
-}
-* { box-sizing: border-box; }
-body { margin: 0; font-family: var(--font); background: var(--page); color: var(--label); line-height: 1.45; }
-.wrap { max-width: 1100px; margin: 0 auto; padding: 32px 16px 64px; }
-h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.02em; }
-.lead { color: var(--muted); margin: 0 0 32px; max-width: 70ch; }
-section.concept { margin-bottom: 56px; }
-section.concept > h2 { font-size: 20px; margin: 0 0 4px; }
-section.concept > p { color: var(--muted); margin: 0 0 20px; max-width: 75ch; }
-.row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
-.notes { flex: 1 1 280px; min-width: 260px; font-size: 14px; color: var(--muted); }
-.notes h3 { color: var(--label); font-size: 15px; margin: 0 0 8px; }
-.notes ul { margin: 0 0 16px; padding-left: 18px; }
-.notes li { margin-bottom: 6px; }
-.notes b { color: var(--label); font-weight: 600; }
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Beispiele: Ort-Sheet und Heute</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    />
+    <style>
+      :root {
+        --font: 'Plus Jakarta Sans', system-ui, sans-serif;
+        --bg: #000;
+        --el: #121316;
+        --sec: #1c1e22;
+        --border: rgba(255, 255, 255, 0.08);
+        --label: #f3f4f6;
+        --muted: #a9aeb9;
+        --brand: #ff4d5e;
+        --ok: #4ade80;
+        --blue: #6fb7ff;
+        --sun: #ffd60a;
+        --page: #0b0b0d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: var(--font);
+        background: var(--page);
+        color: var(--label);
+        line-height: 1.45;
+      }
+      .wrap {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 32px 16px 64px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 6px;
+        letter-spacing: -0.02em;
+      }
+      .lead {
+        color: var(--muted);
+        margin: 0 0 32px;
+        max-width: 70ch;
+      }
+      section.concept {
+        margin-bottom: 56px;
+      }
+      section.concept > h2 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      section.concept > p {
+        color: var(--muted);
+        margin: 0 0 20px;
+        max-width: 75ch;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 28px;
+        align-items: flex-start;
+      }
+      .notes {
+        flex: 1 1 280px;
+        min-width: 260px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .notes h3 {
+        color: var(--label);
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      .notes ul {
+        margin: 0 0 16px;
+        padding-left: 18px;
+      }
+      .notes li {
+        margin-bottom: 6px;
+      }
+      .notes b {
+        color: var(--label);
+        font-weight: 600;
+      }
 
-/* Telefon */
-.phone { flex: 0 0 auto; width: 360px; max-width: 100%; height: 740px; background: var(--bg); border: 1px solid #2a2c31; border-radius: 40px; overflow: hidden; position: relative; box-shadow: 0 30px 60px -30px rgba(0,0,0,.9); }
-.phone .screen { height: 100%; overflow-y: auto; padding: 14px 14px 24px; scrollbar-width: none; }
-.phone .screen::-webkit-scrollbar { display: none; }
-.cap { text-align: center; color: var(--muted); font-size: 12px; margin-top: 8px; width: 360px; max-width: 100%; }
-.top { display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0 6px; margin-bottom: 8px; background: var(--el); border-radius: 26px; border: 1px solid var(--border); }
-.top .ham, .top .sos { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--sec); font-size: 18px; }
-.top .sos { background: var(--brand); color: #1A0003; font-weight: 800; font-size: 11px; width: 46px; }
-.top .t { font-weight: 700; font-size: 16px; }
+      /* Telefon */
+      .phone {
+        flex: 0 0 auto;
+        width: 360px;
+        max-width: 100%;
+        height: 740px;
+        background: var(--bg);
+        border: 1px solid #2a2c31;
+        border-radius: 40px;
+        overflow: hidden;
+        position: relative;
+        box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.9);
+      }
+      .phone .screen {
+        height: 100%;
+        overflow-y: auto;
+        padding: 14px 14px 24px;
+        scrollbar-width: none;
+      }
+      .phone .screen::-webkit-scrollbar {
+        display: none;
+      }
+      .cap {
+        text-align: center;
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 8px;
+        width: 360px;
+        max-width: 100%;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 52px;
+        padding: 0 6px;
+        margin-bottom: 8px;
+        background: var(--el);
+        border-radius: 26px;
+        border: 1px solid var(--border);
+      }
+      .top .ham,
+      .top .sos {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--sec);
+        font-size: 18px;
+      }
+      .top .sos {
+        background: var(--brand);
+        color: #1a0003;
+        font-weight: 800;
+        font-size: 11px;
+        width: 46px;
+      }
+      .top .t {
+        font-weight: 700;
+        font-size: 16px;
+      }
 
-/* ── 1: Ort-Sheet ── */
-.map-bg { position: absolute; inset: 0; background:
-  radial-gradient(circle at 30% 25%, #1b2a1f 0 10%, transparent 11%),
-  radial-gradient(circle at 70% 18%, #17222c 0 14%, transparent 15%),
-  linear-gradient(160deg, #16191d, #0d0f12); }
-.map-bg::before { content: ""; position: absolute; inset: 0; background:
-  repeating-linear-gradient(35deg, transparent 0 46px, rgba(255,255,255,.05) 46px 48px),
-  repeating-linear-gradient(-55deg, transparent 0 70px, rgba(255,255,255,.04) 70px 72px); }
-.pin { position: absolute; left: 52%; top: 22%; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); border: 3px solid #fff; }
-.me { position: absolute; left: 38%; top: 30%; width: 16px; height: 16px; border-radius: 50%; background: #2f80ed; border: 3px solid #fff; }
-.sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 74%; background: var(--el); border-radius: 26px 26px 0 0; border-top: 1px solid var(--border); overflow-y: auto; scrollbar-width: none; }
-.sheet::-webkit-scrollbar { display: none; }
-.grab { width: 40px; height: 5px; border-radius: 3px; background: #3A3E46; margin: 8px auto 6px; }
-.photo { height: 150px; margin: 4px 14px 0; border-radius: 16px; background: linear-gradient(135deg, #3b2a1d, #1f2a22 55%, #222a35); position: relative; overflow: hidden; }
-.photo::after { content: "Foto: Godaidō, Yamadera"; position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: rgba(255,255,255,.7); }
-.sheet .body { padding: 12px 16px 20px; }
-.src { display: inline-flex; gap: 6px; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
-.src span { padding: 2px 8px; border-radius: 99px; background: var(--sec); }
-.title { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
-.orig { font-size: 15px; font-weight: 500; margin: 2px 0 6px; }
-.meta { font-size: 13px; color: var(--muted); }
-.meta b { color: var(--label); font-weight: 600; }
-.stars { color: var(--sun); }
-.open-now { color: var(--ok); font-weight: 600; }
-.actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
-.act { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 14px; background: var(--sec); font-size: 12px; font-weight: 600; }
-.act .i { font-size: 18px; line-height: 1; }
-.act.primary { background: var(--brand); color: #1A0003; }
-.plan-hint { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--border); font-size: 13px; margin-bottom: 12px; }
-.plan-hint .d { font-weight: 700; }
-.desc { font-size: 14px; color: #D6D8DD; margin: 0 0 12px; }
-.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13px; }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; }
-.from { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.from span { font-size: 12px; padding: 4px 10px; border-radius: 99px; border: 1px dashed #3A3E46; color: var(--muted); }
+      /* ── 1: Ort-Sheet ── */
+      .map-bg {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(circle at 30% 25%, #1b2a1f 0 10%, transparent 11%),
+          radial-gradient(circle at 70% 18%, #17222c 0 14%, transparent 15%),
+          linear-gradient(160deg, #16191d, #0d0f12);
+      }
+      .map-bg::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+          repeating-linear-gradient(35deg, transparent 0 46px, rgba(255, 255, 255, 0.05) 46px 48px),
+          repeating-linear-gradient(-55deg, transparent 0 70px, rgba(255, 255, 255, 0.04) 70px 72px);
+      }
+      .pin {
+        position: absolute;
+        left: 52%;
+        top: 22%;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--brand);
+        border: 3px solid #fff;
+      }
+      .me {
+        position: absolute;
+        left: 38%;
+        top: 30%;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #2f80ed;
+        border: 3px solid #fff;
+      }
+      .sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 74%;
+        background: var(--el);
+        border-radius: 26px 26px 0 0;
+        border-top: 1px solid var(--border);
+        overflow-y: auto;
+        scrollbar-width: none;
+      }
+      .sheet::-webkit-scrollbar {
+        display: none;
+      }
+      .grab {
+        width: 40px;
+        height: 5px;
+        border-radius: 3px;
+        background: #3a3e46;
+        margin: 8px auto 6px;
+      }
+      .photo {
+        height: 150px;
+        margin: 4px 14px 0;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #3b2a1d, #1f2a22 55%, #222a35);
+        position: relative;
+        overflow: hidden;
+      }
+      .photo::after {
+        content: 'Foto: Godaidō, Yamadera';
+        position: absolute;
+        left: 12px;
+        bottom: 10px;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.7);
+      }
+      .sheet .body {
+        padding: 12px 16px 20px;
+      }
+      .src {
+        display: inline-flex;
+        gap: 6px;
+        font-size: 11px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      .src span {
+        padding: 2px 8px;
+        border-radius: 99px;
+        background: var(--sec);
+      }
+      .title {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        margin: 0;
+      }
+      .orig {
+        font-size: 15px;
+        font-weight: 500;
+        margin: 2px 0 6px;
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .meta b {
+        color: var(--label);
+        font-weight: 600;
+      }
+      .stars {
+        color: var(--sun);
+      }
+      .open-now {
+        color: var(--ok);
+        font-weight: 600;
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin: 14px 0;
+      }
+      .act {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        padding: 10px 4px;
+        border-radius: 14px;
+        background: var(--sec);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .act .i {
+        font-size: 18px;
+        line-height: 1;
+      }
+      .act.primary {
+        background: var(--brand);
+        color: #1a0003;
+      }
+      .plan-hint {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 10px 12px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        font-size: 13px;
+        margin-bottom: 12px;
+      }
+      .plan-hint .d {
+        font-weight: 700;
+      }
+      .desc {
+        font-size: 14px;
+        color: #d6d8dd;
+        margin: 0 0 12px;
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 6px 12px;
+        font-size: 13px;
+      }
+      .facts dt {
+        color: var(--muted);
+      }
+      .facts dd {
+        margin: 0;
+      }
+      .from {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+      }
+      .from span {
+        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 99px;
+        border: 1px dashed #3a3e46;
+        color: var(--muted);
+      }
 
-/* ── 3: Heute ── */
-.day { font-size: 13px; color: var(--muted); margin: 6px 4px 2px; }
-.h { font-size: 24px; font-weight: 800; margin: 0 4px 12px; letter-spacing: -.02em; }
-.card { background: var(--el); border: 1px solid var(--border); border-radius: 20px; padding: 14px; margin-bottom: 10px; }
-.next .lbl { font-size: 12px; font-weight: 700; color: var(--brand); text-transform: uppercase; letter-spacing: .06em; }
-.next .when { font-size: 28px; font-weight: 800; margin: 2px 0 0; letter-spacing: -.02em; }
-.next .what { font-size: 17px; font-weight: 700; margin: 0; }
-.next .how { font-size: 13px; color: var(--muted); margin: 4px 0 12px; }
-.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.btn { text-align: center; padding: 12px; border-radius: 99px; background: var(--sec); font-weight: 700; font-size: 14px; }
-.btn.go { background: var(--brand); color: #1A0003; }
-.wx { display: flex; align-items: center; gap: 12px; }
-.wx .temp { font-size: 26px; font-weight: 800; }
-.wx .txt { font-size: 13px; color: var(--muted); }
-.wx .txt b { color: var(--label); }
-.wx .rain { margin-left: auto; text-align: right; font-size: 12px; color: var(--blue); }
-.hotel { display: flex; gap: 12px; align-items: center; }
-.hotel .ic { width: 42px; height: 42px; border-radius: 12px; background: var(--sec); display: grid; place-items: center; font-size: 20px; flex: 0 0 auto; }
-.hotel .n { font-weight: 700; font-size: 15px; }
-.hotel .s { font-size: 12px; color: var(--muted); }
-.hotel .taxi { margin-left: auto; font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 99px; background: var(--sec); white-space: nowrap; }
-.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
-.q { background: var(--el); border: 1px solid var(--border); border-radius: 16px; padding: 10px 4px; text-align: center; font-size: 11px; font-weight: 600; }
-.q .i { display: block; font-size: 20px; margin-bottom: 2px; }
-.later h4 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
-.tl { display: grid; grid-template-columns: 46px 1fr; gap: 8px 10px; font-size: 14px; }
-.tl .t { color: var(--muted); font-variant-numeric: tabular-nums; }
-.tl .done { color: var(--muted); text-decoration: line-through; }
-.tomorrow { display: flex; gap: 10px; align-items: center; font-size: 13px; }
-.tomorrow .i { font-size: 18px; }
-.more { text-align: center; font-size: 13px; color: var(--muted); padding: 6px; }
-@media (max-width: 400px) { .phone, .cap { width: 100%; } }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <h1>Zwei Beispiele zum Anschauen</h1>
-  <p class="lead">Nur Entwürfe, noch nicht in der App. Farben und Schrift wie die App im Dunkelmodus. Die Telefone lassen sich scrollen.</p>
+      /* ── 3: Heute ── */
+      .day {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 6px 4px 2px;
+      }
+      .h {
+        font-size: 24px;
+        font-weight: 800;
+        margin: 0 4px 12px;
+        letter-spacing: -0.02em;
+      }
+      .card {
+        background: var(--el);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 14px;
+        margin-bottom: 10px;
+      }
+      .next .lbl {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--brand);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .next .when {
+        font-size: 28px;
+        font-weight: 800;
+        margin: 2px 0 0;
+        letter-spacing: -0.02em;
+      }
+      .next .what {
+        font-size: 17px;
+        font-weight: 700;
+        margin: 0;
+      }
+      .next .how {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 4px 0 12px;
+      }
+      .btns {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .btn {
+        text-align: center;
+        padding: 12px;
+        border-radius: 99px;
+        background: var(--sec);
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .btn.go {
+        background: var(--brand);
+        color: #1a0003;
+      }
+      .wx {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .wx .temp {
+        font-size: 26px;
+        font-weight: 800;
+      }
+      .wx .txt {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .wx .txt b {
+        color: var(--label);
+      }
+      .wx .rain {
+        margin-left: auto;
+        text-align: right;
+        font-size: 12px;
+        color: var(--blue);
+      }
+      .hotel {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .hotel .ic {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: var(--sec);
+        display: grid;
+        place-items: center;
+        font-size: 20px;
+        flex: 0 0 auto;
+      }
+      .hotel .n {
+        font-weight: 700;
+        font-size: 15px;
+      }
+      .hotel .s {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .hotel .taxi {
+        margin-left: auto;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 8px 10px;
+        border-radius: 99px;
+        background: var(--sec);
+        white-space: nowrap;
+      }
+      .quick {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .q {
+        background: var(--el);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 10px 4px;
+        text-align: center;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .q .i {
+        display: block;
+        font-size: 20px;
+        margin-bottom: 2px;
+      }
+      .later h4 {
+        margin: 0 0 8px;
+        font-size: 13px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .tl {
+        display: grid;
+        grid-template-columns: 46px 1fr;
+        gap: 8px 10px;
+        font-size: 14px;
+      }
+      .tl .t {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .tl .done {
+        color: var(--muted);
+        text-decoration: line-through;
+      }
+      .tomorrow {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        font-size: 13px;
+      }
+      .tomorrow .i {
+        font-size: 18px;
+      }
+      .more {
+        text-align: center;
+        font-size: 13px;
+        color: var(--muted);
+        padding: 6px;
+      }
+      @media (max-width: 400px) {
+        .phone,
+        .cap {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Zwei Beispiele zum Anschauen</h1>
+      <p class="lead">
+        Nur Entwürfe, noch nicht in der App. Farben und Schrift wie die App im Dunkelmodus. Die
+        Telefone lassen sich scrollen.
+      </p>
 
-  <section class="concept">
-    <h2>1 · Ein Ort, ein Sheet</h2>
-    <p>Egal ob man einen Ort in der Suche, in den Aktivitäten, auf der Karte oder im Tagesplan antippt: Es öffnet immer dasselbe Sheet mit denselben vier Knöpfen an derselben Stelle.</p>
-    <div class="row">
-      <div>
-        <div class="phone">
-          <div class="map-bg"></div><div class="me"></div><div class="pin"></div>
-          <div class="sheet">
-            <div class="grab"></div>
-            <div class="photo"></div>
-            <div class="body">
-              <div class="src"><span>Google</span><span>Wikipedia</span></div>
-              <h3 class="title">Godaidō (Pavilion of the Five Masters)</h3>
-              <div class="orig" lang="ja">立石寺 五大堂</div>
-              <div class="meta"><span class="stars">★ 4,7</span> (2.310) · Sehenswürdigkeit · <span class="open-now">Geöffnet</span> bis 17:00</div>
-              <div class="meta"><b>350 m von dir</b> · bei Yamagata</div>
+      <section class="concept">
+        <h2>1 · Ein Ort, ein Sheet</h2>
+        <p>
+          Egal ob man einen Ort in der Suche, in den Aktivitäten, auf der Karte oder im Tagesplan
+          antippt: Es öffnet immer dasselbe Sheet mit denselben vier Knöpfen an derselben Stelle.
+        </p>
+        <div class="row">
+          <div>
+            <div class="phone">
+              <div class="map-bg"></div>
+              <div class="me"></div>
+              <div class="pin"></div>
+              <div class="sheet">
+                <div class="grab"></div>
+                <div class="photo"></div>
+                <div class="body">
+                  <div class="src"><span>Google</span><span>Wikipedia</span></div>
+                  <h3 class="title">Godaidō (Pavilion of the Five Masters)</h3>
+                  <div class="orig" lang="ja">立石寺 五大堂</div>
+                  <div class="meta">
+                    <span class="stars">★ 4,7</span> (2.310) · Sehenswürdigkeit ·
+                    <span class="open-now">Geöffnet</span> bis 17:00
+                  </div>
+                  <div class="meta"><b>350 m von dir</b> · bei Yamagata</div>
 
-              <div class="actions">
-                <div class="act primary"><span class="i">＋</span>Einplanen</div>
-                <div class="act"><span class="i">♡</span>Merken</div>
-                <div class="act"><span class="i">➜</span>Route</div>
-                <div class="act"><span class="i">⋯</span>Mehr</div>
+                  <div class="actions">
+                    <div class="act primary"><span class="i">＋</span>Einplanen</div>
+                    <div class="act"><span class="i">♡</span>Merken</div>
+                    <div class="act"><span class="i">➜</span>Route</div>
+                    <div class="act"><span class="i">⋯</span>Mehr</div>
+                  </div>
+
+                  <div class="plan-hint">
+                    <span class="i">📅</span
+                    ><span
+                      >Passt zu <span class="d">Tag 5 · Mi 13. Mai</span> – an dem Tag bist du in
+                      Yamagata, noch 2 Lücken frei.</span
+                    >
+                  </div>
+
+                  <p class="desc">
+                    Aussichtspavillon oben am Bergtempel Risshaku-ji (Yamadera). Rund 1.000
+                    Steinstufen vom Eingang, Blick über das Tal. Früh morgens deutlich leerer.
+                  </p>
+                  <dl class="facts">
+                    <dt>Dauer</dt>
+                    <dd>ca. 2 Std. mit Aufstieg</dd>
+                    <dt>Eintritt</dt>
+                    <dd>¥ 300</dd>
+                    <dt>Anreise</dt>
+                    <dd>JR Senzan-Linie bis Yamadera, 5 Min. zu Fuß</dd>
+                    <dt>Adresse</dt>
+                    <dd lang="ja">山形県山形市山寺4456-1</dd>
+                  </dl>
+                  <div class="from">
+                    <span>Gleich aus: Suche</span><span>Aktivitäten</span><span>Karte</span
+                    ><span>Tagesplan</span>
+                  </div>
+                </div>
               </div>
-
-              <div class="plan-hint"><span class="i">📅</span><span>Passt zu <span class="d">Tag 5 · Mi 13. Mai</span> – an dem Tag bist du in Yamagata, noch 2 Lücken frei.</span></div>
-
-              <p class="desc">Aussichtspavillon oben am Bergtempel Risshaku-ji (Yamadera). Rund 1.000 Steinstufen vom Eingang, Blick über das Tal. Früh morgens deutlich leerer.</p>
-              <dl class="facts">
-                <dt>Dauer</dt><dd>ca. 2 Std. mit Aufstieg</dd>
-                <dt>Eintritt</dt><dd>¥ 300</dd>
-                <dt>Anreise</dt><dd>JR Senzan-Linie bis Yamadera, 5 Min. zu Fuß</dd>
-                <dt>Adresse</dt><dd lang="ja">山形県山形市山寺4456-1</dd>
-              </dl>
-              <div class="from"><span>Gleich aus: Suche</span><span>Aktivitäten</span><span>Karte</span><span>Tagesplan</span></div>
             </div>
+            <div class="cap">Ort von der Karte aus geöffnet</div>
+          </div>
+          <div class="notes">
+            <h3>Was sich ändert</h3>
+            <ul>
+              <li>
+                <b>Immer dieselben vier Knöpfe:</b> Einplanen, Merken, Route, Mehr (Teilen,
+                Taxi-Karte, Löschen bei eigenen). Heute sind sie je nach Ansicht verschieden.
+              </li>
+              <li>
+                <b>Name wie in Google Maps:</b> lesbar oben, Name vor Ort darunter. So kann man ihn
+                Einheimischen zeigen.
+              </li>
+              <li>
+                <b>Einplanen mit Vorschlag:</b> Das Sheet nennt den Tag, an dem man ohnehin in der
+                Nähe ist. Ein Tipp plant ihn dort ein.
+              </li>
+              <li>
+                <b>Mini-Karte entfällt:</b> Hinter dem Sheet ist die Karte, mit dem Ort und dir. In
+                Listen schiebt sich das Sheet über die Liste, die Karte steckt in „Mehr“.
+              </li>
+              <li>
+                <b>Kerninfos auf einen Blick:</b> Bewertung, geöffnet oder nicht, Entfernung, Dauer,
+                Eintritt, Anreise.
+              </li>
+            </ul>
+            <h3>Aufwand</h3>
+            <ul>
+              <li>
+                Mittel: Ein Sheet ersetzt die bisherigen Detailansichten in Karte, Aktivitäten und
+                Suche. Die Daten sind schon da.
+              </li>
+            </ul>
           </div>
         </div>
-        <div class="cap">Ort von der Karte aus geöffnet</div>
-      </div>
-      <div class="notes">
-        <h3>Was sich ändert</h3>
-        <ul>
-          <li><b>Immer dieselben vier Knöpfe:</b> Einplanen, Merken, Route, Mehr (Teilen, Taxi-Karte, Löschen bei eigenen). Heute sind sie je nach Ansicht verschieden.</li>
-          <li><b>Name wie in Google Maps:</b> lesbar oben, Name vor Ort darunter. So kann man ihn Einheimischen zeigen.</li>
-          <li><b>Einplanen mit Vorschlag:</b> Das Sheet nennt den Tag, an dem man ohnehin in der Nähe ist. Ein Tipp plant ihn dort ein.</li>
-          <li><b>Mini-Karte entfällt:</b> Hinter dem Sheet ist die Karte, mit dem Ort und dir. In Listen schiebt sich das Sheet über die Liste, die Karte steckt in „Mehr“.</li>
-          <li><b>Kerninfos auf einen Blick:</b> Bewertung, geöffnet oder nicht, Entfernung, Dauer, Eintritt, Anreise.</li>
-        </ul>
-        <h3>Aufwand</h3>
-        <ul><li>Mittel: Ein Sheet ersetzt die bisherigen Detailansichten in Karte, Aktivitäten und Suche. Die Daten sind schon da.</li></ul>
-      </div>
-    </div>
-  </section>
+      </section>
 
-  <section class="concept">
-    <h2>3 · „Heute“ während der Reise</h2>
-    <p>Unterwegs zeigt der Start nur, was man jetzt braucht. Statistiken, Reisebalken und Packliste verschwinden während der Reise in „Mehr“.</p>
-    <div class="row">
-      <div>
-        <div class="phone">
-          <div class="screen">
-            <div class="top"><span class="ham">☰</span><span class="t">Heute</span><span class="sos">SOS</span></div>
-            <div class="day">Tag 5 von 21 · Mittwoch, 13. Mai</div>
-            <h2 class="h">Yamagata</h2>
+      <section class="concept">
+        <h2>3 · „Heute“ während der Reise</h2>
+        <p>
+          Unterwegs zeigt der Start nur, was man jetzt braucht. Statistiken, Reisebalken und
+          Packliste verschwinden während der Reise in „Mehr“.
+        </p>
+        <div class="row">
+          <div>
+            <div class="phone">
+              <div class="screen">
+                <div class="top">
+                  <span class="ham">☰</span><span class="t">Heute</span
+                  ><span class="sos">SOS</span>
+                </div>
+                <div class="day">Tag 5 von 21 · Mittwoch, 13. Mai</div>
+                <h2 class="h">Yamagata</h2>
 
-            <div class="card next">
-              <div class="lbl">Als Nächstes · in 40 Min.</div>
-              <div class="when">10:30</div>
-              <p class="what">Risshaku-ji – Aufstieg zum Godaidō</p>
-              <p class="how">🚆 JR Senzan-Linie 10:02 ab Yamagata, Gleis 2 · 18 Min.</p>
-              <div class="btns"><div class="btn go">Los geht's</div><div class="btn">Zum Tagesplan</div></div>
-            </div>
+                <div class="card next">
+                  <div class="lbl">Als Nächstes · in 40 Min.</div>
+                  <div class="when">10:30</div>
+                  <p class="what">Risshaku-ji – Aufstieg zum Godaidō</p>
+                  <p class="how">🚆 JR Senzan-Linie 10:02 ab Yamagata, Gleis 2 · 18 Min.</p>
+                  <div class="btns">
+                    <div class="btn go">Los geht's</div>
+                    <div class="btn">Zum Tagesplan</div>
+                  </div>
+                </div>
 
-            <div class="card wx">
-              <span style="font-size:28px">⛅</span>
-              <div><div class="temp">19°</div></div>
-              <div class="txt"><b>Bewölkt</b>, später sonnig<br>max. 23° · min. 12°</div>
-              <div class="rain">💧 Regen ab 17 Uhr<br>Schirm mitnehmen</div>
-            </div>
+                <div class="card wx">
+                  <span style="font-size: 28px">⛅</span>
+                  <div><div class="temp">19°</div></div>
+                  <div class="txt"><b>Bewölkt</b>, später sonnig<br />max. 23° · min. 12°</div>
+                  <div class="rain">💧 Regen ab 17 Uhr<br />Schirm mitnehmen</div>
+                </div>
 
-            <div class="card hotel">
-              <span class="ic">🏨</span>
-              <div><div class="n">Hotel Metropolitan Yamagata</div><div class="s">Heute Nacht · 1,2 km · Check-out morgen 11:00</div></div>
-              <span class="taxi">Taxi-Karte</span>
-            </div>
+                <div class="card hotel">
+                  <span class="ic">🏨</span>
+                  <div>
+                    <div class="n">Hotel Metropolitan Yamagata</div>
+                    <div class="s">Heute Nacht · 1,2 km · Check-out morgen 11:00</div>
+                  </div>
+                  <span class="taxi">Taxi-Karte</span>
+                </div>
 
-            <div class="quick">
-              <div class="q"><span class="i">💴</span>Umrechnen</div>
-              <div class="q"><span class="i">🗣️</span>Phrasen</div>
-              <div class="q"><span class="i">🎫</span>Tickets</div>
-              <div class="q"><span class="i">✍️</span>Tagebuch</div>
-            </div>
+                <div class="quick">
+                  <div class="q"><span class="i">💴</span>Umrechnen</div>
+                  <div class="q"><span class="i">🗣️</span>Phrasen</div>
+                  <div class="q"><span class="i">🎫</span>Tickets</div>
+                  <div class="q"><span class="i">✍️</span>Tagebuch</div>
+                </div>
 
-            <div class="card later">
-              <h4>Später heute</h4>
-              <div class="tl">
-                <span class="t">08:00</span><span class="done">Frühstück im Hotel</span>
-                <span class="t">10:30</span><span>Risshaku-ji</span>
-                <span class="t">13:30</span><span>Mittag: Imoni-Eintopf</span>
-                <span class="t">16:00</span><span>Bummel Nanokamachi</span>
-                <span class="t">19:00</span><span>Onsen im Hotel</span>
+                <div class="card later">
+                  <h4>Später heute</h4>
+                  <div class="tl">
+                    <span class="t">08:00</span><span class="done">Frühstück im Hotel</span>
+                    <span class="t">10:30</span><span>Risshaku-ji</span> <span class="t">13:30</span
+                    ><span>Mittag: Imoni-Eintopf</span> <span class="t">16:00</span
+                    ><span>Bummel Nanokamachi</span> <span class="t">19:00</span
+                    ><span>Onsen im Hotel</span>
+                  </div>
+                </div>
+
+                <div class="card tomorrow">
+                  <span class="i">🧳</span>
+                  <div>
+                    <b>Morgen weiter nach Ginzan Onsen</b><br /><span style="color: var(--muted)"
+                      >Zug 09:12 · Gepäck heute Abend packen</span
+                    >
+                  </div>
+                </div>
+                <div class="more">Packliste, Reisefortschritt, Statistik … unter „Mehr“</div>
               </div>
             </div>
-
-            <div class="card tomorrow">
-              <span class="i">🧳</span>
-              <div><b>Morgen weiter nach Ginzan Onsen</b><br><span style="color:var(--muted)">Zug 09:12 · Gepäck heute Abend packen</span></div>
-            </div>
-            <div class="more">Packliste, Reisefortschritt, Statistik … unter „Mehr“</div>
+            <div class="cap">Startseite am 5. Reisetag</div>
+          </div>
+          <div class="notes">
+            <h3>Was sich ändert</h3>
+            <ul>
+              <li>
+                <b>„Als Nächstes“ ganz oben:</b> Uhrzeit groß, wie man hinkommt, ein Knopf startet
+                die Route.
+              </li>
+              <li><b>Wetter mit Folgerung:</b> nicht nur Zahlen, sondern „Schirm mitnehmen“.</li>
+              <li>
+                <b>Hotel heute Nacht</b> mit Taxi-Karte direkt erreichbar, für den Heimweg am Abend.
+              </li>
+              <li>
+                <b>Vier Schnellzugriffe</b> für das, was man unterwegs oft braucht (frei wählbar).
+              </li>
+              <li>
+                <b>Tagesübersicht kompakt</b>, Erledigtes durchgestrichen, darunter der Ausblick auf
+                morgen.
+              </li>
+              <li>
+                <b>Vor der Reise</b> bleibt der Start wie heute (Countdown, Packliste,
+                Vorbereitung).
+              </li>
+            </ul>
+            <h3>Aufwand</h3>
+            <ul>
+              <li>
+                Klein bis mittel: Tagesplan, Wetter, Hotel und Zugdaten sind vorhanden, es ist vor
+                allem Anordnung.
+              </li>
+            </ul>
           </div>
         </div>
-        <div class="cap">Startseite am 5. Reisetag</div>
-      </div>
-      <div class="notes">
-        <h3>Was sich ändert</h3>
-        <ul>
-          <li><b>„Als Nächstes“ ganz oben:</b> Uhrzeit groß, wie man hinkommt, ein Knopf startet die Route.</li>
-          <li><b>Wetter mit Folgerung:</b> nicht nur Zahlen, sondern „Schirm mitnehmen“.</li>
-          <li><b>Hotel heute Nacht</b> mit Taxi-Karte direkt erreichbar, für den Heimweg am Abend.</li>
-          <li><b>Vier Schnellzugriffe</b> für das, was man unterwegs oft braucht (frei wählbar).</li>
-          <li><b>Tagesübersicht kompakt</b>, Erledigtes durchgestrichen, darunter der Ausblick auf morgen.</li>
-          <li><b>Vor der Reise</b> bleibt der Start wie heute (Countdown, Packliste, Vorbereitung).</li>
-        </ul>
-        <h3>Aufwand</h3>
-        <ul><li>Klein bis mittel: Tagesplan, Wetter, Hotel und Zugdaten sind vorhanden, es ist vor allem Anordnung.</li></ul>
-      </div>
+      </section>
     </div>
-  </section>
-</div>
-</body>
+  </body>
 </html>

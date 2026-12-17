@@ -17,11 +17,11 @@ Tests in `tests/check-version.test.mjs`.
 
 ## Workflows
 
-| Workflow | Wann | Versionsprüfung |
-|---|---|---|
-| `test.yml` | jeder Push auf `main` und jeder Pull Request | Job „Versionsprüfung“, dazu Unit-, Browser- und Android-Debug-Build |
-| `pwa-deploy.yml` | Push auf `main` (App, Worker) | vor dem Veröffentlichen; scheitert sie, wird nichts veröffentlicht |
-| `android-release.yml` | Push auf `main` | vor dem Build; Tag schon vorhanden + App geändert (oder manuell gestartet) → Fehler statt stillem Überspringen; ohne App-Änderung kein Build, mit Hinweis im Protokoll; nach dem Build wird geprüft, dass `versionName` und `version.js` im APK dem Tag entsprechen |
+| Workflow              | Wann                                         | Versionsprüfung                                                                                                                                                                                                                                                     |
+| --------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test.yml`            | jeder Push auf `main` und jeder Pull Request | Job „Versionsprüfung“, dazu Unit-, Browser- und Android-Debug-Build                                                                                                                                                                                                 |
+| `pwa-deploy.yml`      | Push auf `main` (App, Worker)                | vor dem Veröffentlichen; scheitert sie, wird nichts veröffentlicht                                                                                                                                                                                                  |
+| `android-release.yml` | Push auf `main`                              | vor dem Build; Tag schon vorhanden + App geändert (oder manuell gestartet) → Fehler statt stillem Überspringen; ohne App-Änderung kein Build, mit Hinweis im Protokoll; nach dem Build wird geprüft, dass `versionName` und `version.js` im APK dem Tag entsprechen |
 
 ## Ablauf eines Releases
 

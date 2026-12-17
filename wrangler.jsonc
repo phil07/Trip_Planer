@@ -7,5 +7,5 @@
   // Speicher für verschlüsselte Kurzlinks („Reise teilen“). Ohne "id" legt Wrangler den Namespace beim Deploy selbst an.
   "kv_namespaces": [{ "binding": "SHARES" }],
   // Workers AI für /api/translate (Übersetzung nach Deutsch, kostenloses Tageskontingent des Kontos).
-  "ai": { "binding": "AI" }
+  "ai": { "binding": "AI" },
 }

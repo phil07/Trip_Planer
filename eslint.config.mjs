@@ -43,7 +43,8 @@ for (const f of appScripts) {
   for (const m of src.matchAll(onWindow)) shared[m[1]] = 'writable';
 }
 // Fremdbibliotheken aus Trip-Planer/vendor/
-for (const name of ['L', 'Capacitor', 'google', 'gapi', 'pdfjsLib', 'Tesseract']) shared[name] = 'readonly';
+for (const name of ['L', 'Capacitor', 'google', 'gapi', 'pdfjsLib', 'Tesseract'])
+  shared[name] = 'readonly';
 
 const rules = {
   'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }],
@@ -54,7 +55,10 @@ const rules = {
   // Steuerzeichen in Regex sind gewollt: sie bereinigen Eingaben (Dateinamen, ICS, PDF-Text)
   'no-control-regex': 'off',
   // Geschützte/ideografische Leerzeichen in Regex und Texten sind gewollt (Japanisch, PDF-Text)
-  'no-irregular-whitespace': ['error', { skipRegExps: true, skipStrings: true, skipTemplates: true }],
+  'no-irregular-whitespace': [
+    'error',
+    { skipRegExps: true, skipStrings: true, skipTemplates: true },
+  ],
   // == null prüft bewusst auf null und undefined zugleich
   eqeqeq: ['error', 'smart'],
 };

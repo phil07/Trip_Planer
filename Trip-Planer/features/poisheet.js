@@ -6,51 +6,101 @@
 // Auf der Karte erscheint der Inhalt im Karten-Sheet (die Karte bleibt dahinter sichtbar),
 // sonst schiebt sich ein eigenes Sheet über die Liste.
 (function () {
-    'use strict';
-    let cur = null; // { kind: 'act', id } | { kind: 'web', r }
-    let dlg = null, imgSeq = 0;
+  'use strict';
+  let cur = null; // { kind: 'act', id } | { kind: 'web', r }
+  let dlg = null,
+    imgSeq = 0;
 
-    const kmTxt = km => km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`;
-    const typeLabel = t => String(t || '').replace(/^[^\p{L}]+/u, '');
-    const curAct = () => cur?.kind === 'act' ? acts.find(a => a.id === cur.id) || null : null;
-    const onMap = () => document.getElementById('view-map')?.classList.contains('active');
+  const kmTxt = (km) =>
+    km < 1
+      ? `${Math.round(km * 1000)} m`
+      : `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`;
+  const typeLabel = (t) => String(t || '').replace(/^[^\p{L}]+/u, '');
+  const curAct = () => (cur?.kind === 'act' ? acts.find((a) => a.id === cur.id) || null : null);
+  const onMap = () => document.getElementById('view-map')?.classList.contains('active');
 
-    // Ortsdaten aus einer Aktivität oder einem Suchtreffer in eine Form bringen
-    function data() {
-        const a = curAct();
-        if (a) return { a, title: actTitle(a), orig: a.orig && a.orig !== actTitle(a) ? a.orig : (a.titleDe && a.titleDe !== a.title ? a.title : ''),
-            type: a.type, lat: a.lat, lng: a.lng, city: a.topPlace, img: a.imgUrl, desc: a.desc, notes: a.notes,
-            rating: a.rating, srcs: Array.isArray(a.srcs) ? a.srcs : [] };
-        if (cur?.kind !== 'web') return null;
-        const r = cur.r, ns = nearestStation(r.lat, r.lng);
-        return { a: null, title: r.title, orig: r.orig || '', type: r.type, lat: r.lat, lng: r.lng, city: ns ? clean(ns.st.name) : '',
-            img: r.imgUrl || '', desc: '', notes: '', addr: r.addr || '', rating: r.rating || null, srcs: [...(r.srcs || [])] };
-    }
+  // Ortsdaten aus einer Aktivität oder einem Suchtreffer in eine Form bringen
+  function data() {
+    const a = curAct();
+    if (a)
+      return {
+        a,
+        title: actTitle(a),
+        orig:
+          a.orig && a.orig !== actTitle(a)
+            ? a.orig
+            : a.titleDe && a.titleDe !== a.title
+              ? a.title
+              : '',
+        type: a.type,
+        lat: a.lat,
+        lng: a.lng,
+        city: a.topPlace,
+        img: a.imgUrl,
+        desc: a.desc,
+        notes: a.notes,
+        rating: a.rating,
+        srcs: Array.isArray(a.srcs) ? a.srcs : [],
+      };
+    if (cur?.kind !== 'web') return null;
+    const r = cur.r,
+      ns = nearestStation(r.lat, r.lng);
+    return {
+      a: null,
+      title: r.title,
+      orig: r.orig || '',
+      type: r.type,
+      lat: r.lat,
+      lng: r.lng,
+      city: ns ? clean(ns.st.name) : '',
+      img: r.imgUrl || '',
+      desc: '',
+      notes: '',
+      addr: r.addr || '',
+      rating: r.rating || null,
+      srcs: [...(r.srcs || [])],
+    };
+  }
 
-    // Vorschlag: heute, wenn man an dem Ort ist, sonst der kommende Tag dort mit den wenigsten Punkten
-    function suggest(city) {
-        if (!city || !computedData[0]?.isoStart) return null;
-        const T = todayISO(), days = placeDays(city).filter(d => d >= T);
-        if (!days.length) return null;
-        const load = d => dayEntries(d).length;
-        const day = days.includes(T) ? T : days.reduce((b, d) => load(d) < load(b) ? d : b, days[0]);
-        const no = Math.round((parseISODate(day) - parseISODate(computedData[0].isoStart)) / 864e5) + 1;
-        return { day, no, n: load(day) };
-    }
+  // Vorschlag: heute, wenn man an dem Ort ist, sonst der kommende Tag dort mit den wenigsten Punkten
+  function suggest(city) {
+    if (!city || !computedData[0]?.isoStart) return null;
+    const T = todayISO(),
+      days = placeDays(city).filter((d) => d >= T);
+    if (!days.length) return null;
+    const load = (d) => dayEntries(d).length;
+    const day = days.includes(T) ? T : days.reduce((b, d) => (load(d) < load(b) ? d : b), days[0]);
+    const no = Math.round((parseISODate(day) - parseISODate(computedData[0].isoStart)) / 864e5) + 1;
+    return { day, no, n: load(day) };
+  }
 
-    function html() {
-        const d = data();
-        if (!d) return '';
-        const { a } = d;
-        const km = d.lat != null && userLocation ? distanceKm(userLocation.lat, userLocation.lng, d.lat, d.lng) : null;
-        const stars = d.rating?.stars ? `<span class="poi-stars">${ico('star')} ${Number(d.rating.stars).toFixed(1).replace('.', ',')}</span>${d.rating.count ? ` (${Number(d.rating.count).toLocaleString('de-DE')})` : ''}` : '';
-        const meta1 = [stars, escHtml(a && a.type === TRIP_TYPE ? 'Tagesausflug' : typeLabel(d.type))].filter(Boolean).join(' · ');
-        const meta2 = [km != null ? `<b>${kmTxt(km)} von dir</b>` : '', d.city ? `bei ${escHtml(d.city)}` : ''].filter(Boolean).join(' · ');
-        const planned = a?.day ? `${parseISODate(a.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}${a.time ? ' · ' + a.time : ''}` : '';
-        const sug = !a?.day ? suggest(d.city) : null;
-        const lang = typeof langForCountry === 'function' ? (langForCountry(tripCountry).lang || '') : '';
-        const own = a && (a.manual || a.found);
-        return `${d.img ? `<img class="poi-photo" src="${escHtml(wmThumb(d.img, 400))}" alt="" decoding="async" data-error="removeEl(this)">` : '<div class="poi-photo" hidden></div>'}
+  function html() {
+    const d = data();
+    if (!d) return '';
+    const { a } = d;
+    const km =
+      d.lat != null && userLocation
+        ? distanceKm(userLocation.lat, userLocation.lng, d.lat, d.lng)
+        : null;
+    const stars = d.rating?.stars
+      ? `<span class="poi-stars">${ico('star')} ${Number(d.rating.stars).toFixed(1).replace('.', ',')}</span>${d.rating.count ? ` (${Number(d.rating.count).toLocaleString('de-DE')})` : ''}`
+      : '';
+    const meta1 = [stars, escHtml(a && a.type === TRIP_TYPE ? 'Tagesausflug' : typeLabel(d.type))]
+      .filter(Boolean)
+      .join(' · ');
+    const meta2 = [
+      km != null ? `<b>${kmTxt(km)} von dir</b>` : '',
+      d.city ? `bei ${escHtml(d.city)}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const planned = a?.day
+      ? `${parseISODate(a.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}${a.time ? ' · ' + a.time : ''}`
+      : '';
+    const sug = !a?.day ? suggest(d.city) : null;
+    const lang = typeof langForCountry === 'function' ? langForCountry(tripCountry).lang || '' : '';
+    const own = a && (a.manual || a.found);
+    return `${d.img ? `<img class="poi-photo" src="${escHtml(wmThumb(d.img, 400))}" alt="" decoding="async" data-error="removeEl(this)">` : '<div class="poi-photo" hidden></div>'}
             <div class="poi-body">
                 <h3 class="poi-title" id="poi-title">${escHtml(d.title)}</h3>
                 ${d.orig ? `<div class="poi-orig"${lang ? ` lang="${esc(lang)}"` : ''}>${escHtml(d.orig)}</div>` : ''}
@@ -70,134 +120,221 @@
                     </details>
                 </div>
                 ${sug ? `<button type="button" class="poi-hint" data-click="poiSheet.planSuggested()">${ico('calendar-plus')}<span>Passt zu <b>Tag ${sug.no} · ${escHtml(fmtDayShort(sug.day))}</b> – ${sug.day === todayISO() ? 'heute bist du' : 'an dem Tag bist du'} in ${escHtml(d.city)}${sug.n ? `, ${sug.n} ${sug.n === 1 ? 'Punkt' : 'Punkte'} geplant` : ', noch nichts geplant'}.</span></button>` : ''}
-                ${a ? (window.openingHours?.warnHtml(a) || '') : ''}
+                ${a ? window.openingHours?.warnHtml(a) || '' : ''}
                 ${d.desc ? `<p class="poi-desc">${escHtml(d.desc)}</p>` : ''}
                 ${d.notes ? `<p class="poi-notes">${escHtml(d.notes)}</p>` : ''}
                 ${d.addr ? `<p class="poi-addr">${escHtml(d.addr)}</p>` : ''}
                 ${d.srcs.length ? `<p class="poi-src">Quellen: ${escHtml(d.srcs.slice(0, 4).join(', '))}</p>` : ''}
             </div>`;
-    }
+  }
 
-    // Foto nachladen, wenn die Aktivität noch keins hat (gleiche Quellen wie in der Liste)
-    function loadImage(root) {
-        const a = curAct(), seq = ++imgSeq;
-        if (!a || a.imgUrl || typeof findActImage !== 'function') return;
-        findActImage(a).then(url => {
-            if (!url || seq !== imgSeq) return;
-            a.imgUrl = url; persist();
-            const ph = root.querySelector('.poi-photo');
-            if (ph && ph.tagName !== 'IMG') ph.outerHTML = `<img class="poi-photo" src="${escHtml(wmThumb(url, 400))}" alt="" decoding="async" data-error="removeEl(this)">`;
-        }).catch(e => window.softErr?.(e));
-    }
+  // Foto nachladen, wenn die Aktivität noch keins hat (gleiche Quellen wie in der Liste)
+  function loadImage(root) {
+    const a = curAct(),
+      seq = ++imgSeq;
+    if (!a || a.imgUrl || typeof findActImage !== 'function') return;
+    findActImage(a)
+      .then((url) => {
+        if (!url || seq !== imgSeq) return;
+        a.imgUrl = url;
+        persist();
+        const ph = root.querySelector('.poi-photo');
+        if (ph && ph.tagName !== 'IMG')
+          ph.outerHTML = `<img class="poi-photo" src="${escHtml(wmThumb(url, 400))}" alt="" decoding="async" data-error="removeEl(this)">`;
+      })
+      .catch((e) => window.softErr?.(e));
+  }
 
-    function ensureDialog() {
-        if (dlg) return dlg;
-        dlg = document.createElement('dialog');
-        dlg.id = 'modal-poi';
-        dlg.className = 'poi-sheet';
-        dlg.setAttribute('aria-labelledby', 'poi-title');
-        dlg.innerHTML = '<div class="sheet-handle poi-grab" aria-hidden="true"></div><button type="button" class="poi-close" data-click="closeDialog(this)" aria-label="Schließen"><i class="ph ph-x" aria-hidden="true"></i></button><div class="poi-content" tabindex="-1"></div>';
-        document.getElementById('app').appendChild(dlg);
-        // Tipp neben das Sheet schließt, nach unten wischen auch
-        dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-        dlg.addEventListener('close', () => { if (cur && !onMap()) cur = null; });
-        if (typeof swipeSheet === 'function') swipeSheet(dlg, el => el.closest('.poi-grab, .poi-photo, .poi-title'), dir => { if (dir === 'down') dlg.close(); });
-        return dlg;
-    }
+  function ensureDialog() {
+    if (dlg) return dlg;
+    dlg = document.createElement('dialog');
+    dlg.id = 'modal-poi';
+    dlg.className = 'poi-sheet';
+    dlg.setAttribute('aria-labelledby', 'poi-title');
+    dlg.innerHTML =
+      '<div class="sheet-handle poi-grab" aria-hidden="true"></div><button type="button" class="poi-close" data-click="closeDialog(this)" aria-label="Schließen"><i class="ph ph-x" aria-hidden="true"></i></button><div class="poi-content" tabindex="-1"></div>';
+    document.getElementById('app').appendChild(dlg);
+    // Tipp neben das Sheet schließt, nach unten wischen auch
+    dlg.addEventListener('click', (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+    dlg.addEventListener('close', () => {
+      if (cur && !onMap()) cur = null;
+    });
+    if (typeof swipeSheet === 'function')
+      swipeSheet(
+        dlg,
+        (el) => el.closest('.poi-grab, .poi-photo, .poi-title'),
+        (dir) => {
+          if (dir === 'down') dlg.close();
+        },
+      );
+    return dlg;
+  }
 
-    // Rendert ins passende Sheet: Karten-Sheet, wenn die Karte offen ist, sonst eigenes Sheet
-    function show() {
-        if (onMap()) {
-            const box = document.getElementById('bs-act');
-            document.getElementById('bs-place').style.display = 'none';
-            box.hidden = false;
-            box.className = 'poi-inline';
-            box.innerHTML = html();
-            loadImage(box);
-            bottomSheet.classList.add('open');
-            return;
-        }
-        const d = ensureDialog();
-        d.querySelector('.poi-content').innerHTML = html();
-        d.querySelector('.poi-content').scrollTop = 0;
-        loadImage(d);
-        // Fokus auf den Inhalt statt auf „Schließen“ (sonst steht dort ein Fokusring)
-        if (!d.open) { d.showModal(); d.querySelector('.poi-content').focus({ preventScroll: true }); }
+  // Rendert ins passende Sheet: Karten-Sheet, wenn die Karte offen ist, sonst eigenes Sheet
+  function show() {
+    if (onMap()) {
+      const box = document.getElementById('bs-act');
+      document.getElementById('bs-place').style.display = 'none';
+      box.hidden = false;
+      box.className = 'poi-inline';
+      box.innerHTML = html();
+      loadImage(box);
+      bottomSheet.classList.add('open');
+      return;
     }
-    function refresh() {
-        if (!cur) return;
-        if (cur.kind === 'act' && !curAct()) { close(); return; }
-        if (dlg?.open) { dlg.querySelector('.poi-content').innerHTML = html(); return; }
-        const box = document.getElementById('bs-act');
-        if (onMap() && box && !box.hidden && bottomSheet.classList.contains('open')) box.innerHTML = html();
+    const d = ensureDialog();
+    d.querySelector('.poi-content').innerHTML = html();
+    d.querySelector('.poi-content').scrollTop = 0;
+    loadImage(d);
+    // Fokus auf den Inhalt statt auf „Schließen“ (sonst steht dort ein Fokusring)
+    if (!d.open) {
+      d.showModal();
+      d.querySelector('.poi-content').focus({ preventScroll: true });
     }
-    function close() {
-        if (dlg?.open) dlg.close();
-        cur = null;
+  }
+  function refresh() {
+    if (!cur) return;
+    if (cur.kind === 'act' && !curAct()) {
+      close();
+      return;
     }
+    if (dlg?.open) {
+      dlg.querySelector('.poi-content').innerHTML = html();
+      return;
+    }
+    const box = document.getElementById('bs-act');
+    if (onMap() && box && !box.hidden && bottomSheet.classList.contains('open'))
+      box.innerHTML = html();
+  }
+  function close() {
+    if (dlg?.open) dlg.close();
+    cur = null;
+  }
 
-    const openAct = id => { const a = acts.find(x => x.id === Number(id)); if (!a) return; haptic(); cur = { kind: 'act', id: a.id }; show(); };
-    function openWeb(i) {
-        const r = webCache.get(webNorm(actSearch))?.items?.[Number(i)];
-        if (!r) return;
-        haptic();
-        // Schon in der Liste? Dann die eigene Aktivität zeigen (mit Plan, Notizen, Foto)
-        const have = typeof webAlreadyIn === 'function' && webAlreadyIn(r)
-            ? acts.find(a => a.lat != null && distanceKm(a.lat, a.lng, r.lat, r.lng) < 0.15 && (a.title === r.title || actTitle(a) === r.title)) : null;
-        cur = have ? { kind: 'act', id: have.id } : { kind: 'web', r };
-        show();
-    }
+  const openAct = (id) => {
+    const a = acts.find((x) => x.id === Number(id));
+    if (!a) return;
+    haptic();
+    cur = { kind: 'act', id: a.id };
+    show();
+  };
+  function openWeb(i) {
+    const r = webCache.get(webNorm(actSearch))?.items?.[Number(i)];
+    if (!r) return;
+    haptic();
+    // Schon in der Liste? Dann die eigene Aktivität zeigen (mit Plan, Notizen, Foto)
+    const have =
+      typeof webAlreadyIn === 'function' && webAlreadyIn(r)
+        ? acts.find(
+            (a) =>
+              a.lat != null &&
+              distanceKm(a.lat, a.lng, r.lat, r.lng) < 0.15 &&
+              (a.title === r.title || actTitle(a) === r.title),
+          )
+        : null;
+    cur = have ? { kind: 'act', id: have.id } : { kind: 'web', r };
+    show();
+  }
 
-    // Suchtreffer erst in die Liste übernehmen, damit Planen, Taxi-Karte & Co. eine Aktivität haben
-    function ensureAct() {
-        const a = curAct();
-        if (a || cur?.kind !== 'web') return a;
-        const i = webCache.get(webNorm(actSearch))?.items?.indexOf(cur.r);
-        const added = i >= 0 ? addWebResult(i) : null;
-        if (added) cur = { kind: 'act', id: added.id };
-        return added;
+  // Suchtreffer erst in die Liste übernehmen, damit Planen, Taxi-Karte & Co. eine Aktivität haben
+  function ensureAct() {
+    const a = curAct();
+    if (a || cur?.kind !== 'web') return a;
+    const i = webCache.get(webNorm(actSearch))?.items?.indexOf(cur.r);
+    const added = i >= 0 ? addWebResult(i) : null;
+    if (added) cur = { kind: 'act', id: added.id };
+    return added;
+  }
+  function plan() {
+    const a = ensureAct();
+    if (a) openActDayPicker(a.id);
+  }
+  function planSuggested() {
+    const a = ensureAct();
+    if (!a) return;
+    const s = suggest(a.topPlace);
+    if (!s) return openActDayPicker(a.id);
+    a.favorite = true;
+    setActDay(a.id, s.day);
+    renderActs();
+    drawMap();
+    showToast(`🗓️ ${actTitle(a)} am ${fmtDayShort(s.day)} eingeplant`);
+    refresh();
+  }
+  function route() {
+    const a = curAct(),
+      d = data();
+    if (!d || d.lat == null) return;
+    openNav(a ? actNavUrl(a) : navUrl(d.lat, d.lng, `${d.title}, ${d.city}`));
+  }
+  function showMap() {
+    const d = data();
+    if (!d || d.lat == null) return;
+    const keep = cur;
+    if (dlg?.open) dlg.close();
+    cur = keep;
+    showOnMap(d.lat, d.lng, d.title, d.desc, d.a ? d.a.id : null);
+  }
+  function taxi() {
+    const a = curAct();
+    if (a) {
+      if (dlg?.open) dlg.close();
+      window.taxiCard?.openAct(a.id);
     }
-    function plan() { const a = ensureAct(); if (a) openActDayPicker(a.id); }
-    function planSuggested() {
-        const a = ensureAct(); if (!a) return;
-        const s = suggest(a.topPlace); if (!s) return openActDayPicker(a.id);
-        a.favorite = true;
-        setActDay(a.id, s.day);
-        renderActs(); drawMap();
-        showToast(`🗓️ ${actTitle(a)} am ${fmtDayShort(s.day)} eingeplant`);
-        refresh();
-    }
-    function route() {
-        const a = curAct(), d = data(); if (!d || d.lat == null) return;
-        openNav(a ? actNavUrl(a) : navUrl(d.lat, d.lng, `${d.title}, ${d.city}`));
-    }
-    function showMap() {
-        const d = data(); if (!d || d.lat == null) return;
-        const keep = cur;
-        if (dlg?.open) dlg.close();
-        cur = keep;
-        showOnMap(d.lat, d.lng, d.title, d.desc, d.a ? d.a.id : null);
-    }
-    function taxi() { const a = curAct(); if (a) { if (dlg?.open) dlg.close(); window.taxiCard?.openAct(a.id); } }
-    function web() { const d = data(); if (d) window.open(googleSearchDe(`${d.title} ${d.city} ${tripCountry}`), '_blank'); }
-    function del() { const a = curAct(); if (!a) return; close(); bottomSheet?.classList.remove('open'); deleteOwnAct(a.id); }
+  }
+  function web() {
+    const d = data();
+    if (d) window.open(googleSearchDe(`${d.title} ${d.city} ${tripCountry}`), '_blank');
+  }
+  function del() {
+    const a = curAct();
+    if (!a) return;
+    close();
+    bottomSheet?.classList.remove('open');
+    deleteOwnAct(a.id);
+  }
 
-    // Karten-Sheet für Orte ohne eigene Aktivität (z. B. „Auf der Karte“ eines Suchtreffers)
-    function showOnMapSheet(actId, fallback) {
-        if (actId != null && acts.some(a => a.id === actId)) cur = { kind: 'act', id: actId };
-        else if (!cur || cur.kind !== 'web') cur = fallback ? { kind: 'web', r: fallback } : null;
-        if (cur) show();
-    }
+  // Karten-Sheet für Orte ohne eigene Aktivität (z. B. „Auf der Karte“ eines Suchtreffers)
+  function showOnMapSheet(actId, fallback) {
+    if (actId != null && acts.some((a) => a.id === actId)) cur = { kind: 'act', id: actId };
+    else if (!cur || cur.kind !== 'web') cur = fallback ? { kind: 'web', r: fallback } : null;
+    if (cur) show();
+  }
 
-    // „⋯“ klappt nach unten auf
-    document.addEventListener('toggle', e => {
-        const d = e.target;
-        if (!d?.matches?.('.poi-more')) return;
-        // Platz unter den Knöpfen schaffen: das Sheet wächst nach oben, Titel und Knöpfe bleiben sichtbar
-        const body = d.closest('.poi-body'), menu = d.querySelector('.att-menu-list');
-        if (body) body.style.paddingBottom = d.open && menu ? `${Math.max(22, menu.offsetHeight + 28 - (body.getBoundingClientRect().bottom - d.getBoundingClientRect().bottom))}px` : '';
-        if (d.open) requestAnimationFrame(() => menu?.scrollIntoView({ block: 'nearest' }));
-    }, true);
+  // „⋯“ klappt nach unten auf
+  document.addEventListener(
+    'toggle',
+    (e) => {
+      const d = e.target;
+      if (!d?.matches?.('.poi-more')) return;
+      // Platz unter den Knöpfen schaffen: das Sheet wächst nach oben, Titel und Knöpfe bleiben sichtbar
+      const body = d.closest('.poi-body'),
+        menu = d.querySelector('.att-menu-list');
+      if (body)
+        body.style.paddingBottom =
+          d.open && menu
+            ? `${Math.max(22, menu.offsetHeight + 28 - (body.getBoundingClientRect().bottom - d.getBoundingClientRect().bottom))}px`
+            : '';
+      if (d.open) requestAnimationFrame(() => menu?.scrollIntoView({ block: 'nearest' }));
+    },
+    true,
+  );
 
-    window.poiSheet = { openAct, openWeb, refresh, close, plan, planSuggested, route, showMap, taxi, web, del, showOnMapSheet, isOpen: () => !!cur };
+  window.poiSheet = {
+    openAct,
+    openWeb,
+    refresh,
+    close,
+    plan,
+    planSuggested,
+    route,
+    showMap,
+    taxi,
+    web,
+    del,
+    showOnMapSheet,
+    isOpen: () => !!cur,
+  };
 })();
