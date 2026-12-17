@@ -3982,6 +3982,12 @@ dialog > h3 {
   outline: 2.5px solid var(--primary);
   outline-offset: 9px;
 }
+/* Währungsfelder: Eingabe und Auswahl haben selbst keinen Rahmen (outline: none) –
+   der Fokus wird am ganzen Feld gezeigt. Nur outline, ändert das Layout nicht. */
+.fx-field:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 /* ── Einblenden beim Sichtbarwerden (IntersectionObserver in app.js) ── */
 .reveal {
