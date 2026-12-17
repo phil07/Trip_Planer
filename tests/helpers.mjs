@@ -127,8 +127,10 @@ export function grabConst(src, name) {
 }
 
 // Lädt gewählte Funktionen/Konstanten aus app.js und liefert sie zurück.
+// Kern-Skripte (core/) laden vor app.js; ihre Konstanten zählen wie die aus app.js.
+const CORE = ['core/logging.js', 'core/export-keys.js'];
 export function loadApp({ funcs = [], consts = [], globals = {}, extra = '', also = [] }) {
-  const src = read('app.js');
+  const src = [read('app.js'), ...CORE.map(read)].join('\n');
   const code =
     [...consts.map((n) => grabConst(src, n)), ...funcs.map((n) => grab(src, n)), extra].join('\n') +
     `\n;__out = { ${[...consts, ...funcs, ...also].join(', ')} };`;

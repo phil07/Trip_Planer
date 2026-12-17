@@ -51,3 +51,27 @@ test('logging: initLogCapture wickelt console nur einmal ein', () => {
   assert.equal(getLogs().length, 1);
   assert.doesNotMatch(getLogs()[0], /×2/);
 });
+
+// ───────────────────────── Export-Schlüssel ─────────────────────────
+const loadKeys = () => {
+  const { ctx, win } = run(`${read('core/export-keys.js')}\n;__out = EXPORT_KEYS;`, {
+    __out: null,
+  });
+  return { keys: [...ctx.__out], win };
+};
+
+test('export-keys: enthält die Reisedaten, jeder Schlüssel einmal, alle mit tp_', () => {
+  const { keys } = loadKeys();
+  for (const k of ['tp_places', 'tp_acts', 'tp_plan', 'tp_journal', 'tp_todos', 'tp_start'])
+    assert.ok(keys.includes(k), k);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(keys.every((k) => /^tp_[a-z_]+$/.test(k)));
+});
+
+test('export-keys: keine Zugangsdaten (API-Schlüssel, Tokens) im Export', () => {
+  const { keys } = loadKeys();
+  assert.deepEqual(
+    keys.filter((k) => /key|token|secret|pass|cred|auth/.test(k)),
+    [],
+  );
+});

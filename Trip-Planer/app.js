@@ -6745,27 +6745,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // sie bei Browser-Daten löschen, Geräte-/App-Wechsel verloren. Export/Import
 // sichert genau die Reisedaten (keine API-Keys – die sind gerätespezifisch
 // und sollen nicht in einer geteilten Datei landen).
-const EXPORT_KEYS = [
-  'tp_places',
-  'tp_acts',
-  'tp_plan',
-  'tp_return_booking',
-  'tp_budget',
-  'tp_journal',
-  'tp_pack',
-  'tp_start',
-  'tp_tripname',
-  'tp_tripcountry',
-  'tp_tripcountry_manual',
-  'tp_return',
-  'tp_arrival',
-  'tp_theme',
-  'tp_fx_ccy',
-  'tp_emergency',
-  'tp_todos',
-  'tp_dayorder_manual',
-];
-window.TP_EXPORT_KEYS = EXPORT_KEYS; // sync.js übernimmt die Liste (früher eigene Kopie ohne tp_todos)
+// EXPORT_KEYS: siehe core/export-keys.js
 // Rettung: Ein Cloud-Abgleich bis v347 hat die ToDos gelöscht (sync.js kannte tp_todos nicht). Die
 // automatische Sicherung vor dem Abgleich enthält sie noch → beim Start zurückholen, wenn die Liste leer ist.
 const todoItems = (raw) => {

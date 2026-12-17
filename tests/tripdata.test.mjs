@@ -18,7 +18,10 @@ function grab(name) {
   }
   return src.slice(start, i + 1);
 }
-const keysSrc = src.match(/const EXPORT_KEYS = \[[\s\S]*?\];/)[0];
+const keysSrc = readFileSync(
+  new URL('../Trip-Planer/core/export-keys.js', import.meta.url),
+  'utf8',
+).match(/const EXPORT_KEYS = \[[\s\S]*?\];/)[0];
 
 // Fake-localStorage; failWhen(key, value) lässt setItem werfen wie bei vollem Speicher.
 function makeEnv(initial = {}, failWhen = () => false) {
