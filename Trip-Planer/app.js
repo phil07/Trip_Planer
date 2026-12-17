@@ -1,87 +1,3 @@
-// ─── LOG-CAPTURE (Diagnose ohne Browser-DevTools, z. B. Chrome für Android) ─────
-// Fängt console.log/warn/error ab und speichert sie zusätzlich in einem Puffer, der
-// über den "Logs"-Tab im Menü einsehbar & kopierbar ist – wichtig, weil auf dem Handy
-// (ohne angeschlossenes Desktop-DevTools) sonst niemand an diese Meldungen kommt.
-const appLogs = [];
-const MAX_LOGS = 800;
-let lastLogKey = null,
-  lastLogRepeat = 0;
-function pushLog(level, args) {
-  const time = new Date().toLocaleTimeString('de-DE', { hour12: false });
-  const msg = args
-    .map((a) => {
-      if (typeof a === 'string') return a;
-      if (a instanceof Error) return a.stack || `${a.name}: ${a.message}`;
-      try {
-        return JSON.stringify(a);
-      } catch (e) {
-        return String(a);
-      }
-    })
-    .join(' ')
-    // API-Keys/Tokens aus URLs entfernen (z. B. von Google Maps geloggte Script-URLs) – Logs sind kopierbar.
-    .replace(/([?&](?:api_?key|key|access_token|token)=)[^&\s"']+/gi, '$1…');
-  const key = `${level} ${msg}`;
-  // Identische Folge-Meldungen zu einem Eintrag mit Zähler zusammenfassen.
-  if (key === lastLogKey) {
-    lastLogRepeat++;
-    appLogs[appLogs.length - 1] = `[${time}] ${key} (×${lastLogRepeat})`;
-    return;
-  }
-  lastLogKey = key;
-  lastLogRepeat = 1;
-  appLogs.push(`[${time}] ${key}`);
-  if (appLogs.length > MAX_LOGS + 100) appLogs.splice(0, appLogs.length - MAX_LOGS);
-}
-// Abgefangene Fehler, die bewusst nicht stören sollen (Speicher voll, kaputter Cache-Eintrag, fehlende Rechte …):
-// nur ins Protokoll, nicht in die Oberfläche. Ort = erste Zeile im Stack, gleiche Meldungen fasst pushLog zusammen.
-function softErr(e) {
-  try {
-    const where = (
-      e && e.stack
-        ? String(e.stack)
-            .split('\n')
-            .find((l) => /:\d+:\d+/.test(l)) || ''
-        : ''
-    )
-      .trim()
-      .replace(/^at\s+/, '');
-    pushLog('WARN', [
-      'Abgefangen:',
-      e && e.name ? `${e.name}: ${e.message}` : String(e),
-      where ? `(${where})` : '',
-    ]);
-  } catch (_) {
-    /* Protokoll darf nie selbst einen Fehler werfen */
-  }
-}
-window.softErr = softErr;
-(function () {
-  const orig = {
-    log: console.log.bind(console),
-    warn: console.warn.bind(console),
-    error: console.error.bind(console),
-  };
-  console.log = (...a) => {
-    pushLog('LOG', a);
-    orig.log(...a);
-  };
-  console.warn = (...a) => {
-    pushLog('WARN', a);
-    orig.warn(...a);
-  };
-  console.error = (...a) => {
-    pushLog('ERROR', a);
-    orig.error(...a);
-  };
-  window.addEventListener('error', (e) =>
-    pushLog('ERROR', [e.message, e.filename + ':' + e.lineno]),
-  );
-  window.addEventListener('unhandledrejection', (e) =>
-    pushLog('ERROR', ['Unhandled Promise Rejection:', e.reason]),
-  );
-})();
-
 // Migriert den alten lokalen Namensraum vor allen normalen Lesezugriffen. Bei einem
 // Schreibfehler bleiben die alten Werte erhalten und können beim nächsten Start erneut migriert werden.
 function migrateLegacyStorage() {
@@ -121,12 +37,6 @@ function migrateLegacyStorage() {
   return ok;
 }
 migrateLegacyStorage();
-
-// Google meldet Key-/Billing-/API-Aktivierungsfehler über den globalen gm_authFailure-
-// Callback (zusätzlich zu console.error, das oben schon mitgeschnitten wird).
-window.gm_authFailure = function () {
-  pushLog('ERROR', ['gm_authFailure: Google Maps Key/Billing/API-Problem']);
-};
 
 // ─── THEME (Light / Dark / System) ────────────────────────────────────────
 const darkMQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
@@ -8511,11 +8421,12 @@ function tapVersionForLogs() {
 // ─── LOGS-TAB ────────────────────────────────────────────────────────────
 function renderLogs() {
   const el = document.getElementById('logsOutput');
-  el.textContent = appLogs.length ? appLogs.join('\n') : '(noch keine Logs seit App-Start)';
+  const logs = getLogs();
+  el.textContent = logs.length ? logs.join('\n') : '(noch keine Logs seit App-Start)';
   el.scrollTop = el.scrollHeight;
 }
 async function copyLogs() {
-  const text = appLogs.join('\n') || '(keine Logs)';
+  const text = getLogs().join('\n') || '(keine Logs)';
   try {
     await navigator.clipboard.writeText(text);
     showToast('📋 Logs kopiert');
@@ -8532,8 +8443,8 @@ async function copyLogs() {
     );
   }
 }
-function clearLogs() {
-  appLogs.length = 0;
+function clearLogsView() {
+  clearLogs();
   renderLogs();
   showToast('🗑️ Logs geleert');
 }

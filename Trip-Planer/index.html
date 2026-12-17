@@ -510,7 +510,7 @@
           <button class="btn-icon" data-click="copyLogs()">
             <i class="ph ph-copy" data-fb="📋" aria-hidden="true"></i> Kopieren
           </button>
-          <button class="btn-icon" data-click="clearLogs()">
+          <button class="btn-icon" data-click="clearLogsView()">
             <i class="ph ph-trash" data-fb="🗑️" aria-hidden="true"></i> Leeren
           </button>
         </div>
@@ -1461,6 +1461,7 @@
     <!-- Karte (Leaflet) und selten gebrauchte Module lädt app.js nach dem ersten Bild nach (LAZY_SCRIPTS) -->
     <script src="version.js"></script>
     <script src="handlers.js"></script>
+    <script src="core/logging.js" defer></script>
     <script src="app.js" defer></script>
     <script src="features/taxicard.js" defer></script>
     <script src="features/wxicons.js" defer></script>

@@ -1,0 +1,53 @@
+// Tests für die Kern-Skripte unter Trip-Planer/core/ (klassische Skripte, in einer vm geladen).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { read, run } from './helpers.mjs';
+
+// Eigene console je Test: initLogCapture überschreibt deren Methoden
+const fakeConsole = () => ({ log() {}, warn() {}, error() {} });
+const loadLogging = () => {
+  const { ctx } = run(
+    `${read('core/logging.js')}\n;__out = { pushLog, getLogs, clearLogs, initLogCapture };`,
+    { console: fakeConsole(), __out: null },
+  );
+  return { ...ctx.__out, console: ctx.console };
+};
+
+test('logging: console-Ausgaben landen im Puffer, Schlüssel in URLs werden gekürzt', () => {
+  const { getLogs, console } = loadLogging();
+  console.log('Hallo', { a: 1 });
+  console.error('https://x.test/api?key=GEHEIM123&q=1');
+  const logs = getLogs();
+  assert.equal(logs.length, 2);
+  assert.match(logs[0], /LOG Hallo \{"a":1\}$/);
+  assert.match(logs[1], /ERROR https:\/\/x\.test\/api\?key=…&q=1$/);
+  assert.doesNotMatch(logs.join('\n'), /GEHEIM/);
+});
+
+test('logging: gleiche Folgemeldungen werden mit Zähler zusammengefasst', () => {
+  const { getLogs, pushLog } = loadLogging();
+  pushLog('WARN', ['gleich']);
+  pushLog('WARN', ['gleich']);
+  pushLog('WARN', ['gleich']);
+  assert.equal(getLogs().length, 1);
+  assert.match(getLogs()[0], /WARN gleich \(×3\)$/);
+});
+
+test('logging: getLogs liefert eine Kopie, clearLogs leert den Puffer', () => {
+  const { getLogs, clearLogs, pushLog } = loadLogging();
+  pushLog('LOG', ['eins']);
+  getLogs().push('von außen');
+  assert.equal(getLogs().length, 1);
+  clearLogs();
+  assert.equal(getLogs().length, 0);
+  pushLog('LOG', ['eins']); // nach dem Leeren wieder ein neuer Eintrag, kein Zähler
+  assert.match(getLogs()[0], /LOG eins$/);
+});
+
+test('logging: initLogCapture wickelt console nur einmal ein', () => {
+  const { getLogs, initLogCapture, console } = loadLogging();
+  initLogCapture();
+  console.warn('einmal');
+  assert.equal(getLogs().length, 1);
+  assert.doesNotMatch(getLogs()[0], /×2/);
+});

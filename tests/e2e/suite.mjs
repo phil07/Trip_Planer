@@ -3089,6 +3089,17 @@ t(
   },
 );
 
+t('Logs-Tab: zeigt mitgeschnittene Meldungen, Leeren-Knopf leert den Puffer', async () => {
+  await open();
+  await page.evaluate(() => console.warn('Testmeldung für den Logs-Tab'));
+  await go('view-logs', 'Logs');
+  assert.match(await page.locator('#logsOutput').innerText(), /WARN Testmeldung für den Logs-Tab/);
+  await page.click('#view-logs [data-click="clearLogsView()"]');
+  assert.equal(await page.evaluate(() => getLogs().length), 0);
+  assert.match(await page.locator('#logsOutput').innerText(), /noch keine Logs/);
+  assert.deepEqual(errors, []);
+});
+
 t('Design-Umschalter: Leiste mit Symbol und Wort, Auswahl markiert', async () => {
   await open();
   await go('view-settings', 'Einstellungen');
