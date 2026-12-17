@@ -66,19 +66,24 @@ let deferredInstallPrompt = null;
 const installBanner = document.getElementById('install-banner');
 const btnInstall = document.getElementById('btn-install');
 const btnDismiss = document.getElementById('btn-dismiss');
+// Ausgeblendet liegt das Banner unter dem Bildschirmrand – dann nicht per Tab/Screenreader erreichbar
+const setInstallBanner = (on) => {
+  installBanner.classList.toggle('show', on);
+  installBanner.inert = !on;
+};
 
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
   // Show banner after 3 seconds if not dismissed before
   if (!localStorage.getItem('pwa_dismissed')) {
-    setTimeout(() => installBanner.classList.add('show'), 3000);
+    setTimeout(() => setInstallBanner(true), 3000);
   }
 });
 
 btnInstall.addEventListener('click', async () => {
   if (!deferredInstallPrompt) return;
-  installBanner.classList.remove('show');
+  setInstallBanner(false);
   deferredInstallPrompt.prompt();
   const { outcome } = await deferredInstallPrompt.userChoice;
   deferredInstallPrompt = null;
@@ -86,12 +91,12 @@ btnInstall.addEventListener('click', async () => {
 });
 
 btnDismiss.addEventListener('click', () => {
-  installBanner.classList.remove('show');
+  setInstallBanner(false);
   localStorage.setItem('pwa_dismissed', '1');
 });
 
 window.addEventListener('appinstalled', () => {
-  installBanner.classList.remove('show');
+  setInstallBanner(false);
   showToast('🎉 Trip Planer wurde installiert!');
 });
 

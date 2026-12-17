@@ -3089,6 +3089,16 @@ t(
   },
 );
 
+t('Installations-Banner: ausgeblendet nicht per Tab erreichbar, eingeblendet schon', async () => {
+  await open();
+  assert.equal(await page.evaluate(() => document.getElementById('install-banner').inert), true);
+  await page.evaluate(() => setInstallBanner(true));
+  assert.equal(await page.evaluate(() => document.getElementById('install-banner').inert), false);
+  await page.click('#btn-dismiss');
+  assert.equal(await page.evaluate(() => document.getElementById('install-banner').inert), true);
+  assert.deepEqual(errors, []);
+});
+
 t('Logs-Tab: zeigt mitgeschnittene Meldungen, Leeren-Knopf leert den Puffer', async () => {
   await open();
   await page.evaluate(() => console.warn('Testmeldung für den Logs-Tab'));
