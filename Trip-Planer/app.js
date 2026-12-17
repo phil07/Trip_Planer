@@ -5303,7 +5303,7 @@ async function renderPhrases() {
         );
         if (!items.length) return '';
         return `<div class="phrase-group">
-            ${q ? `<h4>${esc(grp.g)}</h4>` : ''}
+            ${q ? `<h4 aria-level="2">${esc(grp.g)}</h4>` : ''}
             ${items
               .map(
                 ([native, ro, de]) => `
@@ -5683,7 +5683,7 @@ function renderJournal() {
     .map(
       (d) => `
         <section class="journal-day">
-            <h3 class="journal-day-head"><span>${d.date === today ? 'Heute' : esc(jDay(d.date))}</span>${[...new Set(d.items.map((e) => e.place).filter(Boolean))].map((p) => `<span class="journal-day-chip">${esc(p)}</span>`).join('')}</h3>
+            <h3 class="journal-day-head" aria-level="2"><span>${d.date === today ? 'Heute' : esc(jDay(d.date))}</span>${[...new Set(d.items.map((e) => e.place).filter(Boolean))].map((p) => `<span class="journal-day-chip">${esc(p)}</span>`).join('')}</h3>
             ${d.items
               .map(
                 (e) => `
@@ -9024,7 +9024,7 @@ function renderPlaces() {
                 <button type="button" class="station-head" aria-expanded="${isOpen}" aria-controls="st-det-${pid}" data-click="toggleStation(${pid})">
                     <span class="station-head-text">
                         ${eyebrow}
-                        <span class="station-name" role="heading" aria-level="3">${escHtml(clean(p.name))}${role ? `<em class="station-role">${role}</em>` : ''}</span>
+                        <span class="station-name" role="heading" aria-level="2">${escHtml(clean(p.name))}${role ? `<em class="station-role">${role}</em>` : ''}</span>
                         <span class="place-dates">${dates}${isPast && p.hotel ? ` · ${escHtml(p.hotel)}` : ''}</span>
                         ${here ? stayBarHtml(here, cd) : ''}
                         <span class="station-sub">${ico('bed', '🛏')}<span${p.hotel ? '' : ' class="is-open"'}>${escHtml(p.hotel) || 'Unterkunft offen'}</span>${nDocs ? `<span class="station-count">${nDocs} ${nDocs === 1 ? 'Dokument' : 'Dokumente'}</span>` : ''}${p.notes ? `<span class="station-count">Notiz</span>` : ''}</span>
@@ -9040,7 +9040,7 @@ function renderPlaces() {
                         </div>
                     </div>
                     <section class="st-group" aria-label="Unterkunft">
-                        <h4 class="st-title">Unterkunft</h4>
+                        <h4 class="st-title" aria-level="3">Unterkunft</h4>
                         <button type="button" class="hotel-row hotel-row-btn" data-click="toggleHotelEdit(${pid})" aria-label="Unterkunft ${p.hotel ? 'ändern' : 'eintragen'}">
                             <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel) || 'Unterkunft eintragen'}</span>${markerHint}</span></span>${ico('pencil-simple', '✏️')}
                         </button>
@@ -9058,11 +9058,11 @@ function renderPlaces() {
                         }
                     </section>
                     <section class="st-group" aria-label="Buchungen">
-                        <h4 class="st-title">Buchungen</h4>
+                        <h4 class="st-title" aria-level="3">Buchungen</h4>
                         ${attachHtml(`hotel:${pid}`, 'hotel', `Buchung ${p.hotel || clean(p.name)}`)}
                     </section>
                     <section class="st-group" aria-label="Notiz">
-                        <h4 class="st-title">Notiz</h4>
+                        <h4 class="st-title" aria-level="3">Notiz</h4>
                         ${
                           p.notes
                             ? `<div class="place-notes">${ico('note-pencil', '📝')}<span>${linkify(p.notes)}</span><button type="button" class="edit-btn" data-click="openPlaceNotes(${pid})" aria-label="Notizen zu ${escHtml(clean(p.name))} bearbeiten" title="Notizen bearbeiten">${ico('pencil-simple', '✏️')}</button></div>`
@@ -10212,7 +10212,7 @@ function renderActsNow() {
             <div class="act-media"><div class="act-img-slot"></div>${typeLabel ? `<span class="act-tag">${escHtml(typeLabel)}</span>` : ''}</div>
             <div class="act-body">
                 ${meta ? `<div class="act-type">${escHtml(meta)}</div>` : ''}
-                <h3 class="act-title"><button type="button" class="act-open" data-id="${Number(a.id)}" data-click="poiSheet.openAct(+this.dataset.id)">${escHtml(actTitle(a))}</button></h3>
+                <h3 class="act-title" aria-level="2"><button type="button" class="act-open" data-id="${Number(a.id)}" data-click="poiSheet.openAct(+this.dataset.id)">${escHtml(actTitle(a))}</button></h3>
                 ${a.type === '🍣 Restaurant' && a.cuisine?.length ? `<div class="act-cuisine">${ico('fork-knife')}<span>${a.cuisine.map(escHtml).join(' · ')}</span></div>` : ''}
                 ${
                   Array.isArray(a.badges) && a.badges.length
@@ -11156,7 +11156,7 @@ function renderDayPlanNow() {
     } // Wetter-Hook (features/weather.js)
     card.innerHTML = `
             <div class="dayplan-header">
-                <h3>${escHtml(title)}</h3>
+                <h3 aria-level="2">${escHtml(title)}</h3>
                 <span class="dayplan-count">${escHtml(sub)}</span>
             </div>
             <div class="dayplan-items">
@@ -12565,7 +12565,7 @@ function appendWebSearch(list, sq) {
   sec.id = 'webResults';
   sec.className = 'web-results';
   sec.setAttribute('aria-label', 'Überall gefunden');
-  sec.innerHTML = `<h3 class="web-head">Überall gefunden</h3><div class="web-list" aria-live="polite">${webSlotHtml()}</div>`;
+  sec.innerHTML = `<h3 class="web-head" aria-level="2">Überall gefunden</h3><div class="web-list" aria-live="polite">${webSlotHtml()}</div>`;
   sec.addEventListener('click', (e) => {
     const b = e.target.closest('.web-add'),
       mb = e.target.closest('.web-map-btn'),

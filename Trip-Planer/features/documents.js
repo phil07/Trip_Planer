@@ -625,7 +625,7 @@
       groups
         .map(
           ({ c, items }) => `
-        <h3 class="doc-sect">${esc(c[1])} <span>${items.length}</span></h3>
+        <h3 class="doc-sect" aria-level="2">${esc(c[1])} <span>${items.length}</span></h3>
         <div class="doc-group">
             ${items
               .map((d) => {
