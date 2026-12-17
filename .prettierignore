@@ -1,0 +1,15 @@
+node_modules
+dist
+*.min.js
+.github
+# Nicht unser Code bzw. generiert
+android
+Trip-Planer/vendor
+Trip-Planer/graft
+package-lock.json
+skills-lock.json
+.wrangler
+.claude
+.agents
+puter_bridge
+docs/video

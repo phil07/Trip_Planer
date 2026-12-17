@@ -14,7 +14,7 @@ const MAX_CHARS = 6000, MAX_IMAGE = 3_000_000; // Bild als data:-URL, in der App
 export function redact(text) {
     return String(text || '')
         .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[E-Mail]')
-        .replace(/(\+|\b00)\d[\d ()\/-]{7,}\d/g, '[Telefon]')
+        .replace(/(\+|\b00)\d[\d ()/-]{7,}\d/g, '[Telefon]')
         .replace(/^.*\b(e-?mail|telefon|phone|tel\.?|mobil|passagier|passenger|reisende[rn]?|traveller|traveler|gast|guest name|name)\b\s*[:：].*$/gim, '');
 }
 

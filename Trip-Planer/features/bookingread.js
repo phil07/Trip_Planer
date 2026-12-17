@@ -173,7 +173,7 @@
     const normTime = t => { const [h, m] = t.replace(/O/g, '0').split(/[:.;,]/); return `${h.padStart(2, '0')}:${m}`; };
     const FLIGHT_CTX = /(flug|flight|airline|abflug|departure|boarding)/i;
     const DEP_RE = /(abfahrt|abflug|departure|depart(s|ure)?)\D{0,20}(\d{1,2}[:.]\d{2})/i;
-    const SEAT_RE = /\b(gleis|platform|gate|sitz|seat|wagen|car|terminal)\s*[:#]?\s*([A-Z0-9][A-Z0-9 ,\/-]{0,18})/gi;
+    const SEAT_RE = /\b(gleis|platform|gate|sitz|seat|wagen|car|terminal)\s*[:#]?\s*([A-Z0-9][A-Z0-9 ,/-]{0,18})/gi;
     // Verbindung aus dem Text: { train, dep, seat } oder null. Heuristisch wie der Hotelname.
     // Tabellen-Layout aus App-Screenshots: eine Zeile nur mit Beschriftungen ("Terminal Gate Boarding time"),
     // darunter die Werte in gleicher Reihenfolge ("2 - -"). Liefert zusätzliche Zeilen "Terminal 2".
@@ -269,7 +269,7 @@
     const MONTHS = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
     const ET_SEG_RE = /\b(\d{1,2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d{4}|\d{2})\b.*?\b([01]\d|2[0-3])([0-5]\d)\b/;
     const ET_FLIGHT_RE = /^(?:[A-Z]\d|\d[A-Z]|[A-Z]{2})\s?\d{1,4}$/;
-    const cityCase = t => t.toLowerCase().replace(/(^|[\s(\/-])\p{L}/gu, c => c.toUpperCase());
+    const cityCase = t => t.toLowerCase().replace(/(^|[\s(/-])\p{L}/gu, c => c.toUpperCase());
     function extractEticket(lines) {
         if (!lines.some(l => /\b(e-?ticket|electronic ticket|itinerary|reiseplan)\b/i.test(l))) return null;
         const fi = lines.findIndex(l => ET_FLIGHT_RE.test(l));
@@ -285,7 +285,7 @@
         const date = `${year}-${String(MONTHS[d[2]]).padStart(2, '0')}-${d[1].padStart(2, '0')}`;
         const dep = `${d[4]}:${d[5]}`, arr = segs[1] ? `${segs[1].m[4]}:${segs[1].m[5]}` : '';
         // Städte: Zeile vor der Flugnummer bzw. Anfang der Ankunftszeile; Kürzel aus der Preisberechnung ("KMI 6J NGO")
-        const CITY = /^(?:\d\s+)?([A-Z][A-Z .()\/-]{2,40}?)(?=\s+\d|\s*$)/;
+        const CITY = /^(?:\d\s+)?([A-Z][A-Z .()/-]{2,40}?)(?=\s+\d|\s*$)/;
         let from = (CITY.exec(lines[fi - 1] || '') || [])[1] || '';
         let to = segs[1] ? (CITY.exec(lines[segs[1].i]) || [])[1] || '' : '';
         const codes = lines.map(l => new RegExp(`\\b([A-Z]{3}) ${fm[1]} ([A-Z]{3})`).exec(l)).find(Boolean);
@@ -749,7 +749,7 @@
     function redact(text) {
         return String(text || '')
             .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[E-Mail]')
-            .replace(/(\+|\b00)\d[\d ()\/-]{7,}\d/g, '[Telefon]')
+            .replace(/(\+|\b00)\d[\d ()/-]{7,}\d/g, '[Telefon]')
             .replace(/^.*\b(e-?mail|telefon|phone|tel\.?|mobil|passagier|passenger|reisende[rn]?|traveller|traveler|gast|guest name|name)\b\s*([:：]|\s{3,}).*$/gim, '')
             .replace(/^M[1-4].{20}/gm, '') // Barcode-Inhalt beginnt mit dem Namen
             .replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);

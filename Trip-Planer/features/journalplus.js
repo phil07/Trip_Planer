@@ -418,15 +418,7 @@
         if (!m || !window.L || lmap) return;
         lmap = m;
         jLayer = L.layerGroup().addTo(m);
-        const view = $('view-map');
-        if (false && view && !$('jp-layer-btn')) { // Tagebuch-Knopf auf der Karte entfällt (Ebene über „Auf Karte zeigen“)
-            const b = document.createElement('button');
-            b.type = 'button'; b.id = 'jp-layer-btn'; b.className = 'jp-layer-btn';
-            b.title = 'Tagebuch-Ebene ein/aus';
-            b.innerHTML = `${ico('notebook', '📝')}<span>Tagebuch</span>`;
-            b.addEventListener('click', () => { haptic(); setLayer(!layerOn); if (layerOn && !journal.some(entryCoords)) showToast('Noch keine Tagebuch-Einträge mit Ort'); });
-            view.appendChild(b);
-        }
+        // Kein eigener Tagebuch-Knopf auf der Karte (Ebene über „Auf Karte zeigen“)
         setLayer(false); // ohne Knopf: Ebene nur, wenn ein Eintrag gezielt auf der Karte gezeigt wird
     }
     function showEntryOnMap(id) {

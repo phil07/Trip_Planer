@@ -111,7 +111,6 @@ test('saveSettings stellt bei Speicherfehler den alten Zustand wieder her und lÃ
         returnTransport: 'Zug', arrivalTransport: 'Flug', crawlerDone: true,
         localStorage: { setItem() {}, getItem() { return null; }, removeItem() {} },
         sessionStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
-        tripCountry: 'Japan',
         document: { getElementById: id => ({
             value: id === 's-startdate' ? '2026-11-01' : id === 's-tripcountry' ? 'Italien' : '',
             close() { closed = true; },
