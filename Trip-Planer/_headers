@@ -1,8 +1,28 @@
 # Sicherheits-Header für alle Antworten (Cloudflare Workers Static Assets liest diese Datei).
-# Strenge CSP: Skripte nur aus der App selbst und den wenigen festen CDNs (pdf.js, Tesseract, ZXing,
-# Google-Anmeldung) – kein Inline-JavaScript, kein eval (Ereignisse über data-click, siehe handlers.js).
-# WebAssembly (Texterkennung) braucht 'wasm-unsafe-eval'. Inline-Styles bleiben erlaubt (style="…").
-# Bilder/Verbindungen zu beliebigen https-Quellen: Fotos und Daten kommen von vielen Diensten.
+# Ausführlich: SECURITY.md, offene Punkte: SECURITY_FINDINGS.md.
+#
+# Content-Security-Policy, je Direktive:
+#   default-src 'self'           – alles Übrige nur aus der App selbst.
+#   script-src  'self' + CDNs    – kein Inline-JavaScript, kein eval (Ereignisse über data-click,
+#                                  siehe handlers.js). cdnjs/jsDelivr: pdf.js, Tesseract, ZXing
+#                                  (Buchungen lesen); accounts.google.com: Google-Anmeldung.
+#                                  Ganze Hosts statt Pfade und ohne SRI → SECURITY_FINDINGS.md F1.
+#     'wasm-unsafe-eval'         – nötig für WebAssembly der Texterkennung (Tesseract); erlaubt kein
+#                                  eval() für JavaScript.
+#   worker-src  'self' blob: CDNs – Service Worker, pdf.js- und Tesseract-Worker.
+#   style-src   'unsafe-inline'  – unvermeidbar: die Oberfläche setzt Style-Attribute (style="…").
+#                                  Kein Skriptrisiko; Google Fonts und Anmelde-Styles von Google.
+#   font-src    data: + gstatic  – eingebettete Icon-Schrift und Google Fonts.
+#   img-src / media-src https:   – Fotos kommen von vielen Diensten (Wikimedia, Google, Mapillary …).
+#   connect-src https:           – Daten von vielen, auch vom Nutzer eingetragenen Diensten
+#                                  (OSM, Wetter, Drive, eigener Worker) → SECURITY_FINDINGS.md F6.
+#   frame-src                    – nur Google-Anmeldung und die eigene KI-Brücke (Worker).
+#   object-src 'none', base-uri 'self', frame-ancestors 'none', form-action 'self' – keine Plugins,
+#                                  kein fremdes <base>, nicht einbettbar (Clickjacking), Formulare
+#                                  nur an die App.
+#   upgrade-insecure-requests    – http-Adressen automatisch über https laden.
+# Die Header-Zeile selbst muss einzeilig bleiben. Ein Browser-Test lädt die App mit dieser CSP und
+# schlägt bei Verstößen fehl.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
