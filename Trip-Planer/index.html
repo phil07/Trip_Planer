@@ -71,7 +71,7 @@
   </head>
   <body>
     <div class="app-container" id="app">
-      <div id="offline-bar">
+      <div id="offline-bar" role="status">
         <i class="ph ph-wifi-slash" data-fb="📵" aria-hidden="true"></i> Offline – Karte und
         gespeicherte Daten verfügbar
       </div>
@@ -546,7 +546,7 @@
             >
               <span class="set-ic"><i class="ph ph-cloud" aria-hidden="true"></i></span
               ><span class="set-t" id="set-cloud"
-                >Cloud (Google Drive)<small id="sync-status"></small></span
+                >Cloud (Google Drive)<small id="sync-status" aria-live="polite"></small></span
               ><i class="ph ph-caret-right set-chev" aria-hidden="true"></i>
             </button>
             <div class="set-panel" id="set-p-cloud">

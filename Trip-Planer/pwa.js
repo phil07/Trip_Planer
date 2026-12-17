@@ -490,6 +490,8 @@ function showResultToast(msg, variant) {
   const t = document.createElement('div');
   t.textContent = msg;
   t.className = 'sys-toast sys-toast--' + (variant === 'ok' ? 'ok' : 'err');
+  // Screenreader: Erfolg höflich ansagen, Fehler sofort
+  t.setAttribute('role', variant === 'ok' ? 'status' : 'alert');
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 4000);
 }
