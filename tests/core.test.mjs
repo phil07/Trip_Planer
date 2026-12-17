@@ -150,3 +150,34 @@ test('softErr mit retry: höchstens 3 Versuche, danach der letzte Fehler', async
   );
   assert.equal(calls, 3);
 });
+
+test('export-keys: Sync-Liste = Export-Liste plus Tagesbudget, Reihenfolge wie früher in sync.js', () => {
+  const { ctx, win } = run(
+    `${read('core/export-keys.js')}\n;__out = { exp: EXPORT_KEYS, sync: SYNC_EXPORT_KEYS };`,
+    { __out: null },
+  );
+  const old = [
+    'tp_places',
+    'tp_acts',
+    'tp_plan',
+    'tp_return_booking',
+    'tp_budget',
+    'tp_journal',
+    'tp_pack',
+    'tp_start',
+    'tp_tripname',
+    'tp_tripcountry',
+    'tp_tripcountry_manual',
+    'tp_return',
+    'tp_arrival',
+    'tp_theme',
+    'tp_fx_ccy',
+    'tp_emergency',
+    'tp_daily_budget',
+    'tp_todos',
+  ];
+  // früher: [...new Set([...EXPORT_KEYS_BASE (sync.js), ...window.TP_EXPORT_KEYS (app.js)])]
+  assert.deepEqual([...ctx.__out.sync], [...new Set([...old, ...ctx.__out.exp])]);
+  assert.ok(Object.isFrozen(ctx.__out.sync));
+  assert.equal(win.TP_EXPORT_KEYS, undefined); // kein globales window.TP_EXPORT_KEYS mehr
+});

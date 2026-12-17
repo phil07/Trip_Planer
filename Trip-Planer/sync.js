@@ -59,31 +59,9 @@
   const setToken = (token, expiresIn) =>
     write(TOKEN_KEY, { token, exp: Date.now() + expiresIn * 1000 - 5000 });
 
-  // Reisedaten-Schlüssel aus app.js – hier dupliziert, damit sync.js standalone ist
-  // WICHTIG: muss alle Schlüssel aus app.js enthalten – fehlte einer (wie früher tp_todos), wurde er
-  // nie hochgeladen und beim Übernehmen aus der Cloud gelöscht. Deshalb wird die Liste aus app.js
-  // übernommen (window.TP_EXPORT_KEYS) und nur ergänzt.
-  const EXPORT_KEYS_BASE = [
-    'tp_places',
-    'tp_acts',
-    'tp_plan',
-    'tp_return_booking',
-    'tp_budget',
-    'tp_journal',
-    'tp_pack',
-    'tp_start',
-    'tp_tripname',
-    'tp_tripcountry',
-    'tp_tripcountry_manual',
-    'tp_return',
-    'tp_arrival',
-    'tp_theme',
-    'tp_fx_ccy',
-    'tp_emergency',
-    'tp_daily_budget',
-    'tp_todos',
-  ];
-  const exportKeys = () => [...new Set([...EXPORT_KEYS_BASE, ...(window.TP_EXPORT_KEYS || [])])];
+  // Reisedaten-Schlüssel: gemeinsame Liste aus core/export-keys.js (SYNC_EXPORT_KEYS). Fehlte dort
+  // einer (wie früher tp_todos), würde er nie hochgeladen und beim Übernehmen aus der Cloud gelöscht.
+  const exportKeys = () => SYNC_EXPORT_KEYS;
 
   // App-Version aus app.js lesen (global)
   const APP_VERSION = window.APP_VERSION || 'unknown';

@@ -21,4 +21,8 @@ const EXPORT_KEYS = [
   'tp_todos',
   'tp_dayorder_manual',
 ];
-window.TP_EXPORT_KEYS = EXPORT_KEYS; // sync.js übernimmt die Liste (früher eigene Kopie ohne tp_todos)
+// Drive-Abgleich (sync.js): dieselben Schlüssel plus das Tagesbudget. Die Reihenfolge bleibt wie
+// früher in sync.js (Tagesbudget vor den ToDos), damit der Inhalt der Sync-Datei gleich aussieht.
+const SYNC_EXPORT_KEYS = Object.freeze(
+  EXPORT_KEYS.flatMap((k) => (k === 'tp_todos' ? ['tp_daily_budget', k] : [k])),
+);
