@@ -75,3 +75,18 @@ test('export-keys: keine Zugangsdaten (API-Schlüssel, Tokens) im Export', () =>
     [],
   );
 });
+
+// ───────────────────────── Konfiguration ─────────────────────────
+test('config: Google-Anmeldung nur mit Web-Client-ID und Scope drive.appdata', () => {
+  const { ctx } = run(
+    `${read('core/config.js')}\n;__out = { TP_SYNC_CLIENT_ID, TP_SYNC_SCOPE, TP_DRIVE_API, TP_DRIVE_UPLOAD };`,
+    { __out: null },
+  );
+  const c = ctx.__out;
+  assert.match(c.TP_SYNC_CLIENT_ID, /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
+  // Nur der versteckte App-Ordner, kein Zugriff auf die übrigen Drive-Dateien
+  assert.equal(c.TP_SYNC_SCOPE, 'https://www.googleapis.com/auth/drive.appdata');
+  assert.ok(
+    [c.TP_DRIVE_API, c.TP_DRIVE_UPLOAD].every((u) => u.startsWith('https://www.googleapis.com/')),
+  );
+});

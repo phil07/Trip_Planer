@@ -8,6 +8,7 @@ const PRECACHE = [
   './style.css',
   './core/logging.js',
   './core/export-keys.js',
+  './core/config.js',
   './app.js',
   './sync.js',
   './version.js',

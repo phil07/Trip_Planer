@@ -4,22 +4,13 @@
 //   Hauptreise: trip-planer-sync.json (bisherige Datei bleibt erhalten)
 //   weitere:    trip-planer-<id>.json
 //
-// Einrichtung:
-// 1. Google Cloud Console -> OAuth Client ID für Web App anlegen
-// 2. Authorized JavaScript origins: deine Domain / localhost
-// 3. Scopes: https://www.googleapis.com/auth/drive.appdata
-//
-// Die Client-ID unten aus dem Service-Tracker übernommen. Falls du eine
-// separate ID für Trip Planer nutzt, ersetze sie hier.
+// Client-ID, Scope und Drive-Endpunkte: core/config.js.
 
 (function () {
   'use strict';
 
-  const TP_SYNC_CLIENT_ID =
-    '892793329409-u0v9ku7011acd7vss7imbumcrbgjmlhr.apps.googleusercontent.com';
-
-  // Konfiguration
-  const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+  // Konfiguration (Client-ID, Scope, Endpunkte aus core/config.js)
+  const SCOPE = TP_SYNC_SCOPE;
   const FILE_PREFIX = 'trip-planer-';
   const MAIN_FILE_NAME = 'trip-planer-sync.json';
   const META_KEY = 'tp_sync_meta'; // {enabled, lastSync, fileIds, remoteSeen, syncedHash}
@@ -38,9 +29,9 @@
   const hasKey = async () => !!(vault() && (await vault().hasKey()));
 
   // Drive API Endpunkte
-  const API = 'https://www.googleapis.com/drive/v3/files';
-  const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-  const METADATA = 'https://www.googleapis.com/drive/v3/files/';
+  const API = TP_DRIVE_API;
+  const UPLOAD = TP_DRIVE_UPLOAD;
+  const METADATA = TP_DRIVE_API + '/';
 
   // Lokaler State
   const read = (k) => {
