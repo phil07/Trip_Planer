@@ -1543,7 +1543,8 @@
       "abT": "dep. {t}",
       "transportOffen": "Transport open",
       "gleicheBuchung": "Same booking as “On to {name}”",
-      "buchungBearbeiten": "Edit booking (On to {name})"
+      "buchungBearbeiten": "Edit booking (On to {name})",
+      "gleicheAnhaenge": "Attachments from “On to {name}”"
     },
     "label": {
       "abflughafen": "Departure airport",

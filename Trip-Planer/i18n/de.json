@@ -1543,7 +1543,8 @@
       "abT": "ab {t}",
       "transportOffen": "Transport offen",
       "gleicheBuchung": "Gleiche Buchung wie bei „Weiter nach {name}“",
-      "buchungBearbeiten": "Buchung bearbeiten (Weiter nach {name})"
+      "buchungBearbeiten": "Buchung bearbeiten (Weiter nach {name})",
+      "gleicheAnhaenge": "Anhänge von „Weiter nach {name}“"
     },
     "label": {
       "abflughafen": "Abflughafen",

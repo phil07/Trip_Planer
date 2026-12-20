@@ -8890,3 +8890,52 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+t(
+  'Mietwagen über mehrere Etappen: Anhang der einen Etappe erscheint auch bei der anderen mit eigenen Buchungsdaten',
+  async () => {
+    const seed = FIXTURE();
+    const places = JSON.parse(seed.tp_places);
+    places[2].transit = { train: 'Note e-POWER', seat: 'Nr. 1' }; // Osaka
+    places.push({
+      id: 4,
+      name: 'Nara',
+      nights: 1,
+      lat: 34.6851,
+      lng: 135.8048,
+      hotel: 'Nara Hotel',
+      transport: 'Mietwagen',
+      transit: { train: 'Note e-POWER', seat: 'Nr. 1' },
+    });
+    seed.tp_places = JSON.stringify(places);
+    await open(seed);
+    await page.evaluate(() =>
+      documentsFeature.sync.put({
+        id: 'dleg',
+        title: 'Mietwagen Beleg',
+        cat: 'other',
+        kind: 'image',
+        ref: 'leg:3',
+        created: 1,
+        blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+      }),
+    );
+    await page.evaluate(async () => {
+      await documentsFeature.load?.();
+      renderPlaces();
+      switchView('view-places', '');
+    });
+    const nara = page.locator('#placesList .transit-leg:not(.transit-leg--end)').nth(2);
+    await nara.locator('> summary').click();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('#placesList .transit-leg')].some((l) =>
+          /Mietwagen Beleg/.test(l.innerText),
+        ),
+      null,
+      { timeout: 5000 },
+    );
+    assert.match(await nara.innerText(), /Mietwagen Beleg/);
+    assert.deepEqual(errors, []);
+  },
+);

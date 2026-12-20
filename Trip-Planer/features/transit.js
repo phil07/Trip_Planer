@@ -320,18 +320,23 @@
   // Ein Mietwagen gilt oft für mehrere Etappen hintereinander (gleiche Buchung). Hat diese Etappe selbst
   // keine Buchung/Anhänge, aber eine unmittelbar benachbarte Mietwagen-Etappe, zeigt sie deren Buchung mit.
   // Es wird nichts kopiert: Ändern oder Anhängen bei einer der Etappen gilt für alle.
-  const ownBooking = (p) =>
-    !!(p.transit && (p.transit.train || p.transit.dep || p.transit.seat || p.transit.note)) ||
+  const hasTransit = (p) =>
+    !!(p.transit && (p.transit.train || p.transit.dep || p.transit.seat || p.transit.note));
+  const hasAttach = (p) =>
     (window.documentsFeature?.byRef?.(`leg:${Number(p.id)}`) || []).length > 0;
   const isCarLeg = (p) => transportMode(p.transport).label === 'Mietwagen';
-  function sharedSource(to) {
-    if (!to || !isCarLeg(to) || ownBooking(to)) return null;
+  // Nächste unmittelbar benachbarte Mietwagen-Etappe (erst davor, dann danach), die `has` erfüllt.
+  function carNeighbor(to, has) {
+    if (!to || !isCarLeg(to)) return null;
     const i = places.indexOf(to);
     for (const step of [-1, 1])
       for (let k = i + step; k >= 1 && k < places.length && isCarLeg(places[k]); k += step)
-        if (ownBooking(places[k])) return places[k];
+        if (has(places[k])) return places[k];
     return null;
   }
+  // Buchungsangaben und Anhänge getrennt: beides kann nur an einer der Etappen stehen.
+  const sharedSource = (to) => (hasTransit(to) ? null : carNeighbor(to, hasTransit));
+  const attachSource = (to) => (hasAttach(to) ? null : carNeighbor(to, hasAttach));
   const effTransit = (info) => info.to.transit || sharedSource(info.to)?.transit || null;
   function lineText(info) {
     const t = effTransit(info);
@@ -355,7 +360,11 @@
   function lineHtml(info) {
     const flag =
       isOpenLeg(info) ||
-      !(isBooked(info.to.transit, `leg:${Number(info.to.id)}`) || sharedSource(info.to))
+      !(
+        isBooked(info.to.transit, `leg:${Number(info.to.id)}`) ||
+        sharedSource(info.to) ||
+        attachSource(info.to)
+      )
         ? _t('transit.misc.transportOffen')
         : '';
     return (
@@ -437,8 +446,14 @@
     const sharedHtml = src
       ? `<div class="transit-shared">${connectionHtml(src.transit)}<p class="transit-conn-note">${esc(_t('transit.misc.gleicheBuchung', { name: srcName }))}</p>
             <div class="transit-actions"><button type="button" class="transit-link transit-edit" data-i="${places.indexOf(src) - 1}">${ico('pencil-simple', '✏️')}<span>${esc(_t('transit.misc.buchungBearbeiten', { name: srcName }))}</span></button></div>
-            ${typeof attachHtml === 'function' ? attachHtml('leg:' + src.id, 'jrpass', `${info.fromName} → ${info.toName}`) : ''}</div>`
+</div>`
       : '';
+    const attSrc = attachSource(info.to);
+    const attLabel = `${info.fromName} → ${info.toName}`;
+    const attSharedHtml =
+      attSrc && typeof attachHtml === 'function'
+        ? `<div class="transit-shared"><p class="transit-conn-note">${esc(_t('transit.misc.gleicheAnhaenge', { name: clean(attSrc.name) }))}</p>${attachHtml('leg:' + attSrc.id, 'jrpass', attLabel)}</div>`
+        : '';
     // Ebene 1: gebuchte Verbindung, ein Knopf für Transport und Buchung, Anhänge.
     // Ebene 2 („Routen und Richtwert“): Karten-Links und die Erklärung der Schätzung.
     return `
@@ -447,7 +462,8 @@
             <div class="transit-actions">
                 <button type="button" class="transit-link transit-edit" data-i="${idx}">${ico(t ? 'pencil-simple' : 'plus', t ? '✏️' : '+')}<span>${t ? _t('transit.zugverbindungenZwischenStationen.transportUndBuchungAendern') : _t('transit.zugverbindungenZwischenStationen.transportUndBuchungEintragen')}</span></button>
             </div>
-            ${typeof attachHtml === 'function' && !src ? attachHtml('leg:' + info.to.id, transportMode(info.to.transport).label === 'Flug' ? 'ticket' : 'jrpass', `${info.fromName} → ${info.toName}`) : ''}
+            ${attSharedHtml}
+            ${typeof attachHtml === 'function' && !attSrc ? attachHtml('leg:' + info.to.id, transportMode(info.to.transport).label === 'Flug' ? 'ticket' : 'jrpass', `${info.fromName} → ${info.toName}`) : ''}
             <details class="transit-routes">
                 <summary>${ico('map-trifold', '🗺')}<span>${_t('transit.zugverbindungenZwischenStationen.routenUndRichtwert')}</span>${ico('caret-down')}</summary>
                 <div class="transit-actions">
