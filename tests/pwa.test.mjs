@@ -19,7 +19,11 @@ test('jedes Skript und Stylesheet aus index.html liegt im Offline-Speicher', () 
 });
 test('jede Datei im Offline-Speicher existiert', () => {
   const missing = [...precache]
-    .filter((u) => u !== './' && !/^\.\/(datenschutz|nutzungsbedingungen|impressum)$/.test(u))
+    .filter(
+      (u) =>
+        u !== './' &&
+        !/^\.\/(datenschutz|nutzungsbedingungen|impressum|privacy|terms|legal-notice)$/.test(u),
+    )
     .filter((u) => !existsSync(new URL(u.slice(2), dir)));
   assert.deepEqual(missing, []);
 });

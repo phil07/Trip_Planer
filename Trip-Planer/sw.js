@@ -77,6 +77,9 @@ const PRECACHE = [
   './datenschutz',
   './nutzungsbedingungen',
   './impressum',
+  './privacy',
+  './terms',
+  './legal-notice',
 ];
 const TILE_CACHE = 'trip-planer-tiles';
 const TILE_CACHE_MAX = 2000; // ~40 KB je Kachel → höchstens rund 80 MB

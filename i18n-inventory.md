@@ -1,6 +1,6 @@
 # i18n-Inventar
 
-Stand: v454 (app.js und alle Module übersetzt). Sprachdateien: `Trip-Planer/i18n/de.json` und
+Stand: v455 (App, Module und Rechtstexte übersetzt). Sprachdateien: `Trip-Planer/i18n/de.json` und
 `Trip-Planer/i18n/en.json`, verschachtelte Schlüssel. Laufzeit: `Trip-Planer/core/i18n.js`.
 
 ## So funktioniert es
@@ -22,31 +22,31 @@ Stand: v454 (app.js und alle Module übersetzt). Sprachdateien: `Trip-Planer/i18
 
 ## Stand der Extraktion
 
-| Bereich                                                          | Schlüssel | Status                                                  |
-| ---------------------------------------------------------------- | --------: | ------------------------------------------------------- |
-| `index.html` (statisch)                                          |       187 | erledigt (`html.*`)                                     |
-| `app.js` inkl. Sprachschalter                                    |       581 | erledigt (`app.*`), Ausnahmen siehe unten               |
-| `features/todos.js`                                              |        32 | erledigt (`todos.*`)                                    |
-| `sync.js`                                                        |        51 | erledigt (`sync.*`)                                     |
-| `pwa.js`                                                         |        28 | erledigt (`pwa.*`)                                      |
-| `features/emergency.js`                                          |        61 | erledigt (`emergency.*`), Notfall-Sätze bleiben deutsch |
-| `features/bookingread.js`                                        |        57 | erledigt (`bookingread.*`)                              |
-| `features/documents.js`                                          |        71 | erledigt (`documents.*`)                                |
-| `features/share.js`                                              |        50 | erledigt (`share.*`)                                    |
-| `features/vault.js`                                              |        30 | erledigt (`vault.*`)                                    |
-| `features/journalplus.js`                                        |        41 | erledigt (`journalplus.*`)                              |
-| `features/offline.js`                                            |        59 | erledigt (`offline.*`)                                  |
-| `features/transit.js`                                            |        86 | erledigt (`transit.*`)                                  |
-| `features/taxicard.js`                                           |        25 | erledigt (`taxicard.*`), Taxi-Satz bleibt deutsch       |
-| `features/reminders.js`                                          |        35 | erledigt (`reminders.*`)                                |
-| `features/weather.js`                                            |        30 | erledigt (`weather.*`)                                  |
-| `features/calendar.js`                                           |        21 | erledigt (`calendar.*`)                                 |
-| `features/splitcosts.js`                                         |        32 | erledigt (`splitcosts.*`)                               |
-| `features/openinghours.js`                                       |        29 | erledigt (`openinghours.*`)                             |
-| `features/poisheet.js`                                           |        21 | erledigt (`poisheet.*`)                                 |
-| `features/actsources.js`                                         |         – | **nicht übersetzen** – Prompts und Fakten für die KI    |
-| `features/extract-prompt.js`                                     |         – | **nicht übersetzen** – Prompt für die KI, kein UI-Text  |
-| `datenschutz.html`, `impressum.html`, `nutzungsbedingungen.html` |         – | offen, rechtliche Texte nur nach Prüfung übersetzen     |
+| Bereich                                                          | Schlüssel | Status                                                         |
+| ---------------------------------------------------------------- | --------: | -------------------------------------------------------------- |
+| `index.html` (statisch)                                          |       187 | erledigt (`html.*`)                                            |
+| `app.js` inkl. Sprachschalter                                    |       581 | erledigt (`app.*`), Ausnahmen siehe unten                      |
+| `features/todos.js`                                              |        32 | erledigt (`todos.*`)                                           |
+| `sync.js`                                                        |        51 | erledigt (`sync.*`)                                            |
+| `pwa.js`                                                         |        28 | erledigt (`pwa.*`)                                             |
+| `features/emergency.js`                                          |        61 | erledigt (`emergency.*`), Notfall-Sätze bleiben deutsch        |
+| `features/bookingread.js`                                        |        57 | erledigt (`bookingread.*`)                                     |
+| `features/documents.js`                                          |        71 | erledigt (`documents.*`)                                       |
+| `features/share.js`                                              |        50 | erledigt (`share.*`)                                           |
+| `features/vault.js`                                              |        30 | erledigt (`vault.*`)                                           |
+| `features/journalplus.js`                                        |        41 | erledigt (`journalplus.*`)                                     |
+| `features/offline.js`                                            |        59 | erledigt (`offline.*`)                                         |
+| `features/transit.js`                                            |        86 | erledigt (`transit.*`)                                         |
+| `features/taxicard.js`                                           |        25 | erledigt (`taxicard.*`), Taxi-Satz bleibt deutsch              |
+| `features/reminders.js`                                          |        35 | erledigt (`reminders.*`)                                       |
+| `features/weather.js`                                            |        30 | erledigt (`weather.*`)                                         |
+| `features/calendar.js`                                           |        21 | erledigt (`calendar.*`)                                        |
+| `features/splitcosts.js`                                         |        32 | erledigt (`splitcosts.*`)                                      |
+| `features/openinghours.js`                                       |        29 | erledigt (`openinghours.*`)                                    |
+| `features/poisheet.js`                                           |        21 | erledigt (`poisheet.*`)                                        |
+| `features/actsources.js`                                         |         – | **nicht übersetzen** – Prompts und Fakten für die KI           |
+| `features/extract-prompt.js`                                     |         – | **nicht übersetzen** – Prompt für die KI, kein UI-Text         |
+| `datenschutz.html`, `impressum.html`, `nutzungsbedingungen.html` |         – | englisch als `privacy.html`, `legal-notice.html`, `terms.html` |
 
 ## Vorgehen für neue Texte
 
@@ -103,3 +103,14 @@ Stand: v454 (app.js und alle Module übersetzt). Sprachdateien: `Trip-Planer/i18
   - der ICS-Text im Kalender-Export („Unterkunft:“, „Anreise:“) und der Wert „Ausstehend“;
   - interne Fehlertexte (z. B. „Zu groß“, „Anmeldung abgelaufen“), die verglichen oder nur
     protokolliert werden, und alle Log-Meldungen.
+
+## Rechtstexte
+
+- Die englischen Fassungen sind eigene Seiten: `privacy.html`, `terms.html`, `legal-notice.html`.
+  Jede sagt oben, dass nur die deutsche Fassung verbindlich ist, und verlinkt sie. Die deutschen
+  Seiten verlinken die englische Fassung.
+- Die Links unter „Rechtliches“ in den Einstellungen folgen der Sprache (`updateLegalLinks()` in
+  `app.js`). Alle sechs Seiten liegen im Offline-Speicher des Service Workers.
+- Wer einen deutschen Rechtstext ändert, ändert die englische Fassung im selben Commit mit. Ein
+  Test prüft gleiche Abschnitte und Listenpunkte, den Stand, die Kontaktadresse und die
+  gegenseitigen Verweise, aber nicht den Wortlaut.

@@ -698,9 +698,15 @@ t(
           .map((n) => n.nodeValue.trim())
           .filter(Boolean),
       );
+    const legal = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('#set-p-legal a')].map((a) => a.getAttribute('href')),
+      );
     await page.evaluate(() => setLanguage('en'));
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
     assert.ok((await menuSettings()).includes('Settings'));
+    // Rechtstexte: auf Englisch die übersetzten Seiten
+    assert.deepEqual(await legal(), ['privacy.html', 'terms.html', 'legal-notice.html']);
     assert.equal(
       await page.getAttribute('#modal-budget #b-desc', 'placeholder'),
       'e.g. train Nagoya → Tokyo',
@@ -735,6 +741,11 @@ t(
       'z. B. Zug Nagoya → Tokio',
     );
     assert.equal(await page.evaluate(() => localStorage.getItem('tp_lang')), 'de');
+    assert.deepEqual(await legal(), [
+      'datenschutz.html',
+      'nutzungsbedingungen.html',
+      'impressum.html',
+    ]);
     assert.deepEqual(errors, []);
   },
 );

@@ -287,3 +287,28 @@ test('i18n: Deutsch und Englisch haben dieselben Platzhalter', () => {
     .map(([k]) => k);
   assert.deepEqual(diff, []);
 });
+
+test('i18n: jeder Rechtstext hat eine englische Fassung mit gleichem Aufbau und Verweis auf die deutsche', () => {
+  const pairs = {
+    'datenschutz.html': 'privacy.html',
+    'nutzungsbedingungen.html': 'terms.html',
+    'impressum.html': 'legal-notice.html',
+  };
+  const count = (s, re) => (s.match(re) || []).length;
+  for (const [deFile, enFile] of Object.entries(pairs)) {
+    const deHtml = read(deFile),
+      enHtml = read(enFile);
+    assert.match(enHtml, /<html lang="en">/, enFile);
+    assert.equal(count(enHtml, /<h2>/g), count(deHtml, /<h2>/g), `${enFile}: Abschnitte`);
+    assert.equal(count(enHtml, /<li>/g), count(deHtml, /<li>/g), `${enFile}: Listenpunkte`);
+    // Die englische Fassung verweist auf die verbindliche deutsche und umgekehrt
+    assert.ok(enHtml.includes(`href="${deFile}"`), `${enFile} → ${deFile}`);
+    assert.ok(deHtml.includes(`href="${enFile}"`), `${deFile} → ${enFile}`);
+    assert.match(enHtml, /Only the[\s\S]*?legally binding/, enFile);
+    // gleicher Stand, gleiche Kontaktadresse
+    assert.ok(deHtml.includes('13. Dezember 2026') && enHtml.includes('13 December 2026'), enFile);
+    for (const m of deHtml.match(/mailto:[^"]+/g)) assert.ok(enHtml.includes(m), enFile);
+    // Links aus der englischen Fassung zeigen auf vorhandene Seiten
+    for (const [, href] of enHtml.matchAll(/href="([\w-]+\.html)"/g)) assert.ok(read(href), href);
+  }
+});

@@ -212,9 +212,9 @@ Auf Wunsch übersprungen.
 
 ## Offene Punkte (Runde 2)
 
-- i18n: Rechtstexte (`datenschutz.html` usw.) nur nach Prüfung übersetzen. `app.js` ist seit
-  v453 übersetzt, die übrigen Module seit v454 (zusammen rund 1.500 Schlüssel, siehe
-  [i18n-inventory.md](i18n-inventory.md)).
+- i18n ist abgeschlossen: `app.js` seit v453, die übrigen Module seit v454, die Rechtstexte seit
+  v455 (englische Fassungen als Übersetzung, verbindlich bleibt Deutsch). Siehe
+  [i18n-inventory.md](i18n-inventory.md).
 - Phase 4 (Lazy Loading) auf eigenem Branch.
 - Coverage für `app.js`: geht erst, wenn Teile in eigene Dateien wandern oder die Tests die ganze
   Datei laden.

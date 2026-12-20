@@ -8369,10 +8369,25 @@ const VIEW_TITLE_KEYS = {
   'view-budget': 'app.viewTitle.budget',
 };
 // Sprachwechsel: alle von app.js gezeichneten Texte neu aufbauen. Der erste
+// Rechtstexte: auf Englisch die übersetzten Seiten (verbindlich bleibt die deutsche Fassung).
+const LEGAL_PAGES = {
+  'datenschutz.html': 'privacy.html',
+  'nutzungsbedingungen.html': 'terms.html',
+  'impressum.html': 'legal-notice.html',
+};
+function updateLegalLinks(lang = getLanguage()) {
+  for (const [de, en] of Object.entries(LEGAL_PAGES))
+    document
+      .querySelectorAll(`#set-p-legal a[href="${de}"], #set-p-legal a[href="${en}"]`)
+      .forEach((a) => a.setAttribute('href', lang === 'en' ? en : de));
+}
+updateLegalLinks();
+
 // tp:langchange beim Start meldet die schon aktive Sprache und wird übersprungen.
 let renderedLang = getLanguage();
 document.addEventListener('tp:langchange', (e) => {
   const lang = e.detail?.lang || getLanguage();
+  updateLegalLinks(lang);
   if (lang === renderedLang) return;
   renderedLang = lang;
   try {
