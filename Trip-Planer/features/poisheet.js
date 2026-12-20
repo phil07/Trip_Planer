@@ -131,7 +131,7 @@
                 </div>
                 ${sug ? `<button type="button" class="poi-hint" data-click="poiSheet.planSuggested()">${ico('calendar-plus')}<span>${_t('poisheet.einOrtEin.passtZu')} <b>${_t('poisheet.einOrtEin.tagNo', { no: sug.no })} ${escHtml(fmtDayShort(sug.day))}</b> – ${sug.day === todayISO() ? _t('poisheet.einOrtEin.heuteBistDu') : _t('poisheet.einOrtEin.anDemTagBistDu')} in ${escHtml(d.city)}${sug.n ? _t('poisheet.einOrtEin.nPGeplant', { n: sug.n, p: sug.n === 1 ? _t('poisheet.einOrtEin.punkt') : _t('poisheet.einOrtEin.punkte') }) : _t('poisheet.einOrtEin.nochNichtsGeplant')}.</span></button>` : ''}
                 ${a ? window.openingHours?.warnHtml(a) || '' : ''}
-                ${d.desc ? `<p class="poi-desc">${escHtml(d.desc)}</p>` : ''}
+                ${d.desc ? `<p class="poi-desc">${escHtml(descText(d.desc))}</p>` : ''}
                 ${d.notes ? `<p class="poi-notes">${escHtml(d.notes)}</p>` : ''}
                 ${d.addr ? `<p class="poi-addr">${escHtml(d.addr)}</p>` : ''}
                 ${d.srcs.length ? `<p class="poi-src">${_t('poisheet.einOrtEin.quellen')} ${escHtml(d.srcs.slice(0, 4).join(', '))}</p>` : ''}
@@ -190,6 +190,7 @@
       box.className = 'poi-inline';
       box.innerHTML = html();
       loadImage(box);
+      localizeDesc(box);
       bottomSheet.classList.add('open');
       return;
     }
@@ -197,11 +198,18 @@
     d.querySelector('.poi-content').innerHTML = html();
     d.querySelector('.poi-content').scrollTop = 0;
     loadImage(d);
+    localizeDesc(d);
     // Fokus auf den Inhalt statt auf „Schließen“ (sonst steht dort ein Fokusring)
     if (!d.open) {
       d.showModal();
       d.querySelector('.poi-content').focus({ preventScroll: true });
     }
+  }
+  // Englisch: Beschreibung nach dem Rendern durch die Übersetzung ersetzen
+  function localizeDesc(root) {
+    const el = root?.querySelector('.poi-desc');
+    const a = cur?.kind === 'act' ? curAct() : null;
+    if (el && a?.desc) fillDesc(el, a.desc);
   }
   function refresh() {
     if (!cur) return;
@@ -211,6 +219,7 @@
     }
     if (dlg?.open) {
       dlg.querySelector('.poi-content').innerHTML = html();
+      localizeDesc(dlg);
       return;
     }
     const box = document.getElementById('bs-act');

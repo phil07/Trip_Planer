@@ -8793,3 +8793,32 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+t('Englisch: Beschreibung wird übersetzt angezeigt, Speicherung bleibt deutsch', async () => {
+  const seed = FIXTURE();
+  seed.tp_lang = 'en';
+  const acts = JSON.parse(seed.tp_acts);
+  acts[0].desc =
+    'Der älteste Tempel der Stadt. Er wurde im Jahr 645 gegründet und ist sehr beliebt.';
+  seed.tp_acts = JSON.stringify(acts);
+  let asked = 0;
+  await open(seed, {
+    beforeGoto: (p) =>
+      p.route(/translate\.googleapis\.com/, (r) => {
+        asked++;
+        r.fulfill({
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: JSON.stringify([[['The oldest temple in the city. Founded in 645.', 'x']]]),
+        });
+      }),
+  });
+  await page.evaluate(() => switchView('view-activities', ''));
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.act-desc')].some((e) => /oldest temple/.test(e.textContent)),
+  );
+  assert.ok(asked >= 1);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('tp_acts'))[0].desc);
+  assert.match(stored, /älteste Tempel/);
+  assert.deepEqual(errors, []);
+});

@@ -121,4 +121,4 @@ Gespeichert bleiben deutsche Werte (Aktivitätsarten, Kostenkategorien, Küchena
 Sprachführer- und Notfallsätze als Übersetzungsquelle). Angezeigt werden sie über `dataText()` (Schlüssel
 `data.*` in de/en.json, Emoji-Präfix bleibt); Unbekanntes erscheint unverändert. Währungs-, Sprach- und
 Ländernamen kommen im Englischen aus `Intl.DisplayNames` (`intlName`). Datumsformate folgen `uiLocale()`.
-Nicht übersetzt: Beschreibungstexte aus Wikipedia (deutsche Quelle), KI-Prompts, Logmeldungen.
+Beschreibungen sind deutsch gespeichert; im Englischen werden sie bei der Anzeige übersetzt (`descToEnglish`, Cache `tp_en_*`, offline bleibt der deutsche Text). Nicht übersetzt: KI-Prompts, Logmeldungen.

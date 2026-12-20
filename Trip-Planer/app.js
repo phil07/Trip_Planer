@@ -1928,6 +1928,56 @@ async function aiSummarizeGerman(text) {
     return summarizeText(t);
   }
 }
+// Englische Oberfläche: Beschreibungen sind deutsch gespeichert (Quellen werden beim Laden nach Deutsch
+// gebracht). Angezeigt wird eine Übersetzung nach Englisch, einmal angefragt und lokal zwischengespeichert;
+// bis sie da ist (oder offline), steht der deutsche Text. Gespeichert wird nichts davon in der Reise.
+const enCache = new Map();
+const isShortInfo = (t) => /^[^.]{0,200} · /.test(t) && !/[.!?]\s/.test(t);
+async function descToEnglish(text) {
+  const t = String(text || '').trim();
+  if (!t || isShortInfo(t)) return null;
+  if (enCache.has(t)) return enCache.get(t);
+  const skey = 'tp_en_' + hashText(t);
+  try {
+    const c = localStorage.getItem(skey);
+    if (c) {
+      enCache.set(t, c);
+      return c;
+    }
+  } catch (e) {
+    softErr(e);
+  }
+  try {
+    const res = await fetchWithTimeout(
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=en&dt=t&q=' +
+        encodeURIComponent(t.slice(0, 1500)),
+      8000,
+    );
+    if (!res.ok) throw new Error('Google: HTTP ' + res.status);
+    const d = await res.json();
+    const out = (d?.[0] || [])
+      .map((x) => x[0])
+      .join('')
+      .trim();
+    if (out && !badTranslation(out, t)) {
+      enCache.set(t, out);
+      aiCacheSet(skey, out);
+      return out;
+    }
+  } catch (e) {
+    /* offline/gesperrt: deutscher Text bleibt */
+  }
+  return null;
+}
+// Beschreibung in ein Element setzen: Deutsch direkt, Englisch sobald übersetzt.
+function fillDesc(el, text) {
+  if (!el) return;
+  el.textContent = descText(text);
+  if (getLanguage() === I18N_DEFAULT) return;
+  descToEnglish(text).then((out) => {
+    if (out && getLanguage() !== I18N_DEFAULT && el.isConnected !== false) el.textContent = out;
+  });
+}
 async function toGerman(text, fallback) {
   const t = summarizeText((text || '').trim(), DESC_SUMMARY_LEN);
   if (!t) return fallback || '';
@@ -10595,6 +10645,7 @@ function renderActsNow() {
             </div>`;
 
     const descEl = div.querySelector('.act-desc');
+    if (a.desc) fillDesc(descEl, a.desc);
     const toggleEl = div.querySelector('.act-desc-toggle');
     // Zugeklappt: die ersten 3 Sätze; „Mehr anzeigen“ nur, wenn danach noch etwas kommt.
     // Aufgeklappt bleibt aufgeklappt, auch wenn die Liste im Hintergrund neu aufgebaut wird
