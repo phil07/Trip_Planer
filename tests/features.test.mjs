@@ -268,6 +268,43 @@ test('connectionHtml: maskiert Eingaben und zeigt Abfahrt/Sitzplatz', () => {
   assert.ok(h.includes('&lt;img&gt;') && !h.includes('<img>'));
 });
 
+const TR2 = loadFeature(
+  'transit',
+  ['bookedMinutes', 'nearestShinkansen', 'isOpenLeg', 'isBooked', 'lineText'],
+  {},
+  prelude,
+);
+test('Verbindungen: gebuchte Dauer aus Ab/An, auch über Mitternacht; ungültige Zeiten → null', () => {
+  assert.equal(TR2.t.bookedMinutes({ dep: '10:03', arr: '12:33' }), 150);
+  assert.equal(TR2.t.bookedMinutes({ dep: '23:30', arr: '00:15' }), 45);
+  assert.equal(TR2.t.bookedMinutes({ dep: '10:00', arr: '10:00' }), 1440);
+  assert.equal(TR2.t.bookedMinutes({ dep: '9:00', arr: '10:00' }), null);
+  assert.equal(TR2.t.bookedMinutes(null), null);
+});
+test('Verbindungen: offene Etappe, gebuchte Etappe, nächster Shinkansen-Bahnhof', () => {
+  assert.equal(TR2.t.isOpenLeg({ to: { transport: '' } }), true);
+  assert.equal(TR2.t.isOpenLeg({ to: { transport: 'Ausstehend' } }), true);
+  assert.equal(TR2.t.isOpenLeg({ to: { transport: 'Zug' } }), false);
+  assert.equal(TR2.t.isBooked({ train: 'Nozomi 21' }, 'x'), true);
+  assert.equal(TR2.t.isBooked({}, 'x'), false);
+  TR2.win.documentsFeature = { byRef: (r) => (r === 'leg1' ? [{ id: 1 }] : []) };
+  assert.equal(TR2.t.isBooked(null, 'leg1'), true);
+  const { st, d } = TR2.t.nearestShinkansen({ lat: 35.681, lng: 139.767 }); // Tokio Hbf.
+  assert.ok(st && d < 2, `Abstand ${d}`);
+});
+test('Verbindungen: eingeklappte Zeile mit Zugnummer und Abfahrt', () => {
+  const info = {
+    km: 400,
+    est: { mode: 'Shinkansen', dist: 400, min: 150, road: false },
+    to: { transit: { train: 'Nozomi 21', dep: '10:03', arr: '12:33' } },
+  };
+  assert.equal(
+    TR2.t.lineText(info),
+    'Shinkansen · ca. 400 km · 2 Std. 30 Min. · Nozomi 21 · ab 10:03',
+  );
+  assert.equal(TR2.t.lineText({ km: null, to: {} }), 'Distanz unbekannt (keine Koordinaten)');
+});
+
 // ───────────────────────── Notfall ─────────────────────────
 const EM = loadFeature(
   'emergency',
