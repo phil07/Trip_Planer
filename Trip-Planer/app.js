@@ -11675,7 +11675,8 @@ function shortestOrder(start, end, pts, dist) {
     cur = pts[rest[bi]];
     ord.push(rest.splice(bi, 1)[0]);
   }
-  for (let improved = true; improved;) {
+  let improved = true;
+  while (improved) {
     improved = false;
     for (let a = 0; a < n - 1; a++)
       for (let b = a + 1; b < n; b++) {
