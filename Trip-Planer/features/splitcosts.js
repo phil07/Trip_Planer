@@ -232,37 +232,46 @@
     return { paidBy, splitAmong };
   }
 
-  // ── Dialoge (einmalig angelegt) ──
-  function makeDialog(id, title, bodyHtml, actionsHtml) {
+  // ── Dialoge (einmalig angelegt, Inhalt bei Sprachwechsel neu) ──
+  function makeDialog(id) {
     const d = document.createElement('dialog');
     d.id = id;
     d.setAttribute('aria-labelledby', id + '-title');
-    d.innerHTML = `<h3 id="${id}-title">${title}</h3><div class="dialog-body">${bodyHtml}</div><div class="dialog-actions">${actionsHtml}</div>`;
     (document.querySelector('.app-container') || document.body).appendChild(d);
     return d;
   }
-  const editDlg = makeDialog(
-    'modal-splitcosts-entry',
-    _t('splitcosts.kostenAufteilen.ausgabeAufteilen'),
-    '<div class="sc-edit-desc budget-sub" id="sc-edit-desc"></div><div id="sc-edit-form"></div>',
-    `<button class="btn" data-click="splitcosts.saveEdit()">${_t('splitcosts.kostenAufteilen.speichern')}</button><button class="btn btn-secondary" data-click="closeDialog(this)">${_t('splitcosts.kostenAufteilen.abbrechen')}</button>`,
-  );
-  const travDlg = makeDialog(
-    'modal-splitcosts-travelers',
-    'Reisende',
-    `<div class="budget-sub sc-trav-hint">${_t('splitcosts.kostenAufteilen.werReistMitDanachKannst')}</div>
+  const fill = (d, title, bodyHtml, actionsHtml) =>
+    (d.innerHTML = `<h3 id="${d.id}-title">${title}</h3><div class="dialog-body">${bodyHtml}</div><div class="dialog-actions">${actionsHtml}</div>`);
+  const editDlg = makeDialog('modal-splitcosts-entry');
+  const travDlg = makeDialog('modal-splitcosts-travelers');
+  function fillDialogs() {
+    if (!editDlg.open)
+      fill(
+        editDlg,
+        _t('splitcosts.kostenAufteilen.ausgabeAufteilen'),
+        '<div class="sc-edit-desc budget-sub" id="sc-edit-desc"></div><div id="sc-edit-form"></div>',
+        `<button class="btn" data-click="splitcosts.saveEdit()">${_t('splitcosts.kostenAufteilen.speichern')}</button><button class="btn btn-secondary" data-click="closeDialog(this)">${_t('splitcosts.kostenAufteilen.abbrechen')}</button>`,
+      );
+    if (travDlg.open) return;
+    fill(
+      travDlg,
+      _t('splitcosts.kostenAufteilen.reisende'),
+      `<div class="budget-sub sc-trav-hint">${_t('splitcosts.kostenAufteilen.werReistMitDanachKannst')}</div>
      <div id="sc-trav-list"></div>
      <div class="form-group"><label for="sc-trav-new">${_t('splitcosts.kostenAufteilen.personHinzufuegen')}</label>
         <div class="input-row"><input type="text" id="sc-trav-new" maxlength="40" placeholder="${_t('splitcosts.kostenAufteilen.name')}" class="input-grow" enterkeyhint="done">
         <button type="button" class="btn-icon" data-click="splitcosts.addTraveler()"><i class="ph ph-plus" data-fb="+" aria-hidden="true"></i> ${_t('splitcosts.kostenAufteilen.hinzufuegen')}</button></div></div>`,
-    `<button class="btn btn-secondary" data-click="closeDialog(this)">${_t('splitcosts.kostenAufteilen.fertig')}</button>`,
-  );
-  travDlg.querySelector('#sc-trav-new').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addTraveler();
-    }
-  });
+      `<button class="btn btn-secondary" data-click="closeDialog(this)">${_t('splitcosts.kostenAufteilen.fertig')}</button>`,
+    );
+    travDlg.querySelector('#sc-trav-new').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addTraveler();
+      }
+    });
+  }
+  fillDialogs();
+  document.addEventListener('tp:langchange', fillDialogs);
 
   let editId = null;
   function editEntry(id) {
@@ -296,7 +305,7 @@
             (t) => `
         <div class="sc-trav-row">
             <input type="text" value="${esc(t.name)}" maxlength="40" data-tid="${esc(t.id)}" aria-label="${_t('splitcosts.kostenAufteilen.nameVonName', { name: esc(t.name) })}" data-change="splitcosts.renameTraveler(this.dataset.tid, this)">
-            <button type="button" class="del-btn" data-tid="${esc(t.id)}" data-click="splitcosts.removeTraveler(this.dataset.tid)" aria-label="${esc(t.name)} entfernen">✕</button>
+            <button type="button" class="del-btn" data-tid="${esc(t.id)}" data-click="splitcosts.removeTraveler(this.dataset.tid)" aria-label="${esc(_t('app.extra.tEntfernen', { t: t.name }))}">✕</button>
         </div>`,
           )
           .join('')

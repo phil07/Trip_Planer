@@ -10,6 +10,13 @@
   let cur = null; // { kind: 'act', id } | { kind: 'web', r }
   let dlg = null,
     imgSeq = 0;
+  // Sprachwechsel: geschlossenen Dialog verwerfen, beim nächsten Öffnen neu in der aktiven Sprache.
+  document.addEventListener('tp:langchange', () => {
+    if (dlg && !dlg.open) {
+      dlg.remove();
+      dlg = null;
+    }
+  });
 
   const kmTxt = (km) =>
     km < 1
@@ -98,7 +105,7 @@
       .filter(Boolean)
       .join(' · ');
     const planned = a?.day
-      ? `${parseISODate(a.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}${a.time ? ' · ' + a.time : ''}`
+      ? `${parseISODate(a.day).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric' })}${a.time ? ' · ' + a.time : ''}`
       : '';
     const sug = !a?.day ? suggest(d.city) : null;
     const lang = typeof langForCountry === 'function' ? langForCountry(tripCountry).lang || '' : '';

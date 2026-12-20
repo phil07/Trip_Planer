@@ -657,9 +657,9 @@
             <div class="doc-item">
                 <button type="button" class="doc-open" data-doc-open="${esc(d.id)}" aria-label="${_t('documents.reisedokumente.titleOeffnen', { title: esc(d.title) })}">
                     ${thumb}
-                    <span class="doc-text"><span class="doc-title">${esc(d.title)}</span><span class="doc-meta">${d.kind === 'pdf' ? 'PDF' : d.kind === 'mail' ? _t('documents.reisedokumente.mail') : _t('documents.reisedokumente.bild')} · ${esc(fmtSize(d.blob.size))}${d.created ? ' · ' + esc(new Date(d.created).toLocaleDateString('de-DE')) : ''}</span></span>
+                    <span class="doc-text"><span class="doc-title">${esc(d.title)}</span><span class="doc-meta">${d.kind === 'pdf' ? 'PDF' : d.kind === 'mail' ? _t('documents.reisedokumente.mail') : _t('documents.reisedokumente.bild')} · ${esc(fmtSize(d.blob.size))}${d.created ? ' · ' + esc(new Date(d.created).toLocaleDateString(uiLocale())) : ''}</span></span>
                 </button>
-                <button type="button" class="doc-act" data-doc-edit="${esc(d.id)}" aria-label="${esc(d.title)} umbenennen">${icon('pencil-simple', '✏️')}</button>
+                <button type="button" class="doc-act" data-doc-edit="${esc(d.id)}" aria-label="${esc(_t('app.extra.tUmbenennen', { t: d.title }))}">${icon('pencil-simple', '✏️')}</button>
                 <button type="button" class="doc-act" data-doc-del="${esc(d.id)}" aria-label="${_t('documents.reisedokumente.titleLoeschen', { title: esc(d.title) })}">${icon('trash', '✕')}</button>
             </div>`;
               })

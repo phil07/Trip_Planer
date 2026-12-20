@@ -114,3 +114,11 @@ Stand: v455 (App, Module und Rechtstexte übersetzt). Sprachdateien: `Trip-Plane
 - Wer einen deutschen Rechtstext ändert, ändert die englische Fassung im selben Commit mit. Ein
   Test prüft gleiche Abschnitte und Listenpunkte, den Stand, die Kontaktadresse und die
   gegenseitigen Verweise, aber nicht den Wortlaut.
+
+## Anzeige gespeicherter Werte (v456)
+
+Gespeichert bleiben deutsche Werte (Aktivitätsarten, Kostenkategorien, Küchenarten, Packlisten-Vorgaben,
+Sprachführer- und Notfallsätze als Übersetzungsquelle). Angezeigt werden sie über `dataText()` (Schlüssel
+`data.*` in de/en.json, Emoji-Präfix bleibt); Unbekanntes erscheint unverändert. Währungs-, Sprach- und
+Ländernamen kommen im Englischen aus `Intl.DisplayNames` (`intlName`). Datumsformate folgen `uiLocale()`.
+Nicht übersetzt: Beschreibungstexte aus Wikipedia (deutsche Quelle), KI-Prompts, Logmeldungen.

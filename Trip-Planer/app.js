@@ -2458,8 +2458,36 @@ function festInStay(city, when) {
     );
   return days.some((t) => when.m.includes(t.getMonth() + 1));
 }
-// Datums-Locale für Wochentage und Monatsnamen; Zahlen und Beträge bleiben deutsch formatiert.
-const uiLocale = () => (getLanguage() === 'en' ? 'en-GB' : 'de-DE');
+// Gespeicherte Werte (Aktivitätsarten, Kostenkategorien, Küchen, Packliste) bleiben deutsch – angezeigt
+// wird die Übersetzung aus data.* (Schlüssel = deutscher Wert). Ein Emoji-Präfix bleibt erhalten,
+// Unbekanntes (z. B. eigene Einträge) erscheint unverändert.
+function dataText(v) {
+  const s = String(v ?? '');
+  const lang = getLanguage();
+  if (lang === I18N_DEFAULT || !s) return s;
+  const m = s.match(/^([^\p{L}]*)([\s\S]*)$/u);
+  const tr = i18nDicts[lang]?.data?.[m[2]];
+  return tr ? m[1] + tr : s;
+}
+// Art ohne Emoji für Chips, Karten und Tagesplan
+const typeText = (type) => dataText(String(type || '').replace(/^[^\p{L}]+/u, ''));
+// Kurzinfo „Restaurant · Ramen · Chūō-ku“: bekannte Teile übersetzen, Rest bleibt
+const descText = (d) =>
+  getLanguage() === I18N_DEFAULT
+    ? String(d ?? '')
+    : String(d ?? '')
+        .split(' · ')
+        .map(dataText)
+        .join(' · ');
+// Währungs-, Länder- und Sprachnamen auf Englisch über Intl.DisplayNames; Deutsch bleibt die eigene Liste.
+function intlName(type, code, fallback) {
+  if (getLanguage() === I18N_DEFAULT || !code) return fallback;
+  try {
+    return new Intl.DisplayNames([uiLocale()], { type }).of(code) || fallback;
+  } catch {
+    return fallback;
+  }
+}
 function festLabel(a) {
   const w = a.festWhen;
   if (!w || (!w.d?.length && !w.m?.length)) return '';
@@ -3730,6 +3758,13 @@ function esc(s) {
   );
 }
 const escHtml = esc;
+// Anzeige gespeicherter Stationsnamen: Endung „(Ankunft)“/„(Abreise)“ übersetzen. displayName() bleibt
+// deutsch, weil Ausgaben und Tagebucheinträge diesen Text als Ort speichern.
+const placeLabelText = (s) =>
+  String(s ?? '').replace(/^(.*) \((Ankunft|Abreise)\)$/s, (m, name, w) =>
+    _t(w === 'Ankunft' ? 'app.extra.nameAnkunft' : 'app.extra.nameAbreise', { name }),
+  );
+const displayNameText = (n, i) => placeLabelText(displayName(n, i));
 function displayName(n, i) {
   const b = clean(n);
   if (i === 0) return b + ' (Ankunft)';
@@ -3843,7 +3878,11 @@ function fmtTripTime(min) {
   const m = Math.max(15, Math.round(min / 15) * 15),
     h = Math.floor(m / 60),
     r = m % 60;
-  return h ? `${h} Std.${r ? ` ${r} Min.` : ''}` : `${r} Min.`;
+  return h
+    ? r
+      ? _t('app.extra.dauerHM', { h, m: r })
+      : _t('app.extra.dauerH', { h })
+    : _t('app.extra.dauerM', { m: r });
 }
 const actMaxKm = (type) => (type === TRIP_TYPE ? TRIP_MAX_KM : ACT_MAX_KM);
 const stationOf = (city) => places.find((p) => clean(p.name) === city);
@@ -4013,7 +4052,7 @@ function calculateDates() {
   let cur = parseISODate(startDate),
     total = 0;
   computedData = [];
-  const fmt = (d) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+  const fmt = (d) => d.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' });
   places.forEach((p) => {
     const n = clampNights(p.nights);
     const s = new Date(cur),
@@ -4029,10 +4068,13 @@ function calculateDates() {
     cur = e;
   });
   const full = (d) =>
-    d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    d.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
   document.getElementById('drawer-dates').innerText =
     `${full(parseISODate(startDate))} – ${full(cur)}`;
-  document.getElementById('drawer-nights').innerText = `${total} ${nightsWord(total)} gesamt`;
+  document.getElementById('drawer-nights').innerText = _t('app.extra.naechteGesamt', {
+    n: total,
+    w: nightsWord(total),
+  });
   document.getElementById('s-startdate').value = startDate;
   document.getElementById('s-tripname').value = tripName;
   document.getElementById('s-tripcountry').value = tripCountry;
@@ -4067,7 +4109,7 @@ function calculateDates() {
       { length: Math.min(days, 60) },
       (_, i) => `<span class="${i < todayIdx ? 'past' : i === todayIdx ? 'now' : ''}"></span>`,
     ).join('');
-    const dm = (d) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+    const dm = (d) => d.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' });
     document.getElementById('homeDaysFrom').textContent = days ? dm(parseISODate(startDate)) : '';
     document.getElementById('homeDaysTo').textContent = days ? dm(cur) : '';
     const nowLbl = document.getElementById('homeDaysNow');
@@ -4127,7 +4169,7 @@ function renderHome() {
         e0 = parseISODate(startDate);
       e0.setDate(e0.getDate() + totalNights);
       range =
-        `${s0.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}. – ${e0.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}`.replace(
+        `${s0.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' })}${getLanguage() === 'en' ? '' : '.'} – ${e0.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' })}`.replace(
           '.. –',
           '. –',
         );
@@ -4181,7 +4223,9 @@ function renderHome() {
       const tr = transportInto(idx);
       const meta = [
         `${cd.strStart} – ${cd.strEnd}`,
-        tr && tr !== 'Ausstehend' ? `${idx === 0 ? 'Anreise' : 'Transport'}: ${esc(tr)}` : '',
+        tr && tr !== 'Ausstehend'
+          ? `${idx === 0 ? _t('app.extra.anreise') : _t('app.extra.transport')}: ${esc(transportText(tr))}`
+          : '',
         p.hotel
           ? esc(p.hotel)
           : `<span class="is-open">${_t('app.homeDashboard.unterkunftOffen')}</span>`,
@@ -4189,15 +4233,15 @@ function renderHome() {
         .filter(Boolean)
         .join(' · ');
       const tag = current
-        ? 'Du bist hier'
+        ? _t('app.extra.duBistHier')
         : pos.inRet
-          ? 'Unterwegs'
+          ? _t('app.extra.unterwegs')
           : pos.inArr || pos.leg >= 0
-            ? 'Unterwegs nach'
+            ? _t('app.extra.unterwegsNach')
             : _t('app.homeDashboard.alsNaechstes');
       next.classList.toggle('is-current', current);
       next.innerHTML = `<div class="dates-badge${current ? ' is-now' : ''}">${tag}</div>
-                <div class="home-card-title">${esc(displayName(p.name, idx))}</div>
+                <div class="home-card-title">${esc(displayNameText(p.name, idx))}</div>
                 <div class="home-card-meta">${meta} · ${n} ${nightsWord(n)}</div>
                 ${p.hotel ? `<div class="home-next-btns"><button type="button" class="home-route-btn${current && !homeHasNext() ? ' primary' : ''}" data-click="navigateToHotel(${Number(p.id)})">${ico('navigation-arrow')} ${_t('app.homeDashboard.route')}</button></div>` : ''}`;
       window.taxiCard?.homeHook(next);
@@ -4282,7 +4326,7 @@ function renderHomeToday(during) {
         ? distanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng)
         : null;
     const meta = [
-      a ? String(a.type || '').replace(/^[^\p{L}]+/u, '') : 'Eigener Punkt',
+      a ? typeText(a.type) : _t('app.extra.eigenerPunkt'),
       next.city ? clean(next.city) : '',
       km != null
         ? km < 1
@@ -4424,7 +4468,10 @@ const fmtDateLong = (iso) =>
     : '';
 const fmtDate = (iso) =>
   iso
-    ? new Date(iso + 'T00:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
+    ? new Date(iso + 'T00:00:00').toLocaleDateString(uiLocale(), {
+        day: '2-digit',
+        month: '2-digit',
+      })
     : '';
 
 // ─── WÄHRUNGSRECHNER (frei wählbare Quell-/Zielwährung) ────────────────────
@@ -4544,7 +4591,8 @@ function renderFxSelects() {
     toEl = document.getElementById('fxToCcy');
   if (!fromEl || !toEl) return;
   const opts = FX_CURRENCIES.map(
-    ([code, name]) => `<option value="${code}">${code} – ${name}</option>`,
+    ([code, name]) =>
+      `<option value="${code}">${code} – ${esc(intlName('currency', code, name))}</option>`,
   ).join('');
   fromEl.innerHTML = opts;
   toEl.innerHTML = opts;
@@ -4890,8 +4938,8 @@ function renderBudget() {
                   cp = pl ? Math.min(100, Math.round((sp / pl) * 100)) : 0;
                 return `
             <div class="budget-cat" data-catrow="${c}">
-                <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="${c}" aria-expanded="${openBudgetCats.has(c)}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="${_t('app.waehrungsrechner.cBudgetAendern', { c })}">
-                    <span class="budget-cat-name">${ico(emo, BUDGET_CATS.find(([, k]) => k === c)?.[2])} ${c}</span>
+                <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="${c}" aria-expanded="${openBudgetCats.has(c)}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="${_t('app.waehrungsrechner.cBudgetAendern', { c: dataText(c) })}">
+                    <span class="budget-cat-name">${ico(emo, BUDGET_CATS.find(([, k]) => k === c)?.[2])} ${dataText(c)}</span>
                     <span class="budget-cat-spent">${fmtEuro(sp)}${pl ? ` / ${fmtEuro(pl)}` : ''} ${ico('pencil-simple')}</span>
                 </button>
                 ${pl ? `<div class="budget-progress"><div class="budget-progress-fill${sp > pl ? ' over' : ''}" style="width:${Math.max(cp, 2)}%"></div></div>` : ''}
@@ -4916,8 +4964,8 @@ function renderBudget() {
             <div class="budget-entry">
                 <span class="budget-e-cat">${catIco(e.cat)}</span>
                 <div class="budget-e-main">
-                    <div class="budget-e-desc">${esc(e.desc) || esc(e.cat)}</div>
-                    <div class="budget-e-meta">${esc([e.place, e.date && fmtDate(e.date)].filter(Boolean).join(' · '))}</div>
+                    <div class="budget-e-desc">${esc(e.desc) || esc(dataText(e.cat))}</div>
+                    <div class="budget-e-meta">${esc([placeLabelText(e.place), e.date && fmtDate(e.date)].filter(Boolean).join(' · '))}</div>
                     ${window.splitcosts?.entryMeta(e) || ''}
                 </div>
                 <div class="budget-e-amt">−${fmtEuro(e.amount)}${e.cur && e.cur !== 'EUR' && e.origAmount ? `<div style="font-size:.75em;opacity:.7">${esc(fmtMoney(e.origAmount, e.cur))}</div>` : ''}</div>
@@ -5057,11 +5105,13 @@ function openBudgetModal() {
   const cats = BUDGET_CATS.map(([, c]) => c);
   const pick = cats.includes(last) ? last : 'Essen';
   const sel = document.getElementById('b-cat');
-  sel.innerHTML = cats.map((c) => `<option${c === pick ? ' selected' : ''}>${c}</option>`).join('');
+  sel.innerHTML = cats
+    .map((c) => `<option value="${c}"${c === pick ? ' selected' : ''}>${dataText(c)}</option>`)
+    .join('');
   const chips = document.getElementById('b-cat-chips');
   chips.innerHTML = BUDGET_CATS.map(
     ([icon, c, fb]) =>
-      `<button type="button" class="chip chip-sm" role="radio" data-cat="${c}" aria-checked="${c === pick}">${ico(icon, fb)}<span>${c}</span></button>`,
+      `<button type="button" class="chip chip-sm" role="radio" data-cat="${c}" aria-checked="${c === pick}">${ico(icon, fb)}<span>${dataText(c)}</span></button>`,
   ).join('');
   const markChips = () =>
     chips.querySelectorAll('[data-cat]').forEach((b) => {
@@ -5086,7 +5136,8 @@ function openBudgetModal() {
     `<option value="">${_t('app.waehrungsrechner.ohneOrt')}</option>` +
     places
       .map(
-        (p, i) => `<option${i === here ? ' selected' : ''}>${esc(displayName(p.name, i))}</option>`,
+        (p, i) =>
+          `<option value="${esc(displayName(p.name, i))}"${i === here ? ' selected' : ''}>${esc(displayNameText(p.name, i))}</option>`,
       )
       .join('');
   document.getElementById('b-desc').value = '';
@@ -5102,7 +5153,7 @@ function openBudgetModal() {
   const sum = document.getElementById('b-more-sum');
   if (sum)
     sum.textContent = _t('app.waehrungsrechner.heuteP', {
-      p: here >= 0 ? ' · ' + displayName(places[here].name, here) : '',
+      p: here >= 0 ? ' · ' + displayNameText(places[here].name, here) : '',
     });
   document.getElementById('b-more').open = false;
   const tc = COUNTRY_LANG[tripCountry]?.cur;
@@ -5315,6 +5366,15 @@ async function getActivePhrases() {
   return result;
 }
 let phraseCat = '';
+// Bedeutung einer Phrase in der App-Sprache (Ausgangstexte sind deutsch)
+function phraseText(de) {
+  if (getLanguage() === I18N_DEFAULT) return de;
+  const k = /^Ich spreche kein (.+)$/.exec(de);
+  if (k) return _t('app.extra.ichSprecheKein', { lang: intlName('language', tripLangCode, k[1]) });
+  const n = /^(\d{1,3}(?:\.\d{3})+) (.+)$/.exec(de);
+  if (n) return `${n[1].replace(/\./g, ',')} ${n[2]}`;
+  return dataText(de);
+}
 async function renderPhrases() {
   const cont = document.getElementById('phrasesList');
   if (!cont) return;
@@ -5345,7 +5405,7 @@ async function renderPhrases() {
     cats.innerHTML = phrases
       .map(
         (g) =>
-          `<button type="button" class="chip${!q && g.g === phraseCat ? ' active' : ''}" role="tab" aria-selected="${!q && g.g === phraseCat}" data-g="${esc(g.g)}">${esc(g.g)}</button>`,
+          `<button type="button" class="chip${!q && g.g === phraseCat ? ' active' : ''}" role="tab" aria-selected="${!q && g.g === phraseCat}" data-g="${esc(g.g)}">${esc(dataText(g.g))}</button>`,
       )
       .join('');
     cats.querySelectorAll('.chip').forEach(
@@ -5368,20 +5428,21 @@ async function renderPhrases() {
             !q ||
             native.toLowerCase().includes(q) ||
             ro.toLowerCase().includes(q) ||
-            de.toLowerCase().includes(q),
+            de.toLowerCase().includes(q) ||
+            phraseText(de).toLowerCase().includes(q),
         );
         if (!items.length) return '';
         return `<div class="phrase-group">
-            ${q ? `<h4 aria-level="2">${esc(grp.g)}</h4>` : ''}
+            ${q ? `<h4 aria-level="2">${esc(dataText(grp.g))}</h4>` : ''}
             ${items
               .map(
                 ([native, ro, de]) => `
             <div class="phrase-row">
-                <button class="phrase-speak" data-text="${esc(native)}" data-click="speakPhrase(this.dataset.text)" aria-label="${esc(de)} vorlesen">${ico('speaker-high', '🔊')}</button>
+                <button class="phrase-speak" data-text="${esc(native)}" data-click="speakPhrase(this.dataset.text)" aria-label="${esc(_t('app.extra.tVorlesen', { t: phraseText(de) }))}">${ico('speaker-high', '🔊')}</button>
                 <div class="phrase-text">
                     <div class="phrase-jp">${esc(native)}</div>
                     ${ro ? `<div class="phrase-ro">${esc(ro)}</div>` : ''}
-                    <div class="phrase-de">${esc(de)}</div>
+                    <div class="phrase-de">${esc(phraseText(de))}</div>
                 </div>
             </div>`,
               )
@@ -5747,12 +5808,12 @@ function renderJournal() {
       ? parseISODate(iso)
           .toLocaleDateString(uiLocale(), { weekday: 'short', day: '2-digit', month: '2-digit' })
           .replace(',', '')
-      : 'Ohne Datum';
+      : _t('app.extra.ohneDatum');
   list.innerHTML = days
     .map(
       (d) => `
         <section class="journal-day">
-            <h3 class="journal-day-head" aria-level="2"><span>${d.date === today ? _t('app.reisetagebuch.heute') : esc(jDay(d.date))}</span>${[...new Set(d.items.map((e) => e.place).filter(Boolean))].map((p) => `<span class="journal-day-chip">${esc(p)}</span>`).join('')}</h3>
+            <h3 class="journal-day-head" aria-level="2"><span>${d.date === today ? _t('app.reisetagebuch.heute') : esc(jDay(d.date))}</span>${[...new Set(d.items.map((e) => e.place).filter(Boolean))].map((p) => `<span class="journal-day-chip">${esc(placeLabelText(p))}</span>`).join('')}</h3>
             ${d.items
               .map(
                 (e) => `
@@ -6025,9 +6086,9 @@ function renderPack() {
   renderPackLists(store);
   const row = (x) => `<div class="pack-item${x.done ? ' done' : ''}" data-id="${esc(x.id)}">
             <span class="pack-grip" data-id="${esc(x.id)}" role="button" tabindex="0" aria-label="${_t('app.packlisteMehrereListen.tVerschiebenPfeiltastenHochRunter', { t: esc(x.t) })}" title="${_t('app.packlisteMehrereListen.ziehenZumSortieren')}">≡</span>
-            <label class="pack-check"><input type="checkbox" data-id="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="${esc(x.t)}"></label>
-            <span aria-hidden="true">${esc(x.e)}</span><button type="button" class="t pack-edit" data-id="${esc(x.id)}" aria-label="${esc(x.t)} umbenennen" title="${_t('app.packlisteMehrereListen.zumUmbenennenTippen')}">${esc(x.t)}</button>
-            <button type="button" class="pack-del" data-id="${esc(x.id)}" aria-label="${esc(x.t)} entfernen">✕</button>
+            <label class="pack-check"><input type="checkbox" data-id="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="${esc(dataText(x.t))}"></label>
+            <span aria-hidden="true">${esc(x.e)}</span><button type="button" class="t pack-edit" data-id="${esc(x.id)}" aria-label="${esc(_t('app.extra.tUmbenennen', { t: dataText(x.t) }))}" title="${_t('app.packlisteMehrereListen.zumUmbenennenTippen')}">${esc(dataText(x.t))}</button>
+            <button type="button" class="pack-del" data-id="${esc(x.id)}" aria-label="${esc(_t('app.extra.tEntfernen', { t: dataText(x.t) }))}">✕</button>
         </div>`;
   cont.innerHTML =
     `<div class="pack-group-items" id="packFlat">${items.map(row).join('')}</div>` +
@@ -6592,14 +6653,20 @@ function renderTripHeader() {
   const nameEl = document.getElementById('drawer-tripname');
   if (nameEl) nameEl.textContent = tripName || _t('app.packlisteBottomSheet.reise');
   const labelEl = document.getElementById('menu-phrases-label');
-  if (labelEl) labelEl.textContent = tripLangName || _t('app.packlisteBottomSheet.sprachfuehrer');
+  if (labelEl)
+    labelEl.textContent =
+      intlName('language', tripLangCode, tripLangName) ||
+      _t('app.packlisteBottomSheet.sprachfuehrer');
   // Der Seitentitel wird von switchView() nur beim Klick statisch gesetzt – ist die
   // Sprachführer-Ansicht gerade sichtbar, muss der Titel bei einem Länderwechsel
   // zusätzlich sofort aktualisiert werden, sonst steht dort bis zum nächsten Tab-Wechsel
   // noch die alte Sprache.
   if (document.getElementById('view-phrases')?.classList.contains('active')) {
     const titleEl = document.getElementById('pageTitle');
-    if (titleEl) titleEl.innerText = tripLangName || _t('app.packlisteBottomSheet.sprachfuehrer');
+    if (titleEl)
+      titleEl.innerText =
+        intlName('language', tripLangCode, tripLangName) ||
+        _t('app.packlisteBottomSheet.sprachfuehrer');
   }
 }
 // Leitet das Reiseland automatisch aus dem ersten Reiseort her (Reverse-Geocoding via
@@ -8399,7 +8466,32 @@ document.addEventListener('tp:langchange', (e) => {
     renderTripHeader();
     renderDayPlan();
     renderPack();
+    renderMapRoute();
     updateSyncUI();
+    // Module: sichtbare Bereiche neu zeichnen, geschlossene Dialoge beim nächsten Öffnen neu bauen
+    window.reminders?.renderSettings();
+    window.offlineCheck?.renderSettingsLine();
+    window.emergency?.render();
+    window.documentsFeature?.render();
+    window.weatherFeature?.renderHome();
+    window.weatherFeature?.renderDayPlan();
+    // Währungsrechner: Namen in der Auswahl, Kurszeile und Verlauf (Beträge bleiben stehen)
+    document.querySelectorAll('#fxFromCcy option, #fxToCcy option').forEach((o) => {
+      const c = FX_CURRENCIES.find(([k]) => k === o.value);
+      if (c) o.textContent = `${c[0]} – ${intlName('currency', c[0], c[1])}`;
+    });
+    if (fxRates) renderFxMeta();
+    if (fxHistoryPts) drawFxHistory(fxHistoryPts);
+    for (const id of [
+      'modal-booking-review',
+      'modal-calendar',
+      'modal-taxi',
+      'modal-transit',
+      'modal-vault-pw',
+    ]) {
+      const d = document.getElementById(id);
+      if (d && !d.open) d.remove();
+    }
     const cur = document.querySelector('.view.active');
     if (cur) {
       const title = document.getElementById('pageTitle');
@@ -8901,7 +8993,7 @@ function openPlaceSheet(i) {
   document.getElementById('bs-act').hidden = true;
   document.getElementById('bs-dates').innerText =
     `${cd.strStart} – ${cd.strEnd} (${clampNights(p.nights)} ${nightsWord(clampNights(p.nights))})`;
-  document.getElementById('bs-title').innerText = `${i + 1}. ${displayName(p.name, i)}`;
+  document.getElementById('bs-title').innerText = `${i + 1}. ${displayNameText(p.name, i)}`;
   document.getElementById('bs-hotel').innerText = p.hotel || '–';
   document.getElementById('bs-transport').innerText =
     (transportInto(i) !== 'Ausstehend' && transportInto(i)) || '–';
@@ -8953,14 +9045,14 @@ function renderMapRoute() {
           until === 1 ? _t('app.places.morgen') : esc(cd.strStart || ''),
           trOpen
             ? `<span class="mr-red">${_t('app.nachladenNachDem.transportOffen')}</span>`
-            : esc(transportMode(tr).label || tr),
+            : esc(transportModeText(transportMode(tr).label) || transportText(tr)),
         ]
           .filter(Boolean)
           .join(' · ');
       const num = isPast ? '<i class="ph ph-check" aria-hidden="true"></i>' : String(i + 1);
       return `<button type="button" class="mr-row${isCur ? ' is-now' : ''}${isPast ? ' is-past' : ''}" data-click="openPlaceSheet(${i})">
             <span class="mr-num">${num}</span>
-            <span class="mr-t"><b>${esc(displayName(p.name, i))}</b><small>${sub}</small></span>
+            <span class="mr-t"><b>${esc(displayNameText(p.name, i))}</b><small>${sub}</small></span>
             <i class="ph ph-caret-right mr-chev" aria-hidden="true"></i></button>`;
     })
     .join('');
@@ -9229,7 +9321,8 @@ function renderPlaces() {
         : status
           ? `<span class="station-eyebrow">${status}</span>`
           : '';
-    const role = i === 0 ? 'Ankunft' : i === places.length - 1 ? 'Abreise' : '';
+    const role =
+      i === 0 ? _t('app.extra.ankunft') : i === places.length - 1 ? _t('app.extra.abreise') : '';
     const dates = `${cd.strStart} – ${cd.strEnd} · ${nights} ${nights === 1 ? _t('app.places.nacht') : _t('app.places.naechte')}`;
     card.dataset.pid = pid;
     card.classList.toggle('is-open', isOpen);
@@ -9269,7 +9362,7 @@ function renderPlaces() {
                             <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel) || _t('app.places.unterkunftEintragen')}</span>${markerHint}</span></span>${ico('pencil-simple', '✏️')}
                         </button>
                         <div class="hotel-input-wrap${hotelOpen ? ' open' : ''}" id="${editId}">
-                            <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="${escHtml(p.stayHint ? `z. B. ${p.stayHint}` : 'Unterkunft eingeben…')}" aria-label="${_t('app.places.unterkunft')}">
+                            <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="${escHtml(p.stayHint ? _t('app.extra.zB', { x: p.stayHint }) : _t('app.extra.unterkunftEingeben'))}" aria-label="${_t('app.places.unterkunft')}">
                             <button class="hotel-save-btn" data-click="saveHotelFromInput(${pid})">OK</button>
                         </div>
                         ${
@@ -9458,12 +9551,14 @@ function buildTransportLeg(target, isArrival, from, now = false) {
   const booked =
     !!(booking && (booking.train || booking.dep || booking.seat)) || attachCount(kind) > 0;
   const title = isArrival
-    ? `Anreise nach ${clean(from.name)}`
+    ? _t('app.extra.anreiseNach', { name: clean(from.name) })
     : _t('app.places.rueckreiseAbName', { name: clean(from.name) });
   const conn = booking
-    ? [booking.train, booking.dep ? `ab ${booking.dep} Uhr` : ''].filter(Boolean).join(' · ')
+    ? [booking.train, booking.dep ? _t('app.extra.abUhr', { t: booking.dep }) : '']
+        .filter(Boolean)
+        .join(' · ')
     : '';
-  const small = [set ? tr : '', conn].filter(Boolean).join(' · ');
+  const small = [set ? transportText(tr) : '', conn].filter(Boolean).join(' · ');
   const el = document.createElement('details');
   el.className = 'transit-leg transit-leg--end' + (now ? ' is-current' : '');
   el.open = openEnds.has(kind);
@@ -9507,10 +9602,10 @@ function buildLegButton(target, isArrival, from) {
   leg.classList.toggle('is-unset', !set);
   leg.onclick = () => openTransport(isReturn ? 'return' : isArrival ? 'arrival' : target.id);
   const what = isArrival
-    ? `Anreise nach ${name}`
+    ? _t('app.extra.anreiseNach', { name })
     : isReturn
       ? _t('app.places.rueckreiseAbName', { name })
-      : `Transportmittel nach ${name}`;
+      : _t('app.extra.transportmittelNach', { name });
   leg.setAttribute(
     'aria-label',
     _t('app.places.whatPAendern', { what, p: set ? tr : _t('app.places.nochNichtFestgelegt') }),
@@ -9565,6 +9660,11 @@ const TRANSPORT_MODE_KEYS = {
 function transportModeText(label) {
   const k = TRANSPORT_MODE_KEYS[label];
   return k ? _t(k) : label;
+}
+// Gespeicherte Angabe „Flug · LH 714“: nur das Verkehrsmittel vorne übersetzen
+function transportText(tr) {
+  const [head, ...rest] = String(tr ?? '').split(' · ');
+  return [transportModeText(head), ...rest].join(' · ');
 }
 function transportMode(tr) {
   return TRANSPORT_MODES.find((m) => m.re.test(tr || '')) || { label: '', icon: 'path', fb: '➡️' };
@@ -10165,6 +10265,7 @@ function renderActs() {
 const actCards = new Map(); // id → { a, sig, el }
 function actCardSig(a, meta, typeLabel) {
   return JSON.stringify([
+    getLanguage(),
     meta,
     typeLabel,
     actTitle(a),
@@ -10320,7 +10421,7 @@ function renderActsNow() {
           : currentFilter === '__here__'
             ? acts.filter((a) => nearMe(a) && a.type === cat.t).length
             : acts.filter((a) => a.type === cat.t).length;
-      tBarHtml += `<button class="chip chip-sm ${currentTypeFilter === cat.t ? 'active' : ''}" aria-pressed="${currentTypeFilter === cat.t}" data-type="${esc(cat.t)}" data-click="useType(this.dataset.type)">${ico(typeIcon(cat.t))}${esc(cat.t.replace(/^[^\p{L}]+/u, ''))}${busy ? ` <b class="chip-busy">…</b>` : cnt ? ` <b style="opacity:.8">${cnt}</b>` : ''}</button>`;
+      tBarHtml += `<button class="chip chip-sm ${currentTypeFilter === cat.t ? 'active' : ''}" aria-pressed="${currentTypeFilter === cat.t}" data-type="${esc(cat.t)}" data-click="useType(this.dataset.type)">${ico(typeIcon(cat.t))}${esc(typeText(cat.t))}${busy ? ` <b class="chip-busy">…</b>` : cnt ? ` <b style="opacity:.8">${cnt}</b>` : ''}</button>`;
     }
     tBar.innerHTML = tBarHtml;
     tBar.setAttribute('aria-busy', catBusyAny ? 'true' : 'false');
@@ -10402,7 +10503,7 @@ function renderActsNow() {
             ? _t('app.aktivitaetskartenNurNeu.currenttypefilterWirdGeladen', { currentTypeFilter })
             : crawlerDone
               ? _t('app.aktivitaetskartenNurNeu.keineAktivitaetenGefunden')
-              : 'Wird geladen…';
+              : _t('app.extra.wirdGeladen');
     list.innerHTML = `<div class="empty-acts">${msg}</div>`;
     appendWebSearch(list, sq);
     return;
@@ -10427,15 +10528,14 @@ function renderActsNow() {
           : `${dKm.toFixed(dKm < 10 ? 1 : 0).replace('.', ',')} km`) + fromWhat
       : '';
     // Kopfzeile kurz halten: Art ohne Emoji, Ort nur in der Gesamtansicht, dann die Entfernung.
-    const typeLabel =
-      a.type === TRIP_TYPE ? 'Tagesausflug' : String(a.type || '').replace(/^[^\p{L}]+/u, '');
+    const typeLabel = a.type === TRIP_TYPE ? dataText('Tagesausflug') : typeText(a.type);
     // Tagesausflug: grobe Anfahrt mit Auto/Bahn dazu (Luftlinie × 1,3 bei ca. 55 km/h)
     const tripTime =
       a.type === TRIP_TYPE && isFinite(dKm) && dKm >= TRIP_MIN_KM
-        ? `ca. ${fmtTripTime(((dKm * 1.3) / 55) * 60)} Anfahrt`
+        ? _t('app.extra.anfahrt', { t: fmtTripTime(((dKm * 1.3) / 55) * 60) })
         : '';
     const meta = [
-      a.tripTitle ? `Ausflug ${a.tripTitle}` : '',
+      a.tripTitle ? _t('app.extra.ausflugT', { t: a.tripTitle }) : '',
       festLabel(a),
       currentFilter === a.topPlace ? '' : a.topPlace,
       liveDistance,
@@ -10462,7 +10562,7 @@ function renderActsNow() {
             <div class="act-body">
                 ${meta ? `<div class="act-type">${escHtml(meta)}</div>` : ''}
                 <h3 class="act-title" aria-level="2"><button type="button" class="act-open" data-id="${Number(a.id)}" data-click="poiSheet.openAct(+this.dataset.id)">${escHtml(actTitle(a))}</button></h3>
-                ${a.type === '🍣 Restaurant' && a.cuisine?.length ? `<div class="act-cuisine">${ico('fork-knife')}<span>${a.cuisine.map(escHtml).join(' · ')}</span></div>` : ''}
+                ${a.type === '🍣 Restaurant' && a.cuisine?.length ? `<div class="act-cuisine">${ico('fork-knife')}<span>${a.cuisine.map((c) => escHtml(dataText(c))).join(' · ')}</span></div>` : ''}
                 ${
                   Array.isArray(a.badges) && a.badges.length
                     ? `<div class="act-badges">${a.badges
@@ -10471,7 +10571,7 @@ function renderActsNow() {
                         .join('')}</div>`
                     : ''
                 }
-                <p class="act-desc"${a.desc ? '' : ' hidden'}>${escHtml(a.desc)}</p>
+                <p class="act-desc"${a.desc ? '' : ' hidden'}>${escHtml(descText(a.desc))}</p>
                 ${a.notes ? `<p class="act-notes">${escHtml(a.notes)}</p>` : ''}
                 <div class="act-ideas-slot" data-id="${escHtml(String(a.id))}">${ideasHtml(a)}</div>
                 ${Array.isArray(a.descSrc) && a.descSrc.length && a.desc ? `<p class="act-src">${_t('app.aktivitaetskartenNurNeu.quellen')} ${escHtml(a.descSrc.slice(0, 5).join(', '))}</p>` : ''}
@@ -10481,7 +10581,7 @@ function renderActsNow() {
                 <!-- Sichtbar nur das Wichtigste: Route, Einplanen, „⋯“ für den Rest -->
                 <div class="act-btns">
                     <button class="btn-icon btn-nav-act" title="${_t('app.aktivitaetskartenNurNeu.navigationAbAktuellemStandortGoogle')}">${ico('navigation-arrow')}<span>${_t('app.aktivitaetskartenNurNeu.route')}</span></button>
-                    <button class="btn-icon btn-plan-act${a.day ? ' is-planned' : ''}" aria-label="${a.day ? _t('app.aktivitaetskartenNurNeu.eingeplantTagAendern') : _t('app.aktivitaetskartenNurNeu.einemTagZuordnen')}">${ico(a.day ? 'check-circle' : 'plus', '🗓️')}<span>${a.day ? escHtml(parseISODate(a.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })) + (a.time ? ' · ' + escHtml(a.time) : '') : _t('app.aktivitaetskartenNurNeu.einplanen')}</span></button>
+                    <button class="btn-icon btn-plan-act${a.day ? ' is-planned' : ''}" aria-label="${a.day ? _t('app.aktivitaetskartenNurNeu.eingeplantTagAendern') : _t('app.aktivitaetskartenNurNeu.einemTagZuordnen')}">${ico(a.day ? 'check-circle' : 'plus', '🗓️')}<span>${a.day ? escHtml(parseISODate(a.day).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric' })) + (a.time ? ' · ' + escHtml(a.time) : '') : _t('app.aktivitaetskartenNurNeu.einplanen')}</span></button>
                     <details class="act-more place-more">
                         <summary class="btn-icon act-btn-round" aria-label="${_t('app.aktivitaetskartenNurNeu.weitereAktionenFuer')} ${escHtml(actTitle(a))}">${ico('dots-three', '⋯')}</summary>
                         <div class="att-menu-list">
@@ -11068,7 +11168,7 @@ function dayEntryHtml(e, inDay, entries, i) {
       ? `<img src="${escHtml(wmThumb(a.imgUrl, 44))}" loading="lazy" decoding="async" class="dayplan-thumb" alt="" data-error="removeEl(this)">`
       : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico(typeIcon(a.type))}</div>`
     : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
-  const sub = a ? escHtml(String(a.type || '').replace(/^[^\p{L}]+/u, '')) : 'Eigener Punkt';
+  const sub = a ? escHtml(typeText(a.type)) : _t('app.extra.eigenerPunkt');
   // Uhrzeit vorne und groß – sie ist unterwegs die wichtigste Angabe
   const time = a && isHHMM(a.time) ? `<span class="dayplan-time">${escHtml(a.time)}</span>` : '';
   const item = (cls, attrs, icon, fb, label) =>
@@ -11079,8 +11179,8 @@ function dayEntryHtml(e, inDay, entries, i) {
             <summary class="dayplan-more-btn" aria-label="${_t('app.dayPlan.weitereAktionenFuerSafetitle', { safeTitle })}">${ico('dots-three', '⋯')}</summary>
             <div class="att-menu-list">
                 ${a ? item('dp-day', `data-id="${id}" data-click="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', _t('app.dayPlan.tagOderUhrzeitAendern')) : ''}
-                ${canUp ? item('reorder-btn dp-up', `data-kind="${e.kind}" data-id="${id}" data-d="-1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach oben"`, 'arrow-up', '↑', 'Nach oben') : ''}
-                ${canDown ? item('reorder-btn dp-down', `data-kind="${e.kind}" data-id="${id}" data-d="1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach unten"`, 'arrow-down', '↓', 'Nach unten') : ''}
+                ${canUp ? item('reorder-btn dp-up', `data-kind="${e.kind}" data-id="${id}" data-d="-1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${_t('app.extra.tNachOben', { t: safeTitle })}"`, 'arrow-up', '↑', _t('app.extra.nachOben')) : ''}
+                ${canDown ? item('reorder-btn dp-down', `data-kind="${e.kind}" data-id="${id}" data-d="1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${_t('app.extra.tNachUnten', { t: safeTitle })}"`, 'arrow-down', '↓', _t('app.extra.nachUnten')) : ''}
                 ${
                   a
                     ? item(
@@ -11088,7 +11188,7 @@ function dayEntryHtml(e, inDay, entries, i) {
                         `data-id="${id}" data-click="unplanAct(+this.dataset.id)"`,
                         'calendar-x',
                         '✕',
-                        'Aus dem Plan nehmen',
+                        _t('app.extra.ausDemPlan'),
                       )
                     : item(
                         'dp-edit',
@@ -11491,14 +11591,14 @@ function renderDayPlanNow() {
     });
 
     const entries = dayEntries(sel);
-    const label = `${sel === today ? 'Heute' : fmtDayShort(sel)} · ${entries.length} ${entries.length === 1 ? 'Punkt' : 'Punkte'}`;
+    const label = `${sel === today ? _t('app.extra.heute') : fmtDayShort(sel)} · ${_t(entries.length === 1 ? 'app.extra.nPunkt' : 'app.extra.nPunkte', { n: entries.length })}`;
     // Wechseltag: die Punkte liegen auf der Fahrt – Route von der alten zur neuen Unterkunft
     const leg = computedData.findIndex((c, i) => c && c.isoEnd === sel && places[i + 1]);
     if (leg >= 0)
       addCard(
         label,
         entries,
-        'Stationswechsel',
+        _t('app.extra.stationswechsel'),
         () =>
           planLegRoute(
             leg,
@@ -11744,7 +11844,7 @@ let planEditId = null;
 function openPlanModal(editId = null, preset = null) {
   const seen = new Set();
   const cities = places
-    .map((p, i) => ({ city: clean(p.name), label: displayName(p.name, i) }))
+    .map((p, i) => ({ city: clean(p.name), label: displayNameText(p.name, i) }))
     .filter((c) => !seen.has(c.city) && seen.add(c.city) && placeDays(c.city).length);
   if (!cities.length) {
     showToast(_t('app.dayPlan.nochKeineReisetageFuerEine'));
@@ -13074,7 +13174,7 @@ function renderCuisineFilter(list) {
     chip('', _t('app.allgemeineSuche.alleKuechen'), 0) +
     [...counts.entries()]
       .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'de'))
-      .map(([c, n]) => chip(c, c, n))
+      .map(([c, n]) => chip(c, dataText(c), n))
       .join('');
 }
 function setCuisine(c) {
@@ -14262,7 +14362,7 @@ async function submitRouteWizard() {
   const stale = () => run !== rwRunId;
   const placesBefore = places.map((p) => p.id).join();
   rwLoading = true;
-  setRouteWizardLoading(true, 'Bereite Anfrage vor …');
+  setRouteWizardLoading(true, _t('app.extra.bereiteAnfrage'));
   await ensurePuterAuthDecision(); // wartet ggf. auf Login-Entscheidung, bevor die eigentliche KI-Abfrage losläuft
   if (stale()) return;
 

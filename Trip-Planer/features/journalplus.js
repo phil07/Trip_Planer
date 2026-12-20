@@ -450,6 +450,13 @@
     vIds = [],
     vIdx = 0,
     vUrl = null;
+  // Sprachwechsel: geschlossenen Dialog verwerfen, beim nächsten Öffnen neu in der aktiven Sprache.
+  document.addEventListener('tp:langchange', () => {
+    if (viewer && !viewer.open) {
+      viewer.remove();
+      viewer = null;
+    }
+  });
   function ensureViewer() {
     if (viewer) return viewer;
     viewer = document.createElement('dialog');
@@ -533,6 +540,13 @@
 
   // ─── Reise-Rückschau ──────────────────────────────────────────────────
   let review = null;
+  // Sprachwechsel: geschlossenen Dialog verwerfen, beim nächsten Öffnen neu in der aktiven Sprache.
+  document.addEventListener('tp:langchange', () => {
+    if (review && !review.open) {
+      review.remove();
+      review = null;
+    }
+  });
   function stationForDate(iso) {
     if (!iso || typeof computedData === 'undefined') return '';
     const i = computedData.findIndex((c) => c && c.isoStart <= iso && iso < c.isoEnd);

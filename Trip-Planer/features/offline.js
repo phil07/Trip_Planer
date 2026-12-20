@@ -269,6 +269,13 @@
   let dlg = null,
     rows = [],
     busy = false;
+  // Sprachwechsel: geschlossenen Dialog verwerfen, beim nächsten Öffnen neu in der aktiven Sprache.
+  document.addEventListener('tp:langchange', () => {
+    if (dlg && !dlg.open) {
+      dlg.remove();
+      dlg = null;
+    }
+  });
   function ensureDialog() {
     if (dlg) return dlg;
     dlg = document.createElement('dialog');

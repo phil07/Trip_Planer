@@ -312,14 +312,16 @@
     if (info.km == null)
       return _t('transit.zugverbindungenZwischenStationen.distanzUnbekanntKeineKoordinaten');
     const real = bookedMinutes(info.to.transit);
-    const ca = info.est.road ? '' : 'ca. ';
-    return `${info.est.mode} · ${ca}${fmtKm(info.est.dist)} · ${real != null ? fmtDuration(real) : `${info.est.road && info.est.mode !== 'Bus' ? '' : 'ca. '}${fmtDuration(info.est.min)}`}`;
+    const ca = _t('transit.misc.ca');
+    return `${transportModeText(info.est.mode)} · ${info.est.road ? '' : ca}${fmtKm(info.est.dist)} · ${real != null ? fmtDuration(real) : `${info.est.road && info.est.mode !== 'Bus' ? '' : ca}${fmtDuration(info.est.min)}`}`;
   }
   // Eingeklappte Zeile: zuerst immer Verkehrsmittel, Entfernung und Dauer, dann kurz die Buchung
   // (Nummer/Fahrzeug und Abfahrt) – alle Einzelheiten stehen beim Aufklappen.
   function lineText(info) {
     const t = info.to.transit;
-    const short = t ? [t.train, t.dep ? `ab ${t.dep}` : ''].filter(Boolean).join(' · ') : '';
+    const short = t
+      ? [t.train, t.dep ? _t('transit.misc.abT', { t: t.dep }) : ''].filter(Boolean).join(' · ')
+      : '';
     return [summaryText(info), short].filter(Boolean).join(' · ');
   }
   // Verkehrsmittel der Etappe noch nicht gewählt: „Transport offen“ in der Akzentfarbe voran
@@ -337,7 +339,7 @@
   function lineHtml(info) {
     const flag =
       isOpenLeg(info) || !isBooked(info.to.transit, `leg:${Number(info.to.id)}`)
-        ? 'Transport offen'
+        ? _t('transit.misc.transportOffen')
         : '';
     return (
       (flag ? `<span class="open-flag"><span class="is-open">${flag}</span> · </span>` : '') +

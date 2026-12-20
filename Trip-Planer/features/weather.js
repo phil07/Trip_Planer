@@ -212,17 +212,17 @@
   const dayDiff = (iso) => Math.round((parseISODate(iso) - parseISODate(todayISO())) / 864e5);
   const fmtT = (v) => (v === null ? '–' : `${Math.round(v)}°`);
   const fmtWd = (iso) =>
-    parseISODate(iso).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+    parseISODate(iso).toLocaleDateString(uiLocale(), { weekday: 'short' }).replace('.', '');
   const isRain = (d) => d && d.pop !== null && d.pop >= RAIN_PCT;
   function standHtml(f) {
     if (!f) return '';
     const t = new Date(f.t);
-    const hm = t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const hm = t.toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit' });
     const day =
       localISO(t) === todayISO()
         ? ''
-        : t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' ';
-    return `Stand ${esc(day + hm)}${!navigator.onLine ? ' · offline' : !isFresh(f) ? ' · veraltet' : ''}`;
+        : t.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' }) + ' ';
+    return `${_t('weather.misc.stand', { t: esc(day + hm) })}${!navigator.onLine ? ' · offline' : !isFresh(f) ? _t('weather.misc.veraltet') : ''}`;
   }
   const rainHint = (txt) =>
     `<div class="wx-rain-hint" role="note">${ico('umbrella', '☔')}<span>${esc(txt)}</span></div>`;
@@ -276,6 +276,7 @@
     return x < 6 || x >= 20;
   };
   let homeSel = null; // gewählte Stunde (ISO) im Streifen; null = jetzt
+  let homeScroll = null; // { stamp: 'JJJJ-MM-TT H', left } – vom Nutzer gescrollte Position
 
   function renderHomeCard() {
     const box = document.getElementById('homeWeather');
@@ -351,13 +352,38 @@
         const s2 = box.querySelector('.wx-strip');
         if (s2) s2.scrollLeft = left;
       });
-      if (!box.dataset.scrolled || box.dataset.scrolled !== today) {
-        box.dataset.scrolled = today;
-        requestAnimationFrame(() => {
+      // Startposition: aktuelle Stunde (mit zwei Stunden davor). Hat der Nutzer selbst gescrollt, bleibt
+      // seine Position über Neuzeichnungen (Aktualisieren, Sprachwechsel) erhalten – bis zur nächsten Stunde.
+      const stamp = `${today} ${nowH}`;
+      const place = () => {
+        if (homeScroll && homeScroll.stamp === stamp) strip.scrollLeft = homeScroll.left;
+        else {
           const el = strip.children[Math.max(0, cur - 2)];
-          if (el) strip.scrollLeft = el.offsetLeft - strip.offsetLeft;
+          if (el) strip.scrollLeft = el.offsetLeft - strip.firstElementChild.offsetLeft;
+        }
+      };
+      // Unsichtbar (andere Ansicht aktiv) hat der Streifen keine Breite – dann beim Sichtbarwerden setzen.
+      if (strip.clientWidth) requestAnimationFrame(place);
+      else if (typeof IntersectionObserver === 'function') {
+        const io = new IntersectionObserver((ents) => {
+          if (ents.some((x) => x.isIntersecting)) {
+            io.disconnect();
+            place();
+          }
         });
+        io.observe(strip);
       }
+      // Nur echtes Scrollen des Nutzers merken – Einrasten (scroll-snap) und Layout lösen auch „scroll“ aus.
+      let byUser = false;
+      for (const ev of ['pointerdown', 'touchstart', 'wheel', 'keydown'])
+        strip.addEventListener(ev, () => (byUser = true), { passive: true });
+      strip.addEventListener(
+        'scroll',
+        () => {
+          if (byUser && strip.clientWidth) homeScroll = { stamp, left: strip.scrollLeft };
+        },
+        { passive: true },
+      );
     } else {
       // Vor der Ankunft: Tage ab Ankunft bis Abreise im gleichen Kachel-Stil.
       const days = f ? f.days.filter((d) => d.d >= from && d.d <= st.cd.isoEnd).slice(0, 7) : [];

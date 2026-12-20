@@ -214,6 +214,13 @@
   let dlg = null,
     currentLink = '',
     buildSeq = 0;
+  // Sprachwechsel: geschlossenen Dialog verwerfen, beim nächsten Öffnen neu in der aktiven Sprache.
+  document.addEventListener('tp:langchange', () => {
+    if (dlg && !dlg.open) {
+      dlg.remove();
+      dlg = null;
+    }
+  });
   function ensureDialog() {
     if (dlg) return dlg;
     dlg = document.createElement('dialog');
@@ -428,6 +435,13 @@
     }
   }
   let importDlg = null;
+  // Sprachwechsel: geschlossenen Dialog verwerfen, beim nächsten Öffnen neu in der aktiven Sprache.
+  document.addEventListener('tp:langchange', () => {
+    if (importDlg && !importDlg.open) {
+      importDlg.remove();
+      importDlg = null;
+    }
+  });
   function showImportConfirm(payload, data) {
     if (!importDlg) {
       importDlg = document.createElement('dialog');
@@ -447,7 +461,11 @@
     if (data.tp_start) {
       const d = new Date(data.tp_start);
       if (!isNaN(d))
-        start = d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+        start = d.toLocaleDateString(uiLocale(), {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        });
     }
     const row = (icon, text) =>
       `<li><i class="ph ph-${icon}" aria-hidden="true"></i> ${esc(text)}</li>`;

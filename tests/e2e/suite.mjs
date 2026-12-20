@@ -8726,3 +8726,70 @@ t('Teilen an die App: geteilter Text und geteiltes PDF öffnen den Dokument-Dial
   assert.match(await page.locator('#docPicked').innerText(), /beleg\.pdf/);
   assert.deepEqual(errors, []);
 });
+
+t(
+  'Wetter Start: Stundenstreifen steht auf der aktuellen Stunde, eigene Scroll-Position bleibt',
+  async () => {
+    const seed = FIXTURE();
+    seed.tp_start = day(0);
+    await open(seed, {
+      beforeGoto: (p) =>
+        p.route(/api\.open-meteo/, (r) => {
+          const hours = Array.from(
+            { length: 24 },
+            (_, h) => `${day(0)}T${String(h).padStart(2, '0')}:00`,
+          );
+          r.fulfill({
+            contentType: 'application/json',
+            headers: { 'access-control-allow-origin': '*' },
+            body: JSON.stringify({
+              daily: {
+                time: [day(0), day(1)],
+                weather_code: [3, 3],
+                temperature_2m_max: [9, 8],
+                temperature_2m_min: [1, 2],
+                precipitation_probability_max: [20, 30],
+              },
+              hourly: {
+                time: hours,
+                temperature_2m: hours.map(() => 5),
+                precipitation_probability: hours.map(() => 10),
+                weather_code: hours.map(() => 3),
+              },
+            }),
+          });
+        }),
+    });
+    await page.waitForFunction(() => document.querySelector('#homeWeather .wx-h.is-now'));
+    const nowVisible = () =>
+      page.evaluate(() => {
+        const s = document.querySelector('#homeWeather .wx-strip');
+        const n = s.querySelector('.is-now').getBoundingClientRect(),
+          b = s.getBoundingClientRect();
+        return n.left >= b.left - 1 && n.right <= b.right + 1;
+      });
+    await page.waitForTimeout(200);
+    assert.equal(await nowVisible(), true);
+    // Neu zeichnen (Aktualisieren, Sprachwechsel) springt nicht auf 0 Uhr zurück
+    await page.evaluate(() => window.weatherFeature.renderHome());
+    await page.waitForTimeout(200);
+    assert.equal(await nowVisible(), true);
+    // Vom Nutzer gescrollte Position bleibt beim Neuzeichnen
+    await page.evaluate(() => {
+      const s = document.querySelector('#homeWeather .wx-strip');
+      s.dispatchEvent(new Event('pointerdown'));
+      s.scrollLeft = s.scrollWidth;
+      s.dispatchEvent(new Event('scroll'));
+    });
+    const left = await page.evaluate(
+      () => document.querySelector('#homeWeather .wx-strip').scrollLeft,
+    );
+    await page.evaluate(() => window.weatherFeature.renderHome());
+    await page.waitForTimeout(200);
+    assert.equal(
+      await page.evaluate(() => document.querySelector('#homeWeather .wx-strip').scrollLeft),
+      left,
+    );
+    assert.deepEqual(errors, []);
+  },
+);

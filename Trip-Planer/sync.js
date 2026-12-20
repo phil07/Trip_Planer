@@ -1118,7 +1118,7 @@
   // „ok“ (vollständig synchronisiert) nur, wenn Reisedaten UND die Dokumente aller Reisen ohne Fehler abgeglichen sind.
   function syncState() {
     const meta = getMeta();
-    const when = (iso) => (iso ? new Date(iso).toLocaleString('de-DE') : '');
+    const when = (iso) => (iso ? new Date(iso).toLocaleString(uiLocale()) : '');
     const last = when(meta.lastSync),
       full = when(meta.docsFullAt);
     if (!meta.enabled)

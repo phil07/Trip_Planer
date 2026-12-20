@@ -198,6 +198,10 @@
     },
   ];
 
+  // Anzeige in der App-Sprache; die deutschen Texte bleiben Quelle für die Übersetzung in die Landessprache.
+  const dt = (x) => (typeof dataText === 'function' ? dataText(x) : x);
+  const alText = (x) =>
+    typeof dataText === 'function' && getLanguage() !== 'de' ? dataText('allergen:' + x) : x;
   // Notfall-Sätze: [Japanisch, Lautschrift, Deutsch]
   const SENTENCES = [
     [
@@ -477,7 +481,7 @@
                       .map(([k, label, , type]) => {
                         const href = type === 'tel' ? telHref(d[k]) : '';
                         const val = href ? `<a href="${esc(href)}">${esc(d[k])}</a>` : esc(d[k]);
-                        return `<div class="em-dl-row"><dt>${esc(label)}</dt><dd>${val}</dd></div>`;
+                        return `<div class="em-dl-row"><dt>${esc(dt(label))}</dt><dd>${val}</dd></div>`;
                       })
                       .join('')}
                 </dl>
@@ -516,7 +520,7 @@
                     (s, i) => `
                 <button type="button" class="em-phrase" data-idx="${i}">
                     <span class="em-phrase-jp" lang="${esc(c.lang)}">${esc(s[0])}</span>
-                    <span class="em-phrase-de">${esc(s[2])}</span>
+                    <span class="em-phrase-de">${esc(dt(s[2]))}</span>
                 </button>`,
                   )
                   .join('')}
@@ -540,6 +544,13 @@
 
   // ── Großanzeige (Vollbild-Dialog) ─────────────────────────────────────────
   let bigDlg = null;
+  // Sprachwechsel: geschlossenen Dialog verwerfen, beim nächsten Öffnen neu in der aktiven Sprache.
+  document.addEventListener('tp:langchange', () => {
+    if (bigDlg && !bigDlg.open) {
+      bigDlg.remove();
+      bigDlg = null;
+    }
+  });
   function ensureBig() {
     if (bigDlg) return bigDlg;
     bigDlg = document.createElement('dialog');
@@ -569,14 +580,14 @@
     body.innerHTML = `
             <div class="em-big-jp" lang="${esc(ctx().lang)}">${esc(s[0])}</div>
             <div class="em-big-ro"${s[1] ? '' : ' hidden'}>${esc(s[1])}</div>
-            <div class="em-big-de">${esc(s[2])}</div>
+            <div class="em-big-de">${esc(dt(s[2]))}</div>
             ${
               withAllergens
                 ? `<div class="em-allergens" role="group" aria-label="${_t('emergency.notfallInfos.ausloeserWaehlen')}">${ALLERGENS.map(
                     (a, i) =>
                       cur.ja
-                        ? `<button type="button" class="chip-sm em-allergen" data-i="${i}" lang="ja">${esc(a[0])} <span lang="de">${esc(a[2])}</span></button>`
-                        : `<button type="button" class="chip-sm em-allergen" data-i="${i}">${esc(a[2])}</button>`,
+                        ? `<button type="button" class="chip-sm em-allergen" data-i="${i}" lang="ja">${esc(a[0])} <span>${esc(alText(a[2]))}</span></button>`
+                        : `<button type="button" class="chip-sm em-allergen" data-i="${i}">${esc(alText(a[2]))}</button>`,
                   ).join('')}</div>`
                 : ''
             }`;
@@ -587,7 +598,7 @@
         const t = allergyFor(Number(b.dataset.i));
         body.querySelector('.em-big-jp').textContent = t[0];
         body.querySelector('.em-big-ro').textContent = t[1];
-        body.querySelector('.em-big-de').textContent = t[2];
+        body.querySelector('.em-big-de').textContent = dt(t[2]);
         dlg.dataset.say = t[0];
         body.querySelectorAll('.em-allergen').forEach((x) => x.classList.toggle('active', x === b));
       }),
@@ -607,7 +618,7 @@
           : cur.tr
             ? cur.tr[I_LABELS + FIELDS.findIndex((f) => f[0] === k)]
             : '';
-        return `<div class="em-id-row"><div class="em-id-label">${native && native !== label ? `<span lang="${esc(ctx().lang)}">${esc(native)}</span> · ` : ''}${esc(label)}</div><div class="em-id-val">${esc(v)}</div></div>`;
+        return `<div class="em-id-row"><div class="em-id-label">${native && native !== label ? `<span lang="${esc(ctx().lang)}">${esc(native)}</span> · ` : ''}${esc(dt(label))}</div><div class="em-id-val">${esc(v)}</div></div>`;
       })
       .join('');
     dlg.querySelector('#emBigBody').innerHTML = `
@@ -645,6 +656,13 @@
 
   // ── Bearbeiten-Dialog ─────────────────────────────────────────────────────
   let editDlg = null;
+  // Sprachwechsel: geschlossenen Dialog verwerfen, beim nächsten Öffnen neu in der aktiven Sprache.
+  document.addEventListener('tp:langchange', () => {
+    if (editDlg && !editDlg.open) {
+      editDlg.remove();
+      editDlg = null;
+    }
+  });
   function ensureEdit() {
     if (editDlg) return editDlg;
     editDlg = document.createElement('dialog');
@@ -657,10 +675,10 @@
                 ${FIELDS.map(([k, label, , type, max, ph]) => {
                   const id = 'em-f-' + k;
                   if (type === 'blood')
-                    return `<div class="form-group"><label for="${id}">${esc(label)}</label><select id="${id}">${BLOOD.map((b) => `<option value="${esc(b)}">${b ? esc(b) : 'unbekannt'}</option>`).join('')}</select></div>`;
+                    return `<div class="form-group"><label for="${id}">${esc(dt(label))}</label><select id="${id}">${BLOOD.map((b) => `<option value="${esc(b)}">${b ? esc(b) : esc(dt('unbekannt'))}</option>`).join('')}</select></div>`;
                   if (type === 'area')
-                    return `<div class="form-group"><label for="${id}">${esc(label)}</label><textarea id="${id}" rows="2" maxlength="${max}" placeholder="${esc(ph)}"></textarea></div>`;
-                  return `<div class="form-group"><label for="${id}">${esc(label)}</label><input id="${id}" type="${type === 'tel' ? 'tel' : 'text'}" maxlength="${max}" placeholder="${esc(ph)}"${type === 'tel' ? ' inputmode="tel" autocomplete="off"' : ''}></div>`;
+                    return `<div class="form-group"><label for="${id}">${esc(dt(label))}</label><textarea id="${id}" rows="2" maxlength="${max}" placeholder="${esc(dt(ph))}"></textarea></div>`;
+                  return `<div class="form-group"><label for="${id}">${esc(dt(label))}</label><input id="${id}" type="${type === 'tel' ? 'tel' : 'text'}" maxlength="${max}" placeholder="${esc(dt(ph))}"${type === 'tel' ? ' inputmode="tel" autocomplete="off"' : ''}></div>`;
                 }).join('')}
             </div>
             <div class="dialog-actions">

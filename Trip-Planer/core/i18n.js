@@ -49,6 +49,11 @@ function getLanguage() {
   return i18nLang;
 }
 
+// Datums-Locale für Wochentage und Monatsnamen; Zahlen und Beträge bleiben deutsch formatiert.
+function uiLocale() {
+  return i18nLang === 'en' ? 'en-GB' : 'de-DE';
+}
+
 function i18nLoad(lang) {
   if (i18nDicts[lang]) return Promise.resolve(i18nDicts[lang]);
   if (typeof fetch !== 'function') return Promise.resolve({});
