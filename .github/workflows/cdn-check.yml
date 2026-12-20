@@ -1,0 +1,19 @@
+name: CDN-Prüfung
+
+# Wöchentlich (und von Hand): sind die zur Laufzeit geladenen CDN-Bibliotheken noch erreichbar?
+# Bewusst nicht bei jedem Push – ein kurzer CDN-Ausfall soll main nicht rot machen.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+jobs:
+  cdn:
+    name: CDN-URLs erreichbar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-cdn.mjs
