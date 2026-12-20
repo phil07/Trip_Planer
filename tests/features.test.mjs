@@ -504,6 +504,68 @@ test('loadSettings: Standard alles an um 19:00, alte Einstellung on:false schalt
   assert.equal(s.on, true);
 });
 
+const RM2 = loadFeature(
+  'reminders',
+  ['todoEvents', 'buildEvents', 'at'],
+  {},
+  prelude + '\n' + appPrelude({ consts: ['clampNights', 'fmtDate'] }),
+);
+const ON = { eveOn: true, dayOn: true, todoOn: true, eve: '19:00', on: true };
+test('Erinnerungen: ToDo mit Uhrzeit → 24 h vorher und zur Fälligkeit, erledigte und ohne Datum nicht', () => {
+  RM2.win.todos = {
+    load: () => [
+      { id: 'a', t: 'JR Pass abholen', due: '2026-10-25', dueTime: '15:00', done: false },
+      { id: 'b', t: 'erledigt', due: '2026-10-25', done: true },
+      { id: 'c', t: 'ohne Datum', due: '', done: false },
+    ],
+  };
+  const ev = J(RM2.t.todoEvents());
+  assert.equal(ev.length, 2);
+  const deadline = RM2.t.at('2026-10-25', '15:00');
+  assert.equal(ev[0].notifyTo, deadline);
+  assert.equal(ev[0].notifyFrom, deadline - 864e5);
+  assert.equal(ev[0].text, 'ToDo fällig morgen um 15:00: JR Pass abholen');
+  assert.equal(ev[1].text, 'ToDo jetzt fällig: JR Pass abholen');
+  assert.equal(ev[1].notifyFrom, deadline);
+});
+test('Erinnerungen: Beginn in der Nacht wird auf 7 Uhr verschoben, ohne Uhrzeit gilt das Tagesende', () => {
+  RM2.win.todos = { load: () => [{ id: 'n', t: 'Nacht', due: '2026-10-25', dueTime: '02:00' }] };
+  const [first] = J(RM2.t.todoEvents());
+  // 24 h vorher wäre 02:00 am Vortag → erst um 07:00
+  assert.equal(new Date(first.notifyFrom).getHours(), 7);
+  assert.ok(first.notifyFrom < first.notifyTo);
+  RM2.win.todos = { load: () => [{ id: 'e', t: 'Tagesende', due: '2026-10-25' }] };
+  const evs = J(RM2.t.todoEvents());
+  assert.equal(evs.length, 1);
+  assert.equal(new Date(evs[0].notifyTo).getHours(), 23);
+  // 23:59 minus 24 h liegt in der Nacht → 7 Uhr am Fälligkeitstag, also „heute“
+  assert.equal(evs[0].text, 'ToDo fällig heute: Tagesende');
+  assert.equal(new Date(evs[0].notifyFrom).getHours(), 7);
+});
+test('Erinnerungen: Vorabend und Abreisetag je Station, Arten einzeln abschaltbar', () => {
+  RM2.win.todos = { load: () => [] };
+  RM2.ctx.places.push(
+    { name: 'Osaka', nights: 2, checkout: '10:00' },
+    { name: 'Kyoto', nights: 1 },
+  );
+  RM2.ctx.computedData.push(
+    { isoStart: '2026-10-20', isoEnd: '2026-10-22' },
+    { isoStart: '2026-10-22', isoEnd: '2026-10-23' },
+  );
+  const all = J(RM2.t.buildEvents(ON));
+  const texts = all.map((e) => e.text);
+  assert.ok(texts.includes("Morgen geht's los nach Osaka"));
+  assert.ok(texts.includes("Morgen geht's nach Kyoto – Check-out bis 10:00"));
+  assert.ok(
+    texts.includes("Heute geht's nach Hause – Rückreise ab Kyoto – Check-out nicht vergessen"),
+  );
+  const day = all.find((e) => e.key === 'day|2026-10-22|Osaka');
+  assert.equal(day.notifyTo, RM2.t.at('2026-10-22', '10:00'));
+  assert.equal(day.notifyFrom, RM2.t.at('2026-10-22', '06:00'));
+  const onlyDay = J(RM2.t.buildEvents({ ...ON, eveOn: false, todoOn: false }));
+  assert.ok(onlyDay.length && onlyDay.every((e) => e.kind === 'day'));
+});
+
 // ───────────────────────── Teilen ─────────────────────────
 const exportKeys =
   "const EXPORT_KEYS = ['tp_places','tp_acts','tp_journal','tp_theme','tp_start'];\nconst APP_VERSION = 'vtest';\n";
