@@ -707,6 +707,11 @@ t(
     );
     assert.equal(await page.getAttribute('[data-lang="en"]', 'aria-pressed'), 'true');
     assert.equal(await page.evaluate(() => t('app.language.label')), 'Language');
+    await go('view-todos', 'ToDos');
+    await page.waitForFunction(
+      () => document.getElementById('todoNewBtn')?.getAttribute('aria-label') === 'New task',
+    );
+    assert.equal(await page.locator('#modal-todo-title').innerText(), 'Edit task');
     await page.reload();
     await page.waitForFunction(() => document.documentElement.lang === 'en');
     await page.waitForFunction(

@@ -6,6 +6,8 @@
 // showUndoToast, haptic.
 (function () {
   'use strict';
+  // Texte aus i18n/<sprache>.json (Abschnitt todos), siehe core/i18n.js
+  const tr = (k, p) => t(`todos.${k}`, p);
   const KEY = 'tp_todos';
   const MAX = 300,
     TEXT_MAX = 120,
@@ -70,9 +72,9 @@
     if (!due) return '';
     const t = today();
     const days = Math.round((new Date(due + 'T12:00') - new Date(t + 'T12:00')) / 864e5);
-    if (days === 0) return 'Heute';
-    if (days === 1) return 'Morgen';
-    if (days === -1) return 'Gestern';
+    if (days === 0) return tr('today');
+    if (days === 1) return tr('tomorrow');
+    if (days === -1) return tr('yesterday');
     const [y, m, d] = due.split('-');
     return `${d}.${m}.${y !== t.slice(0, 4) ? y.slice(2) : ''}`;
   }
@@ -90,12 +92,12 @@
       !x.done && x.due && (x.due < t || (x.due === t && x.dueTime && x.dueTime < nowHHMM()));
     const dueTxt = dueLabel(x.due) + (x.dueTime ? ` ${x.dueTime}` : '');
     return `<div class="todo-item${x.done ? ' done' : ''}" data-id="${esc(x.id)}">
-            <label class="todo-check"><input type="checkbox" data-todo-toggle="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="${esc(x.t)} ${x.done ? 'wieder öffnen' : 'abhaken'}"></label>
-            <button type="button" class="todo-main" data-todo-edit="${esc(x.id)}" aria-label="${esc(x.t)} bearbeiten">
+            <label class="todo-check"><input type="checkbox" data-todo-toggle="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="${esc(tr(x.done ? 'reopenLabel' : 'checkLabel', { task: x.t }))}"></label>
+            <button type="button" class="todo-main" data-todo-edit="${esc(x.id)}" aria-label="${esc(tr('editLabel', { task: x.t }))}">
                 <span class="todo-text">${esc(x.t)}</span>
-                ${dueTxt || x.note ? `<span class="todo-meta">${dueTxt ? `<span class="todo-due${!x.done ? ' open' : ''}${overdue ? ' overdue' : ''}">${icon('calendar-blank', '📅')} ${overdue ? 'Überfällig · ' : 'bis '}${esc(dueTxt)}</span>` : ''}${x.note ? `<span class="todo-note">${icon('note-pencil', '')} ${esc(x.note.split('\n')[0])}</span>` : ''}</span>` : ''}
+                ${dueTxt || x.note ? `<span class="todo-meta">${dueTxt ? `<span class="todo-due${!x.done ? ' open' : ''}${overdue ? ' overdue' : ''}">${icon('calendar-blank', '📅')} ${esc(tr(overdue ? 'overdue' : 'dueBy', { due: dueTxt }))}</span>` : ''}${x.note ? `<span class="todo-note">${icon('note-pencil', '')} ${esc(x.note.split('\n')[0])}</span>` : ''}</span>` : ''}
             </button>
-            <button type="button" class="todo-del" data-todo-del="${esc(x.id)}" aria-label="${esc(x.t)} entfernen">${icon('x', '✕')}</button>
+            <button type="button" class="todo-del" data-todo-del="${esc(x.id)}" aria-label="${esc(tr('removeLabel', { task: x.t }))}">${icon('x', '✕')}</button>
         </div>`;
   }
 
@@ -106,22 +108,22 @@
     const open = items.filter((x) => !x.done).sort(byDue);
     const done = items.filter((x) => x.done).sort((a, b) => b.doneAt - a.doneAt);
     box.innerHTML = `
-        <button type="button" class="todo-add-btn" id="todoNewBtn" aria-label="Neue Aufgabe">${icon('plus', '+')}</button>
-        ${items.length ? '' : '<div class="empty-acts">Noch keine Aufgaben.<br>Zum Beispiel: Visum prüfen, JR Pass bestellen, Reiseversicherung abschließen.</div>'}
+        <button type="button" class="todo-add-btn" id="todoNewBtn" aria-label="${tr('new')}">${icon('plus', '+')}</button>
+        ${items.length ? '' : `<div class="empty-acts">${tr('empty')}<br>${tr('emptyHint')}</div>`}
         ${
           open.length
-            ? `<p class="todo-sect">Offen · ${open.length}</p><div class="todo-list" aria-label="Offene Aufgaben">${open.map(row).join('')}</div>`
+            ? `<p class="todo-sect">${tr('openCount', { n: open.length })}</p><div class="todo-list" aria-label="${tr('openList')}">${open.map(row).join('')}</div>`
             : items.length
-              ? '<p class="todo-alldone">Alles erledigt.</p>'
+              ? `<p class="todo-alldone">${tr('allDone')}</p>`
               : ''
         }
         ${
           done.length
             ? `<div class="todo-done-head">
-                <button type="button" class="todo-done-toggle" id="todoDoneToggle" aria-expanded="${showDone}">Erledigt · ${done.length} ${icon(showDone ? 'caret-down' : 'caret-right', showDone ? '▾' : '▸')}</button>
-                ${showDone ? '<button type="button" class="link-btn todo-clear" id="todoClearDone">Erledigte löschen</button>' : ''}
+                <button type="button" class="todo-done-toggle" id="todoDoneToggle" aria-expanded="${showDone}">${tr('doneCount', { n: done.length })} ${icon(showDone ? 'caret-down' : 'caret-right', showDone ? '▾' : '▸')}</button>
+                ${showDone ? `<button type="button" class="link-btn todo-clear" id="todoClearDone">${tr('clearDone')}</button>` : ''}
             </div>
-            ${showDone ? `<div class="todo-list" aria-label="Erledigte Aufgaben">${done.map(row).join('')}</div>` : ''}`
+            ${showDone ? `<div class="todo-list" aria-label="${tr('doneList')}">${done.map(row).join('')}</div>` : ''}`
             : ''
         }`;
     updateMenuCount(open.length);
@@ -139,7 +141,7 @@
     if (!t) return false;
     const items = load();
     if (items.length >= MAX) {
-      showToast(`Maximal ${MAX} Aufgaben`);
+      showToast(tr('max', { n: MAX }));
       return false;
     }
     items.push({ id: uid(), t, due: '', dueTime: '', note: '', done: false, doneAt: 0 });
@@ -169,7 +171,7 @@
     save(items);
     haptic(10);
     render();
-    showUndoToast(`„${removed.t}“ entfernt`, () => {
+    showUndoToast(tr('removed', { task: removed.t }), () => {
       const cur = load();
       if (cur.some((x) => x.id === removed.id)) return;
       cur.splice(Math.min(idx, cur.length), 0, removed);
@@ -185,7 +187,7 @@
     save(rest);
     haptic(10);
     render();
-    showUndoToast(`${items.length - rest.length} erledigte gelöscht`, () => {
+    showUndoToast(tr('doneDeleted', { n: items.length - rest.length }), () => {
       save(before);
       render();
     });
@@ -200,8 +202,7 @@
         : load().find((x) => x.id === id);
     if (!it) return render();
     editId = id;
-    document.getElementById('modal-todo-title').textContent =
-      id == null ? 'Neue Aufgabe' : 'Aufgabe bearbeiten';
+    document.getElementById('modal-todo-title').textContent = id == null ? tr('new') : tr('edit');
     document.getElementById('todoDeleteBtn').hidden = id == null;
     document.querySelector('#modal-todo .todo-done-field').hidden = id == null;
     document.getElementById('todo-text').value = it.t;
@@ -224,7 +225,7 @@
   function saveEdit() {
     const t = oneLine(document.getElementById('todo-text').value, TEXT_MAX);
     if (!t) {
-      showToast('Bitte einen Text eingeben');
+      showToast(tr('needText'));
       document.getElementById('todo-text').focus();
       return;
     }
@@ -233,7 +234,7 @@
     const items = load();
     if (editId == null) {
       if (items.length >= MAX) {
-        showToast(`Maximal ${MAX} Aufgaben`);
+        showToast(tr('max', { n: MAX }));
         return;
       }
       items.push({ id: uid(), t, due: '', dueTime: '', note: '', done: false, doneAt: 0 });
@@ -265,21 +266,21 @@
     const tpl = document.createElement('template');
     tpl.innerHTML = `
     <dialog id="modal-todo" aria-labelledby="modal-todo-title">
-        <h3 id="modal-todo-title">Aufgabe bearbeiten</h3>
+        <h3 id="modal-todo-title">${tr('edit')}</h3>
         <div class="dialog-body">
-            <div class="form-group"><label for="todo-text">Aufgabe</label><input type="text" id="todo-text" maxlength="${TEXT_MAX}" autocomplete="off"></div>
+            <div class="form-group"><label for="todo-text">${tr('task')}</label><input type="text" id="todo-text" maxlength="${TEXT_MAX}" autocomplete="off"></div>
             <div class="input-row todo-due-row">
-                <div class="form-group"><label for="todo-due">Fällig am (optional)</label><input type="date" id="todo-due"></div>
-                <div class="form-group"><label for="todo-time">Uhrzeit</label><input type="time" id="todo-time"></div>
+                <div class="form-group"><label for="todo-due">${tr('dueDate')}</label><input type="date" id="todo-due"></div>
+                <div class="form-group"><label for="todo-time">${tr('time')}</label><input type="time" id="todo-time"></div>
             </div>
-            <p class="form-hint todo-rem-hint" id="todoRemHint" hidden>Erinnerung, wenn die Fälligkeit weniger als 24 Stunden entfernt ist (einstellbar unter Einstellungen → Benachrichtigungen).</p>
-            <div class="form-group"><label for="todo-note">Notiz (optional)</label><textarea id="todo-note" rows="3" maxlength="${NOTE_MAX}"></textarea></div>
-            <label class="todo-done-field"><input type="checkbox" id="todo-done"> Erledigt</label>
+            <p class="form-hint todo-rem-hint" id="todoRemHint" hidden>${tr('reminderHint')}</p>
+            <div class="form-group"><label for="todo-note">${tr('note')}</label><textarea id="todo-note" rows="3" maxlength="${NOTE_MAX}"></textarea></div>
+            <label class="todo-done-field"><input type="checkbox" id="todo-done"> ${tr('done')}</label>
         </div>
         <div class="dialog-actions">
-            <button type="button" class="btn" id="todoSaveBtn">Speichern</button>
-            <button type="button" class="btn btn-secondary" data-todo-close>Abbrechen</button>
-            <button type="button" class="btn btn-secondary todo-del-btn" id="todoDeleteBtn">Löschen</button>
+            <button type="button" class="btn" id="todoSaveBtn">${tr('save')}</button>
+            <button type="button" class="btn btn-secondary" data-todo-close>${tr('cancel')}</button>
+            <button type="button" class="btn btn-secondary todo-del-btn" id="todoDeleteBtn">${tr('delete')}</button>
         </div>
     </dialog>`;
     app.appendChild(tpl.content);
@@ -323,6 +324,15 @@
   }
 
   window.todos = { render, add, load };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  // Erst nach dem Laden der Wörterbücher aufbauen; bei Sprachwechsel Dialog und Liste neu zeichnen.
+  const start = () => i18nReady.then(init);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+  document.addEventListener('tp:langchange', () => {
+    const dlg = document.getElementById('modal-todo');
+    if (!dlg || dlg.open) return;
+    dlg.remove();
+    init();
+    if (document.getElementById('view-todos')?.classList.contains('active')) render();
+  });
 })();
