@@ -5,6 +5,12 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+// calendar.js nutzt _t() aus core/i18n.js; hier reicht der deutsche Text aus de.json.
+const de = require('../Trip-Planer/i18n/de.json');
+globalThis._t = (key, params = {}) =>
+  String(key.split('.').reduce((o, k) => o?.[k], de) ?? key).replace(/\{(\w+)\}/g, (m, n) =>
+    n in params ? String(params[n]) : m,
+  );
 const {
   buildIcs,
   escapeText,

@@ -159,9 +159,11 @@
         const name =
           String(p?.name ?? '')
             .replace(/ \(Ankunft\)| \(Abreise\)/g, '')
-            .trim() || `Station ${i + 1}`;
+            .trim() || _t('calendar.kalenderExport.stationP', { p: i + 1 });
         (cityRanges[name] ??= []).push([cur, end]);
-        const desc = [`${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}`];
+        const desc = [
+          `${nights} ${nights === 1 ? _t('calendar.kalenderExport.nacht') : _t('calendar.kalenderExport.naechte')}`,
+        ];
         if (p?.hotel) desc.push(`Unterkunft: ${p.hotel}`);
         if (p?.transport && p.transport !== 'Ausstehend' && i > 0)
           desc.push(`Anreise: ${p.transport}`);
@@ -205,7 +207,7 @@
           if (hasGeo) desc.push(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`);
           events.push({
             uid: `act-${uidPart(a.id)}@${UID_DOMAIN}`,
-            summary: String(a.title ?? '').trim() || 'Aktivität',
+            summary: String(a.title ?? '').trim() || _t('calendar.kalenderExport.aktivitaet'),
             location: [a.title, a.topPlace]
               .map((s) => String(s ?? '').trim())
               .filter(Boolean)
@@ -216,7 +218,7 @@
             time,
             durationMin: Number(a.duration) > 0 ? Math.min(1440, Number(a.duration)) : 60,
             geo: hasGeo ? { lat, lng } : null,
-            categories: 'Aktivität',
+            categories: _t('calendar.kalenderExport.aktivitaet'),
           });
         });
     }
@@ -262,17 +264,17 @@
       dlg.id = 'modal-calendar';
       dlg.setAttribute('aria-labelledby', 'modal-calendar-title');
       dlg.innerHTML = `
-                <h3 id="modal-calendar-title">In Kalender exportieren</h3>
+                <h3 id="modal-calendar-title">${_t('calendar.kalenderExport.inKalenderExportieren')}</h3>
                 <div class="dialog-body">
-                    <p class="cal-hint">Erstellt eine .ics-Datei für Apple-, Google- oder Outlook-Kalender.</p>
-                    <div class="cal-options" role="radiogroup" aria-label="Umfang wählen">
-                        <label class="cal-option"><input type="radio" name="cal-mode" value="stations"><span><b>Nur Stationen</b><small>Ganztägig über die Aufenthaltsdauer, Hotel als Ort</small></span></label>
-                        <label class="cal-option"><input type="radio" name="cal-mode" value="all"><span><b>Stationen + Aktivitäten</b><small id="cal-acts-count">Eingeplante Favoriten aus dem Tagesplan</small></span></label>
+                    <p class="cal-hint">${_t('calendar.kalenderExport.erstelltEineIcsDateiFuer')}</p>
+                    <div class="cal-options" role="radiogroup" aria-label="${_t('calendar.kalenderExport.umfangWaehlen')}">
+                        <label class="cal-option"><input type="radio" name="cal-mode" value="stations"><span><b>${_t('calendar.kalenderExport.nurStationen')}</b><small>${_t('calendar.kalenderExport.ganztaegigUeberDieAufenthaltsdauerHotel')}</small></span></label>
+                        <label class="cal-option"><input type="radio" name="cal-mode" value="all"><span><b>${_t('calendar.kalenderExport.stationenAktivitaeten')}</b><small id="cal-acts-count">${_t('calendar.kalenderExport.eingeplanteFavoritenAusDemTagesplan')}</small></span></label>
                     </div>
                 </div>
                 <div class="dialog-actions">
-                    <button type="button" class="btn" id="cal-export-go">Exportieren</button>
-                    <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">Abbrechen</button>
+                    <button type="button" class="btn" id="cal-export-go">${_t('calendar.kalenderExport.exportieren')}</button>
+                    <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">${_t('calendar.kalenderExport.abbrechen')}</button>
                 </div>`;
       dlg.querySelector('#cal-export-go').addEventListener('click', () => {
         const mode = dlg.querySelector('input[name="cal-mode"]:checked')?.value || 'all';
@@ -290,7 +292,7 @@
     function open() {
       if (typeof haptic === 'function') haptic();
       if (typeof places === 'undefined' || !places.length) {
-        showToast('Noch keine Stationen – lege zuerst deine Route an.');
+        showToast(_t('calendar.kalenderExport.nochKeineStationenLegeZuerst'));
         return;
       }
       const dlg = ensureDialog();
@@ -303,8 +305,11 @@
       dlg.querySelector(`input[value="${mode}"]`).checked = true;
       const n = currentData().acts.length;
       dlg.querySelector('#cal-acts-count').textContent = n
-        ? `${n} eingeplante Aktivität${n === 1 ? '' : 'en'} aus dem Tagesplan`
-        : 'Noch keine Aktivitäten einem Tag zugeordnet';
+        ? _t('calendar.kalenderExport.nEingeplanteAktivitaetPAus', {
+            n,
+            p: n === 1 ? _t('calendar.misc.aktivitaet') : _t('calendar.misc.aktivitaeten'),
+          })
+        : _t('calendar.kalenderExport.nochKeineAktivitaetenEinemTag');
       if (typeof toggleMenu === 'function') toggleMenu(false);
       dlg.showModal();
     }
@@ -319,7 +324,10 @@
           .replace(/^-+|-+$/g, '') || 'reise';
       const filename = `${slug}-kalender.ics`;
       const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-      const label = `${count} Termin${count === 1 ? '' : 'e'}`;
+      const label = _t('calendar.kalenderExport.countTerminP', {
+        count,
+        p: count === 1 ? '' : _t('app.plural.e'),
+      });
       // Mobil: Teilen-Dialog → direkt „Zum Kalender hinzufügen“ möglich.
       const mobile =
         /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
@@ -329,7 +337,7 @@
           const file = new File([blob], filename, { type: 'text/calendar' });
           if (navigator.canShare({ files: [file] })) {
             await navigator.share({ files: [file], title: currentData().tripName || 'Reise' });
-            showToast(`📅 Kalender geteilt (${label})`);
+            showToast(_t('calendar.kalenderExport.kalenderGeteiltLabel', { label }));
             return;
           }
         } catch (e) {
@@ -345,15 +353,14 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      showToast(`📅 Kalender heruntergeladen (${label})`);
+      showToast(_t('calendar.kalenderExport.kalenderHeruntergeladenLabel', { label }));
     }
     // Hook aus renderDayPlan(): Export-Button oben im Tagesplan.
     function decorateDayPlan(list) {
       if (!list || typeof places === 'undefined' || !places.length) return;
       const bar = document.createElement('div');
       bar.className = 'cal-dayplan-bar';
-      bar.innerHTML =
-        '<button type="button" class="btn-icon cal-export-btn"><i class="ph ph-calendar-plus" data-fb="📅" aria-hidden="true"></i> In Kalender exportieren</button>';
+      bar.innerHTML = `<button type="button" class="btn-icon cal-export-btn"><i class="ph ph-calendar-plus" data-fb="📅" aria-hidden="true"></i> ${_t('calendar.kalenderExport.inKalenderExportieren')}</button>`;
       bar.querySelector('button').addEventListener('click', open);
       list.prepend(bar);
     }

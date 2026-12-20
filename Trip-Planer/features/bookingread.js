@@ -807,7 +807,12 @@
       s.async = true;
       s.crossOrigin = 'anonymous';
       s.onload = () => resolve();
-      s.onerror = () => reject(new Error('Bibliothek konnte nicht geladen werden'));
+      s.onerror = () =>
+        reject(
+          new Error(
+            _t('bookingread.buchungenAusBestaetigungen.bibliothekKonnteNichtGeladenWerden'),
+          ),
+        );
       document.head.appendChild(s);
     });
   }
@@ -816,7 +821,7 @@
   async function loadPdfJs() {
     if (!window.pdfjsLib) await loadScript(PDFJS);
     const lib = window.pdfjsLib;
-    if (!lib) throw new Error('pdf.js nicht verfügbar');
+    if (!lib) throw new Error(_t('bookingread.buchungenAusBestaetigungen.pdfJsNichtVerfuegbar'));
     lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
     return lib;
   }
@@ -958,7 +963,8 @@
 
   async function ocr(canvasOrBlob) {
     if (!window.Tesseract) await loadScript(TESSERACT);
-    if (!window.Tesseract) throw new Error('Texterkennung nicht verfügbar');
+    if (!window.Tesseract)
+      throw new Error(_t('bookingread.buchungenAusBestaetigungen.texterkennungNichtVerfuegbar'));
     let res;
     // Englisch + Deutsch (Umlaute, "Abflug", "Gleis"); falls das deutsche Paket nicht lädt, nur Englisch
     try {
@@ -1417,11 +1423,14 @@
       }
       if (used) sources.add(label);
     };
-    take(structured && structured.kind !== 'hotel' ? structured : null, 'Mail-Daten');
-    take(codeInfo, 'Barcode');
-    take(rules, 'Text');
+    take(
+      structured && structured.kind !== 'hotel' ? structured : null,
+      _t('bookingread.src.mailDaten'),
+    );
+    take(codeInfo, _t('bookingread.src.barcode'));
+    take(rules, _t('bookingread.src.text'));
     take(ai, 'KI');
-    take(vision, vision?.via || 'Bild-KI');
+    take(vision, vision?.via || _t('bookingread.src.bildKi'));
     if (!/^\d{2}:\d{2}$/.test(out.dep)) out.dep = '';
     if (!/^\d{2}:\d{2}$/.test(out.arr)) out.arr = '';
     if (out.kind === 'rental') {
@@ -1566,7 +1575,9 @@
         return `<div class="form-group${empty ? ' br-missing' : ''}"><label for="${id}">${label}</label><input id="${id}" value="${esc(v || '')}" autocomplete="off" ${empty && !/type="time"/.test(attrs) ? 'placeholder="nicht gefunden"' : ''} ${attrs}></div>`;
       };
       const route = value.to
-        ? `nach ${/^[A-Z]{3}$/.test(value.to) ? airportLabel(value.to) : value.to}`
+        ? _t('bookingread.misc.nachZiel', {
+            to: /^[A-Z]{3}$/.test(value.to) ? airportLabel(value.to) : value.to,
+          })
         : '';
       const dateTxt = value.date ? value.date.split('-').reverse().join('.') : '';
       const meta = [route, dateTxt].filter(Boolean).join(' · ');
@@ -1576,47 +1587,57 @@
               .filter(Boolean)
               .join(' · ')
           : [current?.train, current?.dep].filter(Boolean).join(' · ');
-      dlg.innerHTML = `<h3 id="bookingReviewTitle">${kind === 'hotel' ? 'Unterkunft übernehmen?' : value.kind === 'rental' ? 'Mietwagen übernehmen?' : 'Verbindung übernehmen?'}</h3>
+      dlg.innerHTML = `<h3 id="bookingReviewTitle">${kind === 'hotel' ? _t('bookingread.buchungenAusBestaetigungen.unterkunftUebernehmen') : value.kind === 'rental' ? _t('bookingread.buchungenAusBestaetigungen.mietwagenUebernehmen') : _t('bookingread.buchungenAusBestaetigungen.verbindungUebernehmen')}</h3>
                 <div class="dialog-body">
-                    <p class="form-hint">Gelesen aus: ${esc(sources.join(', ') || 'Text')}${meta ? ` · ${esc(meta)}` : ''}. Bitte kurz prüfen.</p>
-                    ${replaced ? `<p class="form-hint">Ersetzt: ${esc(replaced)}</p>` : ''}
+                    <p class="form-hint">${_t('bookingread.buchungenAusBestaetigungen.gelesenAus')} ${esc(sources.join(', ') || _t('bookingread.buchungenAusBestaetigungen.text'))}${meta ? ` · ${esc(meta)}` : ''}. ${_t('bookingread.misc.bitteKurzPruefen')}</p>
+                    ${replaced ? `<p class="form-hint">${_t('bookingread.buchungenAusBestaetigungen.ersetztReplaced', { replaced: esc(replaced) })}</p>` : ''}
                     ${
                       kind === 'hotel'
-                        ? field('br-hotel', 'Unterkunft', value.hotel, 'maxlength="80"') +
-                          field('br-checkout', 'Check-out bis', value.checkout, 'type="time"')
+                        ? field(
+                            'br-hotel',
+                            _t('bookingread.field.unterkunft'),
+                            value.hotel,
+                            'maxlength="80"',
+                          ) +
+                          field(
+                            'br-checkout',
+                            _t('bookingread.field.checkOutBis'),
+                            value.checkout,
+                            'type="time"',
+                          )
                         : value.kind === 'rental'
                           ? `
-                    ${field('br-train', 'Fahrzeug', value.train, 'maxlength="60"')}
-                    ${field('br-from', 'Abholort', value.from, 'maxlength="60"')}
-                    ${field('br-dep', 'Abholzeit', value.dep, 'type="time"')}
-                    ${field('br-seat', 'Buchungsnr.', value.seat, 'maxlength="40"')}
-                    ${field('br-until', 'Rückgabe am', value.until, 'type="date"')}
-                    <p class="form-hint">Mit Rückgabedatum kommt der Mietwagen auch in alle späteren Etappen bis zu diesem Tag.</p>
-                    ${field('br-note', 'Notiz', value.note, 'maxlength="200"')}`
+                    ${field('br-train', _t('bookingread.field.fahrzeug'), value.train, 'maxlength="60"')}
+                    ${field('br-from', _t('bookingread.field.abholort'), value.from, 'maxlength="60"')}
+                    ${field('br-dep', _t('bookingread.field.abholzeit'), value.dep, 'type="time"')}
+                    ${field('br-seat', _t('bookingread.field.buchungsnr'), value.seat, 'maxlength="40"')}
+                    ${field('br-until', _t('bookingread.buchungenAusBestaetigungen.rueckgabeAm'), value.until, 'type="date"')}
+                    <p class="form-hint">${_t('bookingread.buchungenAusBestaetigungen.mitRueckgabedatumKommtDerMietwagen')}</p>
+                    ${field('br-note', _t('bookingread.field.notiz'), value.note, 'maxlength="200"')}`
                           : `
-                    ${field('br-train', 'Flug / Zug', value.train, 'maxlength="60"')}
-                    ${field('br-from', 'Abflughafen / Abfahrt von', value.from, 'maxlength="60" placeholder="z. B. Tokyo Narita (NRT)"')}
+                    ${field('br-train', _t('bookingread.field.flugZug'), value.train, 'maxlength="60"')}
+                    ${field('br-from', _t('bookingread.buchungenAusBestaetigungen.abflughafenAbfahrtVon'), value.from, _t('bookingread.buchungenAusBestaetigungen.maxlength60PlaceholderZB'))}
                     <div class="input-row">
-                        ${field('br-dep', 'Abfahrt / Abflug', value.dep, 'type="time"')}
-                        ${field('br-arr', 'Ankunft', value.arr, 'type="time"')}
+                        ${field('br-dep', _t('bookingread.buchungenAusBestaetigungen.abfahrtAbflug'), value.dep, 'type="time"')}
+                        ${field('br-arr', _t('bookingread.buchungenAusBestaetigungen.ankunft'), value.arr, 'type="time"')}
                     </div>
                     <div class="input-row">
                         ${field('br-terminal', 'Terminal', value.terminal, 'maxlength="20"')}
-                        ${field('br-gate', 'Gate / Gleis', value.gate, 'maxlength="20"')}
+                        ${field('br-gate', _t('bookingread.field.gateGleis'), value.gate, 'maxlength="20"')}
                     </div>
-                    ${field('br-seat', 'Sitz', value.seat, 'maxlength="40"')}`
+                    ${field('br-seat', _t('bookingread.field.sitz'), value.seat, 'maxlength="40"')}`
                     }
                 </div>
                 <div class="dialog-actions">
-                    <button type="button" class="btn" data-br="ok">Übernehmen</button>
-                    <button type="button" class="btn btn-secondary" data-br="cancel">Abbrechen</button>
+                    <button type="button" class="btn" data-br="ok">${_t('bookingread.buchungenAusBestaetigungen.uebernehmen')}</button>
+                    <button type="button" class="btn btn-secondary" data-br="cancel">${_t('bookingread.buchungenAusBestaetigungen.abbrechen')}</button>
                 </div>`;
       if (missing.length)
         dlg
           .querySelector('.dialog-body .form-hint')
           ?.insertAdjacentHTML(
             'afterend',
-            `<p class="form-hint br-missing-list">Nicht gefunden: ${esc(missing.join(', '))} – bei Bedarf selbst eintragen.</p>`,
+            `<p class="form-hint br-missing-list">${_t('bookingread.buchungenAusBestaetigungen.nichtGefunden')} ${esc(missing.join(', '))} ${_t('bookingread.buchungenAusBestaetigungen.beiBedarfSelbstEintragen')}</p>`,
           );
       let result = null;
       dlg.querySelector('[data-br="ok"]').onclick = () => {
@@ -1660,20 +1681,22 @@
     if (!hotel && !isTransit) return true;
     if (typeof places === 'undefined') return true;
     toast(
-      hotel ? 'Lese Hotelnamen aus der Bestätigung …' : 'Lese Verbindung aus der Bestätigung …',
+      hotel
+        ? _t('bookingread.buchungenAusBestaetigungen.leseHotelnamenAusDerBestaetigung')
+        : _t('bookingread.buchungenAusBestaetigungen.leseVerbindungAusDerBestaetigung'),
     );
     let read;
     try {
       read = await readDocument(docId, isTransit);
     } catch (e) {
       console.warn('Buchung lesen:', e);
-      toast('Bestätigung konnte nicht gelesen werden – bitte selbst eintragen');
+      toast(_t('bookingread.buchungenAusBestaetigungen.bestaetigungKonnteNichtGelesenWerden'));
       return false;
     }
     const text = String(read.text || '');
     const codeInfo = (read.codes || []).map((c) => parseBCBP(c)).find(Boolean) || null;
     if (!text.trim() && !codeInfo && !read.ld && !(read.canvas && visionEnabled())) {
-      toast('Kein Text in der Bestätigung erkannt – bitte als PDF oder schärferes Foto anhängen');
+      toast(_t('bookingread.buchungenAusBestaetigungen.keinTextInDerBestaetigung'));
       return true;
     }
     return hotel
@@ -1684,10 +1707,12 @@
     const sl = ld && ld.kind === 'hotel' ? ld : null;
     let name = sl?.hotel || extractHotelName(text),
       checkout = sl?.checkout || extractCheckout(text);
-    const sources = new Set(sl ? ['Mail-Daten'] : name || checkout ? ['Text'] : []);
+    const sources = new Set(
+      sl ? [_t('bookingread.src.mailDaten')] : name || checkout ? [_t('bookingread.src.text')] : [],
+    );
     // KI liest bei jeder angehängten Bestätigung mit (nicht beim stillen Nachlesen, wenn schon alles da ist)
     if (!sl && (!name || !checkout || !quiet)) {
-      if (!quiet && !name) toast('Frage die KI nach dem Hotelnamen …');
+      if (!quiet && !name) toast(_t('bookingread.buchungenAusBestaetigungen.frageDieKiNachDem'));
       const ai = preAi || (text.trim() ? await aiExtract('hotel', text) : null);
       if (!name && ai?.hotel) {
         name = ai.hotel;
@@ -1699,23 +1724,23 @@
       }
     }
     if (!name && canvas && visionEnabled()) {
-      if (!quiet) toast('Lasse die Bild-KI die Bestätigung lesen …');
+      if (!quiet) toast(_t('bookingread.buchungenAusBestaetigungen.lasseDieBildKiDie'));
       const v = await visionExtract(canvas, 'hotel');
       if (v?.hotel) {
         name = v.hotel;
-        sources.add(v.via || 'Bild-KI');
+        sources.add(v.via || _t('bookingread.src.bildKi'));
       }
       if (!checkout && v?.checkout) checkout = v.checkout;
     }
     const p = places.find((x) => Number(x.id) === pid);
     if (!p) return true;
     if (!name) {
-      toast('Keinen Hotelnamen gefunden – bitte selbst eintragen');
+      toast(_t('bookingread.buchungenAusBestaetigungen.keinenHotelnamenGefundenBitteSelbst'));
       return true;
     }
     const newCheckout = checkout && checkout !== p.checkout;
     if (p.hotel === name && !newCheckout) {
-      toast(`Hotel „${name}“ ist schon eingetragen`);
+      toast(_t('bookingread.buchungenAusBestaetigungen.hotelNameIstSchonEingetragen', { name }));
       return true;
     }
     if (quiet) {
@@ -1739,7 +1764,12 @@
       p.checkout = co;
       if (p.hotel === chosen) saveData();
     }
-    toast(`Hotel „${chosen}“ eingetragen${co ? ` · Check-out bis ${co}` : ''}`);
+    toast(
+      _t('bookingread.buchungenAusBestaetigungen.hotelChosenEingetragenP', {
+        chosen,
+        p: co ? _t('bookingread.buchungenAusBestaetigungen.checkOutBisCo', { co }) : '',
+      }),
+    );
     if (p.hotel !== chosen) await saveHotel(pid, chosen);
     return true;
   }
@@ -1803,22 +1833,22 @@
       if (!quiet)
         toast(
           complete(merged)
-            ? 'KI prüft die Bestätigung …'
-            : 'Frage die KI nach den fehlenden Angaben …',
+            ? _t('bookingread.buchungenAusBestaetigungen.kiPrueftDieBestaetigung')
+            : _t('bookingread.buchungenAusBestaetigungen.frageDieKiNachDen'),
         );
       ai = await aiExtract('transit', text);
       if (ai) merged = mergeTransit(rules, codeInfo, ai, null, sl);
     }
     // Bild-KI als letzte Stufe (nur wenn eingeschaltet)
     if (!complete(merged) && canvas && visionEnabled()) {
-      if (!quiet) toast('Lasse die Bild-KI die Bestätigung lesen …');
+      if (!quiet) toast(_t('bookingread.buchungenAusBestaetigungen.lasseDieBildKiDie'));
       const v = await visionExtract(canvas, modeForRef(ref));
       if (v) merged = mergeTransit(rules, codeInfo, ai, v, sl);
     }
     const slot = transitSlot(ref);
     if (!slot) return true;
     if (!merged) {
-      toast('Keine Zug-, Flug- oder Mietwagendaten gefunden – bitte selbst eintragen');
+      toast(_t('bookingread.buchungenAusBestaetigungen.keineZugFlugOderMietwagendaten'));
       return true;
     }
     const cur = slot.get();
@@ -1881,8 +1911,8 @@
     const found = [
       value.train,
       value.from && `ab ${value.from}`,
-      value.dep && `Abfahrt ${value.dep}`,
-      value.arr && `Ankunft ${value.arr}`,
+      value.dep && _t('bookingread.buchungenAusBestaetigungen.abfahrtDep', { dep: value.dep }),
+      value.arr && _t('bookingread.buchungenAusBestaetigungen.ankunftArr', { arr: value.arr }),
       value.terminal && `Terminal ${value.terminal}`,
       value.gate && `Gate ${value.gate}`,
       value.seat && `Sitz ${value.seat}`,
@@ -1890,7 +1920,13 @@
       .filter(Boolean)
       .join(' · ');
     toast(
-      `Eingetragen: ${found}${more ? ` · auch in ${more} weitere${more === 1 ? ' Etappe' : ' Etappen'} bis ${until.split('-').reverse().slice(0, 2).join('.')}.` : ''}`,
+      _t('bookingread.misc.eingetragen', { found }) +
+        (more
+          ? _t(more === 1 ? 'bookingread.misc.auchInEine' : 'bookingread.misc.auchInN', {
+              n: more,
+              until: until.split('-').reverse().slice(0, 2).join('.'),
+            })
+          : ''),
     );
     return true;
   }
@@ -1998,7 +2034,9 @@
     if (!p) {
       if (checkin)
         toast(
-          `Buchung ab ${checkin.split('-').reverse().slice(0, 2).join('.')}. passt zu keiner Station – bitte an der Station anhängen`,
+          _t('bookingread.buchungenAusBestaetigungen.buchungAbJoinPasstZu', {
+            join: checkin.split('-').reverse().slice(0, 2).join('.'),
+          }),
         );
       return '';
     }
@@ -2012,7 +2050,8 @@
       (d) => !docId || d.id === docId,
     );
     if (!docs.length) return;
-    if (typeof showResultToast === 'function') showResultToast('Lese Bestätigung erneut …', 'ok');
+    if (typeof showResultToast === 'function')
+      showResultToast(_t('bookingread.buchungenAusBestaetigungen.leseBestaetigungErneut'), 'ok');
     for (const d of docs) await suggest(d.id, ref, false);
   }
   // Einmalig nach dem Update: alle schon vorhandenen Bestätigungen auslesen.
@@ -2114,8 +2153,8 @@
       if (typeof showToast === 'function')
         showToast(
           cb.checked
-            ? 'Bild-KI für Bestätigungen eingeschaltet'
-            : 'Bild-KI für Bestätigungen ausgeschaltet',
+            ? _t('bookingread.buchungenAusBestaetigungen.bildKiFuerBestaetigungenEingeschaltet')
+            : _t('bookingread.buchungenAusBestaetigungen.bildKiFuerBestaetigungenAusgeschaltet'),
         );
     });
   }

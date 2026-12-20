@@ -210,7 +210,7 @@
   function reloadIfPulled() {
     if (!reloadPending) return;
     reloadPending = false;
-    notify('Stand aus Google Drive übernommen – App wird neu geladen …', 'ok');
+    notify(_t('sync.general.standAusGoogleDriveUebernommen'), 'ok');
     setTimeout(() => location.reload(), 700);
   }
 
@@ -223,7 +223,7 @@
       s.src = 'https://accounts.google.com/gsi/client';
       s.async = true;
       s.onload = () => resolve();
-      s.onerror = () => reject(new Error('GIS konnte nicht geladen werden'));
+      s.onerror = () => reject(new Error(_t('sync.general.gisKonnteNichtGeladenWerden')));
       document.head.appendChild(s);
     });
   }
@@ -242,7 +242,7 @@
       const s = document.createElement('script');
       s.src = 'vendor/native-login.js';
       s.onload = () => resolve();
-      s.onerror = () => reject(new Error('Anmelde-Modul konnte nicht geladen werden'));
+      s.onerror = () => reject(new Error(_t('sync.general.anmeldeModulKonnteNichtGeladen')));
       document.head.appendChild(s);
     });
   }
@@ -252,11 +252,11 @@
   let silentFails = 0;
   async function silentToken() {
     if (!window.Capacitor?.isNativePlatform?.())
-      throw new NeedsLogin('Google-Anmeldung abgelaufen – bitte „Jetzt synchronisieren“ antippen');
+      throw new NeedsLogin(_t('sync.general.googleAnmeldungAbgelaufenBitteJetzt'));
     await loadNativeLogin();
     if (!window.tpNativeLogin.silentToken) throw new NeedsLogin('Anmeldung abgelaufen');
     const timeout = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('stille Anmeldung: keine Antwort')), 25000),
+      setTimeout(() => reject(new Error(_t('sync.general.stilleAnmeldungKeineAntwort'))), 25000),
     );
     try {
       const token = await Promise.race([
@@ -269,7 +269,7 @@
       return token;
     } catch (e) {
       silentFails++;
-      throw new NeedsLogin('Google-Anmeldung abgelaufen – bitte „Jetzt synchronisieren“ antippen');
+      throw new NeedsLogin(_t('sync.general.googleAnmeldungAbgelaufenBitteJetzt'));
     }
   }
   // interactive: vom Nutzer angestoßen (darf Kontoauswahl/Popup zeigen)
@@ -295,12 +295,12 @@
   async function requestToken() {
     if (window.Capacitor?.isNativePlatform?.()) {
       const say = (msg) => notify(msg, 'ok');
-      say('Anmeldung: Modul wird geladen …');
+      say(_t('sync.general.anmeldungModulWirdGeladen'));
       await loadNativeLogin();
-      say('Anmeldung: Google wird geöffnet …');
+      say(_t('sync.general.anmeldungGoogleWirdGeoeffnet'));
       // Ohne Antwort nach 25 Sekunden abbrechen, damit nie „nichts passiert“.
       const timeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('keine Antwort von Google nach 25 s')), 25000),
+        setTimeout(() => reject(new Error(_t('sync.general.keineAntwortVonGoogleNach'))), 25000),
       );
       const token = await Promise.race([
         window.tpNativeLogin.accessToken(SCOPE, TP_SYNC_CLIENT_ID),
@@ -320,7 +320,7 @@
             setToken(resp.access_token, resp.expires_in || 3600);
             resolve(resp.access_token);
           } else {
-            reject(new Error(resp?.error || 'Auth fehlgeschlagen'));
+            reject(new Error(resp?.error || _t('sync.general.authFehlgeschlagen')));
           }
         },
         error_callback: (e) => reject(new Error(e?.type || 'Auth abgebrochen')),
@@ -387,7 +387,13 @@
       .json()
       .then((j) => j?.error?.message)
       .catch(() => '');
-    return new Error(what + ' fehlgeschlagen (' + r.status + ')' + (detail ? ': ' + detail : ''));
+    return new Error(
+      _t('sync.general.whatFehlgeschlagenStatusP', {
+        what,
+        status: r.status,
+        p: detail ? ': ' + detail : '',
+      }),
+    );
   }
 
   // Datei im App-Ordner suchen
@@ -437,9 +443,7 @@
   async function openPayload(remote) {
     if (!remote || !remote.enc) return remote;
     if (!(await hasKey())) {
-      const e = new Error(
-        'Die Cloud-Daten sind verschlüsselt. Bitte in den Einstellungen das Sync-Passwort eingeben.',
-      );
+      const e = new Error(_t('sync.general.dieCloudDatenSindVerschluesselt'));
       e.code = 'need-password';
       throw e;
     }
@@ -535,7 +539,7 @@
   }
 
   async function pullRemote(tripId, fileId, remoteModified, remote) {
-    if (!applyPayload(remote)) throw new Error('Ungültige Datei in Google Drive');
+    if (!applyPayload(remote)) throw new Error(_t('sync.general.ungueltigeDateiInGoogleDrive'));
     setLocalChangedAt(tripId, remoteChangedAt(remote) || new Date().toISOString());
     rememberFile(tripId, fileId, remoteModified, buildPayload().data, remote.rev);
     reloadIfPulled();
@@ -574,7 +578,7 @@
     }
   }
   async function syncNowInner({ interactive = false } = {}) {
-    if (!TP_SYNC_CLIENT_ID) throw new Error('Client-ID nicht gesetzt');
+    if (!TP_SYNC_CLIENT_ID) throw new Error(_t('sync.general.clientIdNichtGesetzt'));
 
     await ensureKeypair();
     const tripId = activeTripId();
@@ -714,15 +718,15 @@
   // Weiteres Gerät: Passwort eingeben und gegen die Tresor-Datei prüfen.
   async function setupVault() {
     if (!vault() || !vault().supported())
-      throw new Error('Verschlüsselung wird von diesem Browser nicht unterstützt.');
+      throw new Error(_t('sync.general.verschluesselungWirdVonDiesemBrowser'));
     const found = await findFile(VAULT_FILE);
     const meta = found ? await downloadJson(found.id) : null;
     if (meta && meta.salt) {
       for (;;) {
         const pw = await vault().askPassword({
-          title: 'Sync-Passwort eingeben',
-          action: 'Entsperren',
-          hint: 'Deine Cloud-Daten sind verschlüsselt. Gib das Passwort ein, das du beim Einrichten festgelegt hast.',
+          title: _t('sync.general.syncPasswortEingeben'),
+          action: _t('sync.general.entsperren'),
+          hint: _t('sync.general.deineCloudDatenSindVerschluesselt'),
         });
         if (!pw) return false;
         try {
@@ -734,10 +738,10 @@
       }
     } else {
       const pw = await vault().askPassword({
-        title: 'Sync-Passwort festlegen',
-        action: 'Verschlüsselung einschalten',
+        title: _t('sync.general.syncPasswortFestlegen'),
+        action: _t('sync.general.verschluesselungEinschalten'),
         confirm: true,
-        hint: 'Mit diesem Passwort werden Reisedaten und Dokumente verschlüsselt, bevor sie in Google Drive landen. Du brauchst es auf jedem weiteren Gerät. Wichtig: Vergisst du es, sind Cloud-Kopie und Backups nicht mehr lesbar.',
+        hint: _t('sync.general.mitDiesemPasswortWerdenReisedaten'),
       });
       if (!pw) return false;
       const created = await vault().create(pw);
@@ -783,13 +787,13 @@
   async function enableBiometric() {
     const found = await findFile(VAULT_FILE);
     const meta = found ? await downloadJson(found.id) : null;
-    if (!meta || !meta.salt) throw new Error('Keine Tresor-Datei in Google Drive gefunden.');
+    if (!meta || !meta.salt) throw new Error(_t('sync.general.keineTresorDateiInGoogle'));
     for (;;) {
       const pw = await vault().askPassword({
-        title: 'Sync-Passwort bestätigen',
-        action: 'Weiter',
+        title: _t('sync.general.syncPasswortBestaetigen'),
+        action: _t('sync.misc.weiter'),
         bio: false,
-        hint: 'Gib einmal dein Sync-Passwort ein. Danach liegt es geschützt hinter deinem Fingerabdruck auf diesem Gerät, und du entsperrst die Verschlüsselung per Finger.',
+        hint: _t('sync.general.gibEinmalDeinSyncPasswort'),
       });
       if (!pw) return false;
       try {
@@ -797,7 +801,7 @@
         return true;
       } catch (e) {
         if (e.code === 'bad-key') {
-          notify('Falsches Passwort.', 'err');
+          notify(_t('sync.general.falschesPasswort'), 'err');
           continue;
         }
         throw e;
@@ -889,13 +893,13 @@
     // Ohne Tresor wird nie etwas hochgeladen – Dokumente gehen nur verschlüsselt nach Drive.
     if (!(await hasKey())) {
       setMeta({
-        docsInfo: 'Dokumente nicht gesichert – Sync-Passwort (Verschlüsselung) fehlt',
+        docsInfo: _t('sync.general.dokumenteNichtGesichertSyncPasswort'),
         docsState: 'nokey',
       });
       return { skipped: 'nokey' };
     }
     if (!docsAllowed()) {
-      setMeta({ docsInfo: 'Dokumente warten auf WLAN', docsState: 'pending' });
+      setMeta({ docsInfo: _t('sync.general.dokumenteWartenAufWlan'), docsState: 'pending' });
       return { skipped: 'mobile' };
     }
     const startedAt = new Date().toISOString(),
@@ -955,8 +959,13 @@
       docsDirtyAt:
         complete && !(m.docsDirtyAt && m.docsDirtyAt > startedAt) ? '' : m.docsDirtyAt || '',
       docsInfo: complete
-        ? `${total} Dokument${total === 1 ? '' : 'e'} aus ${trips.length} Reise${trips.length === 1 ? '' : 'n'} verschlüsselt gesichert`
-        : `${pending + failed} von ${total} Dokument(en) nicht übertragen`,
+        ? _t('sync.general.totalDokumentPAusN', {
+            total,
+            p: total === 1 ? '' : _t('app.plural.e'),
+            n: trips.length,
+            p2: trips.length === 1 ? '' : _t('app.plural.n'),
+          })
+        : _t('sync.general.pVonTotalDokumentEn', { p: pending + failed, total }),
     });
     // Reisedaten nicht geöffneter Reisen, die hier noch nicht hochgeladen sind, mitnehmen
     try {
@@ -1052,7 +1061,7 @@
         else res.failed++;
         console.warn(
           'Dokument-Sync fehlgeschlagen:',
-          e && e.message ? String(e.message).slice(0, 120) : 'Fehler',
+          e && e.message ? String(e.message).slice(0, 120) : _t('sync.general.fehler'),
         );
       }
       save(); // nach jedem Dokument: fortsetzbar
@@ -1113,41 +1122,45 @@
     const last = when(meta.lastSync),
       full = when(meta.docsFullAt);
     if (!meta.enabled)
-      return { state: 'off', text: 'Sync deaktiviert – Daten liegen nur auf diesem Gerät' };
+      return { state: 'off', text: _t('sync.general.syncDeaktiviertDatenLiegenNur') };
     if (meta.docsBusy || docsRunning)
       return {
         state: 'running',
-        text: 'Synchronisierung läuft …' + (full ? ' · zuletzt vollständig ' + full : ''),
+        text: _t('sync.general.synchronisierungLaeuftP', {
+          p: full ? _t('sync.general.zuletztVollstaendigFull', { full }) : '',
+        }),
       };
     if (meta.authExpired)
       return {
         state: 'auth',
-        text: 'Anmeldung abgelaufen – „Jetzt synchronisieren“ antippen, dann läuft der automatische Abgleich weiter',
+        text: _t('sync.general.anmeldungAbgelaufenJetztSynchronisierenAntippen'),
       };
     if (meta.lastError)
       return {
         state: 'error',
         text: 'Fehlgeschlagen: ' + meta.lastError + (last ? ' · zuletzt erfolgreich ' + last : ''),
       };
-    if (!meta.lastSync) return { state: 'pending', text: 'Ausstehend: noch nicht synchronisiert' };
+    if (!meta.lastSync)
+      return { state: 'pending', text: _t('sync.general.ausstehendNochNichtSynchronisiert') };
     if (meta.docsState === 'nokey')
       return {
         state: 'nokey',
-        text: 'Sync-Passwort fehlt – Reisedaten werden abgeglichen, Dokumente aber nicht gesichert · Verschlüsselung einrichten',
+        text: _t('sync.general.syncPasswortFehltReisedatenWerden'),
       };
     const trips = meta.docsTrips || {};
     const bad = Object.values(trips)
       .filter((t) => t.failed)
       .map((t) => t.name);
-    const tripsTxt = (n) => `${n} Reise${n === 1 ? '' : 'n'}`,
-      docsTxt = (n) => `${n} Dokument${n === 1 ? '' : 'e'}`;
+    const tripsTxt = (n) => _t('sync.general.nReiseP', { n, p: n === 1 ? '' : _t('app.plural.n') }),
+      docsTxt = (n) => _t('sync.general.nDokumentP', { n, p: n === 1 ? '' : _t('app.plural.e') });
     if (meta.docsState === 'error')
       return {
         state: 'error',
-        text:
-          `Fehlgeschlagen: ${meta.docsPending || 0} Dokument(e) nicht übertragen` +
-          (bad.length ? ` (${bad.slice(0, 3).join(', ')})` : '') +
-          (full ? ' · zuletzt vollständig ' + full : ''),
+        text: _t('sync.general.fehlgeschlagenPDokumentENicht', {
+          p: meta.docsPending || 0,
+          p2: bad.length ? ` (${bad.slice(0, 3).join(', ')})` : '',
+          p3: full ? _t('sync.general.zuletztVollstaendigFull', { full }) : '',
+        }),
       };
     let changed = false;
     try {
@@ -1158,25 +1171,34 @@
     const pendingDocs = meta.docsState === 'pending' ? meta.docsPending || 0 : 0;
     if (changed || pendingDocs || meta.docsDirtyAt || !meta.docsState) {
       const what = [
-        changed ? 'lokale Änderungen' : '',
+        changed ? _t('sync.general.lokaleAenderungen') : '',
         pendingDocs
-          ? `${pendingDocs} Dokument(e)`
+          ? _t('sync.general.pendingdocsDokumentE', { pendingDocs })
           : meta.docsDirtyAt || !meta.docsState
-            ? 'Dokumente'
+            ? _t('sync.general.dokumente')
             : '',
       ]
         .filter(Boolean)
-        .join(' und ');
+        .join(_t('app.misc.und'));
       return {
         state: 'pending',
-        text:
-          `Ausstehend: ${what} noch nicht übertragen` +
-          (full ? ' · zuletzt vollständig ' + full : last ? ' · zuletzt ' + last : ''),
+        text: _t('sync.general.ausstehendWhatNochNichtUebertragen', {
+          what,
+          p: full
+            ? _t('sync.general.zuletztVollstaendigFull', { full })
+            : last
+              ? _t('sync.general.zuletztLast', { last })
+              : '',
+        }),
       };
     }
     return {
       state: 'ok',
-      text: `Vollständig synchronisiert: ${tripsTxt(meta.docsTripCount || 1)}, ${docsTxt(meta.docsTotal || 0)} verschlüsselt · ${full || last}`,
+      text: _t('sync.general.vollstaendigSynchronisiertTripstxtDocstxtVerschluesselt', {
+        tripsTxt: tripsTxt(meta.docsTripCount || 1),
+        docsTxt: docsTxt(meta.docsTotal || 0),
+        p: full || last,
+      }),
     };
   }
   function syncStatusText() {
@@ -1217,15 +1239,20 @@
       ) {
         lockedHintShown = true;
         window.showUndoToast(
-          'Cloud-Sync wartet – Verschlüsselung ist gesperrt',
+          _t('sync.general.cloudSyncWartetVerschluesselungIst'),
           () => {
             window.TripPlannerSync.syncNow({ interactive: true })
               .then(() => window.TripPlannerSync.syncDocs())
               .then(() => window.updateSyncUI?.())
-              .catch((err) => notify('Sync fehlgeschlagen: ' + err.message, 'err'));
+              .catch((err) =>
+                notify(
+                  _t('sync.general.syncFehlgeschlagenMessage', { message: err.message }),
+                  'err',
+                ),
+              );
           },
           7000,
-          'Entsperren',
+          _t('sync.general.entsperren'),
         );
       }
     } finally {
@@ -1275,15 +1302,15 @@
         syncDocs().catch(() => {});
         notify(
           n
-            ? 'Mit Google Drive verbunden, ' + n + ' Reise(n) übernommen'
-            : 'Mit Google Drive verbunden',
+            ? _t('sync.general.mitGoogleDriveVerbundenN', { n })
+            : _t('sync.misc.mitDriveVerbunden'),
           'ok',
         );
         if (n && typeof window.tripsOpenRender === 'function') window.tripsOpenRender();
         setMeta({ authExpired: false });
         startAuto();
       } catch (e) {
-        notify('Verbindung fehlgeschlagen: ' + e.message, 'err');
+        notify(_t('sync.general.verbindungFehlgeschlagenMessage', { message: e.message }), 'err');
       } finally {
         interactiveDepth--;
       }
@@ -1291,7 +1318,7 @@
     disconnect: () => {
       setMeta({ enabled: false });
       localStorage.removeItem(TOKEN_KEY);
-      notify('Sync getrennt', 'ok');
+      notify(_t('sync.general.syncGetrennt'), 'ok');
     },
     syncNow,
     syncDocs,

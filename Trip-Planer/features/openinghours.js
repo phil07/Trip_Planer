@@ -10,24 +10,25 @@
 // in eine teurere Abrechnungsstufe – Google-Daten werden daher nicht vorbelegt.
 (function () {
   'use strict';
-  // Anzeige-Reihenfolge Mo → So, Werte wie Date.getDay() (0 = Sonntag).
+  // Anzeige-Reihenfolge Mo → So, Werte wie Date.getDay() (0 = Sonntag). Texte als i18n-Schlüssel,
+  // übersetzt erst bei der Anzeige (Sprachwechsel ohne Neuladen).
   const DAYS = [
-    [1, 'Mo'],
-    [2, 'Di'],
-    [3, 'Mi'],
-    [4, 'Do'],
-    [5, 'Fr'],
-    [6, 'Sa'],
-    [0, 'So'],
+    [1, 'openinghours.short.mo'],
+    [2, 'openinghours.short.di'],
+    [3, 'openinghours.short.mi'],
+    [4, 'openinghours.short.do'],
+    [5, 'openinghours.short.fr'],
+    [6, 'openinghours.short.sa'],
+    [0, 'openinghours.short.so'],
   ];
   const DAY_LONG = [
-    'Sonntag',
-    'Montag',
-    'Dienstag',
-    'Mittwoch',
-    'Donnerstag',
-    'Freitag',
-    'Samstag',
+    'openinghours.day.so',
+    'openinghours.day.mo',
+    'openinghours.day.di',
+    'openinghours.day.mi',
+    'openinghours.day.do',
+    'openinghours.day.fr',
+    'openinghours.day.sa',
   ];
   const OSM_DAY = { Su: 0, Mo: 1, Tu: 2, We: 3, Th: 4, Fr: 5, Sa: 6 };
   const toMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
@@ -144,13 +145,23 @@
     const h = a.hours,
       out = [];
     if (h) {
-      if (h.closed.includes(wd)) out.push({ level: 'warn', text: `Ruhetag am ${DAY_LONG[wd]}` });
+      if (h.closed.includes(wd))
+        out.push({
+          level: 'warn',
+          text: _t('openinghours.misc.ruhetagAm', { day: _t(DAY_LONG[wd]) }),
+        });
       else if (a.time && h.from && h.to && !inWindow(a.time, h))
-        out.push({ level: 'warn', text: `Außerhalb der Öffnungszeit (${h.from}–${h.to} Uhr)` });
+        out.push({
+          level: 'warn',
+          text: _t('openinghours.oeffnungszeitenRuhetage.ausserhalbDerOeffnungszeitFromTo', {
+            from: h.from,
+            to: h.to,
+          }),
+        });
     } else if (wd === 1 && isMuseum(a) && (!tripCountry || tripCountry === 'Japan')) {
       out.push({
         level: 'info',
-        text: 'Viele Museen in Japan haben montags Ruhetag – Öffnungszeiten prüfen',
+        text: _t('openinghours.oeffnungszeitenRuhetage.vieleMuseenInJapanHaben'),
       });
     }
     return out;
@@ -162,7 +173,7 @@
     return `<div class="oh-line">${list
       .map(
         (x) => `
-            <button type="button" class="oh-warn oh-lvl-${x.level}" data-id="${esc(String(a.id))}" data-click="openEditActivity(+this.dataset.id)" aria-label="${esc(x.text)} – Aktivität bearbeiten">
+            <button type="button" class="oh-warn oh-lvl-${x.level}" data-id="${esc(String(a.id))}" data-click="openEditActivity(+this.dataset.id)" aria-label="${_t('openinghours.oeffnungszeitenRuhetage.textAktivitaetBearbeiten', { text: esc(x.text) })}">
                 <i class="ph ${x.level === 'warn' ? 'ph-warning' : 'ph-info'}" aria-hidden="true"></i><span>${esc(x.text)}</span>
             </button>`,
       )
@@ -173,21 +184,21 @@
   function boxHtml() {
     return `
             <div class="form-group oh-group">
-                <label for="a-time">Geplante Uhrzeit (optional)</label>
+                <label for="a-time">${_t('openinghours.oeffnungszeitenRuhetage.geplanteUhrzeitOptional')}</label>
                 <input type="time" id="a-time" class="oh-time-input" step="300">
             </div>
             <fieldset class="form-group oh-group">
-                <legend>Öffnungszeiten (optional)</legend>
-                <div class="oh-sub">Ruhetage</div>
-                <div class="oh-days" role="group" aria-label="Ruhetage">
-                    ${DAYS.map(([d, l]) => `<label class="oh-day"><input type="checkbox" value="${d}" data-oh-day><span>${l}</span></label>`).join('')}
+                <legend>${_t('openinghours.oeffnungszeitenRuhetage.oeffnungszeitenOptional')}</legend>
+                <div class="oh-sub">${_t('openinghours.oeffnungszeitenRuhetage.ruhetage')}</div>
+                <div class="oh-days" role="group" aria-label="${_t('openinghours.oeffnungszeitenRuhetage.ruhetage')}">
+                    ${DAYS.map(([d, l]) => `<label class="oh-day"><input type="checkbox" value="${d}" data-oh-day><span>${_t(l)}</span></label>`).join('')}
                 </div>
-                <div class="oh-sub">Geöffnet</div>
+                <div class="oh-sub">${_t('openinghours.oeffnungszeitenRuhetage.geoeffnet')}</div>
                 <div class="oh-range">
-                    <input type="time" id="a-open-from" aria-label="Geöffnet von">
+                    <input type="time" id="a-open-from" aria-label="${_t('openinghours.oeffnungszeitenRuhetage.geoeffnetVon')}">
                     <span aria-hidden="true">–</span>
-                    <input type="time" id="a-open-to" aria-label="Geöffnet bis">
-                    <button type="button" class="link-btn" id="a-hours-clear">Leeren</button>
+                    <input type="time" id="a-open-to" aria-label="${_t('openinghours.oeffnungszeitenRuhetage.geoeffnetBis')}">
+                    <button type="button" class="link-btn" id="a-hours-clear">${_t('openinghours.oeffnungszeitenRuhetage.leeren')}</button>
                 </div>
                 <p class="form-hint" id="a-hours-src"></p>
             </fieldset>`;
@@ -236,13 +247,16 @@
     if (!hint) return;
     const r = rawDialog();
     const partial = !!r.from !== !!r.to || (r.from && r.from === r.to);
-    if (partial) hint.textContent = 'Bitte „von“ und „bis“ angeben (unterschiedliche Zeiten).';
-    else if (r.closed.length === 7) hint.textContent = 'Nicht alle Tage können Ruhetag sein.';
+    if (partial)
+      hint.textContent = _t('openinghours.oeffnungszeitenRuhetage.bitteVonUndBisAngeben');
+    else if (r.closed.length === 7)
+      hint.textContent = _t('openinghours.oeffnungszeitenRuhetage.nichtAlleTageKoennenRuhetag');
     else if (dlgSrc === 'OpenStreetMap' && snapshot() === dlgInitial)
-      hint.textContent = 'Automatisch aus OpenStreetMap übernommen – bitte vor Ort prüfen.';
+      hint.textContent = _t(
+        'openinghours.oeffnungszeitenRuhetage.automatischAusOpenstreetmapUebernommenBitte',
+      );
     else
-      hint.textContent =
-        'Wird im Tagesplan geprüft (Ruhetag / Uhrzeit außerhalb der Öffnungszeit).';
+      hint.textContent = _t('openinghours.oeffnungszeitenRuhetage.wirdImTagesplanGeprueftRuhetag');
     hint.classList.toggle('oh-hint-err', !!partial || r.closed.length === 7);
   }
   function readDialog() {

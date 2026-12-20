@@ -101,7 +101,9 @@
       f: 1.0,
       kmh: 750,
       fix: 180,
-      note: 'inkl. ca. 3 Std. für Anreise zum Flughafen, Check-in und Boarding',
+      get note() {
+        return _t('transit.zugverbindungenZwischenStationen.inklCa3StdFuer');
+      },
       gm: 'transit',
     },
     Zug: { f: 1.25, kmh: 90, fix: 10, gm: 'transit' },
@@ -132,7 +134,9 @@
     const m = Math.max(5, Math.round(min / 5) * 5),
       h = Math.floor(m / 60),
       r = m % 60;
-    return h ? `${h} Std.${r ? ` ${r} Min.` : ''}` : `${r} Min.`;
+    return h
+      ? _t('transit.misc.stunden', { h }) + (r ? ' ' + _t('transit.misc.minuten', { m: r }) : '')
+      : _t('transit.misc.minuten', { m: r });
   }
   const fmtKm = (km) => `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`;
 
@@ -189,7 +193,8 @@
       clearTimeout(tm);
       const d = await r.json();
       const route = d && d.code === 'Ok' && d.routes && d.routes[0];
-      if (!route || !(route.distance > 0)) throw new Error('keine Route');
+      if (!route || !(route.distance > 0))
+        throw new Error(_t('transit.zugverbindungenZwischenStationen.keineRoute'));
       const store = roadStore();
       store[key] = { km: route.distance / 1000, min: route.duration / 60, at: Date.now() };
       const keys = Object.keys(store);
@@ -304,7 +309,8 @@
     return d;
   }
   function summaryText(info) {
-    if (info.km == null) return 'Distanz unbekannt (keine Koordinaten)';
+    if (info.km == null)
+      return _t('transit.zugverbindungenZwischenStationen.distanzUnbekanntKeineKoordinaten');
     const real = bookedMinutes(info.to.transit);
     const ca = info.est.road ? '' : 'ca. ';
     return `${info.est.mode} · ${ca}${fmtKm(info.est.dist)} · ${real != null ? fmtDuration(real) : `${info.est.road && info.est.mode !== 'Bus' ? '' : 'ca. '}${fmtDuration(info.est.min)}`}`;
@@ -350,8 +356,8 @@
     return [
       t.train,
       from,
-      t.dep ? `ab ${t.dep} Uhr` : '',
-      t.arr ? `an ${t.arr} Uhr` : '',
+      t.dep ? _t('transit.zugverbindungenZwischenStationen.abDepUhr', { dep: t.dep }) : '',
+      t.arr ? _t('transit.zugverbindungenZwischenStationen.anArrUhr', { arr: t.arr }) : '',
       t.terminal ? `Terminal ${t.terminal}` : '',
       t.gate ? `${gateLbl} ${t.gate}` : '',
       t.seat ? (/^Nr\.\s/.test(t.seat) ? t.seat : `Sitz ${t.seat}`) : '',
@@ -361,7 +367,7 @@
     if (!t) return '';
     const parts = bookedParts(t);
     return `<div class="transit-conn">
-                <div class="transit-conn-main">${ico('ticket', '🎫')}<span>${esc(parts.join(' · ') || 'Verbindung')}</span></div>
+                <div class="transit-conn-main">${ico('ticket', '🎫')}<span>${esc(parts.join(' · ') || _t('transit.zugverbindungenZwischenStationen.verbindung'))}</span></div>
                 ${t.note ? `<div class="transit-conn-note">${esc(t.note)}</div>` : ''}
             </div>`;
   }
@@ -370,33 +376,59 @@
     const ends =
       info.km == null
         ? ''
-        : `${info.a.hotel || info.from.hotel ? 'Hotel' : 'Stationsmitte'} → ${info.b.hotel || info.to.hotel ? 'Hotel' : 'Stationsmitte'}`;
+        : `${info.a.hotel || info.from.hotel ? _t('transit.zugverbindungenZwischenStationen.hotel') : _t('transit.zugverbindungenZwischenStationen.stationsmitte')} → ${info.b.hotel || info.to.hotel ? _t('transit.zugverbindungenZwischenStationen.hotel') : _t('transit.zugverbindungenZwischenStationen.stationsmitte')}`;
     const basis =
       info.km == null
         ? 'Ohne Koordinaten – Google Maps sucht nach den Namen.'
         : info.est.road
-          ? `${ends} · Straßenroute ${esc(fmtKm(info.est.dist))} (OpenStreetMap), Luftlinie ${esc(fmtKm(info.km))}. ` +
-            (info.est.mode === 'Bus'
-              ? 'Busfahrzeit aus der Autofahrzeit geschätzt (Halte, Umwege).'
-              : 'Fahrzeit ohne Verkehr und Pausen.')
-          : `${info.a.hotel || info.from.hotel ? 'Hotel' : 'Stationsmitte'} → ${info.b.hotel || info.to.hotel ? 'Hotel' : 'Stationsmitte'} · Luftlinie ${esc(fmtKm(info.km))} · geschätzt per ${esc(info.est.mode)}${info.est.note ? ` (${esc(info.est.note)})` : ''}${info.km > 900 && info.est.mode !== 'Flug' ? ' · Flug ist ggf. schneller' : ''}. Nur ein grober Richtwert.`;
+          ? _t(
+              'transit.zugverbindungenZwischenStationen.endsStrassenrouteDistOpenstreetmapLuftlinie',
+              {
+                ends,
+                dist: esc(fmtKm(info.est.dist)),
+                km: esc(fmtKm(info.km)),
+                p:
+                  info.est.mode === 'Bus'
+                    ? _t(
+                        'transit.zugverbindungenZwischenStationen.busfahrzeitAusDerAutofahrzeitGeschaetzt',
+                      )
+                    : _t('transit.zugverbindungenZwischenStationen.fahrzeitOhneVerkehrUndPausen'),
+              },
+            )
+          : _t('transit.zugverbindungenZwischenStationen.pP2LuftlinieKmGeschaetzt', {
+              p:
+                info.a.hotel || info.from.hotel
+                  ? _t('transit.zugverbindungenZwischenStationen.hotel')
+                  : _t('transit.zugverbindungenZwischenStationen.stationsmitte'),
+              p2:
+                info.b.hotel || info.to.hotel
+                  ? _t('transit.zugverbindungenZwischenStationen.hotel')
+                  : _t('transit.zugverbindungenZwischenStationen.stationsmitte'),
+              km: esc(fmtKm(info.km)),
+              mode: esc(transportModeText(info.est.mode)),
+              p3: info.est.note ? ` (${esc(info.est.note)})` : '',
+              p4:
+                info.km > 900 && info.est.mode !== 'Flug'
+                  ? _t('transit.zugverbindungenZwischenStationen.flugIstGgfSchneller')
+                  : '',
+            });
     const t = info.to.transit;
     // Ebene 1: gebuchte Verbindung, ein Knopf für Transport und Buchung, Anhänge.
     // Ebene 2 („Routen und Richtwert“): Karten-Links und die Erklärung der Schätzung.
     return `
             ${connectionHtml(t)}
             <div class="transit-actions">
-                <button type="button" class="transit-link transit-edit" data-i="${idx}">${ico(t ? 'pencil-simple' : 'plus', t ? '✏️' : '+')}<span>${t ? 'Transport und Buchung ändern' : 'Transport und Buchung eintragen'}</span></button>
+                <button type="button" class="transit-link transit-edit" data-i="${idx}">${ico(t ? 'pencil-simple' : 'plus', t ? '✏️' : '+')}<span>${t ? _t('transit.zugverbindungenZwischenStationen.transportUndBuchungAendern') : _t('transit.zugverbindungenZwischenStationen.transportUndBuchungEintragen')}</span></button>
             </div>
             ${typeof attachHtml === 'function' ? attachHtml('leg:' + info.to.id, transportMode(info.to.transport).label === 'Flug' ? 'ticket' : 'jrpass', `${info.fromName} → ${info.toName}`) : ''}
             <details class="transit-routes">
-                <summary>${ico('map-trifold', '🗺')}<span>Routen und Richtwert</span>${ico('caret-down')}</summary>
+                <summary>${ico('map-trifold', '🗺')}<span>${_t('transit.zugverbindungenZwischenStationen.routenUndRichtwert')}</span>${ico('caret-down')}</summary>
                 <div class="transit-actions">
-                    <a class="transit-link" href="${esc(info.gmaps)}" target="_blank" rel="noopener">${ico('map-trifold', '🗺')}<span>${info.est && info.est.gm === 'driving' ? 'Route in Google Maps (Auto)' : info.est && info.est.gm === 'walking' ? 'Route in Google Maps (zu Fuß)' : 'Verbindung in Google Maps (ÖPNV)'}</span></a>
+                    <a class="transit-link" href="${esc(info.gmaps)}" target="_blank" rel="noopener">${ico('map-trifold', '🗺')}<span>${info.est && info.est.gm === 'driving' ? _t('transit.zugverbindungenZwischenStationen.routeInGoogleMapsAuto') : info.est && info.est.gm === 'walking' ? _t('transit.zugverbindungenZwischenStationen.routeInGoogleMapsZu') : _t('transit.zugverbindungenZwischenStationen.verbindungInGoogleMapsOepnv')}</span></a>
                     ${
                       info.japan && onRails(info)
-                        ? `<a class="transit-link" href="https://world.jorudan.co.jp/mln/en/" target="_blank" rel="noopener">${ico('train', '🚄')}<span>Japan Transit Planner (Jorudan)</span></a>
-                    <a class="transit-link" href="https://japantravel.navitime.com/en/" target="_blank" rel="noopener">${ico('compass', '🧭')}<span>NAVITIME Japan Travel</span></a>`
+                        ? `<a class="transit-link" href="https://world.jorudan.co.jp/mln/en/" target="_blank" rel="noopener">${ico('train', '🚄')}<span>${_t('transit.zugverbindungenZwischenStationen.japanTransitPlannerJorudan')}</span></a>
+                    <a class="transit-link" href="https://japantravel.navitime.com/en/" target="_blank" rel="noopener">${ico('compass', '🧭')}<span>${_t('transit.zugverbindungenZwischenStationen.navitimeJapanTravel')}</span></a>`
                         : ''
                     }
                 </div>
@@ -421,7 +453,7 @@
       el.open ? openLegs.add(key) : openLegs.delete(key);
     });
     el.innerHTML = `
-            <summary>${legIcon(info)}<span class="transit-sum-text"><b>Weiter nach ${esc(info.toName)}</b><small>${lineHtml(info)}</small></span>${ico('caret-down')}</summary>
+            <summary>${legIcon(info)}<span class="transit-sum-text"><b>${_t('transit.zugverbindungenZwischenStationen.weiterNachToname', { toName: esc(info.toName) })}</b><small>${lineHtml(info)}</small></span>${ico('caret-down')}</summary>
             <div class="transit-body">${bodyHtml(info, i)}</div>`;
     wire(el);
     return el;
@@ -448,27 +480,27 @@
     d.id = 'modal-transit';
     d.setAttribute('aria-labelledby', 'modal-transit-title');
     d.innerHTML = `
-            <h3 id="modal-transit-title">Transport und Buchung</h3>
+            <h3 id="modal-transit-title">${_t('transit.zugverbindungenZwischenStationen.transportUndBuchung')}</h3>
             <div class="dialog-body">
                 <p class="tr-route" id="transit-route"></p>
-                <div class="chip-group tr-modes" id="transit-modes" role="radiogroup" aria-label="Transportmittel wählen"></div>
-                <div class="form-group"><label for="transit-tdetail">Zusatz zum Transportmittel (optional)</label><input type="text" id="transit-tdetail" maxlength="80" placeholder="z. B. JR Pass, Nachtzug"></div>
-                <div class="form-group"><label for="transit-train">Zug</label><input type="text" id="transit-train" maxlength="60" placeholder="z. B. Nozomi 215"></div>
-                <div class="form-group"><label for="transit-from">Abfahrt von</label><input type="text" id="transit-from" maxlength="60" placeholder="z. B. Tokyo Station" autocomplete="off"></div>
+                <div class="chip-group tr-modes" id="transit-modes" role="radiogroup" aria-label="${_t('transit.zugverbindungenZwischenStationen.transportmittelWaehlen')}"></div>
+                <div class="form-group"><label for="transit-tdetail">${_t('transit.zugverbindungenZwischenStationen.zusatzZumTransportmittelOptional')}</label><input type="text" id="transit-tdetail" maxlength="80" placeholder="${_t('transit.zugverbindungenZwischenStationen.zBJrPassNachtzug')}"></div>
+                <div class="form-group"><label for="transit-train">${_t('transit.zugverbindungenZwischenStationen.zug')}</label><input type="text" id="transit-train" maxlength="60" placeholder="${_t('transit.zugverbindungenZwischenStationen.zBNozomi215')}"></div>
+                <div class="form-group"><label for="transit-from">${_t('transit.zugverbindungenZwischenStationen.abfahrtVon')}</label><input type="text" id="transit-from" maxlength="60" placeholder="${_t('transit.zugverbindungenZwischenStationen.zBTokyoStation')}" autocomplete="off"></div>
                 <div class="input-row tr-times">
-                    <div class="form-group"><label for="transit-dep">Abfahrt</label><input type="time" id="transit-dep"></div>
-                    <div class="form-group"><label for="transit-arr">Ankunft</label><input type="time" id="transit-arr"></div>
+                    <div class="form-group"><label for="transit-dep">${_t('transit.zugverbindungenZwischenStationen.abfahrt')}</label><input type="time" id="transit-dep"></div>
+                    <div class="form-group"><label for="transit-arr">${_t('transit.zugverbindungenZwischenStationen.ankunft')}</label><input type="time" id="transit-arr"></div>
                 </div>
-                <p class="form-hint">Mit Ankunftszeit weiß die App, wann du unterwegs bist und wann du angekommen bist.</p>
-                <div class="form-group" id="transit-terminal-wrap"><label for="transit-terminal">Terminal</label><input type="text" id="transit-terminal" maxlength="20" placeholder="z. B. 2" autocomplete="off"></div>
-                <div class="form-group" id="transit-gate-wrap"><label for="transit-gate">Gate</label><input type="text" id="transit-gate" maxlength="20" placeholder="z. B. 23" autocomplete="off"></div>
-                <div class="form-group" id="transit-seat-wrap"><label for="transit-seat">Sitz</label><input type="text" id="transit-seat" maxlength="40" placeholder="z. B. 18K" autocomplete="off"></div>
-                <div class="form-group"><label for="transit-note">Notiz</label><textarea id="transit-note" maxlength="200" placeholder="z. B. JR Pass, Sitz reserviert, Umstieg in Nagoya"></textarea></div>
+                <p class="form-hint">${_t('transit.zugverbindungenZwischenStationen.mitAnkunftszeitWeissDieApp')}</p>
+                <div class="form-group" id="transit-terminal-wrap"><label for="transit-terminal">${_t('transit.zugverbindungenZwischenStationen.terminal')}</label><input type="text" id="transit-terminal" maxlength="20" placeholder="${_t('transit.label.zB2')}" autocomplete="off"></div>
+                <div class="form-group" id="transit-gate-wrap"><label for="transit-gate">${_t('transit.zugverbindungenZwischenStationen.gate')}</label><input type="text" id="transit-gate" maxlength="20" placeholder="${_t('transit.label.zB23')}" autocomplete="off"></div>
+                <div class="form-group" id="transit-seat-wrap"><label for="transit-seat">${_t('transit.zugverbindungenZwischenStationen.sitz')}</label><input type="text" id="transit-seat" maxlength="40" placeholder="${_t('transit.label.zB18k')}" autocomplete="off"></div>
+                <div class="form-group"><label for="transit-note">${_t('transit.zugverbindungenZwischenStationen.notiz')}</label><textarea id="transit-note" maxlength="200" placeholder="${_t('transit.zugverbindungenZwischenStationen.zBJrPassSitz')}"></textarea></div>
             </div>
             <div class="dialog-actions">
-                <button type="button" class="btn" id="transit-save">Speichern</button>
-                <button type="button" class="btn btn-danger" id="transit-del">Verbindung entfernen</button>
-                <button type="button" class="btn btn-secondary" id="transit-cancel">Abbrechen</button>
+                <button type="button" class="btn" id="transit-save">${_t('transit.zugverbindungenZwischenStationen.speichern')}</button>
+                <button type="button" class="btn btn-danger" id="transit-del">${_t('transit.zugverbindungenZwischenStationen.verbindungEntfernen')}</button>
+                <button type="button" class="btn btn-secondary" id="transit-cancel">${_t('transit.zugverbindungenZwischenStationen.abbrechen')}</button>
             </div>`;
     document.body.appendChild(d);
     d.querySelector('#transit-save').addEventListener('click', save);
@@ -486,9 +518,11 @@
       t = bookingOf(kind, idx) || {};
     const route =
       kind === 'arrival'
-        ? `Anreise nach ${clean(places[0].name)}`
+        ? _t('transit.misc.anreiseNach', { name: clean(places[0].name) })
         : kind === 'return'
-          ? `Rückreise ab ${clean(places[places.length - 1].name)}`
+          ? _t('transit.zugverbindungenZwischenStationen.rueckreiseAbName', {
+              name: clean(places[places.length - 1].name),
+            })
           : `${clean(places[idx].name)} → ${clean(places[idx + 1].name)}`;
     d.querySelector('#transit-route').textContent = route;
     renderModes(d, kind, idx);
@@ -538,7 +572,7 @@
     const cur = transportLabelFor(kind, idx);
     box.innerHTML = TRANSPORT_MODES.map((m) => {
       const on = cur === m.label;
-      return `<button type="button" class="chip${on ? ' active' : ''}" role="radio" aria-checked="${on}" data-mode="${esc(m.label)}">${ico(m.icon, m.fb)} ${esc(m.label)}</button>`;
+      return `<button type="button" class="chip${on ? ' active' : ''}" role="radio" aria-checked="${on}" data-mode="${esc(m.label)}">${ico(m.icon, m.fb)} ${esc(transportModeText(m.label))}</button>`;
     }).join('');
     box.querySelectorAll('.chip').forEach(
       (c) =>
@@ -561,56 +595,56 @@
     // Flug: Terminal, Gate, Sitz. Bahn: Gleis (Gate-Feld) und Wagen/Sitz. Andere: nur ein Angabenfeld.
     const L = {
       Flug: {
-        from: 'Abflughafen',
-        from_ph: 'z. B. Tokyo Narita (NRT)',
-        train: 'Flugnummer',
-        train_ph: 'z. B. LH 716',
-        dep: 'Abflug',
-        arr: 'Landung',
-        gate: 'Gate',
-        gate_ph: 'z. B. 23',
+        from: _t('transit.label.abflughafen'),
+        from_ph: _t('transit.label.zBTokyoNaritaNrt'),
+        train: _t('transit.label.flugnummer'),
+        train_ph: _t('transit.label.zBLh716'),
+        dep: _t('transit.label.abflug'),
+        arr: _t('transit.label.landung'),
+        gate: _t('transit.label.gate'),
+        gate_ph: _t('transit.label.zB23'),
         terminal: true,
-        seat: 'Sitz',
-        seat_ph: 'z. B. 18K',
+        seat: _t('transit.label.sitz'),
+        seat_ph: _t('transit.label.zB18k'),
       },
       Bus: {
-        from: 'Abfahrt von',
-        from_ph: 'z. B. Busterminal Shinjuku',
-        train: 'Linie / Verbindung',
-        train_ph: 'z. B. Bus Nr. 12',
-        dep: 'Abfahrt',
-        seat: 'Haltestelle · Sitz',
-        seat_ph: 'z. B. Shinjuku Bahnhof · Sitz 4',
+        from: _t('transit.zugverbindungenZwischenStationen.abfahrtVon'),
+        from_ph: _t('transit.label.zBBusterminalShinjuku'),
+        train: _t('transit.zugverbindungenZwischenStationen.linieVerbindung'),
+        train_ph: _t('transit.label.zBBusNr12'),
+        dep: _t('transit.zugverbindungenZwischenStationen.abfahrt'),
+        seat: _t('transit.label.haltestelleSitz'),
+        seat_ph: _t('transit.label.zBShinjukuBahnhofSitz'),
       },
       Fähre: {
-        from: 'Hafen',
-        from_ph: 'z. B. Hafen Kagoshima',
-        train: 'Schiff / Verbindung',
-        train_ph: 'z. B. Ferry Sea Star',
-        dep: 'Abfahrt',
-        seat: 'Terminal · Kabine',
-        seat_ph: 'z. B. Terminal 1 · Kabine 210',
+        from: _t('transit.label.hafen'),
+        from_ph: _t('transit.label.zBHafenKagoshima'),
+        train: _t('transit.zugverbindungenZwischenStationen.schiffVerbindung'),
+        train_ph: _t('transit.label.zBFerrySeaStar'),
+        dep: _t('transit.zugverbindungenZwischenStationen.abfahrt'),
+        seat: _t('transit.label.terminalKabine'),
+        seat_ph: _t('transit.label.zBTerminal1Kabine'),
       },
       Mietwagen: {
-        from: 'Abholort',
-        from_ph: 'z. B. Shin-Osaka',
-        train: 'Abholung / Fahrzeug',
-        train_ph: 'z. B. Toyota Aqua',
-        dep: 'Abholzeit',
-        arr: 'Ankunft am Ziel',
-        seat: 'Station · Buchungsnr.',
-        seat_ph: 'z. B. Shin-Osaka · 12345',
+        from: _t('transit.label.abholort'),
+        from_ph: _t('transit.label.zBShinOsaka'),
+        train: _t('transit.label.abholungFahrzeug'),
+        train_ph: _t('transit.label.zBToyotaAqua'),
+        dep: _t('transit.label.abholzeit'),
+        arr: _t('transit.zugverbindungenZwischenStationen.ankunftAmZiel'),
+        seat: _t('transit.zugverbindungenZwischenStationen.stationBuchungsnr'),
+        seat_ph: _t('transit.label.zBShinOsaka12345'),
       },
       default: {
-        from: 'Abfahrtsbahnhof',
-        from_ph: 'z. B. Tokyo Station',
-        train: 'Zug',
-        train_ph: 'z. B. Nozomi 215',
-        dep: 'Abfahrt',
-        gate: 'Gleis',
-        gate_ph: 'z. B. 14',
-        seat: 'Wagen / Sitz',
-        seat_ph: 'z. B. 7 · 12A',
+        from: _t('transit.label.abfahrtsbahnhof'),
+        from_ph: _t('transit.zugverbindungenZwischenStationen.zBTokyoStation'),
+        train: _t('transit.label.zug'),
+        train_ph: _t('transit.label.zBNozomi215'),
+        dep: _t('transit.zugverbindungenZwischenStationen.abfahrt'),
+        gate: _t('transit.label.gleis'),
+        gate_ph: _t('transit.label.zB14'),
+        seat: _t('transit.label.wagenSitz'),
+        seat_ph: _t('transit.label.zB712a'),
       },
     };
     const x = L[mode] || L.default;
@@ -625,7 +659,7 @@
     set('transit-from', x.from, x.from_ph);
     set('transit-train', x.train, x.train_ph);
     set('transit-dep', x.dep);
-    set('transit-arr', x.arr || 'Ankunft');
+    set('transit-arr', x.arr || _t('transit.zugverbindungenZwischenStationen.ankunft'));
     set('transit-seat', x.seat, x.seat_ph);
     set('transit-gate', x.gate, x.gate_ph);
   }
@@ -672,7 +706,9 @@
     d.close();
     haptic();
     showToast(
-      current ? 'Transport und Buchung gespeichert.' : 'Gespeichert. Keine Buchung hinterlegt.',
+      current
+        ? _t('transit.zugverbindungenZwischenStationen.transportUndBuchungGespeichert')
+        : _t('transit.zugverbindungenZwischenStationen.gespeichertKeineBuchungHinterlegt'),
     );
   }
   function remove() {
@@ -684,7 +720,7 @@
     setBooking(kind, editIdx, null);
     haptic();
     saveData();
-    showUndoToast('Verbindung entfernt.', () => {
+    showUndoToast(_t('transit.zugverbindungenZwischenStationen.verbindungEntfernt'), () => {
       setBooking(kind, editIdx, prev);
       saveData();
     });

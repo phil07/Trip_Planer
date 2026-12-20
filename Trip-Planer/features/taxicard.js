@@ -74,7 +74,7 @@
         src: `${p.hotel}, ${clean(p.name)}`,
         lat: p.hotelLat,
         lng: p.hotelLng,
-        sub: `Unterkunft · ${clean(p.name)}`,
+        sub: _t('taxicard.misc.unterkunftName', { name: clean(p.name) }),
       };
     }
     const a = acts.find((x) => x.id === id);
@@ -88,7 +88,7 @@
       src: where ? `${a.title}, ${where}` : String(a.title),
       lat: a.lat,
       lng: a.lng,
-      sub: `Aktivität · ${a.topPlace}`,
+      sub: _t('taxicard.taxiKarte.aktivitaetTopplace', { topPlace: a.topPlace }),
     };
   }
 
@@ -110,7 +110,7 @@
     dlg.setAttribute('aria-labelledby', 'taxi-phrase-de');
     dlg.innerHTML = `
             <div class="taxi-top">
-                <button type="button" class="taxi-close" aria-label="Taxi-Karte schließen">${ico('x', '✕')}</button>
+                <button type="button" class="taxi-close" aria-label="${_t('taxicard.taxiKarte.taxiKarteSchliessen')}">${ico('x', '✕')}</button>
             </div>
             <div class="taxi-card">
                 <p class="taxi-phrase-local" id="taxi-phrase-local" lang="ja"></p>
@@ -120,18 +120,18 @@
                 <div class="taxi-status" id="taxi-status" role="status"></div>
             </div>
             <div class="taxi-tools">
-                <p class="taxi-hint">${ico('sun', '☀️')}<span>Tipp: Bildschirmhelligkeit ganz hochdrehen.</span> <span id="taxi-wake"></span></p>
-                <button type="button" class="btn taxi-maps">${ico('map-trifold')} In Google Maps öffnen</button>
+                <p class="taxi-hint">${ico('sun', '☀️')}<span>${_t('taxicard.taxiKarte.tippBildschirmhelligkeitGanzHochdrehen')}</span> <span id="taxi-wake"></span></p>
+                <button type="button" class="btn taxi-maps">${ico('map-trifold')} ${_t('taxicard.taxiKarte.inGoogleMapsOeffnen')}</button>
                 <details class="taxi-edit">
-                    <summary>Adresse in Landessprache eintragen/korrigieren</summary>
+                    <summary>${_t('taxicard.taxiKarte.adresseInLandesspracheEintragenKorrigieren')}</summary>
                     <div class="form-group">
-                        <label for="taxi-input">Adresse (wird gespeichert, auch offline verfügbar)</label>
+                        <label for="taxi-input">${_t('taxicard.taxiKarte.adresseWirdGespeichertAuchOffline')}</label>
                         <textarea id="taxi-input" rows="3" maxlength="${MAX_LEN}" lang="ja"></textarea>
                     </div>
                     <div class="taxi-edit-btns">
-                        <button type="button" class="btn-icon taxi-save">${ico('check')} Speichern</button>
-                        <button type="button" class="btn-icon taxi-use">${ico('translate')} Vorschlag übernehmen</button>
-                        <button type="button" class="btn-icon taxi-clear">${ico('trash')} Entfernen</button>
+                        <button type="button" class="btn-icon taxi-save">${ico('check')} ${_t('taxicard.taxiKarte.speichern')}</button>
+                        <button type="button" class="btn-icon taxi-use">${ico('translate')} ${_t('taxicard.taxiKarte.vorschlagUebernehmen')}</button>
+                        <button type="button" class="btn-icon taxi-clear">${ico('trash')} ${_t('taxicard.taxiKarte.entfernen')}</button>
                     </div>
                 </details>
             </div>`;
@@ -145,7 +145,7 @@
     dlg.querySelector('.taxi-use').addEventListener('click', () => {
       const s = dlg.dataset.suggestion || '';
       if (!s) {
-        showToast('Kein Übersetzungsvorschlag verfügbar.');
+        showToast(_t('taxicard.taxiKarte.keinUebersetzungsvorschlagVerfuegbar'));
         return;
       }
       document.getElementById('taxi-input').value = s;
@@ -166,7 +166,7 @@
     }
     try {
       wakeLock = await navigator.wakeLock.request('screen');
-      if (el) el.textContent = 'Bildschirm bleibt an.';
+      if (el) el.textContent = _t('taxicard.taxiKarte.bildschirmBleibtAn');
       wakeLock.addEventListener('release', () => {
         wakeLock = null;
       });
@@ -215,18 +215,18 @@
     document.getElementById('taxi-orig').textContent = `${t.src} · ${t.sub}`;
     const st = document.getElementById('taxi-status');
     st.textContent = stale
-      ? `⚠️ Gespeicherte Adresse gehört zu „${t.obj.taxiFor}“ – bitte prüfen.`
+      ? _t('taxicard.taxiKarte.gespeicherteAdresseGehoertZuTaxifor', { taxiFor: t.obj.taxiFor })
       : saved
-        ? 'Gespeicherte Adresse'
+        ? _t('taxicard.taxiKarte.gespeicherteAdresse')
         : suggestion
-          ? 'Automatisch übersetzt – Vorschlag, bitte ggf. korrigieren.'
+          ? _t('taxicard.taxiKarte.automatischUebersetztVorschlagBitteGgf')
           : navigator.onLine === false
-            ? 'Offline – noch keine Übersetzung gespeichert.'
-            : 'Übersetze…';
+            ? _t('taxicard.taxiKarte.offlineNochKeineUebersetzungGespeichert')
+            : _t('taxicard.taxiKarte.uebersetze');
     const inp = document.getElementById('taxi-input');
     if (document.activeElement !== inp) {
       inp.value = saved;
-      inp.placeholder = suggestion || 'z. B. 東京都新宿区…';
+      inp.placeholder = suggestion || _t('taxicard.misc.adressePh');
     }
   }
 
@@ -243,8 +243,8 @@
     if (!cachedTranslation(lang, src) && !cur.obj.taxiAddr) {
       document.getElementById('taxi-status').textContent =
         navigator.onLine === false
-          ? 'Offline – noch keine Übersetzung gespeichert.'
-          : 'Übersetzung nicht verfügbar – Adresse gern selbst eintragen.';
+          ? _t('taxicard.taxiKarte.offlineNochKeineUebersetzungGespeichert')
+          : _t('taxicard.taxiKarte.uebersetzungNichtVerfuegbarAdresseGern');
     }
   }
 
@@ -263,7 +263,9 @@
     }
     persist();
     haptic(10);
-    showToast(v ? '✅ Adresse gespeichert' : 'Adresse entfernt');
+    showToast(
+      v ? _t('taxicard.taxiKarte.adresseGespeichert') : _t('taxicard.taxiKarte.adresseEntfernt'),
+    );
     document.getElementById('taxi-input').blur();
     render();
   }
@@ -287,7 +289,9 @@
     const t = targetFor(kind, Number(id));
     if (!t) {
       showToast(
-        kind === 'place' ? 'Noch keine Unterkunft eingetragen.' : 'Aktivität nicht gefunden.',
+        kind === 'place'
+          ? _t('taxicard.taxiKarte.nochKeineUnterkunftEingetragen')
+          : _t('taxicard.taxiKarte.aktivitaetNichtGefunden'),
       );
       return;
     }
@@ -311,8 +315,11 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn-icon taxi-home';
-    b.innerHTML = `${ico('taxi', '🚕')} Taxi`;
-    b.setAttribute('aria-label', `Taxi-Karte zum Hotel ${p.hotel} öffnen`);
+    b.innerHTML = _t('taxicard.taxiKarte.icoTaxi', { ico: ico('taxi', '🚕') });
+    b.setAttribute(
+      'aria-label',
+      _t('taxicard.taxiKarte.taxiKarteZumHotelHotel', { hotel: p.hotel }),
+    );
     b.addEventListener('click', () => open('place', p.id));
     (container.querySelector('.home-next-btns') || container).appendChild(b);
   }

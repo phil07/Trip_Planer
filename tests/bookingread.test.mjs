@@ -8,7 +8,15 @@ const src = readFileSync(
   new URL('../Trip-Planer/features/bookingread.js', import.meta.url),
   'utf8',
 );
-const ctx = { window: {}, document: {}, console };
+// bookingread.js nutzt _t() aus core/i18n.js; hier reicht der deutsche Text aus de.json.
+const de = JSON.parse(
+  readFileSync(new URL('../Trip-Planer/i18n/de.json', import.meta.url), 'utf8'),
+);
+const _t = (key, params = {}) =>
+  String(key.split('.').reduce((o, k) => o?.[k], de) ?? key).replace(/\{(\w+)\}/g, (m, n) =>
+    n in params ? params[n] : m,
+  );
+const ctx = { window: {}, document: {}, console, _t };
 vm.createContext(ctx);
 vm.runInContext(src, ctx);
 const extract = ctx.window.bookingRead.extractHotelName;

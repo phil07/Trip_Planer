@@ -13,8 +13,12 @@
     {
       icon: 'police-car',
       fb: '🚓',
-      title: 'Polizei',
-      sub: 'Diebstahl, Unfall, Bedrohung',
+      get title() {
+        return _t('emergency.hotline.polizei');
+      },
+      get sub() {
+        return _t('emergency.hotline.polizeiSub');
+      },
       show: '110',
       tel: '110',
       urgent: true,
@@ -22,8 +26,12 @@
     {
       icon: 'ambulance',
       fb: '🚑',
-      title: 'Feuerwehr & Rettungsdienst',
-      sub: 'Krankenwagen, Feuer',
+      get title() {
+        return _t('emergency.hotline.feuerwehrRettung');
+      },
+      get sub() {
+        return _t('emergency.hotline.feuerwehrRettungSub');
+      },
       show: '119',
       tel: '119',
       urgent: true,
@@ -32,39 +40,57 @@
       icon: 'headset',
       fb: '☎️',
       title: 'Japan Visitor Hotline',
-      sub: 'JNTO · 24/7 · Englisch',
+      get sub() {
+        return _t('emergency.hotline.jntoSub');
+      },
       show: '050-3816-2787',
       tel: '+815038162787',
     },
     {
       icon: 'bank',
       fb: '🏛️',
-      title: 'Deutsche Botschaft Tokio',
-      sub: 'Konsularische Hilfe, Passverlust',
+      get title() {
+        return _t('emergency.hotline.botschaft');
+      },
+      get sub() {
+        return _t('emergency.hotline.botschaftSub');
+      },
       show: '+81 3 5791 7700',
       tel: '+81357917700',
     },
     {
       icon: 'bank',
       fb: '🏛️',
-      title: 'Generalkonsulat Osaka-Kobe',
-      sub: 'Westjapan (Kansai)',
+      get title() {
+        return _t('emergency.hotline.konsulat');
+      },
+      get sub() {
+        return _t('emergency.hotline.konsulatSub');
+      },
       show: '+81 6 6440 5070',
       tel: '+81664405070',
     },
     {
       icon: 'siren',
       fb: '🆘',
-      title: 'Notfall-Bereitschaft',
-      sub: 'Botschaft, außerhalb der Öffnungszeiten',
+      get title() {
+        return _t('emergency.hotline.bereitschaft');
+      },
+      get sub() {
+        return _t('emergency.notfallInfos.botschaftAusserhalbDerOeffnungszeiten');
+      },
       show: '+81 90 1708 4823',
       tel: '+819017084823',
     },
     {
       icon: 'credit-card',
       fb: '💳',
-      title: 'Sperr-Notruf Karten',
-      sub: 'Aus dem Ausland · in DE: 116 116',
+      get title() {
+        return _t('emergency.hotline.sperrNotruf');
+      },
+      get sub() {
+        return _t('emergency.hotline.sperrNotrufSub');
+      },
       show: '+49 116 116',
       tel: '+49116116',
     },
@@ -120,12 +146,12 @@
     Russland: { e: '112', p: '102', a: '103', f: '101' },
   };
   const KINDS = {
-    e: ['siren', '🆘', 'Notruf'],
-    p: ['police-car', '🚓', 'Polizei'],
-    a: ['ambulance', '🚑', 'Rettungsdienst'],
-    f: ['fire-truck', '🚒', 'Feuerwehr'],
-    t: ['police-car', '👮', 'Touristenpolizei'],
-    g: ['police-car', '👮', 'Gendarmerie (ländlich)'],
+    e: ['siren', '🆘', 'emergency.hotline.notruf'],
+    p: ['police-car', '🚓', 'emergency.hotline.polizei'],
+    a: ['ambulance', '🚑', 'emergency.hotline.rettungsdienst'],
+    f: ['fire-truck', '🚒', 'emergency.hotline.feuerwehr'],
+    t: ['police-car', '👮', 'emergency.hotline.touristenpolizei'],
+    g: ['police-car', '👮', 'emergency.hotline.gendarmerie'],
   };
   // Kacheln: gleiche Nummer → eine Kachel ("Rettungsdienst & Feuerwehr"); unbekanntes Land → 112.
   function urgentFor(country) {
@@ -139,7 +165,7 @@
     return [...by.values()].map(({ num, kinds }) => ({
       icon: KINDS[kinds[0]][0],
       fb: KINDS[kinds[0]][1],
-      title: kinds.map((k) => KINDS[k][2]).join(' & '),
+      title: kinds.map((k) => _t(KINDS[k][2])).join(' & '),
       show: num,
       tel: num,
       urgent: true,
@@ -149,16 +175,24 @@
     {
       icon: 'bank',
       fb: '🏛️',
-      title: 'Auswärtiges Amt · Notfälle',
-      sub: 'Zentrale Berlin · rund um die Uhr, z. B. Passverlust',
+      get title() {
+        return _t('emergency.notfallInfos.auswaertigesAmtNotfaelle');
+      },
+      get sub() {
+        return _t('emergency.notfallInfos.zentraleBerlinRundUmDie');
+      },
       show: '+49 30 5000 0',
       tel: '+4930500000',
     },
     {
       icon: 'credit-card',
       fb: '💳',
-      title: 'Sperr-Notruf Karten',
-      sub: 'Aus dem Ausland · in DE: 116 116',
+      get title() {
+        return _t('emergency.hotline.sperrNotruf');
+      },
+      get sub() {
+        return _t('emergency.hotline.sperrNotrufSub');
+      },
       show: '+49 116 116',
       tel: '+49116116',
     },
@@ -405,11 +439,11 @@
     const where = c.country ? (c.ja ? 'Japan' : c.country) : 'im Ausland';
     const firstNum = hotlines.find((h) => h.urgent)?.show || '112';
     const intro = c.ja
-      ? '<strong>Im Notfall in Japan</strong><br>Notrufe 110/119 sind kostenlos und auch ohne SIM erreichbar. Tippe auf eine Nummer, um anzurufen.'
-      : `<strong>Im Notfall ${c.country ? 'in ' + esc(where) : 'im Ausland'}</strong><br>${
+      ? `<strong>${_t('emergency.notfallInfos.imNotfallInJapan')}</strong><br>${_t('emergency.notfallInfos.notrufe110119SindKostenlos')}`
+      : `<strong>${_t('emergency.notfallInfos.imNotfall')} ${c.country ? 'in ' + esc(where) : _t('emergency.notfallInfos.imAusland')}</strong><br>${
           known
-            ? 'Notrufe sind kostenlos. Tippe auf eine Nummer, um anzurufen.'
-            : 'Für dieses Reiseland sind keine Nummern hinterlegt – die 112 leiten die meisten Handys an den örtlichen Notruf weiter.'
+            ? _t('emergency.notfallInfos.notrufeSindKostenlosTippeAuf')
+            : _t('emergency.notfallInfos.fuerDiesesReiselandSindKeine')
         }`;
     const hasPersonal = FIELDS.some(([k]) => d[k]);
     cont.innerHTML = `
@@ -422,7 +456,7 @@
                   .filter((h) => h.urgent)
                   .map(
                     (h) => `
-                <a class="em-call urgent" href="tel:${esc(h.tel.replace(/\s/g, ''))}" aria-label="${esc(h.title)} anrufen: ${esc(h.show)}">
+                <a class="em-call urgent" href="tel:${esc(h.tel.replace(/\s/g, ''))}" aria-label="${_t('emergency.notfallInfos.titleAnrufenShow', { title: esc(h.title), show: esc(h.show) })}">
                     <span class="em-call-num">${esc(h.show)}</span>
                     <span class="em-call-title">${ico(h.icon, h.fb)} ${esc(h.title)}</span>
                 </a>`,
@@ -432,8 +466,8 @@
             <!-- Persönlicher Ausweis direkt nach den Notrufen (früher ganz unten, nach ~2000 px) -->
             <div class="em-card">
                 <div class="em-card-head">
-                    <div class="home-card-title">Mein Notfall-Ausweis</div>
-                    <button type="button" class="em-edit-btn" id="emEditBtn">${ico('pencil-simple', '✏️')} Bearbeiten</button>
+                    <div class="home-card-title">${_t('emergency.notfallInfos.meinNotfallAusweis')}</div>
+                    <button type="button" class="em-edit-btn" id="emEditBtn">${ico('pencil-simple', '✏️')} ${_t('emergency.notfallInfos.bearbeiten')}</button>
                 </div>
                 ${
                   hasPersonal
@@ -447,35 +481,35 @@
                       })
                       .join('')}
                 </dl>
-                <button type="button" class="btn" id="emShowCard">${ico('identification-card', '🪪')} Ausweis groß zeigen${c.ja ? ' (日本語)' : ''}</button>`
+                <button type="button" class="btn" id="emShowCard">${ico('identification-card', '🪪')} ${_t('emergency.notfallInfos.ausweisGrossZeigen')}${c.ja ? ' (日本語)' : ''}</button>`
                     : `
-                <div class="em-empty">Noch leer. Trage Blutgruppe, Allergien, Medikamente, Versicherung und einen Notfallkontakt ein – alles bleibt nur auf diesem Gerät (und in deinem Backup).</div>
-                <button type="button" class="btn" id="emEditBtn2">Jetzt ausfüllen</button>`
+                <div class="em-empty">${_t('emergency.notfallInfos.nochLeerTrageBlutgruppeAllergien')}</div>
+                <button type="button" class="btn" id="emEditBtn2">${_t('emergency.notfallInfos.jetztAusfuellen')}</button>`
                 }
             </div>
             <div class="em-card">
-                <div class="home-card-title">Wichtige Nummern</div>
+                <div class="home-card-title">${_t('emergency.notfallInfos.wichtigeNummern')}</div>
                 ${hotlines
                   .filter((h) => !h.urgent)
                   .map(
                     (h) => `
-                <a class="em-row" href="tel:${esc(h.tel.replace(/\s/g, ''))}" aria-label="${esc(h.title)} anrufen: ${esc(h.show)}">
+                <a class="em-row" href="tel:${esc(h.tel.replace(/\s/g, ''))}" aria-label="${_t('emergency.notfallInfos.titleAnrufenShow', { title: esc(h.title), show: esc(h.show) })}">
                     <span class="em-row-ico">${ico(h.icon, h.fb)}</span>
                     <span class="em-row-text"><span class="em-row-title">${esc(h.title)}</span><span class="em-row-sub">${esc(h.sub)}</span></span>
                     <span class="em-row-num">${esc(h.show)}</span>
                 </a>`,
                   )
                   .join('')}
-                <div class="em-note">Karten-Sperrnotruf: in Deutschland <a href="tel:116116">116 116</a>, aus dem Ausland <a href="tel:+49116116">+49 116 116</a>.</div>
+                <div class="em-note">${_t('emergency.notfallInfos.kartenSperrnotrufInDeutschland')} <a href="tel:116116">116 116</a>${_t('emergency.notfallInfos.ausDemAusland')} <a href="tel:+49116116">+49 116 116</a>.</div>
             </div>
             <div class="em-card">
-                <div class="home-card-title">Notfall-Sätze</div>
+                <div class="home-card-title">${_t('emergency.notfallInfos.notfallSaetze')}</div>
                 <div class="em-hint">${
                   c.ja || tr
-                    ? 'Antippen zeigt den Satz groß – Display dem Gegenüber zeigen.'
+                    ? _t('emergency.notfallInfos.antippenZeigtDenSatzGross')
                     : navigator.onLine === false
-                      ? '⚠️ Offline – Sätze werden übersetzt, sobald eine Verbindung besteht.'
-                      : 'Übersetze Notfall-Sätze …'
+                      ? _t('emergency.notfallInfos.offlineSaetzeWerdenUebersetztSobald')
+                      : _t('emergency.notfallInfos.uebersetzeNotfallSaetze')
                 }</div>
                 ${cur.sent
                   .map(
@@ -488,10 +522,10 @@
                   .join('')}
                 <button type="button" class="em-phrase" data-allergy="1">
                     <span class="em-phrase-jp" lang="${esc(c.lang)}">${c.ja ? '私は〇〇アレルギーがあります。' : esc(allergyFor(null)[0])}</span>
-                    <span class="em-phrase-de">Ich habe eine Allergie gegen … (Auslöser wählbar)</span>
+                    <span class="em-phrase-de">${_t('emergency.notfallInfos.ichHabeEineAllergieGegen')}</span>
                 </button>
             </div>
-            <div class="em-foot">Alle Infos funktionieren offline${c.ja || tr ? '' : ' (Sätze nach der ersten Übersetzung)'}. Angaben ohne Gewähr – im Zweifel ${c.ja ? '110 oder 119' : esc(firstNum)} wählen.</div>`;
+            <div class="em-foot">${_t('emergency.notfallInfos.alleInfosFunktionierenOffline')}${c.ja || tr ? '' : _t('emergency.notfallInfos.saetzeNachDerErstenUebersetzung')}. ${_t('emergency.misc.ohneGewaehr', { num: c.ja ? _t('emergency.notfallInfos.x110Oder119') : esc(firstNum) })}</div>`;
     cont.querySelectorAll('.em-phrase').forEach((b) =>
       b.addEventListener('click', () => {
         haptic();
@@ -510,12 +544,12 @@
     if (bigDlg) return bigDlg;
     bigDlg = document.createElement('dialog');
     bigDlg.className = 'em-big';
-    bigDlg.setAttribute('aria-label', 'Notfall-Satz groß');
+    bigDlg.setAttribute('aria-label', _t('emergency.notfallInfos.notfallSatzGross'));
     bigDlg.innerHTML = `
             <div class="em-big-body" id="emBigBody"></div>
             <div class="em-big-actions">
-                <button type="button" class="btn btn-secondary" id="emBigSpeak">${ico('speaker-high', '🔊')} Vorlesen</button>
-                <button type="button" class="btn" id="emBigClose">Schließen</button>
+                <button type="button" class="btn btn-secondary" id="emBigSpeak">${ico('speaker-high', '🔊')} ${_t('emergency.notfallInfos.vorlesen')}</button>
+                <button type="button" class="btn" id="emBigClose">${_t('emergency.notfallInfos.schliessen')}</button>
             </div>`;
     document.getElementById('app').appendChild(bigDlg);
     bigDlg.querySelector('#emBigClose').addEventListener('click', () => bigDlg.close());
@@ -538,7 +572,7 @@
             <div class="em-big-de">${esc(s[2])}</div>
             ${
               withAllergens
-                ? `<div class="em-allergens" role="group" aria-label="Auslöser wählen">${ALLERGENS.map(
+                ? `<div class="em-allergens" role="group" aria-label="${_t('emergency.notfallInfos.ausloeserWaehlen')}">${ALLERGENS.map(
                     (a, i) =>
                       cur.ja
                         ? `<button type="button" class="chip-sm em-allergen" data-i="${i}" lang="ja">${esc(a[0])} <span lang="de">${esc(a[2])}</span></button>`
@@ -578,7 +612,7 @@
       .join('');
     dlg.querySelector('#emBigBody').innerHTML = `
             <div class="em-id-head" lang="${esc(ctx().lang)}">${cur.ja ? '緊急時情報カード' : esc(cur.tr ? cur.tr[I_CARD] : 'Notfall-Ausweis')}</div>
-            <div class="em-id-sub">Notfall-Ausweis · Emergency card</div>
+            <div class="em-id-sub">${_t('emergency.notfallInfos.notfallAusweisEmergencyCard')}</div>
             ${rows}`;
     dlg.dataset.say = '';
     if (!dlg.open) dlg.showModal();
@@ -586,13 +620,13 @@
   }
   function speakJa(text) {
     if (!text) {
-      showToast('🔇 Für den Ausweis gibt es keine Vorlesefunktion.');
+      showToast(_t('emergency.notfallInfos.fuerDenAusweisGibtEs'));
       return;
     }
     try {
       if (window.nativeSpeak?.(text, 'ja-JP', 'Japanisch')) return;
       if (!('speechSynthesis' in window)) {
-        showToast('🔇 Vorlesen wird nicht unterstützt.');
+        showToast(_t('emergency.notfallInfos.vorlesenWirdNichtUnterstuetzt'));
         return;
       }
       window.speechSynthesis.cancel();
@@ -602,10 +636,10 @@
         .getVoices()
         .find((x) => x.lang.toLowerCase().replace('_', '-').startsWith('ja'));
       if (v) u.voice = v;
-      else showToast('🔇 Keine japanische Stimme installiert – Display zeigen.');
+      else showToast(_t('emergency.notfallInfos.keineJapanischeStimmeInstalliertDisplay'));
       window.speechSynthesis.speak(u);
     } catch (e) {
-      showToast('🔇 Vorlesen fehlgeschlagen.');
+      showToast(_t('emergency.notfallInfos.vorlesenFehlgeschlagen'));
     }
   }
 
@@ -617,9 +651,9 @@
     editDlg.id = 'modal-emergency';
     editDlg.setAttribute('aria-labelledby', 'modal-emergency-title');
     editDlg.innerHTML = `
-            <h3 id="modal-emergency-title">Mein Notfall-Ausweis</h3>
+            <h3 id="modal-emergency-title">${_t('emergency.notfallInfos.meinNotfallAusweis')}</h3>
             <div class="dialog-body">
-                <p class="em-hint">Wird nur auf diesem Gerät gespeichert und ins Backup übernommen.</p>
+                <p class="em-hint">${_t('emergency.notfallInfos.wirdNurAufDiesemGeraet')}</p>
                 ${FIELDS.map(([k, label, , type, max, ph]) => {
                   const id = 'em-f-' + k;
                   if (type === 'blood')
@@ -630,8 +664,8 @@
                 }).join('')}
             </div>
             <div class="dialog-actions">
-                <button type="button" class="btn" id="emSave">Speichern</button>
-                <button type="button" class="btn btn-secondary" id="emCancel">Abbrechen</button>
+                <button type="button" class="btn" id="emSave">${_t('emergency.notfallInfos.speichern')}</button>
+                <button type="button" class="btn btn-secondary" id="emCancel">${_t('emergency.notfallInfos.abbrechen')}</button>
             </div>`;
     document.getElementById('app').appendChild(editDlg);
     editDlg.querySelector('#emCancel').addEventListener('click', () => editDlg.close());
@@ -669,7 +703,7 @@
     if (!writeJson(KEY, d)) return; // safeSetItem zeigt bereits den Speicher-Toast
     editDlg.close();
     haptic();
-    showToast('✅ Notfall-Ausweis gespeichert');
+    showToast(_t('emergency.notfallInfos.notfallAusweisGespeichert'));
     render();
   }
 
@@ -681,9 +715,9 @@
     b.type = 'button';
     b.id = 'sosBtn';
     b.className = 'header-btn sos-btn';
-    b.setAttribute('aria-label', 'Notfall-Infos öffnen');
-    b.title = 'Notfall';
-    b.textContent = 'SOS';
+    b.setAttribute('aria-label', _t('emergency.notfallInfos.notfallInfosOeffnen'));
+    b.title = _t('emergency.notfallInfos.notfall');
+    b.textContent = _t('emergency.notfallInfos.sos');
     b.addEventListener('click', () => switchView('view-emergency', 'Notfall'));
     spacer.replaceWith(b);
   }

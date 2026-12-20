@@ -20,14 +20,14 @@
   const KEEP_ORIGINAL_MAX = 2.5 * 1024 * 1024; // kleine JPEG/PNG/WebP ≤ 2000 px bleiben unverändert
   const MAX_DOCS = 200,
     TITLE_MAX = 80;
-  // [id, Bezeichnung, Phosphor-Icon, Ersatz-Emoji]
+  // [id, Schlüssel der Bezeichnung (i18n), Phosphor-Icon, Ersatz-Emoji]
   const CATS = [
-    ['passport', 'Reisepass & Ausweis', 'identification-card', '🛂'],
-    ['ticket', 'Tickets & Flüge', 'airplane-tilt', '✈️'],
-    ['hotel', 'Hotelbuchungen', 'bed', '🏨'],
-    ['jrpass', 'JR-Pass & Bahn', 'train', '🚄'],
-    ['insurance', 'Versicherung', 'first-aid-kit', '🩺'],
-    ['other', 'Sonstiges', 'file', '📄'],
+    ['passport', 'documents.cats.passport', 'identification-card', '🛂'],
+    ['ticket', 'documents.cats.ticket', 'airplane-tilt', '✈️'],
+    ['hotel', 'documents.cats.hotel', 'bed', '🏨'],
+    ['jrpass', 'documents.cats.jrpass', 'train', '🚄'],
+    ['insurance', 'documents.cats.insurance', 'first-aid-kit', '🩺'],
+    ['other', 'documents.cats.other', 'file', '📄'],
   ];
   const CAT_IDS = new Set(CATS.map((c) => c[0]));
   const catOf = (id) => CATS.find((c) => c[0] === id) || CATS[CATS.length - 1];
@@ -51,7 +51,7 @@
     const err = new Error();
     if (name === 'QuotaExceededError' || /quota/i.test((e && e.message) || '')) {
       err.code = 'quota';
-      err.message = 'Speicher voll – bitte Platz schaffen (z. B. andere Dokumente löschen).';
+      err.message = _t('documents.reisedokumente.speicherVollBittePlatzSchaffen');
     } else if (
       name === 'unsupported' ||
       name === 'SecurityError' ||
@@ -60,11 +60,12 @@
       name === 'UnknownError'
     ) {
       err.code = 'unavailable';
-      err.message =
-        'Lokaler Dokumenten-Speicher nicht verfügbar (z. B. privater Modus oder blockierte Website-Daten).';
+      err.message = _t('documents.reisedokumente.lokalerDokumentenSpeicherNichtVerfuegbar');
     } else {
       err.code = 'other';
-      err.message = 'Speichern fehlgeschlagen' + (name ? ` (${name})` : '') + '.';
+      err.message = _t('documents.reisedokumente.speichernFehlgeschlagenP', {
+        p: name ? ` (${name})` : '',
+      });
     }
     return err;
   }
@@ -281,7 +282,7 @@
   async function writeTripDoc(name, raw) {
     if (name === DB_NAME) return syncApi.put(raw);
     const d = normDoc(raw);
-    if (!d) throw new Error('Ungültiges Dokument.');
+    if (!d) throw new Error(_t('documents.reisedokumente.ungueltigesDokument'));
     const db = await openOtherDb(name, true);
     try {
       const rec = await sealRecordK(await otherKey(db, true), d);
@@ -412,7 +413,10 @@
           } else bad++;
         } catch (e) {
           bad++;
-          console.warn('Dokument nicht lesbar:', (e && e.name) || 'Fehler');
+          console.warn(
+            _t('documents.reisedokumente.dokumentNichtLesbar'),
+            (e && e.name) || _t('documents.reisedokumente.fehler'),
+          );
         }
       }
       unreadableCount = bad + loaded.filter((x) => !x).length;
@@ -478,14 +482,12 @@
     );
   }
   async function processImage(file) {
-    if (file.size > MAX_IMG_IN) throw new Error('Bild ist zu groß (max. 50 MB).');
+    if (file.size > MAX_IMG_IN) throw new Error(_t('documents.reisedokumente.bildIstZuGrossMax'));
     let bmp;
     try {
       bmp = await decodeImage(file);
     } catch (e) {
-      throw new Error(
-        'Bildformat wird von diesem Browser nicht unterstützt (z. B. HEIC) – bitte als JPEG/PNG wählen.',
-      );
+      throw new Error(_t('documents.reisedokumente.bildformatWirdVonDiesemBrowser'));
     }
     try {
       const sw = bmp.naturalWidth || bmp.width,
@@ -498,7 +500,8 @@
         ? file.slice(0, file.size, file.type)
         : await encodeScaled(bmp, MAX_DIM, JPEG_Q);
       const thumb = await encodeScaled(bmp, THUMB_DIM, THUMB_Q).catch(() => null);
-      if (blob.size > MAX_FILE) throw new Error('Bild ist auch verkleinert noch zu groß.');
+      if (blob.size > MAX_FILE)
+        throw new Error(_t('documents.reisedokumente.bildIstAuchVerkleinertNoch'));
       return { blob, thumb };
     } finally {
       try {
@@ -519,16 +522,17 @@
     });
   }
   async function processPdf(file) {
-    if (file.size > MAX_FILE) throw new Error('PDF ist zu groß (max. 15 MB).');
+    if (file.size > MAX_FILE) throw new Error(_t('documents.reisedokumente.pdfIstZuGrossMax'));
     const head = await readHead(file, 5);
     // Magic Bytes "%PDF-" – verhindert, dass z. B. eine umbenannte HTML-Datei gespeichert wird
-    if (String.fromCharCode(...head) !== '%PDF-') throw new Error('Datei ist kein gültiges PDF.');
+    if (String.fromCharCode(...head) !== '%PDF-')
+      throw new Error(_t('documents.reisedokumente.dateiIstKeinGueltigesPdf'));
     return { blob: file.slice(0, file.size, 'application/pdf'), thumb: null };
   }
   // Buchungsmails: .eml, gespeicherte HTML-Seite oder Text. Gespeichert als reiner Text-Blob (nie als HTML angezeigt).
   const MAX_MAIL = 5 * 1024 * 1024;
   async function processMail(file) {
-    if (file.size > MAX_MAIL) throw new Error('Mail ist zu groß (max. 5 MB).');
+    if (file.size > MAX_MAIL) throw new Error(_t('documents.reisedokumente.mailIstZuGrossMax'));
     return { blob: file.slice(0, file.size, 'text/plain'), thumb: null };
   }
   function kindOf(file) {
@@ -569,18 +573,27 @@
     const parts = [];
     const total = docs.reduce((s, d) => s + d.blob.size + (d.thumb ? d.thumb.size : 0), 0);
     if (docs.length)
-      parts.push(`${docs.length} Dokument${docs.length === 1 ? '' : 'e'} · ${fmtSize(total)}`);
+      parts.push(
+        _t('documents.misc.nDokumenteSize', {
+          n: docs.length,
+          p: docs.length === 1 ? '' : _t('app.plural.e'),
+          size: fmtSize(total),
+        }),
+      );
     try {
       const p = await navigator.storage?.persisted?.();
       if (p === true) parts.push('dauerhaft gespeichert');
-      else if (p === false && docs.length) parts.push('Browser darf bei Speichermangel löschen');
+      else if (p === false && docs.length)
+        parts.push(_t('documents.reisedokumente.browserDarfBeiSpeichermangelLoeschen'));
     } catch (e) {
       window.softErr?.(e);
     }
     try {
       const est = await navigator.storage?.estimate?.();
       if (est && est.quota)
-        parts.push(`frei ca. ${fmtSize(Math.max(0, est.quota - (est.usage || 0)))}`);
+        parts.push(
+          _t('documents.misc.freiCa', { size: fmtSize(Math.max(0, est.quota - (est.usage || 0))) }),
+        );
     } catch (e) {
       window.softErr?.(e);
     }
@@ -596,23 +609,24 @@
     }
     listUrls.forEach((u) => URL.revokeObjectURL(u));
     listUrls = [];
-    const note = `<div class="doc-note">${icon('lock-simple', '🔒')}<div><b>Verschlüsselt auf diesem Gerät.</b> Offline verfügbar. Mit Sync-Passwort (Einstellungen → Cloud) auch verschlüsselt in Google Drive, im Vollständigen Backup ebenfalls. Originale trotzdem sicher aufbewahren.<span class="doc-storage" id="docStorageInfo"></span></div></div>`;
+    const note = `<div class="doc-note">${icon('lock-simple', '🔒')}<div><b>${_t('documents.reisedokumente.verschluesseltAufDiesemGeraet')}</b> ${_t('documents.reisedokumente.offlineVerfuegbarMitSyncPasswort')}<span class="doc-storage" id="docStorageInfo"></span></div></div>`;
     const fab = document.getElementById('docFab');
     if (fab) fab.hidden = state === 'error';
     if (state === 'idle' || state === 'loading') {
-      list.innerHTML = note + '<div class="empty-acts">Lade Dokumente …</div>';
+      list.innerHTML =
+        note + `<div class="empty-acts">${_t('documents.reisedokumente.ladeDokumente')}</div>`;
       return;
     }
     if (state === 'error') {
       list.innerHTML =
         note +
-        `<div class="empty-acts">⚠️ ${esc(loadError && loadError.message)}<br><button type="button" class="btn empty-cta" data-doc-retry>Erneut versuchen</button></div>`;
+        `<div class="empty-acts">⚠️ ${esc(loadError && loadError.message)}<br><button type="button" class="btn empty-cta" data-doc-retry>${_t('documents.reisedokumente.erneutVersuchen')}</button></div>`;
       return;
     }
     if (!docs.length) {
       list.innerHTML =
         note +
-        '<div class="empty-acts">Noch keine Dokumente.<br>Pass, Tickets, Hotelbuchungen oder JR-Pass als Foto oder PDF speichern.<br><button type="button" class="btn empty-cta" data-doc-add>Dokument hinzufügen</button></div>';
+        `<div class="empty-acts">${_t('documents.reisedokumente.nochKeineDokumente')}<br>${_t('documents.reisedokumente.passTicketsHotelbuchungenOderJr')}<br><button type="button" class="btn empty-cta" data-doc-add>${_t('documents.reisedokumente.dokumentHinzufuegen')}</button></div>`;
       updateStorageInfo();
       return;
     }
@@ -625,7 +639,7 @@
       groups
         .map(
           ({ c, items }) => `
-        <h3 class="doc-sect" aria-level="2">${esc(c[1])} <span>${items.length}</span></h3>
+        <h3 class="doc-sect" aria-level="2">${esc(_t(c[1]))} <span>${items.length}</span></h3>
         <div class="doc-group">
             ${items
               .map((d) => {
@@ -637,16 +651,16 @@
                 } else
                   thumb =
                     d.kind === 'mail'
-                      ? `<span class="doc-thumb doc-thumb-pdf">${icon('envelope-simple', '✉️')}<span>Mail</span></span>`
+                      ? `<span class="doc-thumb doc-thumb-pdf">${icon('envelope-simple', '✉️')}<span>${_t('documents.reisedokumente.mail')}</span></span>`
                       : `<span class="doc-thumb doc-thumb-pdf">${icon('file-pdf', '📄')}<span>PDF</span></span>`;
                 return `
             <div class="doc-item">
-                <button type="button" class="doc-open" data-doc-open="${esc(d.id)}" aria-label="${esc(d.title)} öffnen">
+                <button type="button" class="doc-open" data-doc-open="${esc(d.id)}" aria-label="${_t('documents.reisedokumente.titleOeffnen', { title: esc(d.title) })}">
                     ${thumb}
-                    <span class="doc-text"><span class="doc-title">${esc(d.title)}</span><span class="doc-meta">${d.kind === 'pdf' ? 'PDF' : d.kind === 'mail' ? 'Mail' : 'Bild'} · ${esc(fmtSize(d.blob.size))}${d.created ? ' · ' + esc(new Date(d.created).toLocaleDateString('de-DE')) : ''}</span></span>
+                    <span class="doc-text"><span class="doc-title">${esc(d.title)}</span><span class="doc-meta">${d.kind === 'pdf' ? 'PDF' : d.kind === 'mail' ? _t('documents.reisedokumente.mail') : _t('documents.reisedokumente.bild')} · ${esc(fmtSize(d.blob.size))}${d.created ? ' · ' + esc(new Date(d.created).toLocaleDateString('de-DE')) : ''}</span></span>
                 </button>
                 <button type="button" class="doc-act" data-doc-edit="${esc(d.id)}" aria-label="${esc(d.title)} umbenennen">${icon('pencil-simple', '✏️')}</button>
-                <button type="button" class="doc-act" data-doc-del="${esc(d.id)}" aria-label="${esc(d.title)} löschen">${icon('trash', '✕')}</button>
+                <button type="button" class="doc-act" data-doc-del="${esc(d.id)}" aria-label="${_t('documents.reisedokumente.titleLoeschen', { title: esc(d.title) })}">${icon('trash', '✕')}</button>
             </div>`;
               })
               .join('')}
@@ -672,7 +686,7 @@
       pdfBox.hidden = false;
       const pre = document.createElement('pre');
       pre.className = 'doc-viewer-text';
-      pre.textContent = 'Wird geladen …';
+      pre.textContent = _t('documents.reisedokumente.wirdGeladen');
       pdfBox.appendChild(pre);
       dlg.showModal();
       (window.bookingRead?.mailRead
@@ -680,10 +694,10 @@
         : d.blob.text().then((text) => ({ text }))
       )
         .then((r) => {
-          pre.textContent = r.text || '(leer)';
+          pre.textContent = r.text || _t('documents.reisedokumente.leer');
         })
         .catch(() => {
-          pre.textContent = 'Mail konnte nicht gelesen werden.';
+          pre.textContent = _t('documents.reisedokumente.mailKonnteNichtGelesenWerden');
         });
       return;
     }
@@ -692,14 +706,13 @@
       // in der Android-App nicht; er bleibt nur als Ausweg, wenn pdf.js nicht geladen werden kann.
       img.hidden = true;
       pdfBox.hidden = false;
-      pdfBox.innerHTML = '<p class="doc-viewer-msg">PDF wird geladen …</p>';
+      pdfBox.innerHTML = `<p class="doc-viewer-msg">${_t('documents.reisedokumente.pdfWirdGeladen')}</p>`;
       dlg.showModal();
       const run = ++pdfRun;
       renderPdf(d, pdfBox, run).catch((e) => {
         console.warn('PDF anzeigen:', e);
         if (run !== pdfRun) return;
-        pdfBox.innerHTML =
-          '<p class="doc-viewer-msg">Das PDF konnte hier nicht angezeigt werden (keine Verbindung?).<br><button type="button" class="btn" id="docPdfExternal">Im Browser öffnen</button></p>';
+        pdfBox.innerHTML = `<p class="doc-viewer-msg">${_t('documents.reisedokumente.dasPdfKonnteHierNicht')}<br><button type="button" class="btn" id="docPdfExternal">${_t('documents.reisedokumente.imBrowserOeffnen')}</button></p>`;
         pdfBox.querySelector('#docPdfExternal').onclick = () => openPdfExternal(d);
       });
       return;
@@ -733,7 +746,14 @@
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
       canvas.setAttribute('role', 'img');
-      canvas.setAttribute('aria-label', `${d.title} – Seite ${p} von ${pdf.numPages}`);
+      canvas.setAttribute(
+        'aria-label',
+        _t('documents.reisedokumente.titleSeitePVonNumpages', {
+          title: d.title,
+          p,
+          numPages: pdf.numPages,
+        }),
+      );
       await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
       if (run !== pdfRun) return;
       box.appendChild(canvas);
@@ -741,7 +761,10 @@
     if (pdf.numPages > PDF_MAX_PAGES) {
       const more = document.createElement('p');
       more.className = 'doc-viewer-msg';
-      more.textContent = `Es werden die ersten ${PDF_MAX_PAGES} von ${pdf.numPages} Seiten angezeigt.`;
+      more.textContent = _t('documents.reisedokumente.esWerdenDieErstenPdf', {
+        PDF_MAX_PAGES,
+        numPages: pdf.numPages,
+      });
       box.appendChild(more);
     }
   }
@@ -774,12 +797,12 @@
     }
     const kind = kindOf(file);
     if (!kind) {
-      showToast('⚠️ Nur Bilder, PDFs oder Mails (.eml, .html, Text) möglich');
+      showToast(_t('documents.reisedokumente.nurBilderPdfsOderMails'));
       box.hidden = true;
       return;
     }
     if (kind === 'pdf' && file.size > MAX_FILE) {
-      showToast('⚠️ PDF ist zu groß (max. 15 MB)');
+      showToast(_t('documents.reisedokumente.pdfIstZuGrossMax2'));
       box.hidden = true;
       return;
     }
@@ -791,7 +814,7 @@
     } else
       prev =
         kind === 'mail'
-          ? `<span class="doc-thumb doc-thumb-pdf">${icon('envelope-simple', '✉️')}<span>Mail</span></span>`
+          ? `<span class="doc-thumb doc-thumb-pdf">${icon('envelope-simple', '✉️')}<span>${_t('documents.reisedokumente.mail')}</span></span>`
           : `<span class="doc-thumb doc-thumb-pdf">${icon('file-pdf', '📄')}<span>PDF</span></span>`;
     box.innerHTML = `${prev}<span class="doc-text"><span class="doc-title">${esc(file.name || 'Foto')}</span><span class="doc-meta">${esc(fmtSize(file.size))}</span></span>`;
     box.hidden = false;
@@ -806,14 +829,15 @@
     if (d.error) {
       showToast(
         d.error === 'too-large'
-          ? '⚠️ Geteilte Datei ist zu groß (max. 15 MB)'
-          : '⚠️ Geteilte Datei konnte nicht gelesen werden',
+          ? _t('documents.reisedokumente.geteilteDateiIstZuGross')
+          : _t('documents.reisedokumente.geteilteDateiKonnteNichtGelesen'),
         5000,
       );
       return;
     }
     const title =
-      cleanTitle(d.title || String(d.name || '').replace(/\.[a-z0-9]{2,5}$/i, '')) || 'Buchung';
+      cleanTitle(d.title || String(d.name || '').replace(/\.[a-z0-9]{2,5}$/i, '')) ||
+      _t('documents.reisedokumente.buchung');
     if (typeof window.switchView === 'function') {
       try {
         window.switchView('view-documents');
@@ -829,7 +853,7 @@
           type: d.mime || '',
         });
       } catch (e) {
-        showToast('⚠️ Geteilte Datei konnte nicht gelesen werden');
+        showToast(_t('documents.reisedokumente.geteilteDateiKonnteNichtGelesen'));
         return;
       }
       openAdd({ title, cat: 'other' });
@@ -862,16 +886,21 @@
   function openAdd(preset) {
     if (state === 'idle') load();
     if (state === 'error') {
-      showToast('⚠️ ' + (loadError ? loadError.message : 'Speicher nicht verfügbar'));
+      showToast(
+        '⚠️ ' +
+          (loadError ? loadError.message : _t('documents.reisedokumente.speicherNichtVerfuegbar')),
+      );
       return;
     }
     if (docs.length >= MAX_DOCS) {
-      showToast(`⚠️ Maximal ${MAX_DOCS} Dokumente`);
+      showToast(_t('documents.reisedokumente.maximalMaxDocsDokumente', { MAX_DOCS }));
       return;
     }
     editId = null;
     const dlg = document.getElementById('modal-doc');
-    document.getElementById('modal-doc-title').textContent = 'Dokument hinzufügen';
+    document.getElementById('modal-doc-title').textContent = _t(
+      'documents.reisedokumente.dokumentHinzufuegen',
+    );
     document.getElementById('docPick').hidden = false;
     document.getElementById('docSizeHint').hidden = false;
     document.getElementById('docFileInput').value = '';
@@ -884,8 +913,8 @@
         ? preset
         : null;
     document.getElementById('modal-doc-title').textContent = pre
-      ? 'Bestätigung anhängen'
-      : 'Dokument hinzufügen';
+      ? _t('documents.reisedokumente.bestaetigungAnhaengen')
+      : _t('documents.reisedokumente.dokumentHinzufuegen');
     document.getElementById('doc-title').value = pre
       ? cleanTitle(pre.title)
       : typeof preset?.title === 'string'
@@ -906,7 +935,9 @@
     if (!d) return;
     editId = id;
     setPending(null);
-    document.getElementById('modal-doc-title').textContent = 'Dokument umbenennen';
+    document.getElementById('modal-doc-title').textContent = _t(
+      'documents.reisedokumente.dokumentUmbenennen',
+    );
     document.getElementById('docPick').hidden = true;
     document.getElementById('docPasteBox').hidden = true;
     document.getElementById('docSizeHint').hidden = true;
@@ -922,7 +953,7 @@
       ? document.getElementById('doc-cat').value
       : 'other';
     if (!title) {
-      showToast('⚠️ Bitte einen Titel eingeben');
+      showToast(_t('documents.reisedokumente.bitteEinenTitelEingeben'));
       return;
     }
     const btn = document.getElementById('docSaveBtn');
@@ -930,25 +961,27 @@
       hotelRead = null;
     saving = true;
     btn.disabled = true;
-    btn.textContent = 'Speichere …';
+    btn.textContent = _t('documents.reisedokumente.speichere');
     try {
       if (editId) {
         const d = docs.find((x) => x.id === editId);
-        if (!d) throw new Error('Dokument nicht gefunden.');
+        if (!d) throw new Error(_t('documents.reisedokumente.dokumentNichtGefunden'));
         const next = Object.assign({}, d, { title, cat });
         await dbPut(await sealRecord(next));
         Object.assign(d, { title, cat });
         changedRef = !!d.ref;
-        showToast('✅ Dokument aktualisiert');
+        showToast(_t('documents.reisedokumente.dokumentAktualisiert'));
       } else {
         const pasted = document.getElementById('docPasteText');
         if (!pending && pasted && pasted.value.trim())
           pending = {
-            file: new File([pasted.value], 'Buchung.txt', { type: 'text/plain' }),
+            file: new File([pasted.value], 'Buchung.txt', {
+              type: 'text/plain',
+            }),
             kind: 'mail',
           };
         if (!pending) {
-          showToast('⚠️ Bitte zuerst ein Foto, PDF oder eine Mail wählen');
+          showToast(_t('documents.reisedokumente.bitteZuerstEinFotoPdf'));
           return;
         }
         const { blob, thumb } =
@@ -978,7 +1011,7 @@
           (rec.kind === 'pdf' && cat !== 'passport')
         )
           hotelRead = { id: rec.id, ref: '' };
-        showToast('✅ Dokument gespeichert');
+        showToast(_t('documents.reisedokumente.dokumentGespeichert'));
         askPersist();
       }
       editId = null;
@@ -996,11 +1029,15 @@
         );
     } catch (e) {
       console.warn('Dokument speichern fehlgeschlagen', e);
-      showToast('⚠️ ' + (e && e.message ? e.message : 'Speichern fehlgeschlagen'), 5000);
+      showToast(
+        '⚠️ ' +
+          (e && e.message ? e.message : _t('documents.reisedokumente.speichernFehlgeschlagen')),
+        5000,
+      );
     } finally {
       saving = false;
       btn.disabled = false;
-      btn.textContent = 'Speichern';
+      btn.textContent = _t('documents.reisedokumente.speichern');
     }
   }
   async function del(id) {
@@ -1018,18 +1055,25 @@
     render();
     if (d.ref) refsChanged();
     localChanged();
-    showUndoToast(`🗑️ „${d.title.slice(0, 40)}“ gelöscht`, async () => {
-      if (docs.some((x) => x.id === id)) return;
-      try {
-        await dbPut(await sealRecord(d));
-        docs.push(d);
-        render();
-        if (d.ref) refsChanged();
-        localChanged();
-      } catch (e) {
-        showToast('⚠️ Wiederherstellen fehlgeschlagen: ' + e.message);
-      }
-    });
+    showUndoToast(
+      _t('documents.reisedokumente.sliceGeloescht', { slice: d.title.slice(0, 40) }),
+      async () => {
+        if (docs.some((x) => x.id === id)) return;
+        try {
+          await dbPut(await sealRecord(d));
+          docs.push(d);
+          render();
+          if (d.ref) refsChanged();
+          localChanged();
+        } catch (e) {
+          showToast(
+            _t('documents.reisedokumente.wiederherstellenFehlgeschlagenMessage', {
+              message: e.message,
+            }),
+          );
+        }
+      },
+    );
   }
 
   // ─── DOM aufbauen + Ereignisse ──────────────────────────────────────────
@@ -1039,31 +1083,31 @@
     const tpl = document.createElement('template');
     tpl.innerHTML = `
     <dialog id="modal-doc" aria-labelledby="modal-doc-title">
-        <h3 id="modal-doc-title">Dokument hinzufügen</h3>
+        <h3 id="modal-doc-title">${_t('documents.reisedokumente.dokumentHinzufuegen')}</h3>
         <div class="dialog-body">
             <div class="doc-pick" id="docPick">
-                <button type="button" class="btn btn-secondary doc-pick-btn" data-doc-pick="docFileCamera">${icon('camera', '📷')} Kamera</button>
-                <button type="button" class="btn btn-secondary doc-pick-btn" data-doc-pick="docFileInput">${icon('folder-open', '📁')} Datei / PDF</button>
+                <button type="button" class="btn btn-secondary doc-pick-btn" data-doc-pick="docFileCamera">${icon('camera', '📷')} ${_t('documents.reisedokumente.kamera')}</button>
+                <button type="button" class="btn btn-secondary doc-pick-btn" data-doc-pick="docFileInput">${icon('folder-open', '📁')} ${_t('documents.reisedokumente.dateiPdf')}</button>
                 <input type="file" id="docFileCamera" accept="image/*" capture="environment" hidden>
-                <button type="button" class="btn btn-secondary doc-pick-btn" id="docPasteBtn">${icon('clipboard-text', '📋')} Text einfügen</button>
+                <button type="button" class="btn btn-secondary doc-pick-btn" id="docPasteBtn">${icon('clipboard-text', '📋')} ${_t('documents.reisedokumente.textEinfuegen')}</button>
                 <input type="file" id="docFileInput" accept="image/*,application/pdf,.eml,message/rfc822,.html,.htm,text/html,.txt,text/plain" hidden>
             </div>
-            <div class="form-group" id="docPasteBox" hidden><label for="docPasteText">Text der Buchungsmail</label>
-                <textarea id="docPasteText" rows="6" maxlength="60000" placeholder="Mail öffnen, Text kopieren und hier einfügen"></textarea></div>
+            <div class="form-group" id="docPasteBox" hidden><label for="docPasteText">${_t('documents.reisedokumente.textDerBuchungsmail')}</label>
+                <textarea id="docPasteText" rows="6" maxlength="60000" placeholder="${_t('documents.reisedokumente.mailOeffnenTextKopierenUnd')}"></textarea></div>
             <div class="doc-picked" id="docPicked" hidden></div>
-            <div class="form-group"><label for="doc-title">Titel</label><input type="text" id="doc-title" maxlength="${TITLE_MAX}" placeholder="z. B. Reisepass, Flug FRA–HND" autocomplete="off"></div>
-            <div class="form-group"><label for="doc-cat">Kategorie</label><select id="doc-cat">${CATS.map((c) => `<option value="${esc(c[0])}">${esc(c[3] + ' ' + c[1])}</option>`).join('')}</select></div>
-            <p class="form-hint" id="docSizeHint">Bilder werden auf max. ${MAX_DIM} px verkleinert, PDFs bis 15 MB unverändert gespeichert – nur auf diesem Gerät.</p>
+            <div class="form-group"><label for="doc-title">${_t('documents.reisedokumente.titel')}</label><input type="text" id="doc-title" maxlength="${TITLE_MAX}" placeholder="${_t('documents.reisedokumente.zBReisepassFlugFra')}" autocomplete="off"></div>
+            <div class="form-group"><label for="doc-cat">${_t('documents.reisedokumente.kategorie')}</label><select id="doc-cat">${CATS.map((c) => `<option value="${esc(c[0])}">${esc(c[3] + ' ' + _t(c[1]))}</option>`).join('')}</select></div>
+            <p class="form-hint" id="docSizeHint">${_t('documents.reisedokumente.bilderWerdenAufMaxMax', { MAX_DIM })}</p>
         </div>
         <div class="dialog-actions">
-            <button type="button" class="btn" id="docSaveBtn">Speichern</button>
-            <button type="button" class="btn btn-secondary" data-doc-close>Abbrechen</button>
+            <button type="button" class="btn" id="docSaveBtn">${_t('documents.reisedokumente.speichern')}</button>
+            <button type="button" class="btn btn-secondary" data-doc-close>${_t('documents.reisedokumente.abbrechen')}</button>
         </div>
     </dialog>
     <dialog id="modal-doc-viewer" class="doc-viewer" aria-labelledby="docViewerTitle">
         <div class="doc-viewer-bar">
             <h3 id="docViewerTitle"></h3>
-            <button type="button" class="doc-viewer-close" data-doc-close aria-label="Schließen">${icon('x', '✕')}</button>
+            <button type="button" class="doc-viewer-close" data-doc-close aria-label="${_t('documents.reisedokumente.schliessen')}">${icon('x', '✕')}</button>
         </div>
         <div class="doc-viewer-wrap"><img id="docViewerImg" alt=""><div id="docViewerPdf" class="doc-viewer-pdf" hidden></div></div>
     </dialog>`;
@@ -1165,7 +1209,10 @@
   const metaHash = (d) => [d.title, d.cat, d.ref || ''].join('\u0001');
   async function ensureLoaded() {
     if (state === 'idle' || state === 'loading') await load();
-    if (state !== 'ready') throw loadError || new Error('Dokumenten-Speicher nicht verfügbar.');
+    if (state !== 'ready')
+      throw (
+        loadError || new Error(_t('documents.reisedokumente.dokumentenSpeicherNichtVerfuegbar'))
+      );
   }
   function localChanged() {
     try {
@@ -1191,7 +1238,7 @@
     async put(raw) {
       await ensureLoaded();
       const d = normDoc(raw);
-      if (!d) throw new Error('Ungültiges Dokument.');
+      if (!d) throw new Error(_t('documents.reisedokumente.ungueltigesDokument'));
       await dbPut(await sealRecord(d));
       const i = docs.findIndex((x) => x.id === d.id);
       if (i >= 0) docs[i] = d;

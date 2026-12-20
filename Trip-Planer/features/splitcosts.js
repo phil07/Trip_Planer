@@ -117,12 +117,12 @@
     const ts = travelers();
     const card = document.createElement('div');
     card.className = 'budget-card sc-card';
-    const head = `<div class="sc-head"><div class="home-card-title">Kosten aufteilen</div>
-        <button type="button" class="btn-icon sc-manage" data-click="splitcosts.openTravelers()"><i class="ph ph-users" data-fb="👥" aria-hidden="true"></i> Reisende${ts.length ? ` (${ts.length})` : ''}</button></div>`;
+    const head = `<div class="sc-head"><div class="home-card-title">${_t('splitcosts.kostenAufteilen.kostenAufteilen')}</div>
+        <button type="button" class="btn-icon sc-manage" data-click="splitcosts.openTravelers()"><i class="ph ph-users" data-fb="👥" aria-hidden="true"></i> ${_t('splitcosts.kostenAufteilen.reisende')}${ts.length ? ` (${ts.length})` : ''}</button></div>`;
     if (!ts.length) {
       card.innerHTML =
         head +
-        '<div class="budget-sub">Teilt ihr euch die Kosten? Reisende anlegen und bei jeder Ausgabe festhalten, wer bezahlt hat.</div>';
+        `<div class="budget-sub">${_t('splitcosts.kostenAufteilen.teiltIhrEuchDieKosten')}</div>`;
       topCont.appendChild(card);
       return;
     }
@@ -137,7 +137,7 @@
         const label = b > 0 ? 'bekommt' : b < 0 ? 'schuldet' : 'ausgeglichen';
         return `<div class="sc-person">
             <div class="sc-p-main"><div class="sc-p-name">${esc(t.name)}</div>
-                <div class="sc-p-meta">bezahlt ${fmtC(s.paid)} · Anteil ${fmtC(s.share)}</div></div>
+                <div class="sc-p-meta">${_t('splitcosts.kostenAufteilen.bezahltPaidAnteilShare', { paid: fmtC(s.paid), share: fmtC(s.share) })}</div></div>
             <div class="sc-p-bal ${cls}">${b ? (b > 0 ? '+' : '−') + fmtC(Math.abs(b)) : '±0'}<span>${label}</span></div>
         </div>`;
       })
@@ -149,12 +149,12 @@
               `<li class="sc-tx"><i class="ph ph-arrow-right" data-fb="→" aria-hidden="true"></i><span><b>${esc(nameOf(x.from))}</b> zahlt <b>${esc(nameOf(x.to))}</b> ${fmtC(x.cents)}</span></li>`,
           )
           .join('')
-      : '<li class="sc-tx sc-tx-done">✅ Alles ausgeglichen</li>';
+      : `<li class="sc-tx sc-tx-done">${_t('splitcosts.kostenAufteilen.allesAusgeglichen')}</li>`;
     card.innerHTML =
       head +
       `<div class="sc-people">${rows}</div>
-        <div class="sc-sub-title">Ausgleichszahlungen</div><ul class="sc-txs">${tx}</ul>
-        ${unassigned ? `<div class="budget-sub">${unassigned} Ausgabe${unassigned === 1 ? '' : 'n'} ohne Zahler – nicht in der Abrechnung. Tippe in der Liste auf „Zahler zuordnen".</div>` : ''}`;
+        <div class="sc-sub-title">${_t('splitcosts.kostenAufteilen.ausgleichszahlungen')}</div><ul class="sc-txs">${tx}</ul>
+        ${unassigned ? `<div class="budget-sub">${_t('splitcosts.kostenAufteilen.unassignedAusgabe', { unassigned })}${unassigned === 1 ? '' : _t('app.plural.n')} ${_t('splitcosts.kostenAufteilen.ohneZahlerNichtInDer')}</div>` : ''}`;
     topCont.appendChild(card);
   }
 
@@ -164,9 +164,12 @@
     if (!ts.length) return '';
     const payer = nameOf(e.paidBy);
     const ids = participantsOf(e, ts);
-    const forWho = ids.length === ts.length ? 'für alle' : 'für ' + ids.map(nameOf).join(', ');
+    const forWho =
+      ids.length === ts.length
+        ? _t('splitcosts.kostenAufteilen.fuerAlle')
+        : _t('splitcosts.kostenAufteilen.fuerJoin', { join: ids.map(nameOf).join(', ') });
     return (
-      `<button type="button" class="sc-entry-chip${payer ? '' : ' sc-missing'}" data-id="${esc(e.id)}" data-click="splitcosts.editEntry(this.dataset.id)" aria-label="Aufteilung bearbeiten">` +
+      `<button type="button" class="sc-entry-chip${payer ? '' : ' sc-missing'}" data-id="${esc(e.id)}" data-click="splitcosts.editEntry(this.dataset.id)" aria-label="${_t('splitcosts.kostenAufteilen.aufteilungBearbeiten')}">` +
       (payer ? `👤 ${esc(payer)} · ${esc(forWho)}` : '👤 Zahler zuordnen') +
       '</button>'
     );
@@ -189,9 +192,9 @@
           : ts[0].id;
     const sel = new Set(entry ? participantsOf(entry, ts) : ts.map((t) => t.id));
     const uid = cont.id || 'sc';
-    cont.innerHTML = `<div class="form-group"><label for="${esc(uid)}-payer">Bezahlt von</label>
+    cont.innerHTML = `<div class="form-group"><label for="${esc(uid)}-payer">${_t('splitcosts.kostenAufteilen.bezahltVon')}</label>
             <select id="${esc(uid)}-payer" class="sc-payer">${ts.map((t) => `<option value="${esc(t.id)}"${t.id === payer ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
-        <div class="form-group"><span class="sc-label" id="${esc(uid)}-split-lbl">Aufgeteilt auf (gleichmäßig)</span>
+        <div class="form-group"><span class="sc-label" id="${esc(uid)}-split-lbl">${_t('splitcosts.kostenAufteilen.aufgeteiltAufGleichmaessig')}</span>
             <div class="chip-group sc-split" role="group" aria-labelledby="${esc(uid)}-split-lbl">${ts
               .map((t) => {
                 const on = sel.has(t.id);
@@ -214,7 +217,7 @@
     if (!cont || !ts.length || cont.hidden) return {};
     const paidBy = cont.querySelector('.sc-payer')?.value;
     if (!ts.some((t) => t.id === paidBy)) {
-      showToast('⚠️ Bitte auswählen, wer bezahlt hat');
+      showToast(_t('splitcosts.kostenAufteilen.bitteAuswaehlenWerBezahltHat'));
       return null;
     }
     const known = new Set(ts.map((t) => t.id));
@@ -222,7 +225,7 @@
       .map((c) => c.dataset.tid)
       .filter((id) => known.has(id));
     if (!splitAmong.length) {
-      showToast('⚠️ Bitte mindestens eine Person zum Aufteilen wählen');
+      showToast(_t('splitcosts.kostenAufteilen.bitteMindestensEinePersonZum'));
       return null;
     }
     setLastPayer(paidBy);
@@ -240,19 +243,19 @@
   }
   const editDlg = makeDialog(
     'modal-splitcosts-entry',
-    'Ausgabe aufteilen',
+    _t('splitcosts.kostenAufteilen.ausgabeAufteilen'),
     '<div class="sc-edit-desc budget-sub" id="sc-edit-desc"></div><div id="sc-edit-form"></div>',
-    '<button class="btn" data-click="splitcosts.saveEdit()">Speichern</button><button class="btn btn-secondary" data-click="closeDialog(this)">Abbrechen</button>',
+    `<button class="btn" data-click="splitcosts.saveEdit()">${_t('splitcosts.kostenAufteilen.speichern')}</button><button class="btn btn-secondary" data-click="closeDialog(this)">${_t('splitcosts.kostenAufteilen.abbrechen')}</button>`,
   );
   const travDlg = makeDialog(
     'modal-splitcosts-travelers',
     'Reisende',
-    `<div class="budget-sub sc-trav-hint">Wer reist mit? Danach kannst du bei jeder Ausgabe angeben, wer bezahlt hat und auf wen sie aufgeteilt wird.</div>
+    `<div class="budget-sub sc-trav-hint">${_t('splitcosts.kostenAufteilen.werReistMitDanachKannst')}</div>
      <div id="sc-trav-list"></div>
-     <div class="form-group"><label for="sc-trav-new">Person hinzufügen</label>
-        <div class="input-row"><input type="text" id="sc-trav-new" maxlength="40" placeholder="Name" class="input-grow" enterkeyhint="done">
-        <button type="button" class="btn-icon" data-click="splitcosts.addTraveler()"><i class="ph ph-plus" data-fb="+" aria-hidden="true"></i> Hinzufügen</button></div></div>`,
-    '<button class="btn btn-secondary" data-click="closeDialog(this)">Fertig</button>',
+     <div class="form-group"><label for="sc-trav-new">${_t('splitcosts.kostenAufteilen.personHinzufuegen')}</label>
+        <div class="input-row"><input type="text" id="sc-trav-new" maxlength="40" placeholder="${_t('splitcosts.kostenAufteilen.name')}" class="input-grow" enterkeyhint="done">
+        <button type="button" class="btn-icon" data-click="splitcosts.addTraveler()"><i class="ph ph-plus" data-fb="+" aria-hidden="true"></i> ${_t('splitcosts.kostenAufteilen.hinzufuegen')}</button></div></div>`,
+    `<button class="btn btn-secondary" data-click="closeDialog(this)">${_t('splitcosts.kostenAufteilen.fertig')}</button>`,
   );
   travDlg.querySelector('#sc-trav-new').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -282,7 +285,7 @@
     Object.assign(e, split);
     persist();
     editDlg.close();
-    showToast('✅ Aufteilung gespeichert');
+    showToast(_t('splitcosts.kostenAufteilen.aufteilungGespeichert'));
   }
 
   function renderTravelerList() {
@@ -292,12 +295,12 @@
           .map(
             (t) => `
         <div class="sc-trav-row">
-            <input type="text" value="${esc(t.name)}" maxlength="40" data-tid="${esc(t.id)}" aria-label="Name von ${esc(t.name)}" data-change="splitcosts.renameTraveler(this.dataset.tid, this)">
+            <input type="text" value="${esc(t.name)}" maxlength="40" data-tid="${esc(t.id)}" aria-label="${_t('splitcosts.kostenAufteilen.nameVonName', { name: esc(t.name) })}" data-change="splitcosts.renameTraveler(this.dataset.tid, this)">
             <button type="button" class="del-btn" data-tid="${esc(t.id)}" data-click="splitcosts.removeTraveler(this.dataset.tid)" aria-label="${esc(t.name)} entfernen">✕</button>
         </div>`,
           )
           .join('')
-      : '<div class="budget-sub">Noch keine Reisenden.</div>';
+      : `<div class="budget-sub">${_t('splitcosts.kostenAufteilen.nochKeineReisenden')}</div>`;
   }
   function openTravelers() {
     renderTravelerList();
@@ -308,15 +311,15 @@
     const inp = document.getElementById('sc-trav-new');
     const name = inp.value.trim().slice(0, 40);
     if (!name) {
-      showToast('⚠️ Bitte einen Namen eingeben');
+      showToast(_t('splitcosts.kostenAufteilen.bitteEinenNamenEingeben'));
       return;
     }
     if (travelers().length >= 50) {
-      showToast('⚠️ Maximal 50 Reisende');
+      showToast(_t('splitcosts.kostenAufteilen.maximal50Reisende'));
       return;
     }
     if (travelers().some((t) => t.name.toLowerCase() === name.toLowerCase())) {
-      showToast(`⚠️ „${name}" gibt es schon`);
+      showToast(_t('splitcosts.kostenAufteilen.nameGibtEsSchon', { name }));
       return;
     }
     budget.travelers = [...travelers(), { id: newId(), name }];
@@ -333,7 +336,11 @@
       !name ||
       travelers().some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())
     ) {
-      showToast(name ? `⚠️ „${name}" gibt es schon` : '⚠️ Name darf nicht leer sein');
+      showToast(
+        name
+          ? _t('splitcosts.kostenAufteilen.nameGibtEsSchon', { name })
+          : _t('splitcosts.kostenAufteilen.nameDarfNichtLeerSein'),
+      );
       input.value = t.name;
       return;
     }
@@ -350,7 +357,12 @@
     if (
       refs &&
       !confirm(
-        `${t.name} kommt in ${refs} Ausgabe${refs === 1 ? '' : 'n'} vor. Trotzdem entfernen? Von ${t.name} bezahlte Ausgaben verlieren ihren Zahler.`,
+        _t('splitcosts.kostenAufteilen.nameKommtInRefsAusgabe', {
+          name: t.name,
+          refs,
+          p: refs === 1 ? '' : _t('app.plural.n'),
+          name2: t.name,
+        }),
       )
     )
       return;
@@ -373,7 +385,7 @@
     haptic();
     persist();
     renderTravelerList();
-    showUndoToast(`🗑️ ${t.name} entfernt`, () => {
+    showUndoToast(_t('splitcosts.kostenAufteilen.nameEntfernt', { name: t.name }), () => {
       if (travelers().some((x) => x.id === id)) return;
       budget.travelers = snapTravelers;
       budget.entries.forEach((e) => {

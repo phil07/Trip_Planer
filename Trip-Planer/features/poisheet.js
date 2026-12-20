@@ -85,12 +85,15 @@
     const stars = d.rating?.stars
       ? `<span class="poi-stars">${ico('star')} ${Number(d.rating.stars).toFixed(1).replace('.', ',')}</span>${d.rating.count ? ` (${Number(d.rating.count).toLocaleString('de-DE')})` : ''}`
       : '';
-    const meta1 = [stars, escHtml(a && a.type === TRIP_TYPE ? 'Tagesausflug' : typeLabel(d.type))]
+    const meta1 = [
+      stars,
+      escHtml(a && a.type === TRIP_TYPE ? _t('poisheet.misc.tagesausflug') : typeLabel(d.type)),
+    ]
       .filter(Boolean)
       .join(' · ');
     const meta2 = [
-      km != null ? `<b>${kmTxt(km)} von dir</b>` : '',
-      d.city ? `bei ${escHtml(d.city)}` : '',
+      km != null ? `<b>${_t('poisheet.einOrtEin.kmVonDir', { km: kmTxt(km) })}</b>` : '',
+      d.city ? _t('poisheet.misc.beiCity', { city: escHtml(d.city) }) : '',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -107,24 +110,24 @@
                 ${meta1 ? `<div class="poi-meta">${meta1}</div>` : ''}
                 ${meta2 ? `<div class="poi-meta">${meta2}</div>` : ''}
                 <div class="poi-actions">
-                    <button type="button" class="btn poi-plan${planned ? ' is-planned' : ''}" data-click="poiSheet.plan()">${ico(planned ? 'check-circle' : 'plus')}<span>${planned ? escHtml(planned) : 'Einplanen'}</span></button>
-                    <button type="button" class="btn btn-secondary poi-route" data-click="poiSheet.route()"${d.lat == null ? ' disabled' : ''}>${ico('navigation-arrow')}<span>Route</span></button>
+                    <button type="button" class="btn poi-plan${planned ? ' is-planned' : ''}" data-click="poiSheet.plan()">${ico(planned ? 'check-circle' : 'plus')}<span>${planned ? escHtml(planned) : _t('poisheet.einOrtEin.einplanen')}</span></button>
+                    <button type="button" class="btn btn-secondary poi-route" data-click="poiSheet.route()"${d.lat == null ? ' disabled' : ''}>${ico('navigation-arrow')}<span>${_t('poisheet.einOrtEin.route')}</span></button>
                     <details class="act-more place-more poi-more">
-                        <summary class="btn btn-secondary poi-more-btn" aria-label="Weitere Aktionen für ${escHtml(d.title)}">${ico('dots-three', '⋯')}</summary>
+                        <summary class="btn btn-secondary poi-more-btn" aria-label="${_t('poisheet.einOrtEin.weitereAktionenFuer')} ${escHtml(d.title)}">${ico('dots-three', '⋯')}</summary>
                         <div class="att-menu-list">
-                            ${d.lat != null && !onMap() ? `<button type="button" data-click="poiSheet.showMap()">${ico('map-trifold')}<span>Auf der Karte</span></button>` : ''}
-                            ${a ? `<button type="button" data-click="poiSheet.taxi()">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>` : ''}
-                            <button type="button" data-click="poiSheet.web()">${ico('globe-simple')}<span>Im Web suchen</span></button>
-                            ${own ? `<button type="button" class="danger" data-click="poiSheet.del()">${ico('trash', '🗑️')}<span>Löschen</span></button>` : ''}
+                            ${d.lat != null && !onMap() ? `<button type="button" data-click="poiSheet.showMap()">${ico('map-trifold')}<span>${_t('poisheet.einOrtEin.aufDerKarte')}</span></button>` : ''}
+                            ${a ? `<button type="button" data-click="poiSheet.taxi()">${ico('taxi', '🚕')}<span>${_t('poisheet.einOrtEin.taxiKarte')}</span></button>` : ''}
+                            <button type="button" data-click="poiSheet.web()">${ico('globe-simple')}<span>${_t('poisheet.einOrtEin.imWebSuchen')}</span></button>
+                            ${own ? `<button type="button" class="danger" data-click="poiSheet.del()">${ico('trash', '🗑️')}<span>${_t('poisheet.einOrtEin.loeschen')}</span></button>` : ''}
                         </div>
                     </details>
                 </div>
-                ${sug ? `<button type="button" class="poi-hint" data-click="poiSheet.planSuggested()">${ico('calendar-plus')}<span>Passt zu <b>Tag ${sug.no} · ${escHtml(fmtDayShort(sug.day))}</b> – ${sug.day === todayISO() ? 'heute bist du' : 'an dem Tag bist du'} in ${escHtml(d.city)}${sug.n ? `, ${sug.n} ${sug.n === 1 ? 'Punkt' : 'Punkte'} geplant` : ', noch nichts geplant'}.</span></button>` : ''}
+                ${sug ? `<button type="button" class="poi-hint" data-click="poiSheet.planSuggested()">${ico('calendar-plus')}<span>${_t('poisheet.einOrtEin.passtZu')} <b>${_t('poisheet.einOrtEin.tagNo', { no: sug.no })} ${escHtml(fmtDayShort(sug.day))}</b> – ${sug.day === todayISO() ? _t('poisheet.einOrtEin.heuteBistDu') : _t('poisheet.einOrtEin.anDemTagBistDu')} in ${escHtml(d.city)}${sug.n ? _t('poisheet.einOrtEin.nPGeplant', { n: sug.n, p: sug.n === 1 ? _t('poisheet.einOrtEin.punkt') : _t('poisheet.einOrtEin.punkte') }) : _t('poisheet.einOrtEin.nochNichtsGeplant')}.</span></button>` : ''}
                 ${a ? window.openingHours?.warnHtml(a) || '' : ''}
                 ${d.desc ? `<p class="poi-desc">${escHtml(d.desc)}</p>` : ''}
                 ${d.notes ? `<p class="poi-notes">${escHtml(d.notes)}</p>` : ''}
                 ${d.addr ? `<p class="poi-addr">${escHtml(d.addr)}</p>` : ''}
-                ${d.srcs.length ? `<p class="poi-src">Quellen: ${escHtml(d.srcs.slice(0, 4).join(', '))}</p>` : ''}
+                ${d.srcs.length ? `<p class="poi-src">${_t('poisheet.einOrtEin.quellen')} ${escHtml(d.srcs.slice(0, 4).join(', '))}</p>` : ''}
             </div>`;
   }
 
@@ -151,8 +154,7 @@
     dlg.id = 'modal-poi';
     dlg.className = 'poi-sheet';
     dlg.setAttribute('aria-labelledby', 'poi-title');
-    dlg.innerHTML =
-      '<div class="sheet-handle poi-grab" aria-hidden="true"></div><button type="button" class="poi-close" data-click="closeDialog(this)" aria-label="Schließen"><i class="ph ph-x" aria-hidden="true"></i></button><div class="poi-content" tabindex="-1"></div>';
+    dlg.innerHTML = `<div class="sheet-handle poi-grab" aria-hidden="true"></div><button type="button" class="poi-close" data-click="closeDialog(this)" aria-label="${_t('poisheet.einOrtEin.schliessen')}"><i class="ph ph-x" aria-hidden="true"></i></button><div class="poi-content" tabindex="-1"></div>`;
     document.getElementById('app').appendChild(dlg);
     // Tipp neben das Sheet schließt, nach unten wischen auch
     dlg.addEventListener('click', (e) => {
@@ -260,7 +262,9 @@
     setActDay(a.id, s.day);
     renderActs();
     drawMap();
-    showToast(`🗓️ ${actTitle(a)} am ${fmtDayShort(s.day)} eingeplant`);
+    showToast(
+      _t('poisheet.einOrtEin.aAmDayEingeplant', { a: actTitle(a), day: fmtDayShort(s.day) }),
+    );
     refresh();
   }
   function route() {

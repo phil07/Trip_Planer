@@ -88,13 +88,21 @@
       // „heute“/„morgen“ vom Zeitpunkt der Erinnerung aus (sie kann Stunden nach dem Planen kommen)
       const remDay = localISO(new Date(from));
       const when =
-        t.due === remDay ? 'heute' : t.due === shiftDay(remDay, 1) ? 'morgen' : fmtDate(t.due);
+        t.due === remDay
+          ? _t('reminders.misc.heute')
+          : t.due === shiftDay(remDay, 1)
+            ? _t('reminders.misc.morgen')
+            : fmtDate(t.due);
       const hasTime = validHHMM(t.dueTime);
       out.push({
         key: `todo|${t.id}|${t.due}|${t.dueTime || ''}`,
         kind: 'todo',
         icon: 'check-square',
-        text: `ToDo fällig ${when}${hasTime ? ` um ${t.dueTime}` : ''}: ${t.t}`,
+        text: _t('reminders.erinnerungenVorStationswechseln.todoFaelligWhenPT', {
+          when,
+          p: hasTime ? _t('reminders.misc.umZeit', { time: t.dueTime }) : '',
+          t: t.t,
+        }),
         showFrom: from,
         showTo: deadline,
         notifyFrom: from,
@@ -106,7 +114,7 @@
           key: `todonow|${t.id}|${t.due}|${t.dueTime}`,
           kind: 'todo',
           icon: 'alarm',
-          text: `ToDo jetzt fällig: ${t.t}`,
+          text: _t('reminders.erinnerungenVorStationswechseln.todoJetztFaelligT', { t: t.t }),
           showFrom: deadline,
           showTo: deadline + 7 * 864e5,
           notifyFrom: deadline,
@@ -124,7 +132,9 @@
     const evs = todoEvents();
     if (!Array.isArray(places) || !places.length || !computedData.length) return evs;
     const coText = (co) =>
-      validHHMM(co) ? ` – Check-out bis ${co}` : ' – Check-out nicht vergessen';
+      validHHMM(co)
+        ? _t('reminders.erinnerungenVorStationswechseln.checkOutBisCo', { co })
+        : _t('reminders.erinnerungenVorStationswechseln.checkOutNichtVergessen');
     const first = computedData[0];
     if (first) {
       const day = shiftDay(first.isoStart, -1),
@@ -133,7 +143,7 @@
         key: `start|${first.isoStart}|${name}`,
         kind: 'eve',
         icon: 'airplane-takeoff',
-        text: `Morgen geht's los nach ${name}`,
+        text: _t('reminders.misc.morgenLosNach', { name }),
         showFrom: at(day, '00:00'),
         showTo: endOfDay(day),
         notifyFrom: at(day, settings.eve),
@@ -149,12 +159,14 @@
       const co = validHHMM(p.checkout) ? p.checkout : '';
       const eveDay = shiftDay(cd.isoEnd, -1),
         dayEnd = at(cd.isoEnd, co || DEFAULT_CHECKOUT);
-      const where = nextName ? `nach ${nextName}` : `nach Hause – Rückreise ab ${name}`;
+      const where = nextName
+        ? _t('reminders.misc.nachName', { name: nextName })
+        : _t('reminders.erinnerungenVorStationswechseln.nachHauseRueckreiseAbName', { name });
       evs.push({
         key: `eve|${cd.isoEnd}|${name}`,
         kind: 'eve',
         icon: 'suitcase-rolling',
-        text: `Morgen geht's ${where}${coText(co)}`,
+        text: _t('reminders.misc.morgenGehts', { where, co: coText(co) }),
         showFrom: at(eveDay, '00:00'),
         showTo: endOfDay(eveDay),
         notifyFrom: at(eveDay, settings.eve),
@@ -164,7 +176,7 @@
         key: `day|${cd.isoEnd}|${name}`,
         kind: 'day',
         icon: 'door-open',
-        text: `Heute geht's ${where}${coText(co)}`,
+        text: _t('reminders.misc.heuteGehts', { where, co: coText(co) }),
         showFrom: at(cd.isoEnd, '00:00'),
         showTo: dayEnd,
         notifyFrom: Math.min(at(cd.isoEnd, DAY_FROM), dayEnd - 30 * 60000),
@@ -255,7 +267,7 @@
         });
         const notifications = events.map((e, i) => ({
           id: i + 1,
-          title: 'Trip Planer – Erinnerung',
+          title: _t('reminders.erinnerungenVorStationswechseln.tripPlanerErinnerung'),
           body: e.text,
           // allowWhileIdle: auch im Energiesparmodus (Doze) pünktlich, nicht erst beim nächsten Aufwachen
           schedule: {
@@ -300,7 +312,7 @@
   const notifyGranted = () =>
     NATIVE() || (notifySupported() && Notification.permission === 'granted');
   async function showNote(ev) {
-    const title = 'Trip Planer – Erinnerung';
+    const title = _t('reminders.erinnerungenVorStationswechseln.tripPlanerErinnerung');
     const opts = {
       body: ev.text,
       tag: 'trip-planer-rem-' + ev.key.slice(0, 60),
@@ -421,7 +433,7 @@
         ) => `<div class="rem-banner rem-banner--${e.kind === 'day' || e.kind === 'todo' ? 'day' : 'eve'}"${e.kind === 'todo' ? ' data-todo="1"' : ''}>
             <span class="rem-ico">${ico(e.icon, e.kind === 'todo' ? '☑️' : e.kind === 'day' ? '🧳' : '🔔')}</span>
             <span class="rem-text">${esc(e.text)}</span>
-            <button type="button" class="rem-close" data-key="${esc(e.key)}" aria-label="Erinnerung ausblenden">${ico('x', '✕')}</button>
+            <button type="button" class="rem-close" data-key="${esc(e.key)}" aria-label="${_t('reminders.erinnerungenVorStationswechseln.erinnerungAusblenden')}">${ico('x', '✕')}</button>
         </div>`,
       )
       .join('');
@@ -449,20 +461,22 @@
   // ─── Einstellungen (nur unter Einstellungen → Benachrichtigungen) ──────
   function permText() {
     if (NATIVE())
-      return 'Benachrichtigungen kommen als App-Mitteilung, auch wenn die App geschlossen ist.';
+      return _t(
+        'reminders.erinnerungenVorStationswechseln.benachrichtigungenKommenAlsAppMitteilung',
+      );
     if (!notifySupported())
-      return 'Benachrichtigungen werden in diesem Browser nicht unterstützt – Erinnerung nur als Banner auf der Startseite.';
-    if (Notification.permission === 'granted') return 'Benachrichtigungen sind erlaubt.';
+      return _t(
+        'reminders.erinnerungenVorStationswechseln.benachrichtigungenWerdenInDiesemBrowser',
+      );
+    if (Notification.permission === 'granted') return _t('reminders.misc.erlaubt');
     if (Notification.permission === 'denied')
       return 'Benachrichtigungen sind blockiert – in den Browser- bzw. Systemeinstellungen erlauben.';
-    return 'Benachrichtigungen sind noch nicht erlaubt – ohne Erlaubnis erscheinen Erinnerungen nur als Banner auf der Startseite.';
+    return _t('reminders.erinnerungenVorStationswechseln.benachrichtigungenSindNochNichtErlaubt');
   }
   const BG_TEXT = {
-    active:
-      'Hintergrund-Prüfung aktiv – der Browser weckt die App gelegentlich (Zeitpunkt bestimmt das System).',
-    unsupported: 'Keine Hintergrund-Prüfung auf diesem Gerät – erinnert wird beim Öffnen der App.',
-    denied:
-      'Hintergrund-Prüfung nicht verfügbar (App installieren, Chrome/Android) – erinnert wird beim Öffnen der App.',
+    active: 'reminders.erinnerungenVorStationswechseln.hintergrundPruefungAktivDerBrowser',
+    unsupported: 'reminders.erinnerungenVorStationswechseln.keineHintergrundPruefungAufDiesem',
+    denied: 'reminders.erinnerungenVorStationswechseln.hintergrundPruefungNichtVerfuegbarApp',
     off: '',
   };
   function renderSettings() {
@@ -475,13 +489,13 @@
     const sw = (id, on, title, sub, icon, extra = '') =>
       `<label class="set-row set-switch-row rem-switch" for="${id}"><span class="set-ic">${ico(icon, '')}</span><span class="set-t">${title}<small>${sub}</small></span>${extra}<input type="checkbox" class="set-sw" id="${id}" ${on ? 'checked' : ''}></label>`;
     box.innerHTML = `
-            ${sw('rem-eve-on', s.eveOn, 'Vor Stationswechsel', 'Am Vorabend, auch vor Reisebeginn', 'train')}
-            <label class="set-row rem-time-row" for="rem-eve"${s.eveOn ? '' : ' hidden'}><span class="set-ic">${ico('alarm', '')}</span><span class="set-t">Uhrzeit am Vorabend</span><input type="time" class="set-time" id="rem-eve" step="60" value="${esc(s.eve)}"></label>
-            ${sw('rem-day-on', s.dayOn, 'Check-out am Abreisetag', 'Morgens, spätestens 30 Minuten vorher', 'door-open')}
-            ${sw('rem-todo-on', s.todoOn, 'Fällige ToDos', '24 Stunden vorher und zur Fälligkeit', 'check-square')}
-            <button type="button" class="set-row" data-expand="set-p-checkout" aria-expanded="false" aria-controls="set-p-checkout"${rows.length ? '' : ' hidden'}><span class="set-ic">${ico('clock', '')}</span><span class="set-t">Check-out-Zeiten pro Station<small>Ohne Angabe gilt ${DEFAULT_CHECKOUT}</small></span>${ico('caret-right', '').replace('class="ph ', 'class="set-chev ph ')}</button>
+            ${sw('rem-eve-on', s.eveOn, _t('reminders.misc.vorStationswechsel'), _t('reminders.misc.amVorabend'), 'train')}
+            <label class="set-row rem-time-row" for="rem-eve"${s.eveOn ? '' : ' hidden'}><span class="set-ic">${ico('alarm', '')}</span><span class="set-t">${_t('reminders.erinnerungenVorStationswechseln.uhrzeitAmVorabend')}</span><input type="time" class="set-time" id="rem-eve" step="60" value="${esc(s.eve)}"></label>
+            ${sw('rem-day-on', s.dayOn, _t('reminders.erinnerungenVorStationswechseln.checkOutAmAbreisetag'), _t('reminders.erinnerungenVorStationswechseln.morgensSpaetestens30MinutenVorher'), 'door-open')}
+            ${sw('rem-todo-on', s.todoOn, _t('reminders.erinnerungenVorStationswechseln.faelligeTodos'), _t('reminders.erinnerungenVorStationswechseln.x24StundenVorherUndZur'), 'check-square')}
+            <button type="button" class="set-row" data-expand="set-p-checkout" aria-expanded="false" aria-controls="set-p-checkout"${rows.length ? '' : ' hidden'}><span class="set-ic">${ico('clock', '')}</span><span class="set-t">${_t('reminders.erinnerungenVorStationswechseln.checkOutZeitenProStation')}<small>${_t('reminders.erinnerungenVorStationswechseln.ohneAngabeGiltDefaultCheckout', { DEFAULT_CHECKOUT })}</small></span>${ico('caret-right', '').replace('class="ph ', 'class="set-chev ph ')}</button>
             <div class="set-panel rem-checkouts" id="set-p-checkout"${rows.length ? '' : ' hidden'}><div><div class="set-pin">
-                <p class="settings-hint">Ab dem Check-out zeigt die App dich am Abreisetag als unterwegs.</p>
+                <p class="settings-hint">${_t('reminders.erinnerungenVorStationswechseln.abDemCheckOutZeigt')}</p>
                 ${rows
                   .map(
                     ({ p, i, cd }) => `<div class="form-group rem-place">
@@ -492,7 +506,7 @@
                   .join('')}
             </div></div></div>
             <div class="set-pin rem-perm"><p class="settings-hint" id="rem-perm-text"></p>
-            <button type="button" class="set-btn rem-perm-btn" id="rem-perm-btn" hidden>${ico('bell-ringing', '🔔')} Benachrichtigungen erlauben</button>
+            <button type="button" class="set-btn rem-perm-btn" id="rem-perm-btn" hidden>${ico('bell-ringing', '🔔')} ${_t('reminders.erinnerungenVorStationswechseln.benachrichtigungenErlauben')}</button>
             <p class="settings-hint" id="rem-bg-text"></p></div>`;
     const save = () => {
       const cur = loadSettings();
@@ -520,7 +534,7 @@
       inp.addEventListener('change', () => {
         const v = inp.value.trim();
         if (v && !validHHMM(v)) {
-          showToast('Check-out-Zeit bitte als HH:MM angeben (z. B. 10:00)');
+          showToast(_t('reminders.erinnerungenVorStationswechseln.checkOutZeitBitteAls'));
           return;
         }
         const p = places.find((x) => String(x.id) === inp.dataset.id);
@@ -540,10 +554,16 @@
       }
       await syncPermUi();
       if (notifyGranted()) {
-        showToast('Erinnerungen per Benachrichtigung aktiv');
+        showToast(
+          _t('reminders.erinnerungenVorStationswechseln.erinnerungenPerBenachrichtigungAktiv'),
+        );
         check();
       } else if (Notification.permission === 'denied')
-        showToast('Benachrichtigungen blockiert – in den Einstellungen erlauben');
+        showToast(
+          _t(
+            'reminders.erinnerungenVorStationswechseln.benachrichtigungenBlockiertInDenEinstellungen',
+          ),
+        );
     });
     syncPermUi();
   }
@@ -553,9 +573,8 @@
     box.querySelector('#rem-perm-text').textContent = permText();
     box.querySelector('#rem-perm-btn').hidden =
       NATIVE() || !notifySupported() || Notification.permission !== 'default';
-    box.querySelector('#rem-bg-text').textContent = NATIVE()
-      ? ''
-      : BG_TEXT[await updatePeriodicSync()] || '';
+    const bgKey = NATIVE() ? '' : BG_TEXT[await updatePeriodicSync()];
+    box.querySelector('#rem-bg-text').textContent = bgKey ? _t(bgKey) : '';
   }
   // Früher ein eigener Dialog – jetzt führt jeder Aufruf zu den Einstellungen.
   function openSettings() {

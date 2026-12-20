@@ -2,6 +2,7 @@
 // Lädt die echten Skripte aus Trip-Planer/features in eine vm mit Fake-Browser (siehe helpers.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { loadFeature, appPrelude, makeStorage, J } from './helpers.mjs';
 
 const prelude =
@@ -12,6 +13,7 @@ const prelude =
       'isHHMM',
       'HOURS_SOURCES',
       'TRANSPORT_MODES',
+      'TRANSPORT_MODE_KEYS',
       'clean',
       'ico',
       'readJsonKey_',
@@ -24,6 +26,7 @@ const prelude =
       'esc',
       'normHours',
       'transportMode',
+      'transportModeText',
       'normTransport',
       'readJsonKey',
       'writeJson',
@@ -121,6 +124,24 @@ test('issues: Ruhetag, Zeitfenster, Museum am Montag', () => {
   assert.deepEqual(J(OH.t.issues({ title: 'ohne Tag', hours: h })), []);
   assert.deepEqual(J(OH.t.issues({ day: 'kaputt', hours: h })), []);
   assert.deepEqual(J(OH.t.issues(null)), []);
+});
+
+// Sprache im vm-Kontext umstellen, ohne DOM: core/i18n.js liest i18nLang bei jedem t()-Aufruf.
+const setLang = (ctx, l) => vm.runInContext(`i18nLang = ${JSON.stringify(l)}`, ctx);
+test('issues: Texte folgen der Sprache, auch Wochentage (ohne Neuladen)', () => {
+  const mon = '2026-10-26';
+  const h = { closed: [1], from: '09:00', to: '17:00', src: 'manual' };
+  setLang(OH.ctx, 'en');
+  try {
+    assert.equal(OH.t.issues({ day: mon, hours: h })[0].text, 'Closed on Monday');
+    assert.equal(
+      OH.t.issues({ day: '2026-10-27', time: '20:00', hours: h })[0].text,
+      'Outside opening hours (09:00–17:00)',
+    );
+  } finally {
+    setLang(OH.ctx, 'de');
+  }
+  assert.equal(OH.t.issues({ day: mon, hours: h })[0].text, 'Ruhetag am Montag');
 });
 
 // ───────────────────────── Verbindungen ─────────────────────────
@@ -270,7 +291,7 @@ test('connectionHtml: maskiert Eingaben und zeigt Abfahrt/Sitzplatz', () => {
 
 const TR2 = loadFeature(
   'transit',
-  ['bookedMinutes', 'nearestShinkansen', 'isOpenLeg', 'isBooked', 'lineText'],
+  ['bookedMinutes', 'nearestShinkansen', 'isOpenLeg', 'isBooked', 'lineText', 'applyLabels'],
   {},
   prelude,
 );
@@ -635,4 +656,36 @@ test('buildPayload: ohne Design, Tagebuch und Notizen nur auf Wunsch', () => {
   const q = J(SH.t.buildPayload({ journal: true, notes: true }));
   assert.ok('tp_journal' in q.data);
   assert.equal(JSON.parse(q.data.tp_acts)[0].notes, 'geheim');
+});
+
+test('Verbindungen: Feldbeschriftungen je Verkehrsmittel, auf Englisch', () => {
+  const els = {};
+  const el = (sel) => (els[sel] ??= { hidden: false, textContent: '', placeholder: '' });
+  const d = { querySelector: el };
+  const lab = (id) => els[`label[for="${id}"]`].textContent;
+  const ph = (id) => els[`#${id}`].placeholder;
+  setLang(TR2.ctx, 'en');
+  try {
+    TR2.t.applyLabels(d, 'Flug');
+    assert.equal(lab('transit-from'), 'Departure airport');
+    assert.equal(ph('transit-from'), 'e.g. Tokyo Narita (NRT)');
+    assert.equal(lab('transit-train'), 'Flight number');
+    assert.equal(lab('transit-arr'), 'Landing');
+    assert.equal(lab('transit-seat'), 'Seat');
+    assert.equal(els['#transit-terminal-wrap'].hidden, false);
+    TR2.t.applyLabels(d, 'Mietwagen');
+    assert.equal(lab('transit-from'), 'Pick-up location');
+    assert.equal(lab('transit-dep'), 'Pick-up time');
+    assert.equal(lab('transit-seat'), 'Branch · booking no.');
+    assert.equal(els['#transit-gate-wrap'].hidden, true);
+    TR2.t.applyLabels(d, 'Zug');
+    assert.equal(lab('transit-gate'), 'Platform');
+    assert.equal(lab('transit-arr'), 'Arrival');
+    assert.equal(els['#transit-terminal-wrap'].hidden, true);
+  } finally {
+    setLang(TR2.ctx, 'de');
+  }
+  TR2.t.applyLabels(d, 'Bus');
+  assert.equal(lab('transit-from'), 'Abfahrt von');
+  assert.equal(lab('transit-seat'), 'Haltestelle · Sitz');
 });

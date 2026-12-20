@@ -136,12 +136,12 @@ in GitHub von Hand auf Commit `99a9da8` anlegen.
 
 ## Ergebnis (Stand v451)
 
-| Messgröße         | vorher  | nachher                                         |
-| ----------------- | ------- | ----------------------------------------------- |
-| Unit-Tests        | 200     | 220                                             |
-| Browser-Tests     | 168     | 170                                             |
-| Coverage (Zeilen) | –       | Baseline 49,66 % → 54,96 %, CI-Schwelle 54,66 % |
-| Sprachen          | Deutsch | Deutsch, Englisch (statische Oberfläche, ToDos) |
+| Messgröße         | vorher  | nachher                                          |
+| ----------------- | ------- | ------------------------------------------------ |
+| Unit-Tests        | 200     | 220                                              |
+| Browser-Tests     | 168     | 170                                              |
+| Coverage (Zeilen) | –       | Baseline 49,66 % → 54,96 %, CI-Schwelle 54,66 %  |
+| Sprachen          | Deutsch | Deutsch, Englisch (ganze App außer Rechtstexten) |
 
 ### Phase 1 – i18n
 
@@ -212,9 +212,9 @@ Auf Wunsch übersprungen.
 
 ## Offene Punkte (Runde 2)
 
-- i18n für die übrigen Module (siehe [i18n-inventory.md](i18n-inventory.md)) und Rechtstexte.
-  `app.js` ist seit v453 übersetzt (rund 570 Schlüssel unter `app.*`). Wochentage und
-  Monatsnamen folgen dort der Sprache.
+- i18n: Rechtstexte (`datenschutz.html` usw.) nur nach Prüfung übersetzen. `app.js` ist seit
+  v453 übersetzt, die übrigen Module seit v454 (zusammen rund 1.500 Schlüssel, siehe
+  [i18n-inventory.md](i18n-inventory.md)).
 - Phase 4 (Lazy Loading) auf eigenem Branch.
 - Coverage für `app.js`: geht erst, wenn Teile in eigene Dateien wandern oder die Tests die ganze
   Datei laden.

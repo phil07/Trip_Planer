@@ -1,6 +1,6 @@
 # i18n-Inventar
 
-Stand: v453 (app.js übersetzt). Sprachdateien: `Trip-Planer/i18n/de.json` und
+Stand: v454 (app.js und alle Module übersetzt). Sprachdateien: `Trip-Planer/i18n/de.json` und
 `Trip-Planer/i18n/en.json`, verschachtelte Schlüssel. Laufzeit: `Trip-Planer/core/i18n.js`.
 
 ## So funktioniert es
@@ -22,38 +22,33 @@ Stand: v453 (app.js übersetzt). Sprachdateien: `Trip-Planer/i18n/de.json` und
 
 ## Stand der Extraktion
 
-| Bereich                                                          | Texte | Status                                                 |
-| ---------------------------------------------------------------- | ----: | ------------------------------------------------------ |
-| `index.html` (statisch)                                          |   187 | erledigt (`html.*`)                                    |
-| Sprachschalter                                                   |     4 | erledigt (`app.language.*`)                            |
-| `features/todos.js`                                              |    32 | erledigt (`todos.*`)                                   |
-| `app.js`                                                         |   572 | erledigt (`app.*`), Ausnahmen siehe unten              |
-| `features/emergency.js`                                          |   ~63 | offen (japanische Sätze bleiben, nur UI-Texte)         |
-| `features/bookingread.js`                                        |   ~46 | offen                                                  |
-| `features/documents.js`                                          |   ~45 | offen                                                  |
-| `sync.js`                                                        |   ~31 | offen                                                  |
-| `features/share.js`                                              |   ~29 | offen                                                  |
-| `features/vault.js`                                              |   ~21 | offen                                                  |
-| `features/journalplus.js`                                        |   ~21 | offen                                                  |
-| `features/offline.js`                                            |   ~16 | offen                                                  |
-| `features/transit.js`                                            |   ~15 | offen                                                  |
-| `features/taxicard.js`                                           |   ~15 | offen (japanische Adresse bleibt)                      |
-| `pwa.js`                                                         |   ~13 | offen                                                  |
-| `features/reminders.js`                                          |   ~12 | offen                                                  |
-| `features/weather.js`                                            |   ~11 | offen                                                  |
-| `features/calendar.js`                                           |   ~11 | offen                                                  |
-| `features/splitcosts.js`                                         |   ~10 | offen                                                  |
-| `features/openinghours.js`                                       |    ~9 | offen                                                  |
-| `features/actsources.js`                                         |    ~8 | offen                                                  |
-| `features/poisheet.js`                                           |    ~5 | offen                                                  |
-| `features/extract-prompt.js`                                     |   ~12 | **nicht übersetzen** – Prompt für die KI, kein UI-Text |
-| `datenschutz.html`, `impressum.html`, `nutzungsbedingungen.html` |     – | offen, rechtliche Texte nur nach Prüfung übersetzen    |
+| Bereich                                                          | Schlüssel | Status                                                  |
+| ---------------------------------------------------------------- | --------: | ------------------------------------------------------- |
+| `index.html` (statisch)                                          |       187 | erledigt (`html.*`)                                     |
+| `app.js` inkl. Sprachschalter                                    |       581 | erledigt (`app.*`), Ausnahmen siehe unten               |
+| `features/todos.js`                                              |        32 | erledigt (`todos.*`)                                    |
+| `sync.js`                                                        |        51 | erledigt (`sync.*`)                                     |
+| `pwa.js`                                                         |        28 | erledigt (`pwa.*`)                                      |
+| `features/emergency.js`                                          |        61 | erledigt (`emergency.*`), Notfall-Sätze bleiben deutsch |
+| `features/bookingread.js`                                        |        57 | erledigt (`bookingread.*`)                              |
+| `features/documents.js`                                          |        71 | erledigt (`documents.*`)                                |
+| `features/share.js`                                              |        50 | erledigt (`share.*`)                                    |
+| `features/vault.js`                                              |        30 | erledigt (`vault.*`)                                    |
+| `features/journalplus.js`                                        |        41 | erledigt (`journalplus.*`)                              |
+| `features/offline.js`                                            |        59 | erledigt (`offline.*`)                                  |
+| `features/transit.js`                                            |        86 | erledigt (`transit.*`)                                  |
+| `features/taxicard.js`                                           |        25 | erledigt (`taxicard.*`), Taxi-Satz bleibt deutsch       |
+| `features/reminders.js`                                          |        35 | erledigt (`reminders.*`)                                |
+| `features/weather.js`                                            |        30 | erledigt (`weather.*`)                                  |
+| `features/calendar.js`                                           |        21 | erledigt (`calendar.*`)                                 |
+| `features/splitcosts.js`                                         |        32 | erledigt (`splitcosts.*`)                               |
+| `features/openinghours.js`                                       |        29 | erledigt (`openinghours.*`)                             |
+| `features/poisheet.js`                                           |        21 | erledigt (`poisheet.*`)                                 |
+| `features/actsources.js`                                         |         – | **nicht übersetzen** – Prompts und Fakten für die KI    |
+| `features/extract-prompt.js`                                     |         – | **nicht übersetzen** – Prompt für die KI, kein UI-Text  |
+| `datenschutz.html`, `impressum.html`, `nutzungsbedingungen.html` |         – | offen, rechtliche Texte nur nach Prüfung übersetzen     |
 
-Die mit „~“ markierten Zahlen sind eine Näherung: Zeilen mit einem Text in Anführungszeichen,
-der einen Umlaut oder ß enthält. Texte ohne Umlaut fehlen darin, die tatsächliche Zahl liegt
-höher (für `app.js` grob geschätzt 1.200–1.500).
-
-## Vorgehen für die offenen Dateien
+## Vorgehen für neue Texte
 
 1. Eine Datei pro Commit. Texte unter einem eigenen Bereich in **beide** JSON-Dateien eintragen
    (z. B. `sync.*`) und im Code `t('sync.…')` verwenden.
@@ -82,3 +77,29 @@ höher (für `app.js` grob geschätzt 1.200–1.500).
   - Sätze des Sprachführers und Vorgaben der Packliste;
   - Namen von Währungen;
   - Log-Meldungen und Stoppwörter.
+
+## Module: Technik und Ausnahmen
+
+- Schlüssel: `<modul>.<Abschnitt>.<Text>`, z. B. `documents.reisedokumente.dokumentGespeichert`.
+  Kurze gemeinsame Texte liegen unter `<modul>.misc.*`.
+- Ein Test prüft, dass jeder `'<modul>.…'`-Schlüssel in `sync.js`, `pwa.js` und den
+  Feature-Modulen in `de.json` steht.
+- Module zeichnen beim Sprachwechsel nicht selbst neu. Was beim Öffnen gebaut wird, kommt in der
+  aktiven Sprache. Ein Dialog, der in dieser Sitzung schon offen war, kann bis zum nächsten Start
+  in der alten Sprache bleiben. Listen, die beim Laden entstehen (Wochentage, Hinweise), halten
+  deshalb nur Schlüssel und übersetzen erst bei der Anzeige.
+- `pwa.js` läuft vor `core/i18n.js`. Texte aus dem Update-Hinweis beim Start werden deshalb erst
+  nach `DOMContentLoaded` gebaut.
+- Verkehrsmittel werden deutsch gespeichert (`Flug`, `Zug` …). Für die Anzeige übersetzt sie
+  `transportModeText()` in `app.js`. Vergleiche laufen immer gegen den deutschen Wert.
+- **Bleibt bewusst deutsch**, weil es Daten oder Vorlage für eine Übersetzung ist:
+  - Notfall-Sätze, Allergene und Ausweis-Felder in `emergency.js`: Sie sind die Quelle für die
+    Maschinenübersetzung (Cache `tp_emsent_*`);
+  - der Taxi-Satz „Bitte bringen Sie mich zu dieser Adresse.“ (ebenfalls Übersetzungsquelle);
+  - Städte-, Flughafen- und Erkennungsmuster in `bookingread.js`, gespeicherte Notizen wie
+    „Rückgabe: … Uhr“;
+  - Standardnamen gespeicherter Daten („Reise“, „Geteilte Reise“, „Dokument“, „Foto“,
+    „Buchungsmail“) und Namen automatischer Sicherungen;
+  - der ICS-Text im Kalender-Export („Unterkunft:“, „Anreise:“) und der Wert „Ausstehend“;
+  - interne Fehlertexte (z. B. „Zu groß“, „Anmeldung abgelaufen“), die verglichen oder nur
+    protokolliert werden, und alle Log-Meldungen.

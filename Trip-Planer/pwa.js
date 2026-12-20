@@ -6,11 +6,13 @@
   if (from === null) return;
   localStorage.removeItem('pendingUpdateFrom');
   var now = self.APP_VERSION;
-  if (now !== from) {
-    showResultToast('✅ Update erfolgreich – jetzt ' + now, 'ok');
-  } else {
-    showResultToast('⚠️ Update fehlgeschlagen – weiterhin ' + now, 'err');
-  }
+  // Meldung erst nach den defer-Skripten: _t() (core/i18n.js) gibt es beim Parsen noch nicht
+  var show = function () {
+    if (now !== from) showResultToast(_t('pwa.general.updateErfolgreichJetztNow', { now }), 'ok');
+    else showResultToast(_t('pwa.general.updateFehlgeschlagenWeiterhinNow', { now }), 'err');
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show);
+  else show();
 })();
 
 // In der Android-App ohne Service Worker: die Oberfläche liegt in der APK, Updates kommen über neue APKs.
@@ -93,19 +95,16 @@ if ('serviceWorker' in navigator && !isNativeApp()) {
 
   window.enableUpdateNotifications = async function () {
     if (!('Notification' in window)) {
-      showResultToast('Benachrichtigungen werden hier nicht unterstützt', 'err');
+      showResultToast(_t('pwa.general.benachrichtigungenWerdenHierNichtUnterstuetzt'), 'err');
       return;
     }
     let perm = Notification.permission;
     if (perm === 'default') perm = await Notification.requestPermission();
     if (perm === 'granted') {
       await registerBackgroundUpdateCheck();
-      showResultToast('🔔 Du wirst über neue Versionen benachrichtigt', 'ok');
+      showResultToast(_t('pwa.general.duWirstUeberNeueVersionen'), 'ok');
     } else {
-      showResultToast(
-        'Benachrichtigungen blockiert – in den Browser-Einstellungen erlauben',
-        'err',
-      );
+      showResultToast(_t('pwa.general.benachrichtigungenBlockiertInDenBrowser'), 'err');
     }
   };
 
@@ -131,8 +130,8 @@ function webBox() {
     box.setAttribute('role', 'status');
     box.innerHTML =
       '<div class="update-progress-head"><b></b><span class="update-progress-pct"></span></div>' +
-      '<div class="update-progress-bar is-indeterminate" role="progressbar" aria-label="Update-Fortschritt" aria-valuemin="0" aria-valuemax="100"><div></div></div>' +
-      '<div class="update-progress-foot"><small class="update-progress-size"></small><button type="button" class="update-progress-later">Später</button></div>';
+      `<div class="update-progress-bar is-indeterminate" role="progressbar" aria-label="${_t('pwa.webUpdateFortschritt.updateFortschritt')}" aria-valuemin="0" aria-valuemax="100"><div></div></div>` +
+      `<div class="update-progress-foot"><small class="update-progress-size"></small><button type="button" class="update-progress-later">${_t('pwa.webUpdateFortschritt.spaeter')}</button></div>`;
     box.querySelector('.update-progress-later').addEventListener('click', () => box.remove());
     document.body.appendChild(box);
   }
@@ -151,9 +150,11 @@ function setWebBar(box, pct) {
 }
 function webProgressStart() {
   const box = webBox();
-  box.querySelector('b').textContent = 'Update wird heruntergeladen …';
+  box.querySelector('b').textContent = _t('pwa.webUpdateFortschritt.updateWirdHeruntergeladen');
   box.querySelector('.update-progress-pct').textContent = '';
-  box.querySelector('.update-progress-size').textContent = 'Zeit wird geschätzt …';
+  box.querySelector('.update-progress-size').textContent = _t(
+    'pwa.webUpdateFortschritt.zeitWirdGeschaetzt',
+  );
   box.querySelector('.update-progress-bar').classList.add('is-indeterminate');
   box.querySelector('.update-progress-bar').firstChild.style.width = '';
   box.querySelector('.update-progress-bar').removeAttribute('aria-valuenow');
@@ -162,28 +163,33 @@ function webProgressUpdate(d) {
   const box = webBox();
   const pct = Math.round((d.done / d.total) * 100);
   const elapsed = (Date.now() - d.startedAt) / 1000;
-  box.querySelector('b').textContent = 'Update wird heruntergeladen …';
+  box.querySelector('b').textContent = _t('pwa.webUpdateFortschritt.updateWirdHeruntergeladen');
   setWebBar(box, pct);
   const left = d.done > 0 && elapsed > 0 ? (elapsed / d.done) * (d.total - d.done) : null;
   box.querySelector('.update-progress-size').textContent =
     d.done >= d.total
-      ? 'Fertig'
+      ? _t('pwa.webUpdateFortschritt.fertig')
       : left == null
-        ? 'Zeit wird geschätzt …'
-        : 'Noch ' + fmtSeconds(left) + ' · ' + d.done + ' von ' + d.total + ' Dateien';
+        ? _t('pwa.webUpdateFortschritt.zeitWirdGeschaetzt')
+        : _t('pwa.webUpdateFortschritt.nochLeftDoneVonTotal', {
+            left: fmtSeconds(left),
+            done: d.done,
+            total: d.total,
+          });
 }
 function webProgressReady() {
   const box = webBox();
-  box.querySelector('b').textContent = 'Update bereit';
+  box.querySelector('b').textContent = _t('pwa.webUpdateFortschritt.updateBereit');
   setWebBar(box, 100);
-  box.querySelector('.update-progress-size').textContent =
-    'Wird übernommen, sobald du mit der Eingabe fertig bist';
+  box.querySelector('.update-progress-size').textContent = _t(
+    'pwa.webUpdateFortschritt.wirdUebernommenSobaldDuMit',
+  );
 }
 // Beim Anwenden: Zeit bis zum Neuladen (wird mit controllerchange beendet)
 function webApplyStart() {
   const box = webBox(),
     SECONDS = 3;
-  box.querySelector('b').textContent = 'Update wird angewendet …';
+  box.querySelector('b').textContent = _t('pwa.webUpdateFortschritt.updateWirdAngewendet');
   box.querySelector('.update-progress-bar').classList.remove('is-indeterminate');
   const t0 = Date.now();
   const tick = () => {
@@ -191,7 +197,9 @@ function webApplyStart() {
     const left = SECONDS - (Date.now() - t0) / 1000;
     setWebBar(box, Math.min(99, Math.round((1 - Math.max(0, left) / SECONDS) * 100)));
     box.querySelector('.update-progress-size').textContent =
-      left > 0.2 ? 'Neustart in ' + fmtSeconds(left) : 'Gleich geschafft …';
+      left > 0.2
+        ? _t('pwa.webUpdateFortschritt.neustartInLeft', { left: fmtSeconds(left) })
+        : _t('pwa.webUpdateFortschritt.gleichGeschafft');
     if (left > -3) setTimeout(tick, 150);
   };
   tick();
@@ -281,7 +289,8 @@ function isNewerVersion(remote, local) {
 }
 async function fetchApkRelease() {
   const res = await fetch(APK_RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
-  if (!res.ok) throw new Error('GitHub antwortet mit ' + res.status);
+  if (!res.ok)
+    throw new Error(_t('pwa.androidAppUpdate.githubAntwortetMitStatus', { status: res.status }));
   const rel = await res.json();
   const apk = (rel.assets || []).find((a) => /\.apk$/i.test(a.name));
   return { version: rel.tag_name, url: apk ? apk.browser_download_url : null };
@@ -290,7 +299,7 @@ function showApkUpdateToast(version, url) {
   if (document.getElementById('updateToast')) return;
   const t = document.createElement('div');
   t.id = 'updateToast';
-  t.textContent = '🔄 Version ' + version + ' verfügbar – tippen zum Herunterladen';
+  t.textContent = _t('pwa.androidAppUpdate.versionVersionVerfuegbarTippenZum', { version });
   t.className = 'sys-toast sys-toast--update';
   // Als Knopf bedienbar (Tastatur, Screenreader), Aussehen bleibt das der Meldung
   t.setAttribute('role', 'button');
@@ -320,11 +329,13 @@ function updateProgressBox(version) {
     box.setAttribute('role', 'status');
     box.innerHTML =
       '<div class="update-progress-head"><b></b><span class="update-progress-pct"></span></div>' +
-      '<div class="update-progress-bar is-indeterminate" role="progressbar" aria-label="Download-Fortschritt" aria-valuemin="0" aria-valuemax="100"><div></div></div>' +
+      `<div class="update-progress-bar is-indeterminate" role="progressbar" aria-label="${_t('pwa.androidAppUpdate.downloadFortschritt')}" aria-valuemin="0" aria-valuemax="100"><div></div></div>` +
       '<small class="update-progress-size"></small>';
     document.body.appendChild(box);
   }
-  box.querySelector('b').textContent = 'Lade Version ' + version + ' herunter …';
+  box.querySelector('b').textContent = _t('pwa.androidAppUpdate.ladeVersionVersionHerunter', {
+    version,
+  });
   return box;
 }
 function mb(n) {
@@ -339,7 +350,10 @@ function setUpdateProgress(box, loaded, total) {
     fill.style.width = pct + '%';
     bar.setAttribute('aria-valuenow', String(pct));
     box.querySelector('.update-progress-pct').textContent = pct + ' %';
-    box.querySelector('.update-progress-size').textContent = mb(loaded) + ' von ' + mb(total);
+    box.querySelector('.update-progress-size').textContent = _t('pwa.misc.loadedVonTotal', {
+      loaded: mb(loaded),
+      total: mb(total),
+    });
   } else {
     box.querySelector('.update-progress-size').textContent = mb(loaded);
   }
@@ -372,14 +386,19 @@ async function installApkUpdate(version, url) {
   try {
     await window.Capacitor.nativePromise('ApkInstaller', 'download', { url: url });
     setUpdateProgress(box, 1, 1);
-    box.querySelector('b').textContent = 'Download fertig';
+    box.querySelector('b').textContent = _t('pwa.androidAppUpdate.downloadFertig');
     setTimeout(function () {
       box.remove();
     }, 1200);
-    showResultToast('Installation gestartet – bestätige sie im Android-Dialog', 'ok');
+    showResultToast(_t('pwa.androidAppUpdate.installationGestartetBestaetigeSieIm'), 'ok');
   } catch (e) {
     box.remove();
-    showResultToast('Update fehlgeschlagen: ' + String((e && e.message) || e).slice(0, 120), 'err');
+    showResultToast(
+      _t('pwa.androidAppUpdate.updateFehlgeschlagenSlice', {
+        slice: String((e && e.message) || e).slice(0, 120),
+      }),
+      'err',
+    );
   } finally {
     try {
       handle && handle.remove && handle.remove();
@@ -400,12 +419,14 @@ async function checkApkUpdateNow(btn) {
       showApkUpdateToast(rel.version, rel.url);
     else
       showResultToast(
-        'Du bist bereits auf der aktuellsten Version (' + self.APP_VERSION + ')',
+        _t('pwa.androidAppUpdate.duBistBereitsAufDer', { APP_VERSION: self.APP_VERSION }),
         'ok',
       );
   } catch (e) {
     showResultToast(
-      'Update-Prüfung fehlgeschlagen: ' + String((e && e.message) || e).slice(0, 120),
+      _t('pwa.androidAppUpdate.updatePruefungFehlgeschlagenSlice', {
+        slice: String((e && e.message) || e).slice(0, 120),
+      }),
       'err',
     );
   } finally {
@@ -449,12 +470,12 @@ async function checkForUpdate() {
   }
   try {
     if (!('serviceWorker' in navigator)) {
-      showResultToast('Updates nicht verfügbar', 'err');
+      showResultToast(_t('pwa.androidAppUpdate.updatesNichtVerfuegbar'), 'err');
       return;
     }
     var reg = await navigator.serviceWorker.getRegistration();
     if (!reg) {
-      showResultToast('Kein Service Worker', 'err');
+      showResultToast(_t('pwa.androidAppUpdate.keinServiceWorker'), 'err');
       return;
     }
     if (reg.waiting) {
@@ -480,11 +501,16 @@ async function checkForUpdate() {
         return;
       }
     }
-    showResultToast('Du bist bereits auf der aktuellsten Version (' + self.APP_VERSION + ')', 'ok');
+    showResultToast(
+      _t('pwa.androidAppUpdate.duBistBereitsAufDer', { APP_VERSION: self.APP_VERSION }),
+      'ok',
+    );
   } catch (e) {
     console.error('Update-Prüfung:', e);
     showResultToast(
-      'Update-Prüfung fehlgeschlagen: ' + String((e && e.message) || e).slice(0, 120),
+      _t('pwa.androidAppUpdate.updatePruefungFehlgeschlagenSlice', {
+        slice: String((e && e.message) || e).slice(0, 120),
+      }),
       'err',
     );
   } finally {

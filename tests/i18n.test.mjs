@@ -243,6 +243,41 @@ test('i18n: jeder _t()-Schlüssel aus app.js steht in de.json', () => {
   );
 });
 
+test('i18n: jeder _t()-Schlüssel aus sync.js, pwa.js und den Feature-Modulen steht in de.json', () => {
+  const have = new Set(leaves(de).map(([k]) => k));
+  const files = {
+    'sync.js': 'sync',
+    'pwa.js': 'pwa',
+    ...Object.fromEntries(
+      [
+        'bookingread',
+        'calendar',
+        'documents',
+        'emergency',
+        'journalplus',
+        'offline',
+        'openinghours',
+        'poisheet',
+        'reminders',
+        'share',
+        'splitcosts',
+        'taxicard',
+        'transit',
+        'vault',
+        'weather',
+      ].map((n) => [`features/${n}.js`, n]),
+    ),
+  };
+  const missing = [];
+  for (const [file, ns] of Object.entries(files)) {
+    const src = read(file);
+    const used = [...src.matchAll(new RegExp(`'((?:${ns}|app)\\.[\\w.]+)'`, 'g'))].map((m) => m[1]);
+    assert.ok(used.length > 5, file);
+    for (const k of new Set(used)) if (!have.has(k)) missing.push(`${file}: ${k}`);
+  }
+  assert.deepEqual(missing, []);
+});
+
 test('i18n: Deutsch und Englisch haben dieselben Platzhalter', () => {
   const ph = (s) => (s.match(/\{\w+\}/g) || []).sort().join(',');
   const enMap = new Map(leaves(en));

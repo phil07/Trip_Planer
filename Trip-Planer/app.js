@@ -9502,15 +9502,15 @@ function buildLegButton(target, isArrival, from) {
   );
   const text = set
     ? isArrival
-      ? `Anreise: ${tr}`
+      ? _t('app.places.anreiseTr', { tr })
       : isReturn
         ? _t('app.places.rueckreiseTr', { tr })
         : tr
     : isArrival
-      ? `Anreise nach ${name} festlegen`
+      ? _t('app.places.anreiseNachNameFestlegen', { name })
       : isReturn
         ? _t('app.places.rueckreiseAbNameFestlegen', { name })
-        : `Transport nach ${name} festlegen`;
+        : _t('app.places.transportNachNameFestlegen', { name });
   leg.innerHTML = `${ico(transportMode(tr).icon)}<span>${escHtml(text)}</span>${ico('pencil-simple')}`;
   return leg;
 }
@@ -9537,6 +9537,19 @@ function normTransport(tr) {
   const bare = head.replace(/^[^\p{L}]+/u, '').trim();
   const mode = bare.split(/\s+/).length <= 2 && TRANSPORT_MODES.find((m) => m.re.test(bare));
   return mode ? [mode.label, ...rest].filter(Boolean).join(' · ') : t;
+}
+// Anzeige-Text eines Verkehrsmittels. Gespeichert bleibt die deutsche Bezeichnung (label).
+const TRANSPORT_MODE_KEYS = {
+  Flug: 'app.transport.flug',
+  Zug: 'app.transport.zug',
+  Bus: 'app.transport.bus',
+  Mietwagen: 'app.transport.mietwagen',
+  Fähre: 'app.transport.faehre',
+  'Zu Fuß': 'app.transport.zuFuss',
+};
+function transportModeText(label) {
+  const k = TRANSPORT_MODE_KEYS[label];
+  return k ? _t(k) : label;
 }
 function transportMode(tr) {
   return TRANSPORT_MODES.find((m) => m.re.test(tr || '')) || { label: '', icon: 'path', fb: '➡️' };
@@ -9575,7 +9588,7 @@ function openTransport(placeId) {
       : `${clean(places[idx - 1].name)} → ${clean(places[idx].name)}`;
   document.getElementById('tr-modes').innerHTML = TRANSPORT_MODES.map((m) => {
     const on = mode?.label === m.label;
-    return `<button type="button" class="chip${on ? ' active' : ''}" role="radio" aria-checked="${on}" data-mode="${escHtml(m.label)}">${ico(m.icon, m.fb)} ${escHtml(m.label)}</button>`;
+    return `<button type="button" class="chip${on ? ' active' : ''}" role="radio" aria-checked="${on}" data-mode="${escHtml(m.label)}">${ico(m.icon, m.fb)} ${escHtml(transportModeText(m.label))}</button>`;
   }).join('');
   document.querySelectorAll('#tr-modes .chip').forEach(
     (c) =>

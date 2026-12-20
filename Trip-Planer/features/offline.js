@@ -29,11 +29,11 @@
   };
   const ago = (t) => {
     const m = Math.round((Date.now() - t) / 60000);
-    if (m < 2) return 'gerade eben';
-    if (m < 60) return `vor ${m} Min.`;
+    if (m < 2) return _t('offline.misc.geradeEben');
+    if (m < 60) return _t('offline.misc.vorMin', { m });
     const h = Math.round(m / 60);
-    if (h < 36) return `vor ${h} Std.`;
-    return `vor ${Math.round(h / 24)} Tagen`;
+    if (h < 36) return _t('offline.misc.vorStd', { h });
+    return _t('offline.offlineCheckUnd.vorRoundTagen', { round: Math.round(h / 24) });
   };
 
   // ── Kartenkacheln: welche braucht man für die Stationen? ──
@@ -132,9 +132,11 @@
       cloud
         ? `Google Drive ${ago(cloud)}`
         : meta.enabled
-          ? 'Google Drive verbunden'
-          : 'Google Drive aus',
-      file ? `vollständiges Backup ${ago(file)}` : 'noch kein vollständiges Backup',
+          ? _t('offline.misc.driveVerbunden')
+          : _t('offline.misc.driveAus'),
+      file
+        ? _t('offline.offlineCheckUnd.vollstaendigesBackupFile', { file: ago(file) })
+        : _t('offline.offlineCheckUnd.nochKeinVollstaendigesBackup'),
     ];
     return { ok: !!ok, text: parts.join(' · ') };
   }
@@ -159,9 +161,9 @@
       title: 'App',
       ok: appOk,
       text: appOk
-        ? 'Startet auch ohne Netz'
-        : 'Noch nicht offline gespeichert – App einmal neu laden',
-      action: appOk ? null : ['Neu laden', 'reload'],
+        ? _t('offline.misc.startetOhneNetz')
+        : _t('offline.offlineCheckUnd.nochNichtOfflineGespeichertApp'),
+      action: appOk ? null : [_t('offline.misc.neuLaden'), 'reload'],
     });
     // 2. Karten
     const t = await missingTiles();
@@ -169,13 +171,17 @@
     rows.push({
       id: 'map',
       icon: 'map-trifold',
-      title: 'Karten',
+      title: _t('offline.offlineCheckUnd.karten'),
       ok: !t.need || t.missing.length <= t.need * 0.05,
       text: !t.need
-        ? 'Noch keine Stationen mit Ort'
+        ? _t('offline.offlineCheckUnd.nochKeineStationenMitOrt')
         : t.missing.length
-          ? `${have} von ${t.need} Kartenstücken um Stationen und Unterkünfte geladen (ca. ${Math.max(1, Math.round((t.missing.length * 25) / 1024))} MB fehlen)`
-          : 'Rund um alle Stationen und Unterkünfte geladen',
+          ? _t('offline.offlineCheckUnd.haveVonNeedKartenstueckenUm', {
+              have,
+              need: t.need,
+              max: Math.max(1, Math.round((t.missing.length * 25) / 1024)),
+            })
+          : _t('offline.offlineCheckUnd.rundUmAlleStationenUnd'),
       fix: t.missing.length ? 'tiles' : null,
       _missing: t.missing,
     });
@@ -185,11 +191,11 @@
     rows.push({
       id: 'taxi',
       icon: 'taxi',
-      title: 'Taxi-Karten',
+      title: _t('offline.offlineCheckUnd.taxiKarten'),
       ok: ready === hotels.length,
       text: !hotels.length
-        ? 'Noch keine Unterkünfte eingetragen'
-        : `${ready} von ${hotels.length} Unterkünften in der Landessprache`,
+        ? _t('offline.offlineCheckUnd.nochKeineUnterkuenfteEingetragen')
+        : _t('offline.offlineCheckUnd.readyVonNUnterkuenftenIn', { ready, n: hotels.length }),
       fix: ready < hotels.length ? 'taxi' : null,
     });
     // 4. Wechselkurs
@@ -198,9 +204,11 @@
     rows.push({
       id: 'fx',
       icon: 'currency-circle-dollar',
-      title: 'Wechselkurs',
+      title: _t('offline.misc.wechselkurs'),
       ok: fxOk,
-      text: fx ? `Stand ${ago(fx.ts)}` : 'Noch nicht geladen',
+      text: fx
+        ? _t('offline.offlineCheckUnd.standTs', { ts: ago(fx.ts) })
+        : _t('offline.offlineCheckUnd.nochNichtGeladen'),
       fix: fxOk ? null : 'fx',
     });
     // 5. Wetter
@@ -209,9 +217,11 @@
     rows.push({
       id: 'wx',
       icon: 'cloud-sun',
-      title: 'Wetter',
+      title: _t('offline.offlineCheckUnd.wetter'),
       ok: !!wt && Date.now() - wt < DAY,
-      text: wt ? `Vorhersage ${ago(wt)}` : 'Noch keine Vorhersage gespeichert',
+      text: wt
+        ? _t('offline.offlineCheckUnd.vorhersageWt', { wt: ago(wt) })
+        : _t('offline.offlineCheckUnd.nochKeineVorhersageGespeichert'),
       fix: wt && Date.now() - wt < DAY ? null : 'wx',
     });
     // 6. Dokumente (liegen immer auf dem Gerät)
@@ -224,13 +234,19 @@
     rows.push({
       id: 'docs',
       icon: 'file-text',
-      title: 'Dokumente',
+      title: _t('offline.misc.dokumenteTitel'),
       ok: docs > 0,
       soft: true,
       text: docs
-        ? `${docs} ${docs === 1 ? 'Dokument' : 'Dokumente'} auf diesem Gerät`
-        : 'Noch keine – Pass, Tickets und Buchungen gehören hierher',
-      action: docs ? null : ['Öffnen', 'docs'],
+        ? _t('offline.offlineCheckUnd.docsPAufDiesemGeraet', {
+            docs,
+            p:
+              docs === 1
+                ? _t('offline.offlineCheckUnd.dokument')
+                : _t('offline.offlineCheckUnd.dokumente'),
+          })
+        : _t('offline.offlineCheckUnd.nochKeinePassTicketsUnd'),
+      action: docs ? null : [_t('offline.offlineCheckUnd.oeffnen'), 'docs'],
     });
     // 7. Sicherung
     const per = await persisted(),
@@ -238,11 +254,11 @@
     rows.push({
       id: 'backup',
       icon: 'shield-check',
-      title: 'Sicherung',
+      title: _t('offline.misc.sicherung'),
       ok: per && b.ok,
-      text: `${per ? 'Dauerhaft gespeichert' : 'Browser darf die Daten bei Platzmangel löschen'} · ${b.text}`,
+      text: `${per ? _t('offline.offlineCheckUnd.dauerhaftGespeichert') : _t('offline.offlineCheckUnd.browserDarfDieDatenBei')} · ${b.text}`,
       fix: per ? null : 'persist',
-      action: b.ok ? null : ['Sichern', 'export'],
+      action: b.ok ? null : [_t('offline.misc.sichern'), 'export'],
     });
     const missing = rows.filter((r) => !r.ok && !r.soft).length;
     writeJ(RESULT_KEY, { t: Date.now(), ok: !missing, missing });
@@ -258,14 +274,14 @@
     dlg = document.createElement('dialog');
     dlg.id = 'modal-offline';
     dlg.setAttribute('aria-labelledby', 'offline-title');
-    dlg.innerHTML = `<h3 id="offline-title" tabindex="-1">Bereit für unterwegs?</h3>
+    dlg.innerHTML = `<h3 id="offline-title" tabindex="-1">${_t('offline.offlineCheckUnd.bereitFuerUnterwegs')}</h3>
             <div class="dialog-body">
-                <p class="settings-hint" id="offline-sum">Wird geprüft …</p>
+                <p class="settings-hint" id="offline-sum">${_t('offline.offlineCheckUnd.wirdGeprueft')}</p>
                 <ul class="offline-list" id="offline-list" aria-live="polite"></ul>
             </div>
             <div class="dialog-actions">
-                <button type="button" class="btn" id="offline-fix" data-click="offlineCheck.fix()" hidden>Fehlendes laden</button>
-                <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">Schließen</button>
+                <button type="button" class="btn" id="offline-fix" data-click="offlineCheck.fix()" hidden>${_t('offline.offlineCheckUnd.fehlendesLaden')}</button>
+                <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">${_t('offline.offlineCheckUnd.schliessen')}</button>
             </div>`;
     document.getElementById('app').appendChild(dlg);
     dlg.querySelector('#offline-list').addEventListener('click', (e) => {
@@ -280,7 +296,7 @@
         );
       } else if (a === 'docs') {
         dlg.close();
-        switchView('view-documents', 'Dokumente');
+        switchView('view-documents', _t('offline.misc.dokumenteTitel'));
       }
     });
     return dlg;
@@ -312,15 +328,23 @@
       .join('');
     const missing = rows.filter((r) => !r.ok && !r.soft).length;
     dlg.querySelector('#offline-sum').textContent = progress
-      ? 'Wird geladen – am besten im WLAN …'
+      ? _t('offline.offlineCheckUnd.wirdGeladenAmBestenIm')
       : missing
-        ? `${missing} ${missing === 1 ? 'Punkt fehlt' : 'Punkte fehlen'} noch.`
-        : 'Alles bereit – die Reise funktioniert auch ohne Netz.';
+        ? _t('offline.offlineCheckUnd.missingPNoch', {
+            missing,
+            p:
+              missing === 1
+                ? _t('offline.offlineCheckUnd.punktFehlt')
+                : _t('offline.offlineCheckUnd.punkteFehlen'),
+          })
+        : _t('offline.offlineCheckUnd.allesBereitDieReiseFunktioniert');
     const fix = dlg.querySelector('#offline-fix');
     fix.hidden = !!progress || !rows.some((r) => r.fix);
     fix.disabled = navigator.onLine === false;
     fix.textContent =
-      navigator.onLine === false ? 'Fehlendes laden (kein Netz)' : 'Fehlendes laden';
+      navigator.onLine === false
+        ? _t('offline.offlineCheckUnd.fehlendesLadenKeinNetz')
+        : _t('offline.offlineCheckUnd.fehlendesLaden');
   }
   async function open() {
     ensureDialog();
@@ -329,7 +353,7 @@
       dlg.showModal();
       dlg.querySelector('#offline-title').focus({ preventScroll: true });
     }
-    dlg.querySelector('#offline-sum').textContent = 'Wird geprüft …';
+    dlg.querySelector('#offline-sum').textContent = _t('offline.offlineCheckUnd.wirdGeprueft');
     rows = await run();
     render();
     renderSettingsLine();
@@ -346,24 +370,28 @@
     try {
       for (const r of rows.filter((x) => x.fix)) {
         if (r.fix === 'tiles') {
-          step('map', `0 von ${r._missing.length} Kartenstücken …`);
+          step('map', _t('offline.offlineCheckUnd.x0VonNKartenstuecken', { n: r._missing.length }));
           const failed = await downloadTiles(r._missing, (d, n) =>
-            step('map', `${d} von ${n} Kartenstücken …`),
+            step('map', _t('offline.offlineCheckUnd.dVonNKartenstuecken', { d, n })),
           );
           if (failed)
-            window.softErr?.(new Error(`Offline-Check: ${failed} Kartenstücke nicht geladen`));
+            window.softErr?.(
+              new Error(
+                _t('offline.offlineCheckUnd.offlineCheckFailedKartenstueckeNicht', { failed }),
+              ),
+            );
         } else if (r.fix === 'taxi') {
-          step('taxi', 'Adressen werden übersetzt …');
+          step('taxi', _t('offline.offlineCheckUnd.adressenWerdenUebersetzt'));
           await window.taxiCard?.prefetch();
         } else if (r.fix === 'fx') {
-          step('fx', 'Kurs wird geladen …');
+          step('fx', _t('offline.offlineCheckUnd.kursWirdGeladen'));
           await refreshFxRate(true);
         } else if (r.fix === 'wx') {
-          step('wx', 'Vorhersage wird geladen …');
+          step('wx', _t('offline.offlineCheckUnd.vorhersageWirdGeladen'));
           await window.weatherFeature?.refresh?.();
           await new Promise((res) => setTimeout(res, 1500));
         } else if (r.fix === 'persist') {
-          step('backup', 'Dauerhaften Speicher anfragen …');
+          step('backup', _t('offline.offlineCheckUnd.dauerhaftenSpeicherAnfragen'));
           await askPersist();
         }
         delete progress[r.id];
@@ -384,7 +412,12 @@
     const r = readJ(RESULT_KEY),
       b = backupInfo();
     el.textContent = r
-      ? `Geprüft ${ago(r.t)}: ${r.ok ? 'alles bereit' : `${r.missing} ${r.missing === 1 ? 'Punkt fehlt' : 'Punkte fehlen'}`}`
+      ? _t('offline.offlineCheckUnd.geprueftTP', {
+          t: ago(r.t),
+          p: r.ok
+            ? _t('offline.offlineCheckUnd.allesBereit')
+            : `${r.missing} ${r.missing === 1 ? _t('offline.offlineCheckUnd.punktFehlt') : _t('offline.offlineCheckUnd.punkteFehlen')}`,
+        })
       : b.text;
   }
 
@@ -410,9 +443,9 @@
     box = document.createElement('div');
     box.id = 'homeOffline';
     box.className = 'home-card notify-ask';
-    box.innerHTML = `<div class="home-card-title">${ico('wifi-slash')} Bereit für unterwegs?</div>
-            <div class="home-card-meta">${until === 0 ? 'Heute' : until === 1 ? 'Morgen' : `In ${until} Tagen`} geht's los. Prüfe, ob Karten, Taxi-Karten, Dokumente und Sicherung auch ohne Netz da sind.</div>
-            <div class="notify-ask-btns"><button type="button" class="btn" data-click="offlineCheck.open()">Prüfen</button><button type="button" class="btn btn-secondary" data-click="offlineCheck.later()">Später</button></div>`;
+    box.innerHTML = `<div class="home-card-title">${ico('wifi-slash')} ${_t('offline.offlineCheckUnd.bereitFuerUnterwegs')}</div>
+            <div class="home-card-meta">${until === 0 ? _t('offline.offlineCheckUnd.heute') : until === 1 ? _t('offline.offlineCheckUnd.morgen') : _t('offline.offlineCheckUnd.inUntilTagen', { until })} ${_t('offline.offlineCheckUnd.gehtSLosPruefeOb')}</div>
+            <div class="notify-ask-btns"><button type="button" class="btn" data-click="offlineCheck.open()">${_t('offline.offlineCheckUnd.pruefen')}</button><button type="button" class="btn btn-secondary" data-click="offlineCheck.later()">${_t('offline.offlineCheckUnd.spaeter')}</button></div>`;
     next.after(box);
   }
   function later() {

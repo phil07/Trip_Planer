@@ -82,7 +82,7 @@
       return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct));
     } catch (e) {
       const err = new Error(
-        'Entschlüsseln fehlgeschlagen – falsches Passwort oder beschädigte Datei.',
+        _t('vault.tresorVerschluesselungFuer.entschluesselnFehlgeschlagenFalschesPasswortOder'),
       );
       err.code = 'bad-key';
       throw err;
@@ -212,7 +212,7 @@
       window.softErr?.(e);
     }
     if (!ok) {
-      const e = new Error('Falsches Passwort.');
+      const e = new Error(_t('vault.tresorVerschluesselungFuer.falschesPasswort'));
       e.code = 'bad-key';
       throw e;
     }
@@ -264,20 +264,22 @@
       }
       for (;;) {
         const typed = await askPassword({
-          title: 'Sync-Passwort eingeben',
+          title: _t('vault.tresorVerschluesselungFuer.syncPasswortEingeben'),
           action: 'Entsperren',
           bio: false,
           hint: /INVALIDATED/.test(reason)
-            ? 'Die Fingerabdrücke auf diesem Gerät haben sich geändert. Gib einmal dein Sync-Passwort ein, danach entsperrt wieder der Fingerabdruck.'
-            : 'Zum Ver- und Entschlüsseln deiner Cloud-Daten.',
+            ? _t('vault.tresorVerschluesselungFuer.dieFingerabdrueckeAufDiesemGeraet')
+            : _t('vault.tresorVerschluesselungFuer.zumVerUndEntschluesselnDeiner'),
         });
         if (!typed) return null;
         try {
           const k = await open(typed);
           if (P && /INVALIDATED|NOT_FOUND/.test(reason))
-            P.save({ id: 'sync', secret: typed, title: 'Fingerabdruck neu hinterlegen' }).catch(
-              () => {},
-            );
+            P.save({
+              id: 'sync',
+              secret: typed,
+              title: _t('vault.tresorVerschluesselungFuer.fingerabdruckNeuHinterlegen'),
+            }).catch(() => {});
           return k;
         } catch (e) {
           reason = '';
@@ -292,12 +294,16 @@
   // dauerhaften Schlüssel aus IndexedDB löschen. meta = Tresor-Datei aus Google Drive.
   async function enableBiometric(password, meta) {
     const P = bioPlugin();
-    if (!P) throw new Error('Fingerabdruck gibt es nur in der Android-App.');
+    if (!P) throw new Error(_t('vault.tresorVerschluesselungFuer.fingerabdruckGibtEsNurIn'));
     if (!meta || !meta.salt || !meta.check)
-      throw new Error('Tresor-Datei in Google Drive ist ungültig.');
+      throw new Error(_t('vault.tresorVerschluesselungFuer.tresorDateiInGoogleDrive'));
     const key = await checkKey(password, meta);
     const priv = await privFrom(meta, key).catch(() => null);
-    await P.save({ id: 'sync', secret: password, title: 'Fingerabdruck für die Verschlüsselung' });
+    await P.save({
+      id: 'sync',
+      secret: password,
+      title: _t('vault.tresorVerschluesselungFuer.fingerabdruckFuerDieVerschluesselung'),
+    });
     const rec = { id: 'bio', salt: meta.salt, iv: meta.iv, check: meta.check };
     if (meta.privCt)
       Object.assign(rec, { pub: meta.pub, privIv: meta.privIv, privCt: meta.privCt });
@@ -355,14 +361,14 @@
       if (typeof gate !== 'function' || gate()) k = await unlockBio();
       else {
         const e = new Error(
-          'Verschlüsselung gesperrt – zum Abgleichen mit dem Fingerabdruck entsperren.',
+          _t('vault.tresorVerschluesselungFuer.verschluesselungGesperrtZumAbgleichenMit'),
         );
         e.code = 'locked';
         throw e;
       }
     }
     if (!k) {
-      const e = new Error('Sync-Passwort fehlt auf diesem Gerät.');
+      const e = new Error(_t('vault.tresorVerschluesselungFuer.syncPasswortFehltAufDiesem'));
       e.code = 'need-password';
       throw e;
     }
@@ -377,7 +383,7 @@
     }
     if (!p) {
       const e = new Error(
-        'Schlüssel zum Entschlüsseln fehlt auf diesem Gerät – bitte einmal das Sync-Passwort eingeben.',
+        _t('vault.tresorVerschluesselungFuer.schluesselZumEntschluesselnFehltAuf'),
       );
       e.code = 'need-password';
       throw e;
@@ -444,7 +450,7 @@
   // Weiteres Gerät: Passwort gegen die Tresor-Datei prüfen und Schlüssel merken.
   async function unlock(password, meta) {
     if (!meta || meta.app !== 'trip-planer-vault' || !meta.salt || !meta.check)
-      throw new Error('Tresor-Datei in Google Drive ist ungültig.');
+      throw new Error(_t('vault.tresorVerschluesselungFuer.tresorDateiInGoogleDrive'));
     const key = await checkKey(password, meta);
     await storeKey(key);
     if (meta.pub) {
@@ -488,7 +494,7 @@
       ]);
     } catch (e) {
       const err = new Error(
-        'Entschlüsseln fehlgeschlagen – falscher Schlüssel oder beschädigte Datei.',
+        _t('vault.tresorVerschluesselungFuer.entschluesselnFehlgeschlagenFalscherSchluesselOder'),
       );
       err.code = 'bad-key';
       throw err;
@@ -532,7 +538,7 @@
   async function decryptBytes(bytes) {
     const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     if (u.length < 13) {
-      const e = new Error('Datei ist leer oder beschädigt.');
+      const e = new Error(_t('vault.tresorVerschluesselungFuer.dateiIstLeerOderBeschaedigt'));
       e.code = 'bad-key';
       throw e;
     }
@@ -645,7 +651,7 @@
       !Number.isInteger(h.thumbSize) ||
       h.thumbSize < 0
     )
-      throw new Error('Fotokopf ungültig');
+      throw new Error(_t('vault.tresorVerschluesselungFuer.fotokopfUngueltig'));
     const bytes = u.slice(p, p + h.size);
     p += h.size;
     const thumb = h.thumbSize
@@ -704,7 +710,8 @@
   }
   async function openBackup(password, bytes) {
     const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    if (!isBackup(u)) throw new Error('Keine vollständige Backup-Datei.');
+    if (!isBackup(u))
+      throw new Error(_t('vault.tresorVerschluesselungFuer.keineVollstaendigeBackupDatei'));
     // AES-GCM prüft die Unversehrtheit: falsches Passwort und veränderte Bytes fallen hier auf (bad-key).
     const plain = await decWith(
       await derive(password, u.subarray(5, 21)),
@@ -722,7 +729,8 @@
       p;
     try {
       const hl = new DataView(plain.buffer, plain.byteOffset, plain.byteLength).getUint32(0);
-      if (hl <= 0 || 4 + hl > plain.length) throw corrupt('Backup-Kopf beschädigt.');
+      if (hl <= 0 || 4 + hl > plain.length)
+        throw corrupt(_t('vault.tresorVerschluesselungFuer.backupKopfBeschaedigt'));
       payload = JSON.parse(td.decode(plain.subarray(4, 4 + hl)));
       p = 4 + hl;
       const n =
@@ -731,9 +739,12 @@
           : 0;
       for (let i = 0; i < n; i++) {
         if (p >= plain.length)
-          throw corrupt(`Backup unvollständig: ${i} von ${n} Dokumenten enthalten.`);
+          throw corrupt(_t('vault.tresorVerschluesselungFuer.backupUnvollstaendigIVonN', { i, n }));
         const r = unpackDoc(plain, p);
-        if (r.end > plain.length) throw corrupt('Backup unvollständig: Dokument abgeschnitten.');
+        if (r.end > plain.length)
+          throw corrupt(
+            _t('vault.tresorVerschluesselungFuer.backupUnvollstaendigDokumentAbgeschnitten'),
+          );
         docs.push(r.doc);
         p = r.end;
       }
@@ -743,16 +754,24 @@
           : 0;
       for (let i = 0; i < np; i++) {
         if (p >= plain.length)
-          throw corrupt(`Backup unvollständig: ${i} von ${np} Fotos enthalten.`);
+          throw corrupt(
+            _t('vault.tresorVerschluesselungFuer.backupUnvollstaendigIVonNp', { i, np }),
+          );
         const r = unpackPhoto(plain, p);
-        if (r.end > plain.length) throw corrupt('Backup unvollständig: Foto abgeschnitten.');
+        if (r.end > plain.length)
+          throw corrupt(
+            _t('vault.tresorVerschluesselungFuer.backupUnvollstaendigFotoAbgeschnitten'),
+          );
         photos.push(r.photo);
         p = r.end;
       }
     } catch (e) {
-      throw e.code === 'corrupt' ? e : corrupt('Backup-Datei beschädigt oder unbekanntes Format.');
+      throw e.code === 'corrupt'
+        ? e
+        : corrupt(_t('vault.tresorVerschluesselungFuer.backupDateiBeschaedigtOderUnbekanntes'));
     }
-    if (p !== plain.length) throw corrupt('Backup-Datei enthält unerwartete Daten.');
+    if (p !== plain.length)
+      throw corrupt(_t('vault.tresorVerschluesselungFuer.backupDateiEnthaeltUnerwarteteDaten'));
     // Jedes Foto gegen seine Prüfsumme prüfen: beschädigte werden gemeldet, nicht still übernommen.
     for (const ph of photos) {
       ph.ok = !!ph.sha && (await sha256(ph.bytes)) === ph.sha;
@@ -775,19 +794,19 @@
                 <h3 id="vault-pw-title"></h3>
                 <form method="dialog" class="dialog-body" id="vault-pw-form">
                     <p class="form-hint" id="vault-pw-hint"></p>
-                    <div class="form-group"><label for="vault-pw-1">Passwort</label><input type="password" id="vault-pw-1" autocomplete="off" maxlength="200"></div>
-                    <div class="form-group" id="vault-pw-2-wrap"><label for="vault-pw-2">Passwort wiederholen</label><input type="password" id="vault-pw-2" autocomplete="off" maxlength="200"></div>
+                    <div class="form-group"><label for="vault-pw-1">${_t('vault.tresorVerschluesselungFuer.passwort')}</label><input type="password" id="vault-pw-1" autocomplete="off" maxlength="200"></div>
+                    <div class="form-group" id="vault-pw-2-wrap"><label for="vault-pw-2">${_t('vault.tresorVerschluesselungFuer.passwortWiederholen')}</label><input type="password" id="vault-pw-2" autocomplete="off" maxlength="200"></div>
                     <p class="form-hint" id="vault-pw-err" role="alert"></p>
                 </form>
                 <div class="dialog-actions">
-                    <button type="button" class="btn btn-secondary" id="vault-pw-bio" hidden><i class="ph ph-fingerprint" aria-hidden="true"></i> Fingerabdruck</button>
+                    <button type="button" class="btn btn-secondary" id="vault-pw-bio" hidden><i class="ph ph-fingerprint" aria-hidden="true"></i> ${_t('vault.tresorVerschluesselungFuer.fingerabdruck')}</button>
                     <button type="button" class="btn" id="vault-pw-ok"></button>
-                    <button type="button" class="btn btn-secondary" id="vault-pw-cancel">Abbrechen</button>
+                    <button type="button" class="btn btn-secondary" id="vault-pw-cancel">${_t('vault.tresorVerschluesselungFuer.abbrechen')}</button>
                 </div>`;
       document.body.appendChild(d);
     }
     const q = (id) => d.querySelector(id);
-    q('#vault-pw-title').textContent = o.title || 'Passwort';
+    q('#vault-pw-title').textContent = o.title || _t('vault.tresorVerschluesselungFuer.passwort');
     q('#vault-pw-hint').textContent = o.hint || '';
     q('#vault-pw-ok').textContent = o.action || 'OK';
     q('#vault-pw-2-wrap').hidden = !o.confirm;
@@ -800,15 +819,21 @@
         const a = q('#vault-pw-1').value,
           b = q('#vault-pw-2').value;
         if (o.confirm && a.length < 8) {
-          q('#vault-pw-err').textContent = 'Bitte mindestens 8 Zeichen.';
+          q('#vault-pw-err').textContent = _t(
+            'vault.tresorVerschluesselungFuer.bitteMindestens8Zeichen',
+          );
           return;
         }
         if (!a) {
-          q('#vault-pw-err').textContent = 'Bitte das Passwort eingeben.';
+          q('#vault-pw-err').textContent = _t(
+            'vault.tresorVerschluesselungFuer.bitteDasPasswortEingeben',
+          );
           return;
         }
         if (o.confirm && a !== b) {
-          q('#vault-pw-err').textContent = 'Die Passwörter stimmen nicht überein.';
+          q('#vault-pw-err').textContent = _t(
+            'vault.tresorVerschluesselungFuer.diePasswoerterStimmenNichtUeberein',
+          );
           return;
         }
         result = a;

@@ -18,16 +18,18 @@
   // WMO-Wettercode → Phosphor-Icon, Ersatz-Emoji, Text
   function wxInfo(code) {
     const c = Number(code);
-    if (c === 0) return ['sun', '☀️', 'Sonnig'];
-    if (c === 1) return ['cloud-sun', '🌤️', 'Überwiegend sonnig'];
-    if (c === 2) return ['cloud-sun', '⛅', 'Teils bewölkt'];
-    if (c === 3) return ['cloud', '☁️', 'Bedeckt'];
-    if (c === 45 || c === 48) return ['cloud-fog', '🌫️', 'Nebel'];
-    if (c >= 51 && c <= 57) return ['cloud-rain', '🌦️', 'Nieselregen'];
-    if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return ['cloud-rain', '🌧️', 'Regen'];
-    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return ['cloud-snow', '❄️', 'Schnee'];
-    if (c >= 95 && c <= 99) return ['cloud-lightning', '⛈️', 'Gewitter'];
-    return ['thermometer', '🌡️', 'Wetter'];
+    if (c === 0) return ['sun', '☀️', _t('weather.wx.sonnig')];
+    if (c === 1) return ['cloud-sun', '🌤️', _t('weather.wetterProStation.ueberwiegendSonnig')];
+    if (c === 2) return ['cloud-sun', '⛅', _t('weather.wetterProStation.teilsBewoelkt')];
+    if (c === 3) return ['cloud', '☁️', _t('weather.wx.bedeckt')];
+    if (c === 45 || c === 48) return ['cloud-fog', '🌫️', _t('weather.wx.nebel')];
+    if (c >= 51 && c <= 57) return ['cloud-rain', '🌦️', _t('weather.wx.nieselregen')];
+    if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82))
+      return ['cloud-rain', '🌧️', _t('weather.wx.regen')];
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86)
+      return ['cloud-snow', '❄️', _t('weather.wx.schnee')];
+    if (c >= 95 && c <= 99) return ['cloud-lightning', '⛈️', _t('weather.wx.gewitter')];
+    return ['thermometer', '🌡️', _t('weather.wetterProStation.wetter')];
   }
 
   // ── Cache (defensiv normalisiert: nur Zahlen/ISO-Daten übernehmen) ──
@@ -293,14 +295,21 @@
     const todayRange = (fc, iso) => {
       const d = fc && fc.days.find((x) => x.d === iso);
       return d && d.tmin != null && d.tmax != null
-        ? ` · Heute <b>${fmtT(d.tmin)}</b> bis <b>${fmtT(d.tmax)}</b>`
+        ? ` ${_t('weather.wetterProStation.heute')} ${_t('weather.misc.minBisMax', { min: `<b>${fmtT(d.tmin)}</b>`, max: `<b>${fmtT(d.tmax)}</b>` })}`
         : '';
     };
     const note = (txt) =>
-      `<div class="wx-top"><span class="wx-place">${ico('cloud-sun', '⛅')} Wetter · ${name}</span></div><div class="wx-note">${txt}</div>`;
+      `<div class="wx-top"><span class="wx-place">${ico('cloud-sun', '⛅')} ${_t('weather.wetterProStation.wetterName', { name })}</span></div><div class="wx-note">${txt}</div>`;
     if (lead >= FORECAST_DAYS) {
       box.innerHTML = note(
-        `Vorhersage ab ${FORECAST_DAYS} Tage vorher – noch ${lead - FORECAST_DAYS + 1} ${lead - FORECAST_DAYS + 1 === 1 ? 'Tag' : 'Tage'} warten.`,
+        _t('weather.wetterProStation.vorhersageAbForecastDaysTage', {
+          FORECAST_DAYS,
+          p: lead - FORECAST_DAYS + 1,
+          p2:
+            lead - FORECAST_DAYS + 1 === 1
+              ? _t('weather.wetterProStation.tag')
+              : _t('weather.wetterProStation.tage'),
+        }),
       );
       return;
     }
@@ -315,16 +324,19 @@
       let sel = homeSel ? hours.findIndex((h) => h.h === homeSel) : -1;
       if (sel < 0) sel = cur;
       const hs = hours[sel];
-      const label = sel === cur ? `Jetzt · ${hourOf(hs.h)} Uhr` : `${hourOf(hs.h)} Uhr`;
+      const label =
+        sel === cur
+          ? _t('weather.wetterProStation.jetztHUhr', { h: hourOf(hs.h) })
+          : _t('weather.wetterProStation.hUhr', { h: hourOf(hs.h) });
       box.innerHTML = `<div class="wx-top">
                     <span class="wx-big">${fmtT(hs.t)}</span>
                     <span class="wx-now">${wxIcon(hs.code, isNight(hs.h))}<b>${esc(label)}</b></span>
-                    <span class="wx-rain">Regen ${fmtPop(hs.pop)}</span>
+                    <span class="wx-rain">${_t('weather.wetterProStation.regenPop', { pop: fmtPop(hs.pop) })}</span>
                 </div>
-                <div class="wx-strip" role="list" aria-label="Wetter heute in ${name}, stündlich">${hours
+                <div class="wx-strip" role="list" aria-label="${_t('weather.wetterProStation.wetterHeuteInNameStuendlich', { name })}">${hours
                   .map((h, i) => {
                     const [, , txt] = wxInfo(h.code);
-                    return `<button type="button" role="listitem" class="wx-h${i === cur ? ' is-now' : ''}${i === sel ? ' is-sel' : ''}" data-h="${esc(h.h)}" aria-label="${hourOf(h.h)} Uhr: ${esc(txt)}, ${fmtT(h.t)}, Regen ${fmtPop(h.pop)}">
+                    return `<button type="button" role="listitem" class="wx-h${i === cur ? ' is-now' : ''}${i === sel ? ' is-sel' : ''}" data-h="${esc(h.h)}" aria-label="${_t('weather.wetterProStation.hUhrTxtTRegen', { h: hourOf(h.h), txt: esc(txt), t: fmtT(h.t), pop: fmtPop(h.pop) })}">
                         <span class="wx-h-lbl">${hourOf(h.h)}</span>${wxIcon(h.code, isNight(h.h))}<b>${fmtT(h.t)}</b><small>${fmtPop(h.pop)}</small></button>`;
                   })
                   .join('')}</div>
@@ -352,24 +364,29 @@
       if (!days.length) {
         box.innerHTML = note(
           !navigator.onLine
-            ? 'Offline – noch keine Wetterdaten gespeichert.'
-            : 'Wetter wird geladen …',
+            ? _t('weather.wetterProStation.offlineNochKeineWetterdatenGespeichert')
+            : _t('weather.wetterProStation.wetterWirdGeladen'),
         );
       } else {
         const rainy = days.filter(isRain);
         box.innerHTML =
-          `<div class="wx-top"><span class="wx-place">Wetter · ${name}</span><span class="wx-meta">${standHtml(f)}</span></div>
+          `<div class="wx-top"><span class="wx-place">${_t('weather.wetterProStation.wetterName', { name })}</span><span class="wx-meta">${standHtml(f)}</span></div>
                     <div class="wx-strip wx-days-strip" role="list">${days
                       .map((d) => {
                         const [, , txt] = wxInfo(d.code);
-                        const lbl = d.d === today ? 'Heute' : fmtWd(d.d);
-                        return `<div role="listitem" class="wx-h${d.d === today ? ' is-now' : ''}" aria-label="${esc(lbl)}: ${esc(txt)}, ${fmtT(d.tmax)} bis ${fmtT(d.tmin)}, Regen ${fmtPop(d.pop)}">
+                        const lbl = d.d === today ? _t('weather.misc.heuteGross') : fmtWd(d.d);
+                        return `<div role="listitem" class="wx-h${d.d === today ? ' is-now' : ''}" aria-label="${_t('weather.wetterProStation.lblTxtTmaxBisTmin', { lbl: esc(lbl), txt: esc(txt), tmax: fmtT(d.tmax), tmin: fmtT(d.tmin), pop: fmtPop(d.pop) })}">
                             <span class="wx-h-lbl">${esc(lbl)}</span>${wxIcon(d.code, false)}<b>${fmtT(d.tmax)}</b><small>${fmtPop(d.pop)}</small></div>`;
                       })
                       .join('')}</div>` +
           (rainy.length
             ? rainHint(
-                `Regentag${rainy.length > 1 ? 'e' : ''} (${rainy.map((d) => (d.d === today ? 'heute' : fmtWd(d.d))).join(', ')}) – Indoor-Aktivitäten einplanen`,
+                _t('weather.wetterProStation.regentagPJoinIndoorAktivitaeten', {
+                  p: rainy.length > 1 ? _t('app.plural.e') : '',
+                  join: rainy
+                    .map((d) => (d.d === today ? _t('weather.misc.heute') : fmtWd(d.d)))
+                    .join(', '),
+                }),
               )
             : '');
       }
@@ -397,7 +414,7 @@
         return;
       }
       if (lead >= FORECAST_DAYS) {
-        box.innerHTML = `<div class="wx-note">${ico('cloud-sun', '⛅')} Vorhersage ab ${FORECAST_DAYS} Tage vorher</div>`;
+        box.innerHTML = `<div class="wx-note">${ico('cloud-sun', '⛅')} ${_t('weather.wetterProStation.vorhersageAbForecastDaysTage2', { FORECAST_DAYS })}</div>`;
         return;
       }
       const p = placeFor(card.dataset.wxCity || '', iso);
@@ -408,14 +425,14 @@
       const f = cachedForecast(p);
       const d = f && f.days.find((x) => x.d === iso);
       if (!d) {
-        box.innerHTML = `<div class="wx-note">${!navigator.onLine ? 'Offline – kein Wetter gespeichert' : 'Wetter wird geladen …'}</div>`;
+        box.innerHTML = `<div class="wx-note">${!navigator.onLine ? _t('weather.wetterProStation.offlineKeinWetterGespeichert') : _t('weather.wetterProStation.wetterWirdGeladen')}</div>`;
       } else {
         const [, , label] = wxInfo(d.code);
         box.innerHTML = `<div class="wx-line">
                         <span class="wx-ico" aria-hidden="true">${wxIcon(d.code, false)}</span>
                         <span class="wx-line-txt"><b>${esc(label)}</b> · ${fmtT(d.tmax)} / ${fmtT(d.tmin)}</span>
                         <span class="wx-pop">${ico('drop', '💧')}${d.pop === null ? '–' : esc(String(Math.round(d.pop))) + ' %'}</span>
-                    </div>${isRain(d) ? rainHint('Regentag – Indoor-Aktivitäten einplanen') : ''}`;
+                    </div>${isRain(d) ? rainHint(_t('weather.wetterProStation.regentagIndoorAktivitaetenEinplanen')) : ''}`;
       }
       if (!isFresh(f)) need.add(p);
     });

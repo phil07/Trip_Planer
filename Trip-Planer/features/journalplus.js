@@ -23,7 +23,7 @@
     if (dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
       if (!window.indexedDB) {
-        reject(new Error('IndexedDB nicht verfügbar'));
+        reject(new Error(_t('journalplus.tagebuchFotosOrt.indexeddbNichtVerfuegbar')));
         return;
       }
       const req = indexedDB.open(DB_NAME, 1);
@@ -161,20 +161,20 @@
     const loc = document.createElement('div');
     loc.className = 'form-group';
     loc.id = 'jp-loc-group';
-    loc.innerHTML = `<label>Position auf der Karte (optional)</label>
+    loc.innerHTML = `<label>${_t('journalplus.tagebuchFotosOrt.positionAufDerKarteOptional')}</label>
             <div class="jp-loc-btns">
-                <button type="button" class="jp-chip" id="jp-loc-gps"><i class="ph ph-crosshair" data-fb="🎯" aria-hidden="true"></i> Aktueller Standort</button>
-                <button type="button" class="jp-chip" id="jp-loc-station"><i class="ph ph-map-pin" data-fb="📍" aria-hidden="true"></i> Ort der Station</button>
+                <button type="button" class="jp-chip" id="jp-loc-gps"><i class="ph ph-crosshair" data-fb="🎯" aria-hidden="true"></i> ${_t('journalplus.tagebuchFotosOrt.aktuellerStandort')}</button>
+                <button type="button" class="jp-chip" id="jp-loc-station"><i class="ph ph-map-pin" data-fb="📍" aria-hidden="true"></i> ${_t('journalplus.tagebuchFotosOrt.ortDerStation')}</button>
             </div>
             <div class="jp-loc-status" id="jp-loc-status" aria-live="polite"></div>`;
     const ph = document.createElement('div');
     ph.className = 'form-group';
     ph.id = 'jp-photos-group';
-    ph.innerHTML = `<label>Fotos</label>
+    ph.innerHTML = `<label>${_t('journalplus.tagebuchFotosOrt.fotos')}</label>
             <div class="jp-photo-edit" id="jp-photo-edit"></div>
-            <label class="jp-chip jp-add-photo" for="jp-file"><i class="ph ph-camera" data-fb="📷" aria-hidden="true"></i> Fotos hinzufügen</label>
+            <label class="jp-chip jp-add-photo" for="jp-file"><i class="ph ph-camera" data-fb="📷" aria-hidden="true"></i> ${_t('journalplus.tagebuchFotosOrt.fotosHinzufuegen')}</label>
             <input type="file" id="jp-file" accept="image/*" multiple hidden>
-            <div class="jp-hint">Fotos liegen auf diesem Gerät. Gesichert werden sie mit „Alles sichern, verschlüsselt“ (vollständiges Backup) – <b>nicht</b> im JSON-Export und nicht in Google Drive.</div>`;
+            <div class="jp-hint">${_t('journalplus.misc.fotosHinweis', { not: `<b>${_t('journalplus.misc.nicht')}</b>` })}</div>`;
     textGroup.after(ph); // „Position auf der Karte“ entfällt: der Ort wird als Text eingegeben
     $('jp-file').addEventListener('change', onFiles);
     $('jp-photo-edit').addEventListener('click', (ev) => {
@@ -198,12 +198,15 @@
     const el = $('jp-loc-status');
     if (!el || !draft) return;
     if (draft.lat == null) {
-      el.innerHTML = '<span class="jp-muted">Keine Position gespeichert</span>';
+      el.innerHTML = `<span class="jp-muted">${_t('journalplus.tagebuchFotosOrt.keinePositionGespeichert')}</span>`;
       return;
     }
-    const src = draft.locSrc === 'gps' ? 'Standort' : 'Station';
+    const src =
+      draft.locSrc === 'gps'
+        ? _t('journalplus.tagebuchFotosOrt.standort')
+        : _t('journalplus.tagebuchFotosOrt.station');
     el.innerHTML = `<span>📍 ${esc(src)}: ${esc(draft.lat.toFixed(4))}, ${esc(draft.lng.toFixed(4))}</span>
-            <button type="button" class="jp-link" id="jp-loc-clear">Entfernen</button>`;
+            <button type="button" class="jp-link" id="jp-loc-clear">${_t('journalplus.tagebuchFotosOrt.entfernen')}</button>`;
     $('jp-loc-clear').onclick = () => {
       draft.lat = draft.lng = null;
       draft.locSrc = '';
@@ -235,11 +238,11 @@
         userLocation &&
         setLoc(userLocation.lat, userLocation.lng, 'gps')
       )
-        showToast('📍 Zuletzt bekannter Standort übernommen');
+        showToast(_t('journalplus.tagebuchFotosOrt.zuletztBekannterStandortUebernommen'));
       else showToast(msg);
     };
     if (!navigator.geolocation) {
-      fallback('Standort wird von diesem Gerät nicht unterstützt.');
+      fallback(_t('journalplus.tagebuchFotosOrt.standortWirdVonDiesemGeraet'));
       return;
     }
     if (!window.isSecureContext) {
@@ -258,12 +261,13 @@
         } catch (e) {
           window.softErr?.(e);
         }
-        if (setLoc(latitude, longitude, 'gps')) showToast('📍 Standort übernommen');
+        if (setLoc(latitude, longitude, 'gps'))
+          showToast(_t('journalplus.tagebuchFotosOrt.standortUebernommen'));
       },
       () => {
         btn.classList.remove('loading');
         btn.disabled = false;
-        fallback('Standort konnte nicht ermittelt werden.');
+        fallback(_t('journalplus.tagebuchFotosOrt.standortKonnteNichtErmitteltWerden'));
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
@@ -282,12 +286,12 @@
   function useStation() {
     const label = $('j-place').value;
     if (!label) {
-      showToast('Bitte zuerst oben eine Station wählen');
+      showToast(_t('journalplus.tagebuchFotosOrt.bitteZuerstObenEineStation'));
       return;
     }
     const c = stationCoords(label);
     if (!c) {
-      showToast('⚠️ Für diese Station ist keine Position bekannt');
+      showToast(_t('journalplus.tagebuchFotosOrt.fuerDieseStationIstKeine'));
       return;
     }
     setLoc(c.lat, c.lng, 'station');
@@ -299,7 +303,7 @@
     if (!draft || !files.length) return;
     const room = MAX_PHOTOS - draft.photos.length;
     if (room <= 0) {
-      showToast(`⚠️ Höchstens ${MAX_PHOTOS} Fotos pro Eintrag`);
+      showToast(_t('journalplus.tagebuchFotosOrt.hoechstensMaxPhotosFotosPro', { MAX_PHOTOS }));
       return;
     }
     const d = draft,
@@ -325,17 +329,25 @@
     label.classList.remove('loading');
     if (failed)
       showToast(
-        `⚠️ ${failed} Foto${failed === 1 ? '' : 's'} konnte${failed === 1 ? '' : 'n'} nicht gespeichert werden`,
+        _t(
+          failed === 1
+            ? 'journalplus.tagebuchFotosOrt.einFotoNichtGespeichert'
+            : 'journalplus.tagebuchFotosOrt.failedFotosNichtGespeichert',
+          { failed },
+        ),
       );
-    if (files.length > room) showToast(`⚠️ Höchstens ${MAX_PHOTOS} Fotos pro Eintrag`);
+    if (files.length > room)
+      showToast(_t('journalplus.tagebuchFotosOrt.hoechstensMaxPhotosFotosPro', { MAX_PHOTOS }));
   }
   function renderDraftPhotos() {
     const el = $('jp-photo-edit');
     if (!el || !draft) return;
     el.innerHTML = draft.photos
       .map(
-        (id) => `<div class="jp-thumb-wrap"><img class="jp-thumb" data-pid="${esc(id)}" alt="Foto">
-            <button type="button" class="jp-thumb-rm" data-rm="${esc(id)}" aria-label="Foto entfernen">✕</button></div>`,
+        (
+          id,
+        ) => `<div class="jp-thumb-wrap"><img class="jp-thumb" data-pid="${esc(id)}" alt="${_t('journalplus.tagebuchFotosOrt.foto')}">
+            <button type="button" class="jp-thumb-rm" data-rm="${esc(id)}" aria-label="${_t('journalplus.tagebuchFotosOrt.fotoEntfernen')}">✕</button></div>`,
       )
       .join('');
     hydrate(el);
@@ -391,10 +403,10 @@
     const ids = (e.photos || []).filter((id) => ID_RE.test(id));
     const loc =
       e.lat != null
-        ? `<button type="button" class="jp-maplink" data-jid="${esc(e.id)}" aria-label="Auf der Karte zeigen">${ico('map-pin', '📍')} Karte</button>`
+        ? `<button type="button" class="jp-maplink" data-jid="${esc(e.id)}" aria-label="${_t('journalplus.tagebuchFotosOrt.aufDerKarteZeigen')}">${ico('map-pin', '📍')} ${_t('journalplus.tagebuchFotosOrt.karte')}</button>`
         : '';
     if (!ids.length && !loc) return '';
-    return `<div class="jp-strip">${ids.map((id, k) => `<button type="button" class="jp-thumb-btn" data-jid="${esc(e.id)}" data-k="${k}" aria-label="Foto ${k + 1} im Vollbild"><img class="jp-thumb" data-pid="${esc(id)}" alt=""></button>`).join('')}${loc}</div>`;
+    return `<div class="jp-strip">${ids.map((id, k) => `<button type="button" class="jp-thumb-btn" data-jid="${esc(e.id)}" data-k="${k}" aria-label="${_t('journalplus.tagebuchFotosOrt.fotoPImVollbild', { p: k + 1 })}"><img class="jp-thumb" data-pid="${esc(id)}" alt=""></button>`).join('')}${loc}</div>`;
   }
   function hydrate(root) {
     root.querySelectorAll('img[data-pid]').forEach((img) => {
@@ -413,7 +425,7 @@
     if (journal.length) {
       const bar = document.createElement('div');
       bar.className = 'jp-review-bar';
-      bar.innerHTML = `<button type="button" class="jp-chip jp-review-btn">${ico('film-strip', '🎞️')} Reise-Rückschau</button>`;
+      bar.innerHTML = `<button type="button" class="jp-chip jp-review-btn">${ico('film-strip', '🎞️')} ${_t('journalplus.tagebuchFotosOrt.reiseRueckschau')}</button>`;
       bar.firstElementChild.addEventListener('click', openReview);
       list.prepend(bar);
     }
@@ -442,11 +454,11 @@
     if (viewer) return viewer;
     viewer = document.createElement('dialog');
     viewer.className = 'jp-viewer';
-    viewer.setAttribute('aria-label', 'Foto');
-    viewer.innerHTML = `<img class="jp-viewer-img" alt="Tagebuch-Foto">
-            <button type="button" class="jp-viewer-close" aria-label="Schließen">✕</button>
-            <button type="button" class="jp-viewer-nav jp-prev" aria-label="Vorheriges Foto">‹</button>
-            <button type="button" class="jp-viewer-nav jp-next" aria-label="Nächstes Foto">›</button>
+    viewer.setAttribute('aria-label', _t('journalplus.tagebuchFotosOrt.foto'));
+    viewer.innerHTML = `<img class="jp-viewer-img" alt="${_t('journalplus.tagebuchFotosOrt.tagebuchFoto')}">
+            <button type="button" class="jp-viewer-close" aria-label="${_t('journalplus.tagebuchFotosOrt.schliessen')}">✕</button>
+            <button type="button" class="jp-viewer-nav jp-prev" aria-label="${_t('journalplus.tagebuchFotosOrt.vorherigesFoto')}">‹</button>
+            <button type="button" class="jp-viewer-nav jp-next" aria-label="${_t('journalplus.tagebuchFotosOrt.naechstesFoto')}">›</button>
             <div class="jp-viewer-count" aria-live="polite"></div>`;
     document.body.appendChild(viewer);
     viewer.querySelector('.jp-viewer-close').onclick = () => viewer.close();
@@ -508,7 +520,7 @@
       img.src = vUrl;
     } else {
       img.removeAttribute('src');
-      showToast('⚠️ Foto nicht mehr vorhanden');
+      showToast(_t('journalplus.tagebuchFotosOrt.fotoNichtMehrVorhanden'));
     }
   }
   function openViewer(ids, k) {
@@ -536,8 +548,8 @@
       review = document.createElement('dialog');
       review.className = 'jp-review';
       review.setAttribute('aria-labelledby', 'jp-review-title');
-      review.innerHTML = `<div class="jp-review-head"><h3 id="jp-review-title">Reise-Rückschau</h3>
-                <button type="button" class="jp-viewer-close jp-review-close" aria-label="Schließen">✕</button></div>
+      review.innerHTML = `<div class="jp-review-head"><h3 id="jp-review-title">${_t('journalplus.tagebuchFotosOrt.reiseRueckschau')}</h3>
+                <button type="button" class="jp-viewer-close jp-review-close" aria-label="${_t('journalplus.tagebuchFotosOrt.schliessen')}">✕</button></div>
                 <div class="jp-review-body" id="jp-review-body"></div>`;
       document.body.appendChild(review);
       review.querySelector('.jp-review-close').onclick = () => review.close();
@@ -563,27 +575,27 @@
     const nPhotos = sorted.reduce((s, e) => s + (e.photos || []).length, 0);
     const body = review.querySelector('#jp-review-body');
     body.innerHTML =
-      `<p class="jp-review-sum">${esc(sorted.length)} ${sorted.length === 1 ? 'Eintrag' : 'Einträge'} · ${esc(days.length)} Tag${days.length === 1 ? '' : 'e'} · ${esc(nPhotos)} Foto${nPhotos === 1 ? '' : 's'}</p>` +
+      `<p class="jp-review-sum">${esc(sorted.length)} ${sorted.length === 1 ? _t('journalplus.tagebuchFotosOrt.eintrag') : _t('journalplus.tagebuchFotosOrt.eintraege')} ${_t('journalplus.tagebuchFotosOrt.nTag', { n: esc(days.length) })}${days.length === 1 ? '' : 'e'} ${_t('journalplus.tagebuchFotosOrt.nphotosFoto', { nPhotos: esc(nPhotos) })}${nPhotos === 1 ? '' : 's'}</p>` +
       days
         .map((d) => {
           const no = tripDayNo(d.date),
             st = stationForDate(d.date);
           return `<section class="jp-rv-day">
-                    <div class="jp-rv-dayhead"><span class="jp-rv-dayno">${no ? 'Tag ' + esc(no) : 'Ohne Reisetag'}</span>
-                        <h4>${d.date ? esc(fmtDateLong(d.date)) : 'Ohne Datum'}</h4>${st ? `<span class="jp-rv-station">${esc(st)}</span>` : ''}</div>
+                    <div class="jp-rv-dayhead"><span class="jp-rv-dayno">${no ? _t('journalplus.tagebuchFotosOrt.tagNo', { no: esc(no) }) : _t('journalplus.tagebuchFotosOrt.ohneReisetag')}</span>
+                        <h4>${d.date ? esc(fmtDateLong(d.date)) : _t('journalplus.tagebuchFotosOrt.ohneDatum')}</h4>${st ? `<span class="jp-rv-station">${esc(st)}</span>` : ''}</div>
                     ${d.items
                       .map(
                         (e) => `<article class="jp-rv-entry">
                         ${e.place ? `<span class="journal-place">${esc(e.place)}</span>` : ''}
                         <div class="journal-text">${esc(e.text)}</div>
-                        ${(e.photos || []).length ? `<div class="jp-rv-photos jp-n${Math.min(3, e.photos.length)}">${e.photos.map((id, k) => `<button type="button" class="jp-rv-photo" data-jid="${esc(e.id)}" data-k="${k}" aria-label="Foto ${k + 1} im Vollbild"><img data-pid="${esc(id)}" alt=""></button>`).join('')}</div>` : ''}
+                        ${(e.photos || []).length ? `<div class="jp-rv-photos jp-n${Math.min(3, e.photos.length)}">${e.photos.map((id, k) => `<button type="button" class="jp-rv-photo" data-jid="${esc(e.id)}" data-k="${k}" aria-label="${_t('journalplus.tagebuchFotosOrt.fotoPImVollbild', { p: k + 1 })}"><img data-pid="${esc(id)}" alt=""></button>`).join('')}</div>` : ''}
                     </article>`,
                       )
                       .join('')}
                 </section>`;
         })
         .join('') +
-      '<p class="jp-hint">Fotos liegen nur auf diesem Gerät (nicht im JSON-Backup).</p>';
+      `<p class="jp-hint">${_t('journalplus.tagebuchFotosOrt.fotosLiegenNurAufDiesem')}</p>`;
     hydrate(body);
     if (!review.open) review.showModal();
     body.scrollTop = 0;
@@ -613,7 +625,7 @@
     const first = String(e.text || '')
       .split('\n')[0]
       .trim();
-    return e.place || excerpt(first, 40) || 'Tagebuch';
+    return e.place || excerpt(first, 40) || _t('journalplus.misc.tagebuch');
   }
   function refreshMapLayer() {
     if (!jLayer || !window.L) return;
@@ -631,7 +643,7 @@
       if (!c) return;
       const firstPid = (e.photos || []).find((id) => ID_RE.test(id));
       const html = `<div class="jp-popup">${firstPid ? `<img class="jp-popup-img" data-pid="${esc(firstPid)}" alt="">` : ''}
-                <div class="jp-popup-date">${esc(e.date ? fmtDateLong(e.date) : 'Ohne Datum')}</div>
+                <div class="jp-popup-date">${esc(e.date ? fmtDateLong(e.date) : _t('journalplus.tagebuchFotosOrt.ohneDatum'))}</div>
                 <b>${esc(entryTitle(e))}</b><div class="jp-popup-text">${esc(excerpt(e.text))}</div></div>`;
       L.marker(c, { icon, zIndexOffset: 400, title: entryTitle(e) })
         .addTo(jLayer)

@@ -41,7 +41,7 @@
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   function b64urlToBytes(s) {
-    if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error('Ungültige Zeichen');
+    if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error(_t('share.reiseTeilen.ungueltigeZeichen'));
     const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
     const bin = atob(b64),
       out = new Uint8Array(bin.length);
@@ -133,7 +133,7 @@
   }
   async function decryptBytes(blob, keyB64) {
     const raw = b64urlToBytes(keyB64);
-    if (raw.length !== 32 || blob.length < 29) throw new Error('Ungültig');
+    if (raw.length !== 32 || blob.length < 29) throw new Error(_t('share.reiseTeilen.ungueltig'));
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     return new Uint8Array(
       await crypto.subtle.decrypt(
@@ -155,12 +155,12 @@
     if (!res.ok) throw new Error('Server ' + res.status);
     const { id } = await res.json();
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{16,32}$/.test(id))
-      throw new Error('Ungültige Antwort');
+      throw new Error(_t('share.reiseTeilen.ungueltigeAntwort'));
     return appLinkBase() + SHORT_PREFIX + id + '.' + key;
   }
   async function fetchShort(ref) {
     const m = /^([A-Za-z0-9_-]{16,32})\.([A-Za-z0-9_-]{43})$/.exec(ref);
-    if (!m) throw new Error('Ungültig');
+    if (!m) throw new Error(_t('share.reiseTeilen.ungueltig'));
     const res = await fetch(SHARE_API + '/' + m[1], { cache: 'no-store' });
     if (res.status === 404) throw new Error('Abgelaufen');
     if (!res.ok) throw new Error('Server ' + res.status);
@@ -220,24 +220,24 @@
     dlg.id = 'modal-share';
     dlg.setAttribute('aria-labelledby', 'modal-share-title');
     dlg.innerHTML = `
-        <h3 id="modal-share-title">Reise teilen</h3>
+        <h3 id="modal-share-title">${_t('share.reiseTeilen.reiseTeilen')}</h3>
         <div class="dialog-body">
-            <p class="share-intro">Mitreisende öffnen den Link und übernehmen deinen Planungsstand – ohne Konto und ohne Server.</p>
-            <label class="share-check"><input type="checkbox" id="share-journal"> Tagebuch mitsenden</label>
-            <label class="share-check"><input type="checkbox" id="share-notes" checked> Notizen zu Aktivitäten mitsenden</label>
-            <div class="share-qr" id="share-qr" hidden><canvas id="share-qr-canvas" role="img" aria-label="QR-Code mit dem Teilen-Link"></canvas></div>
+            <p class="share-intro">${_t('share.reiseTeilen.mitreisendeOeffnenDenLinkUnd')}</p>
+            <label class="share-check"><input type="checkbox" id="share-journal"> ${_t('share.reiseTeilen.tagebuchMitsenden')}</label>
+            <label class="share-check"><input type="checkbox" id="share-notes" checked> ${_t('share.reiseTeilen.notizenZuAktivitaetenMitsenden')}</label>
+            <div class="share-qr" id="share-qr" hidden><canvas id="share-qr-canvas" role="img" aria-label="${_t('share.reiseTeilen.qrCodeMitDemTeilen')}"></canvas></div>
             <p class="share-info" id="share-info" aria-live="polite"></p>
-            <div class="form-group"><label for="share-link">Link</label><input type="text" id="share-link" readonly spellcheck="false"></div>
+            <div class="form-group"><label for="share-link">${_t('share.reiseTeilen.link')}</label><input type="text" id="share-link" readonly spellcheck="false"></div>
             <div class="btn-row share-btns">
-                <button type="button" class="btn-icon" id="share-btn-copy"><i class="ph ph-copy" aria-hidden="true"></i> Link kopieren</button>
-                <button type="button" class="btn-icon" id="share-btn-file"><i class="ph ph-file-arrow-up" aria-hidden="true"></i> Als Datei teilen</button>
+                <button type="button" class="btn-icon" id="share-btn-copy"><i class="ph ph-copy" aria-hidden="true"></i> ${_t('share.reiseTeilen.linkKopieren')}</button>
+                <button type="button" class="btn-icon" id="share-btn-file"><i class="ph ph-file-arrow-up" aria-hidden="true"></i> ${_t('share.reiseTeilen.alsDateiTeilen')}</button>
             </div>
-            <p class="share-privacy"><i class="ph ph-shield-check" aria-hidden="true"></i> <span><strong>Datenschutz:</strong> Die Reisedaten werden in deinem Browser verschlüsselt, bevor sie hochgeladen werden. Der Schlüssel steckt nur im Teil hinter „#“ des Links und wird nie an einen Server geschickt – der Server speichert nur unlesbaren Chiffretext für 30 Tage. Wer den Link hat, kann die Daten lesen.</span></p>
-            <p class="share-note">Kein Live-Abgleich: Spätere Änderungen bitte erneut teilen. Beim Öffnen ersetzt der Link die Reisedaten der Empfänger (vorher wird automatisch gesichert).</p>
+            <p class="share-privacy"><i class="ph ph-shield-check" aria-hidden="true"></i> <span><strong>${_t('share.reiseTeilen.datenschutz')}</strong> ${_t('share.reiseTeilen.dieReisedatenWerdenInDeinem')}</span></p>
+            <p class="share-note">${_t('share.reiseTeilen.keinLiveAbgleichSpaetereAenderungen')}</p>
         </div>
         <div class="dialog-actions">
-            <button type="button" class="btn" id="share-btn-link">Link teilen</button>
-            <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">Schließen</button>
+            <button type="button" class="btn" id="share-btn-link">${_t('share.reiseTeilen.linkTeilen')}</button>
+            <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">${_t('share.reiseTeilen.schliessen')}</button>
         </div>`;
     document.body.appendChild(dlg);
     const $ = (id) => dlg.querySelector('#' + id);
@@ -249,7 +249,7 @@
     $('share-btn-link').addEventListener('click', () =>
       navigator.share ? shareLink() : copyLink(),
     );
-    if (!navigator.share) $('share-btn-link').textContent = 'Link kopieren';
+    if (!navigator.share) $('share-btn-link').textContent = _t('share.reiseTeilen.linkKopieren');
     return dlg;
   }
   const opts = () => ({
@@ -267,14 +267,13 @@
     input.value = '';
     qrBox.hidden = true;
     if (!canCompress) {
-      info.textContent =
-        'Dieser Browser kann keine Teilen-Links erstellen – bitte „Als Datei teilen“ nutzen.';
+      info.textContent = _t('share.reiseTeilen.dieserBrowserKannKeineTeilen');
       linkBtns.forEach((b) => {
         b.disabled = true;
       });
       return;
     }
-    info.textContent = 'Link wird erstellt…';
+    info.textContent = _t('share.reiseTeilen.linkWirdErstellt');
     let link,
       short = false;
     try {
@@ -287,7 +286,7 @@
       }
     } catch (e) {
       if (seq !== buildSeq) return;
-      info.textContent = '⚠️ Link konnte nicht erstellt werden – bitte „Als Datei teilen“ nutzen.';
+      info.textContent = _t('share.reiseTeilen.linkKonnteNichtErstelltWerden');
       linkBtns.forEach((b) => {
         b.disabled = true;
       });
@@ -301,12 +300,12 @@
     });
     const len = link.length.toLocaleString('de-DE');
     if (link.length > QR_MAX_LEN) {
-      info.textContent = `Kurzlink nicht verfügbar (offline?) – der lange Link hat ${len} Zeichen und ist zu lang für einen QR-Code. Bitte Link oder Datei teilen.`;
+      info.textContent = _t('share.reiseTeilen.kurzlinkNichtVerfuegbarOfflineDer', { len });
       return;
     }
     info.textContent = short
-      ? `Kurzlink zum Scannen mit der Handykamera · 30 Tage gültig`
-      : `Zum Scannen mit der Handykamera · ${len} Zeichen (Kurzlink nicht verfügbar)`;
+      ? _t('share.reiseTeilen.kurzlinkZumScannenMitDer')
+      : _t('share.reiseTeilen.zumScannenMitDerHandykamera', { len });
     try {
       const fn = await loadQrLib();
       if (seq !== buildSeq) return;
@@ -314,7 +313,7 @@
       qrBox.hidden = false;
     } catch (e) {
       if (seq === buildSeq)
-        info.textContent = `QR-Code nicht verfügbar – bitte Link teilen · ${len} Zeichen`;
+        info.textContent = _t('share.reiseTeilen.qrCodeNichtVerfuegbarBitte', { len });
     }
   }
 
@@ -322,8 +321,10 @@
     if (!currentLink) return;
     try {
       await navigator.share({
-        title: 'Reise: ' + ((typeof tripName === 'string' && tripName) || 'Reise'),
-        text: 'Unsere Reiseplanung – Link öffnen, um sie in den Reiseplaner zu übernehmen:',
+        title: _t('share.reiseTeilen.reiseP', {
+          p: (typeof tripName === 'string' && tripName) || _t('share.reiseTeilen.reise'),
+        }),
+        text: _t('share.reiseTeilen.unsereReiseplanungLinkOeffnenUm'),
         url: currentLink,
       });
       haptic();
@@ -336,7 +337,7 @@
     try {
       await navigator.clipboard.writeText(currentLink);
       haptic();
-      showToast('📋 Link kopiert');
+      showToast(_t('share.reiseTeilen.linkKopiert'));
     } catch (e) {
       const input = dlg.querySelector('#share-link');
       input.focus();
@@ -345,7 +346,11 @@
       try {
         ok = document.execCommand('copy');
       } catch (e2) {}
-      showToast(ok ? '📋 Link kopiert' : 'Bitte den markierten Link manuell kopieren.');
+      showToast(
+        ok
+          ? _t('share.reiseTeilen.linkKopiert')
+          : _t('share.reiseTeilen.bitteDenMarkiertenLinkManuell'),
+      );
     }
   }
   async function shareFile() {
@@ -365,7 +370,10 @@
     }
     if (file && navigator.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: 'Reise: ' + payload.label });
+        await navigator.share({
+          files: [file],
+          title: _t('share.reiseTeilen.reiseLabel', { label: payload.label }),
+        });
         haptic();
         return;
       } catch (e) {
@@ -381,7 +389,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    showToast('⬇️ Datei heruntergeladen – Empfänger nutzen „Wiederherstellen“ im Menü', 4000);
+    showToast(_t('share.reiseTeilen.dateiHeruntergeladenEmpfaengerNutzenWiederherstellen'), 4000);
   }
 
   function openShareDialog() {
@@ -401,13 +409,13 @@
     }
   }
   async function decodeShared(enc) {
-    if (!enc || enc.length > MAX_HASH_LEN) throw new Error('Länge');
+    if (!enc || enc.length > MAX_HASH_LEN) throw new Error(_t('share.reiseTeilen.laenge'));
     return parseShared(await inflateLimited(b64urlToBytes(enc), MAX_INFLATED));
   }
   function parseShared(text) {
     const payload = JSON.parse(text);
     const data = validateBackup(payload);
-    if (!data) throw new Error('Ungültig');
+    if (!data) throw new Error(_t('share.reiseTeilen.ungueltig'));
     return { payload, data };
   }
   function countJson(str, pick) {
@@ -444,26 +452,26 @@
     const row = (icon, text) =>
       `<li><i class="ph ph-${icon}" aria-hidden="true"></i> ${esc(text)}</li>`;
     importDlg.innerHTML = `
-        <h3 id="modal-share-import-title">Geteilte Reise übernehmen?</h3>
+        <h3 id="modal-share-import-title">${_t('share.reiseTeilen.geteilteReiseUebernehmen')}</h3>
         <div class="dialog-body">
             <p class="share-import-name">„${esc(label)}“</p>
             <ul class="share-import-list">
                 ${start ? row('calendar-blank', 'Start: ' + start) : ''}
-                ${row('map-pin', places + (places === 1 ? ' Station' : ' Stationen'))}
-                ${row('star', acts + (acts === 1 ? ' Aktivität' : ' Aktivitäten'))}
-                ${row('wallet', costs + (costs === 1 ? ' Ausgabe' : ' Ausgaben'))}
-                ${journal === null ? row('notebook', 'Ohne Tagebuch – dein eigenes bleibt erhalten') : row('notebook', journal + ' Tagebuch-Einträge')}
+                ${row('map-pin', places + (places === 1 ? _t('share.reiseTeilen.station') : _t('share.reiseTeilen.stationen')))}
+                ${row('star', acts + (acts === 1 ? _t('share.reiseTeilen.aktivitaet') : _t('share.reiseTeilen.aktivitaeten')))}
+                ${row('wallet', costs + (costs === 1 ? _t('share.reiseTeilen.ausgabe') : _t('share.reiseTeilen.ausgaben')))}
+                ${journal === null ? row('notebook', _t('share.reiseTeilen.ohneTagebuchDeinEigenesBleibt')) : row('notebook', _t('share.reiseTeilen.journalTagebuchEintraege', { journal }))}
             </ul>
-            <p class="share-note">Deine aktuellen Reisedaten werden ersetzt. Vorher wird automatisch gesichert – über „Letzten Import rückgängig machen“ im Menü kommst du zurück.</p>
+            <p class="share-note">${_t('share.reiseTeilen.deineAktuellenReisedatenWerdenErsetzt')}</p>
         </div>
         <div class="dialog-actions">
-            <button type="button" class="btn" data-act="ok">Übernehmen</button>
-            <button type="button" class="btn btn-secondary" data-act="cancel">Abbrechen</button>
+            <button type="button" class="btn" data-act="ok">${_t('share.reiseTeilen.uebernehmen')}</button>
+            <button type="button" class="btn btn-secondary" data-act="cancel">${_t('share.reiseTeilen.abbrechen')}</button>
         </div>`;
     const finish = (ok) => {
       importDlg.close();
       if (!ok) {
-        showToast('Geteilte Reise nicht übernommen – nichts geändert.');
+        showToast(_t('share.reiseTeilen.geteilteReiseNichtUebernommenNichts'));
         if (localStorage.getItem('tp_onboarded') !== '1' && typeof openSettings === 'function')
           openSettings();
         return;
@@ -478,7 +486,7 @@
       replaceTripData(
         merged,
         'Automatische Sicherung vor geteilter Reise',
-        '✅ Geteilte Reise übernommen – App wird neu geladen…',
+        _t('share.reiseTeilen.geteilteReiseUebernommenAppWird'),
       );
     };
     importDlg.querySelector('[data-act="ok"]').onclick = () => finish(true);
@@ -502,10 +510,7 @@
     clearHash(); // nie erneut beim Neuladen auswerten
     try {
       if (!canCompress) {
-        showToast(
-          '⚠️ Dieser Browser kann geteilte Links nicht öffnen – bitte als Datei teilen lassen.',
-          5000,
-        );
+        showToast(_t('share.reiseTeilen.dieserBrowserKannGeteilteLinks'), 5000);
         return;
       }
       let res;
@@ -514,12 +519,12 @@
       } catch (e) {
         showToast(
           e && e.message === 'Abgelaufen'
-            ? '⚠️ Dieser Teilen-Link ist abgelaufen oder nicht mehr vorhanden – nichts geändert.'
+            ? _t('share.reiseTeilen.dieserTeilenLinkIstAbgelaufen')
             : e && /^Server|Failed to fetch|NetworkError|Load failed/.test(e.message)
-              ? '⚠️ Keine Verbindung zum Server – bitte online erneut öffnen.'
+              ? _t('share.reiseTeilen.keineVerbindungZumServerBitte')
               : e && e.message === 'Zu groß'
-                ? '⚠️ Geteilte Daten sind zu groß – nichts geändert.'
-                : '⚠️ Ungültiger oder beschädigter Teilen-Link – nichts geändert.',
+                ? _t('share.reiseTeilen.geteilteDatenSindZuGross')
+                : _t('share.reiseTeilen.ungueltigerOderBeschaedigterTeilenLink'),
           5000,
         );
         return;
@@ -540,7 +545,7 @@
     btn.type = 'button';
     btn.id = 'btnShareTrip';
     btn.className = 'btn-icon share-menu-btn';
-    btn.innerHTML = '<i class="ph ph-share-network" aria-hidden="true"></i> Reise teilen';
+    btn.innerHTML = `<i class="ph ph-share-network" aria-hidden="true"></i> ${_t('share.reiseTeilen.reiseTeilen')}`;
     btn.addEventListener('click', openShareDialog);
     slot.appendChild(btn);
   }
