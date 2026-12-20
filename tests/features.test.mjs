@@ -395,6 +395,67 @@ test('normDay: nur gültige Tage mit Zahlen in sinnvollen Grenzen', () => {
   });
 });
 
+const WX2 = loadFeature(
+  'weather',
+  ['normHour', 'loadCache', 'saveCache', 'wxIcon', 'isNight', 'fmtPop', 'fmtT', 'isRain'],
+  {},
+  prelude,
+);
+test('normHour: nur Stunden im Format JJJJ-MM-TTTHH:MM, Werte begrenzt', () => {
+  assert.equal(WX2.t.normHour({ h: '2026-10-25 08:00' }), null);
+  assert.equal(WX2.t.normHour(null), null);
+  assert.deepEqual(J(WX2.t.normHour({ h: '2026-10-25T08:00', code: 2, t: 14.5, pop: 30 })), {
+    h: '2026-10-25T08:00',
+    code: 2,
+    t: 14.5,
+    pop: 30,
+  });
+  assert.equal(WX2.t.normHour({ h: '2026-10-25T08:00', t: 99 }).t, null);
+});
+test('Wetter-Cache: kaputte Einträge fliegen raus, beim Speichern bleiben die 24 neuesten', () => {
+  const ls = WX2.ctx.localStorage;
+  ls.setItem(
+    'tp_weather_cache',
+    JSON.stringify({
+      geo: { ok: { lat: 35, lng: 139, t: 5 }, bad: { lat: 'x', lng: 1, t: 1 }, nope: 3 },
+      fc: {
+        a: { t: 10, days: [{ d: '2026-10-25', code: 1 }, { d: 'kaputt' }], hours: 'x' },
+        leer: { t: 10, days: [] },
+      },
+    }),
+  );
+  const c = J(WX2.t.loadCache());
+  assert.deepEqual(Object.keys(c.geo), ['ok']);
+  assert.deepEqual(Object.keys(c.fc), ['a']);
+  assert.equal(c.fc.a.days.length, 1);
+  assert.deepEqual(c.fc.a.hours, []);
+  const many = { geo: {}, fc: {} };
+  for (let i = 0; i < 30; i++) many.geo['k' + i] = { lat: 1, lng: 1, t: i };
+  WX2.t.saveCache(many);
+  const saved = JSON.parse(ls.getItem('tp_weather_cache'));
+  assert.equal(Object.keys(saved.geo).length, 24);
+  assert.ok(!('k0' in saved.geo) && 'k29' in saved.geo);
+});
+test('Wetter-Anzeige: Nacht-Symbol, Formate, Regen ab 60 %', () => {
+  assert.equal(WX2.t.isNight('2026-10-25T05:00'), true);
+  assert.equal(WX2.t.isNight('2026-10-25T12:00'), false);
+  assert.equal(WX2.t.isNight('2026-10-25T20:00'), true);
+  assert.equal(WX2.t.fmtPop(null), '–');
+  assert.equal(WX2.t.fmtPop(42.6), '43 %');
+  assert.equal(WX2.t.fmtT(17.6), '18°');
+  assert.equal(WX2.t.fmtT(null), '–');
+  assert.equal(WX2.t.isRain({ pop: 60 }), true);
+  assert.equal(WX2.t.isRain({ pop: 59 }), false);
+  assert.ok(!WX2.t.isRain({ pop: null }));
+  // ohne SVG-Satz (wxicons.js nicht geladen): Phosphor-Symbol als Rückfall
+  assert.match(WX2.t.wxIcon(0, false), /wx-glyph/);
+  WX2.win.wxSvg = (k) => `<svg data-k="${k}"></svg>`;
+  assert.match(WX2.t.wxIcon(0, true), /data-k="moon"/);
+  assert.match(WX2.t.wxIcon(0, false), /data-k="sun"/);
+  assert.match(WX2.t.wxIcon(63, false), /data-k="rain"/);
+  assert.match(WX2.t.wxIcon(45, false), /data-k="fog"/);
+});
+
 // ───────────────────────── Erinnerungen ─────────────────────────
 const RM = loadFeature(
   'reminders',
