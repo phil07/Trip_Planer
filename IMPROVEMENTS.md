@@ -212,8 +212,9 @@ Auf Wunsch übersprungen.
 
 ## Offene Punkte (Runde 2)
 
-- i18n für `app.js` und die übrigen Module (siehe [i18n-inventory.md](i18n-inventory.md)),
-  Datumsformate je Sprache, Rechtstexte.
+- i18n für die übrigen Module (siehe [i18n-inventory.md](i18n-inventory.md)) und Rechtstexte.
+  `app.js` ist seit v453 übersetzt (rund 570 Schlüssel unter `app.*`). Wochentage und
+  Monatsnamen folgen dort der Sprache.
 - Phase 4 (Lazy Loading) auf eigenem Branch.
 - Coverage für `app.js`: geht erst, wenn Teile in eigene Dateien wandern oder die Tests die ganze
   Datei laden.

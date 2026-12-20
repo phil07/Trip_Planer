@@ -87,7 +87,7 @@ btnInstall.addEventListener('click', async () => {
   deferredInstallPrompt.prompt();
   const { outcome } = await deferredInstallPrompt.userChoice;
   deferredInstallPrompt = null;
-  if (outcome === 'accepted') showToast('✅ App wurde installiert!');
+  if (outcome === 'accepted') showToast(_t('app.pwaInstallPrompt.appWurdeInstalliert'));
 });
 
 btnDismiss.addEventListener('click', () => {
@@ -97,7 +97,7 @@ btnDismiss.addEventListener('click', () => {
 
 window.addEventListener('appinstalled', () => {
   setInstallBanner(false);
-  showToast('🎉 Trip Planer wurde installiert!');
+  showToast(_t('app.pwaInstallPrompt.tripPlanerWurdeInstalliert'));
 });
 
 // Der App-Container darf nie selbst scrollen (Fokus/scrollIntoView in versteckten Sheets würde sonst
@@ -141,7 +141,7 @@ function todayISO() {
   return localISO(new Date());
 }
 function nightsWord(n) {
-  return n === 1 ? 'Nacht' : 'Nächte';
+  return n === 1 ? _t('app.initialData.nacht') : _t('app.initialData.naechte');
 }
 
 // ─── STATE ────────────────────────────────────────────────────────────────
@@ -461,7 +461,9 @@ async function directPlaces(op, p) {
   try {
     const res = await fetchWithTimeout(req[0], 12000, req[1]);
     if (res.ok) return await res.json();
-    console.warn(`Eigener Schlüssel (${provider}) abgelehnt (${res.status}) – nutze den Worker`);
+    console.warn(
+      _t('app.state.eigenerSchluesselProviderAbgelehntStatus', { provider, status: res.status }),
+    );
     if ([400, 401, 403, 429].includes(res.status)) directOff.add(provider);
   } catch (e) {
     // Keine Antwort: online meist CORS (Dienst erlaubt keine Aufrufe aus der App) – dann den Worker nehmen
@@ -1465,13 +1467,13 @@ async function improveActDesc(id) {
   const a = acts.find((x) => x.id === id);
   if (!a) return;
   if (!puterReady()) {
-    showToast('Verbinde dich zuerst unter Einstellungen → Erweitert → KI mit Puter.', 4000);
+    showToast(_t('app.kurzinfosMitPuter.verbindeDichZuerstUnterEinstellungen'), 4000);
     return;
   }
   const btn = document.querySelector(`.act-desc-improve[data-id="${CSS.escape(String(id))}"]`);
   if (btn) {
     btn.disabled = true;
-    btn.textContent = 'Puter schreibt …';
+    btn.textContent = _t('app.kurzinfosMitPuter.puterSchreibt');
   }
   try {
     const info = window.actSources
@@ -1489,18 +1491,18 @@ async function improveActDesc(id) {
     a.srcV = window.actSources?.SRC_VERSION || 0;
     persist();
     renderActs();
-    showToast('Kurzinfo aktualisiert');
+    showToast(_t('app.kurzinfosMitPuter.kurzinfoAktualisiert'));
   } catch (e) {
     console.warn('Kurzinfo verbessern:', e.message || e);
     showToast(
       /Quelltext/.test(e.message || '')
-        ? 'Zu diesem Ort gibt es keinen Quelltext – Kurzinfo bleibt.'
-        : 'Puter hat gerade nicht geantwortet – bitte später erneut.',
+        ? _t('app.kurzinfosMitPuter.zuDiesemOrtGibtEs')
+        : _t('app.kurzinfosMitPuter.puterHatGeradeNichtGeantwortet'),
       4000,
     );
     if (btn) {
       btn.disabled = false;
-      btn.textContent = 'Kurzinfo mit Puter verbessern';
+      btn.textContent = _t('app.kurzinfosMitPuter.kurzinfoMitPuterVerbessern');
     }
   }
 }
@@ -1526,7 +1528,7 @@ function renderKeySettings() {
 const KEY_TEST = {
   google: {
     field: 'key-google',
-    empty: 'Ohne eigenen Schlüssel nutzt die App den Schlüssel im Worker.',
+    empty: _t('app.kurzinfosMitPuter.ohneEigenenSchluesselNutztDie'),
     async run(key) {
       const res = await fetchWithTimeout(
         'https://places.googleapis.com/v1/places:searchText',
@@ -1545,13 +1547,21 @@ const KEY_TEST = {
       if (!res.ok) throw new Error(googleKeyError(res.status, d?.error?.message || ''));
       const p = d.places?.[0];
       return p
-        ? `Funktioniert – „${p.displayName?.text || 'Tokyo Tower'}“${p.rating ? `, ${String(p.rating).replace('.', ',')} ★ (${p.userRatingCount || 0} Bewertungen)` : ''}`
-        : 'Funktioniert (kein Treffer im Test, Schlüssel aber gültig)';
+        ? _t('app.kurzinfosMitPuter.funktioniertPP2', {
+            p: p.displayName?.text || _t('app.kurzinfosMitPuter.tokyoTower'),
+            p2: p.rating
+              ? _t('app.kurzinfosMitPuter.replacePBewertungen', {
+                  replace: String(p.rating).replace('.', ','),
+                  p: p.userRatingCount || 0,
+                })
+              : '',
+          })
+        : _t('app.kurzinfosMitPuter.funktioniertKeinTrefferImTest');
     },
   },
   mapbox: {
     field: 'key-mapbox',
-    empty: 'Ohne eigenen Token nutzt die App den Token im Worker.',
+    empty: _t('app.kurzinfosMitPuter.ohneEigenenTokenNutztDie'),
     async run(key) {
       const res = await fetchWithTimeout(
         `https://api.mapbox.com/search/searchbox/v1/category/museum?proximity=139.745,35.658&limit=1&access_token=${encodeURIComponent(key)}`,
@@ -1561,20 +1571,28 @@ const KEY_TEST = {
       if (!res.ok)
         throw new Error(
           res.status === 401 || res.status === 403
-            ? `Abgelehnt (${res.status}) – Token ungültig oder für Search Box nicht freigegeben${d?.message ? `: ${d.message}` : ''}`
-            : `Fehler ${res.status}`,
+            ? _t('app.kurzinfosMitPuter.abgelehntStatusTokenUngueltigOder', {
+                status: res.status,
+                p: d?.message ? `: ${d.message}` : '',
+              })
+            : _t('app.kurzinfosMitPuter.fehlerStatus', { status: res.status }),
         );
-      return `Funktioniert – ${d.features?.length ? 'Ort gefunden' : 'Token gültig'}`;
+      return _t('app.kurzinfosMitPuter.funktioniertP', {
+        p: d.features?.length
+          ? _t('app.kurzinfosMitPuter.ortGefunden')
+          : _t('app.kurzinfosMitPuter.tokenGueltig'),
+      });
     },
   },
 };
 function googleKeyError(status, msg) {
   if (/not been used|disabled|SERVICE_DISABLED/i.test(msg))
-    return 'Places API (New) ist für diesen Schlüssel nicht aktiviert (Google Cloud → APIs aktivieren).';
+    return _t('app.kurzinfosMitPuter.placesApiNewIstFuer');
   if (/referer|referrer|android|restricted|blocked/i.test(msg))
-    return 'Schlüssel ist für diese App-Adresse nicht freigegeben (Schlüssel-Einschränkungen prüfen).';
-  if (/invalid|not valid/i.test(msg) || status === 400) return 'Schlüssel ungültig.';
-  if (/billing/i.test(msg)) return 'Für das Google-Projekt ist keine Abrechnung eingerichtet.';
+    return _t('app.kurzinfosMitPuter.schluesselIstFuerDieseApp');
+  if (/invalid|not valid/i.test(msg) || status === 400)
+    return _t('app.kurzinfosMitPuter.schluesselUngueltig');
+  if (/billing/i.test(msg)) return _t('app.kurzinfosMitPuter.fuerDasGoogleProjektIst');
   return `Abgelehnt (${status})${msg ? `: ${msg.slice(0, 140)}` : ''}`;
 }
 async function testSourceKey(kind) {
@@ -1590,11 +1608,11 @@ async function testSourceKey(kind) {
     return;
   }
   if (navigator.onLine === false) {
-    out.textContent = 'Offline – Test nicht möglich.';
+    out.textContent = _t('app.kurzinfosMitPuter.offlineTestNichtMoeglich');
     out.classList.add('is-err');
     return;
   }
-  out.textContent = 'Teste …';
+  out.textContent = _t('app.kurzinfosMitPuter.teste');
   if (btn) btn.disabled = true;
   try {
     out.textContent = '✓ ' + (await t.run(key));
@@ -1604,7 +1622,7 @@ async function testSourceKey(kind) {
     out.textContent =
       '✗ ' +
       (/Failed to fetch|NetworkError|Load failed|abort/i.test(m)
-        ? 'Keine Antwort – Netz prüfen oder der Dienst lässt Abfragen aus der App nicht zu.'
+        ? _t('app.kurzinfosMitPuter.keineAntwortNetzPruefenOder')
         : m);
     out.classList.add('is-err');
   } finally {
@@ -1630,7 +1648,7 @@ function saveKeySettings() {
     if (!a.rating?.stars) delete a.ratingTried;
   });
   persist();
-  showToast('Schlüssel gespeichert');
+  showToast(_t('app.kurzinfosMitPuter.schluesselGespeichert'));
   renderActs();
 }
 // Einstellungen → KI: Verbindungsstatus und Anmelden.
@@ -1640,9 +1658,11 @@ function renderPuterSettings() {
   if (!st || !btn) return;
   const on = puterReady();
   st.textContent = on
-    ? 'Verbunden – Puter schreibt die Kurzinfos'
-    : 'Nicht verbunden – Kurzinfos schreibt die freie KI';
-  btn.textContent = on ? 'Verbunden' : 'Mit Puter verbinden';
+    ? _t('app.kurzinfosMitPuter.verbundenPuterSchreibtDieKurzinfos')
+    : _t('app.kurzinfosMitPuter.nichtVerbundenKurzinfosSchreibtDie');
+  btn.textContent = on
+    ? _t('app.kurzinfosMitPuter.verbunden')
+    : _t('app.kurzinfosMitPuter.mitPuterVerbinden');
   btn.disabled = on;
 }
 async function connectPuter() {
@@ -1659,13 +1679,13 @@ async function connectPuter() {
     await puterBridgeReady(true);
   } catch (e) {
     if (dlg.open) dlg.close();
-    showToast('Puter ist gerade nicht erreichbar.', 4000);
+    showToast(_t('app.kurzinfosMitPuter.puterIstGeradeNichtErreichbar'), 4000);
     return;
   }
   if (puterState.signedIn) {
     if (dlg.open) dlg.close();
     renderPuterSettings();
-    showToast('Mit Puter verbunden');
+    showToast(_t('app.kurzinfosMitPuter.mitPuterVerbunden'));
     renderActs();
     return;
   }
@@ -1682,7 +1702,7 @@ async function connectPuter() {
   });
   renderPuterSettings();
   if (puterState.signedIn) {
-    showToast('Mit Puter verbunden');
+    showToast(_t('app.kurzinfosMitPuter.mitPuterVerbunden'));
     renderActs();
   }
 }
@@ -2438,19 +2458,25 @@ function festInStay(city, when) {
     );
   return days.some((t) => when.m.includes(t.getMonth() + 1));
 }
+// Datums-Locale für Wochentage und Monatsnamen; Zahlen und Beträge bleiben deutsch formatiert.
+const uiLocale = () => (getLanguage() === 'en' ? 'en-GB' : 'de-DE');
 function festLabel(a) {
   const w = a.festWhen;
   if (!w || (!w.d?.length && !w.m?.length)) return '';
-  const mon = (n) => new Date(2000, n - 1, 1).toLocaleDateString('de-DE', { month: 'short' });
+  const mon = (n) => new Date(2000, n - 1, 1).toLocaleDateString(uiLocale(), { month: 'short' });
   if (w.d.length)
-    return `Fest am ${w.d
+    return _t('app.fest.am', {
+      d: w.d
+        .slice(0, 2)
+        .map((x) => _t('app.fest.day', { d: +x.slice(3), m: mon(+x.slice(0, 2)) }))
+        .join(' / '),
+    });
+  return _t('app.fest.im', {
+    m: w.m
       .slice(0, 2)
-      .map((x) => `${+x.slice(3)}. ${mon(+x.slice(0, 2))}`)
-      .join(' / ')}`;
-  return `Fest im ${w.m
-    .slice(0, 2)
-    .map((n) => new Date(2000, n - 1, 1).toLocaleDateString('de-DE', { month: 'long' }))
-    .join(' / ')}`;
+      .map((n) => new Date(2000, n - 1, 1).toLocaleDateString(uiLocale(), { month: 'long' }))
+      .join(' / '),
+  });
 }
 // Datum aus Kurzinfo, sonst aus der Einleitung des (englischen) Wikipedia-Artikels
 async function resolveFestWhen(title, desc) {
@@ -3607,7 +3633,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
       // Keine erfundenen Platzhalter mehr: findet keine Quelle etwas, bleibt die Kategorie leer.
     } catch (e) {
       console.error('loadCategory fehlgeschlagen:', cityKey, cat.t, e);
-      if (!silent) showToast('❌ Laden fehlgeschlagen – Verbindung prüfen.');
+      if (!silent) showToast(_t('app.weitereQuellenUeber.ladenFehlgeschlagenVerbindungPruefen'));
     } finally {
       persist();
       renderActs();
@@ -3634,7 +3660,7 @@ function starsHtml(s) {
   const v = Math.max(0, Math.min(5, +s || 0));
   const pct = Math.round((v / 5) * 100);
   return (
-    `<span class="stars" ${has ? `role="img" aria-label="${v.toFixed(1)} von 5 Sternen"` : 'aria-hidden="true"'}>` +
+    `<span class="stars" ${has ? `role="img" aria-label="${_t('app.misc.sterne', { v: v.toFixed(1) })}"` : 'aria-hidden="true"'}>` +
     `<span class="stars-fill" style="width:${pct}%">★★★★★</span><span class="stars-empty">★★★★★</span></span>`
   );
 }
@@ -3642,8 +3668,8 @@ function ratingHtmlFor(a) {
   if (a.type !== '🍣 Restaurant') return '';
   const q = encodeURIComponent(`${a.title} ${a.topPlace} ${tripCountry}`);
   if (a.rating?.stars)
-    return `<div class="act-rating">${starsHtml(a.rating.stars)} <b style="color:var(--label)">${Number(a.rating.stars).toFixed(1)}</b>${a.rating.count && /Google|Tripadvisor/.test(a.rating.source) ? ` <span style="opacity:.8">(${Number(a.rating.count) || 0})</span>` : ''} <span style="opacity:.75;font-size:11px">${a.rating.url ? `<a target="_blank" rel="noopener" href="${esc(a.rating.url)}">Bewertung von ${esc(a.rating.source)}</a>` : `Bewertung von ${esc(a.rating.source)}`}</span></div>`;
-  return `<div class="act-rating act-rating-none"><a target="_blank" rel="noopener" href="https://www.google.de/maps/search/${q}">${ico('star')}<span>Bewertungen auf Google Maps</span></a></div>`;
+    return `<div class="act-rating">${starsHtml(a.rating.stars)} <b style="color:var(--label)">${Number(a.rating.stars).toFixed(1)}</b>${a.rating.count && /Google|Tripadvisor/.test(a.rating.source) ? ` <span style="opacity:.8">(${Number(a.rating.count) || 0})</span>` : ''} <span style="opacity:.75;font-size:11px">${a.rating.url ? `<a target="_blank" rel="noopener" href="${esc(a.rating.url)}">${_t('app.weitereQuellenUeber.bewertungVonSource', { source: esc(a.rating.source) })}</a>` : _t('app.weitereQuellenUeber.bewertungVonSource', { source: esc(a.rating.source) })}</span></div>`;
+  return `<div class="act-rating act-rating-none"><a target="_blank" rel="noopener" href="https://www.google.de/maps/search/${q}">${ico('star')}<span>${_t('app.weitereQuellenUeber.bewertungenAufGoogleMaps')}</span></a></div>`;
 }
 // Garantierte Mindestanzahl: wenn echte Quellen unter 5 Treffer liefern, ergänzen
 // wir generische Kategorie-Tipps (ohne Fake-Daten/Bewertungen). Nicht für Restaurants –
@@ -3677,10 +3703,10 @@ function openMapsLink(url) {
     return;
   }
   showUndoToast(
-    'Offline – die Route braucht Internet (oder offline gespeicherte Karten in Google Maps).',
+    _t('app.weitereQuellenUeber.offlineDieRouteBrauchtInternet'),
     () => window.open(url, '_blank', 'noopener'),
     7000,
-    'Trotzdem öffnen',
+    _t('app.weitereQuellenUeber.trotzdemOeffnen'),
   );
 }
 function hotelNavUrl(p) {
@@ -3774,7 +3800,7 @@ function showToast(msg, ms = 3000) {
   toastT = setTimeout(() => t.classList.remove('show'), ms);
 }
 // Toast mit "Rückgängig"-Knopf – ersetzt Bestätigungsdialoge bei Löschaktionen.
-function showUndoToast(msg, onUndo, ms = 5000, label = 'Rückgängig') {
+function showUndoToast(msg, onUndo, ms = 5000, label = _t('app.weitereQuellenUeber.rueckgaengig')) {
   const t = document.getElementById('toast');
   const text = document.createElement('span');
   text.className = 'toast-text';
@@ -3864,7 +3890,7 @@ function requestUserLocation() {
             p.lat != null && distanceKm(userLocation.lat, userLocation.lng, p.lat, p.lng) <= 30,
         )
       )
-        showToast('📍 Entfernungen ab deinem Standort');
+        showToast(_t('app.weitereQuellenUeber.entfernungenAbDeinemStandort'));
       renderActs();
       drawMap();
     },
@@ -3942,14 +3968,11 @@ function goToUserLocation(pt) {
 }
 function refreshUserLocation() {
   if (!navigator.geolocation) {
-    showToast('Standort wird von diesem Gerät nicht unterstützt.');
+    showToast(_t('app.weitereQuellenUeber.standortWirdVonDiesemGeraet'));
     return;
   }
   if (!window.isSecureContext) {
-    showToast(
-      '⚠️ Standort braucht HTTPS. Über http://IP:Port blockiert der Browser das (siehe Anleitung).',
-      6000,
-    );
+    showToast(_t('app.weitereQuellenUeber.standortBrauchtHttpsUeberHttp'), 6000);
     return;
   }
   locationRequested = true;
@@ -3978,7 +4001,7 @@ function refreshUserLocation() {
     () => {
       btn?.classList.remove('loading');
       btn?.removeAttribute('aria-busy');
-      if (!known) showToast('Standort konnte nicht ermittelt werden.');
+      if (!known) showToast(_t('app.weitereQuellenUeber.standortKonnteNichtErmitteltWerden'));
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
   );
@@ -4024,10 +4047,16 @@ function calculateDates() {
   if (dCount)
     dCount.textContent =
       diffDays === 0
-        ? "Heute geht's los"
+        ? _t('app.dates.heuteGehtSLos')
         : diffDays > 0
-          ? `Noch ${diffDays} ${diffDays === 1 ? 'Tag' : 'Tage'} bis zum Start`
-          : `Reise läuft seit ${-diffDays} Tag${-diffDays === 1 ? '' : 'en'}`;
+          ? _t('app.dates.nochDiffdaysPBisZum', {
+              diffDays,
+              p: diffDays === 1 ? _t('app.dates.tag') : _t('app.dates.tage'),
+            })
+          : _t('app.dates.reiseLaeuftSeitPTag', {
+              p: -diffDays,
+              p2: -diffDays === 1 ? '' : _t('app.plural.en'),
+            });
   // Reisetage als Segmente: vergangene grau, heute rot, kommende dunkel.
   const bar = document.getElementById('homeDaysBar');
   if (bar) {
@@ -4042,7 +4071,7 @@ function calculateDates() {
     document.getElementById('homeDaysFrom').textContent = days ? dm(parseISODate(startDate)) : '';
     document.getElementById('homeDaysTo').textContent = days ? dm(cur) : '';
     const nowLbl = document.getElementById('homeDaysNow');
-    nowLbl.textContent = todayIdx >= 0 && todayIdx < days ? 'Heute' : '';
+    nowLbl.textContent = todayIdx >= 0 && todayIdx < days ? _t('app.dates.heute') : '';
     nowLbl.style.left = days ? `${((todayIdx + 0.5) / days) * 100}%` : '';
   }
   renderHome();
@@ -4072,7 +4101,7 @@ function renderHome() {
   const totalNights = places.reduce((s, p) => s + (parseInt(p.nights) || 0), 0);
   const favCount = acts.filter((a) => a.favorite && a.day).length;
   statsBox.innerHTML = [
-    [places.length, 'Orte', "switchView('view-places','')"],
+    [places.length, _t('app.misc.orte'), "switchView('view-places','')"],
     [totalNights, nightsWord(totalNights), "switchView('view-places','')"],
   ]
     .map(
@@ -4105,30 +4134,40 @@ function renderHome() {
     }
     eb.textContent = range || label;
     if (document.getElementById('view-home')?.classList.contains('active'))
-      document.getElementById('pageTitle').innerText = tripName || 'Start';
+      document.getElementById('pageTitle').innerText = tripName || _t('app.homeDashboard.start');
   }
   if (hl) {
     const first = places[0] ? clean(places[0].name) : '';
     const during = places.length && dd <= 0 && -dd < tripDays;
     hl.textContent = !places.length
-      ? tripName || 'Deine Reise'
+      ? tripName || _t('app.homeDashboard.deineReise')
       : during
-        ? `Tag ${-dd + 1} von ${tripDays}`
+        ? _t('app.homeDashboard.tagPVonTripdays', { p: -dd + 1, tripDays })
         : dd > 0
-          ? `Noch ${dd} ${dd === 1 ? 'Tag' : 'Tage'}`
-          : 'Reise beendet';
+          ? _t('app.homeDashboard.nochDdP', {
+              dd,
+              p: dd === 1 ? _t('app.homeDashboard.tag') : _t('app.homeDashboard.tage'),
+            })
+          : _t('app.homeDashboard.reiseBeendet');
     if (hd)
       hd.textContent = !places.length
         ? ''
         : during
-          ? new Date().toLocaleDateString('de-DE', {
+          ? new Date().toLocaleDateString(uiLocale(), {
               weekday: 'long',
               day: 'numeric',
               month: 'long',
             })
           : dd > 0
-            ? `bis ${first} · Start am ${parseISODate(startDate).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}`
-            : `${places.length} ${places.length === 1 ? 'Station' : 'Stationen'}${tripCountry ? ` in ${tripCountry}` : ''}`;
+            ? _t('app.homeDashboard.bisFirstStartAmTolocaledatestring', {
+                first,
+                toLocaleDateString: parseISODate(startDate).toLocaleDateString(uiLocale(), {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                }),
+              })
+            : `${places.length} ${places.length === 1 ? _t('app.homeDashboard.station') : _t('app.homeDashboard.stationen')}${tripCountry ? _t('app.homeDashboard.inCountry', { tripCountry }) : ''}`;
   }
   const next = document.getElementById('homeNext');
   if (next) {
@@ -4143,7 +4182,9 @@ function renderHome() {
       const meta = [
         `${cd.strStart} – ${cd.strEnd}`,
         tr && tr !== 'Ausstehend' ? `${idx === 0 ? 'Anreise' : 'Transport'}: ${esc(tr)}` : '',
-        p.hotel ? esc(p.hotel) : '<span class="is-open">Unterkunft offen</span>',
+        p.hotel
+          ? esc(p.hotel)
+          : `<span class="is-open">${_t('app.homeDashboard.unterkunftOffen')}</span>`,
       ]
         .filter(Boolean)
         .join(' · ');
@@ -4153,22 +4194,22 @@ function renderHome() {
           ? 'Unterwegs'
           : pos.inArr || pos.leg >= 0
             ? 'Unterwegs nach'
-            : 'Als Nächstes';
+            : _t('app.homeDashboard.alsNaechstes');
       next.classList.toggle('is-current', current);
       next.innerHTML = `<div class="dates-badge${current ? ' is-now' : ''}">${tag}</div>
                 <div class="home-card-title">${esc(displayName(p.name, idx))}</div>
                 <div class="home-card-meta">${meta} · ${n} ${nightsWord(n)}</div>
-                ${p.hotel ? `<div class="home-next-btns"><button type="button" class="home-route-btn${current && !homeHasNext() ? ' primary' : ''}" data-click="navigateToHotel(${Number(p.id)})">${ico('navigation-arrow')} Route</button></div>` : ''}`;
+                ${p.hotel ? `<div class="home-next-btns"><button type="button" class="home-route-btn${current && !homeHasNext() ? ' primary' : ''}" data-click="navigateToHotel(${Number(p.id)})">${ico('navigation-arrow')} ${_t('app.homeDashboard.route')}</button></div>` : ''}`;
       window.taxiCard?.homeHook(next);
     } else if (!tripName && !tripCountry) {
       // Ganz neue Installation, noch nichts eingerichtet -> zum Loslegen einladen.
-      next.innerHTML = `<div class="home-next-empty home-card-title">Los geht's!</div>
-                <div class="home-card-meta">Leg zuerst Reisename, Reiseland und Startdatum fest, dann kannst du Stationen hinzufügen.</div>
-                <button type="button" class="btn" style="margin-top:10px" data-click="openSettings()">Reise einrichten</button>`;
+      next.innerHTML = `<div class="home-next-empty home-card-title">${_t('app.homeDashboard.losGehtS')}</div>
+                <div class="home-card-meta">${_t('app.homeDashboard.legZuerstReisenameReiselandUnd')}</div>
+                <button type="button" class="btn" style="margin-top:10px" data-click="openSettings()">${_t('app.homeDashboard.reiseEinrichten')}</button>`;
     } else {
-      next.innerHTML = `<div class="home-next-empty home-card-title">Noch keine Stationen</div>
-                <div class="home-card-meta">Füge deine erste Station hinzu, um die Route zu planen.</div>
-                <button type="button" class="btn" style="margin-top:10px" data-click="switchView('view-places',''); showDialog('modal-place')">Station hinzufügen</button>`;
+      next.innerHTML = `<div class="home-next-empty home-card-title">${_t('app.homeDashboard.nochKeineStationen')}</div>
+                <div class="home-card-meta">${_t('app.homeDashboard.fuegeDeineErsteStationHinzu')}</div>
+                <button type="button" class="btn" style="margin-top:10px" data-click="switchView('view-places',''); showDialog('modal-place')">${_t('app.homeDashboard.stationHinzufuegen')}</button>`;
     }
   }
 
@@ -4205,13 +4246,16 @@ function homeHasNext() {
 }
 function homeInLabel(t) {
   const m = minOf(t);
-  if (m == null) return 'Als Nächstes';
+  if (m == null) return _t('app.startWaehrendDer.alsNaechstes');
   const now = new Date(),
     d = m - (now.getHours() * 60 + now.getMinutes());
   if (d <= 0) return 'Jetzt';
   return d < 60
-    ? `Als Nächstes · in ${d} Min.`
-    : `Als Nächstes · in ${Math.floor(d / 60)} Std.${d % 60 ? ` ${d % 60} Min.` : ''}`;
+    ? _t('app.startWaehrendDer.alsNaechstesInDMin', { d })
+    : _t('app.startWaehrendDer.alsNaechstesInFloorStd', {
+        floor: Math.floor(d / 60),
+        p: d % 60 ? _t('app.startWaehrendDer.pMin', { p: d % 60 }) : '',
+      });
 }
 function renderHomeToday(during) {
   const home = document.getElementById('view-home'),
@@ -4242,8 +4286,8 @@ function renderHomeToday(during) {
       next.city ? clean(next.city) : '',
       km != null
         ? km < 1
-          ? `${Math.round(km * 1000)} m von dir`
-          : `${km.toFixed(km < 10 ? 1 : 0).replace('.', ',')} km von dir`
+          ? _t('app.misc.mVonDir', { d: Math.round(km * 1000) })
+          : _t('app.misc.kmVonDir', { d: km.toFixed(km < 10 ? 1 : 0).replace('.', ',') })
         : '',
     ]
       .filter(Boolean)
@@ -4253,16 +4297,16 @@ function renderHomeToday(during) {
             <div class="home-card-title">${escHtml(title)}</div>
             <div class="home-card-meta">${escHtml(meta)}</div>
             <div class="home-next-btns">
-                <button type="button" class="home-route-btn primary" data-kind="${next.kind}" data-id="${esc(String(next.id))}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)">${ico('navigation-arrow')} Los</button>
-                <button type="button" class="home-route-btn" data-click="switchView('view-dayplan','Tagesplan')">${ico('list-checks')} Tagesplan</button>
+                <button type="button" class="home-route-btn primary" data-kind="${next.kind}" data-id="${esc(String(next.id))}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)">${ico('navigation-arrow')} ${_t('app.startWaehrendDer.los')}</button>
+                <button type="button" class="home-route-btn" data-click="switchView('view-dayplan','Tagesplan')">${ico('list-checks')} ${_t('app.startWaehrendDer.tagesplan')}</button>
             </div>`;
   } else {
-    box.innerHTML = `<div class="dates-badge">Heute</div>
-            <div class="home-card-title">${entries.length ? 'Alles erledigt für heute' : 'Für heute ist nichts geplant'}</div>
-            <div class="home-card-meta">Aktivitäten in der Nähe findest du unter „Mein Standort“.</div>
+    box.innerHTML = `<div class="dates-badge">${_t('app.startWaehrendDer.heute')}</div>
+            <div class="home-card-title">${entries.length ? _t('app.startWaehrendDer.allesErledigtFuerHeute') : _t('app.startWaehrendDer.fuerHeuteIstNichtsGeplant')}</div>
+            <div class="home-card-meta">${_t('app.startWaehrendDer.aktivitaetenInDerNaeheFindest')}</div>
             <div class="home-next-btns">
-                <button type="button" class="home-route-btn" data-click="setFilter('__here__'); switchView('view-activities','Aktivitäten')">${ico('compass')} In der Nähe</button>
-                <button type="button" class="home-route-btn" data-click="switchView('view-dayplan','Tagesplan')">${ico('list-checks')} Tagesplan</button>
+                <button type="button" class="home-route-btn" data-click="setFilter('__here__'); switchView('view-activities','Aktivitäten')">${ico('compass')} ${_t('app.startWaehrendDer.inDerNaehe')}</button>
+                <button type="button" class="home-route-btn" data-click="switchView('view-dayplan','Tagesplan')">${ico('list-checks')} ${_t('app.startWaehrendDer.tagesplan')}</button>
             </div>`;
   }
   // 2. Der Tag im Überblick (erledigt durchgestrichen), Tipp öffnet den Tagesplan
@@ -4272,8 +4316,8 @@ function renderHomeToday(during) {
       (x, y) => (minOf(entryTime(x)) ?? 1e4) - (minOf(entryTime(y)) ?? 1e4) || x.order - y.order,
     );
     const done = entries.filter((e) => e.done).length;
-    day.innerHTML = `<button type="button" class="home-day-card" data-click="switchView('view-dayplan','Tagesplan')" aria-label="Tagesplan öffnen">
-            <span class="home-day-head"><span class="home-card-title">Heute</span><span class="home-day-count">${done} von ${entries.length} erledigt</span></span>
+    day.innerHTML = `<button type="button" class="home-day-card" data-click="switchView('view-dayplan','Tagesplan')" aria-label="${_t('app.startWaehrendDer.tagesplanOeffnen')}">
+            <span class="home-day-head"><span class="home-card-title">${_t('app.startWaehrendDer.heute')}</span><span class="home-day-count">${_t('app.startWaehrendDer.doneVonNErledigt', { done, n: entries.length })}</span></span>
             <span class="home-day-list">${byTime
               .slice(0, 6)
               .map(
@@ -4283,7 +4327,7 @@ function renderHomeToday(during) {
                 <span class="home-day-t">${isHHMM(entryTime(e)) ? esc(entryTime(e)) : '–'}</span><span class="home-day-x">${escHtml(e.kind === 'act' ? actTitle(e.ref) : e.ref.text)}</span></span>`,
               )
               .join('')}
-            ${byTime.length > 6 ? `<span class="home-day-more">+ ${byTime.length - 6} weitere</span>` : ''}</span>
+            ${byTime.length > 6 ? `<span class="home-day-more">${_t('app.startWaehrendDer.pWeitere', { p: byTime.length - 6 })}</span>` : ''}</span>
         </button>`;
   }
 }
@@ -4312,9 +4356,9 @@ function renderNotifyAsk() {
     box = document.createElement('div');
     box.id = 'homeNotifyAsk';
     box.className = 'home-card notify-ask';
-    box.innerHTML = `<div class="home-card-title">${ico('bell', '🔔')} Erinnerungen einschalten?</div>
-            <div class="home-card-meta">Am Vorabend eines Ortswechsels, bei fälligen ToDos und wenn es eine neue App-Version gibt. Du kannst das jederzeit in den Einstellungen ändern.</div>
-            <div class="notify-ask-btns"><button type="button" class="btn" data-a="yes">Einschalten</button><button type="button" class="btn btn-secondary" data-a="no">Nein, danke</button></div>`;
+    box.innerHTML = `<div class="home-card-title">${ico('bell', '🔔')} ${_t('app.startWaehrendDer.erinnerungenEinschalten')}</div>
+            <div class="home-card-meta">${_t('app.startWaehrendDer.amVorabendEinesOrtswechselsBei')}</div>
+            <div class="notify-ask-btns"><button type="button" class="btn" data-a="yes">${_t('app.startWaehrendDer.einschalten')}</button><button type="button" class="btn btn-secondary" data-a="no">${_t('app.startWaehrendDer.neinDanke')}</button></div>`;
     box.addEventListener('click', async (e) => {
       const b = e.target.closest('button[data-a]');
       if (!b) return;
@@ -4371,7 +4415,7 @@ const EUR_FMT = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'E
 const fmtEuro = (n) => EUR_FMT.format(Number(n || 0));
 const fmtDateLong = (iso) =>
   iso
-    ? new Date(iso + 'T00:00:00').toLocaleDateString('de-DE', {
+    ? new Date(iso + 'T00:00:00').toLocaleDateString(uiLocale(), {
         weekday: 'short',
         day: '2-digit',
         month: '2-digit',
@@ -4521,8 +4565,8 @@ function renderFxMeta(offline) {
   const rate = fxPairRate();
   if (!rate) {
     meta.textContent = offline
-      ? 'Kurs konnte nicht geladen werden – offline?'
-      : 'Kurs wird geladen…';
+      ? _t('app.waehrungsrechner.kursKonnteNichtGeladenWerden')
+      : _t('app.waehrungsrechner.kursWirdGeladen');
     meta.setAttribute('aria-busy', String(!offline));
     return;
   }
@@ -4533,11 +4577,16 @@ function renderFxMeta(offline) {
     ageMin === null
       ? ''
       : ageMin < 1
-        ? 'gerade eben'
+        ? _t('app.waehrungsrechner.geradeEben')
         : ageMin < 60
-          ? `vor ${ageMin} Min.`
-          : `vor ${Math.round(ageMin / 60)} Std.`;
-  meta.textContent = `Kurs ${ageTxt ? `aktualisiert ${ageTxt}` : 'geladen'}${offline ? ' (offline, letzter Kurs)' : ''}`;
+          ? _t('app.waehrungsrechner.vorMin', { n: ageMin })
+          : _t('app.waehrungsrechner.vorStd', { n: Math.round(ageMin / 60) });
+  meta.textContent = _t('app.waehrungsrechner.kursPP2', {
+    p: ageTxt
+      ? _t('app.waehrungsrechner.aktualisiert', { ago: ageTxt })
+      : _t('app.waehrungsrechner.geladen'),
+    p2: offline ? _t('app.waehrungsrechner.offlineLetzterKurs') : '',
+  });
   renderFxRateCard(rate);
 }
 // Kurs-Karte: „1 JPY = 0,00615 €“, darunter ein typischer Betrag und der Gegenkurs
@@ -4553,7 +4602,7 @@ function renderFxRateCard(rate) {
     v.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) });
   const prec = (v) => (v < 0.01 ? 5 : v < 1 ? 4 : v < 100 ? 2 : 1);
   const amt = (FX_CHIP_AMOUNTS[fxFrom] || FX_DEFAULT_AMOUNTS)[2];
-  box.innerHTML = `<div class="home-card-title">Kurs</div>
+  box.innerHTML = `<div class="home-card-title">${_t('app.waehrungsrechner.kurs')}</div>
         <div class="fx-rate-big">1 ${fxFrom} = ${num(rate, prec(rate))} ${sym(fxTo)}</div>
         <div class="fx-rate-sub">${amt.toLocaleString('de-DE')} ${fxFrom} ≈ ${num(amt * rate, 2)} ${sym(fxTo)} · 1 ${fxTo} ≈ ${num(1 / rate, prec(1 / rate))} ${fxFrom}</div>`;
   box.hidden = false;
@@ -4647,7 +4696,7 @@ function drawFxHistory(points) {
     iMax = vals.indexOf(max);
   const dot = (i, cls) =>
     `<circle cx="${X(i).toFixed(1)}" cy="${Y(vals[i]).toFixed(1)}" r="3" class="${cls}"/>`;
-  chart.innerHTML = `<div class="fx-chart-wrap"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Kursverlauf ${fxFrom} zu ${fxTo}" class="fx-chart">
+  chart.innerHTML = `<div class="fx-chart-wrap"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${_t('app.waehrungsrechner.kursverlaufFxfromZuFxto', { fxFrom, fxTo })}" class="fx-chart">
         ${grid}${xTicks}
         <defs><linearGradient id="fxFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="fx-fade-a"/><stop offset="1" class="fx-fade-b"/></linearGradient></defs>
         <polygon points="${X(0).toFixed(1)},${T + ih} ${xy} ${X(n - 1).toFixed(1)},${T + ih}" fill="url(#fxFade)" class="fx-area"/>
@@ -4656,7 +4705,7 @@ function drawFxHistory(points) {
         <g class="fx-cursor" hidden><line y1="${T}" y2="${H - B}" class="fx-cursor-line"/><circle r="4.5" class="fx-cursor-dot"/></g>
         <rect x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/>
         </svg></div>
-        <div class="fx-readout" id="fxReadout" aria-live="polite">Auf den Verlauf tippen für einzelne Tage</div>`;
+        <div class="fx-readout" id="fxReadout" aria-live="polite">${_t('app.waehrungsrechner.aufDenVerlaufTippenFuer')}</div>`;
   const svg = chart.querySelector('svg'),
     cursor = svg.querySelector('.fx-cursor'),
     readout = document.getElementById('fxReadout');
@@ -4724,12 +4773,12 @@ async function refreshFxHistory() {
   } catch (e) {
     if (cached) {
       drawFxHistory(cached.points);
-      meta.textContent = 'Offline – letzter bekannter Verlauf';
+      meta.textContent = _t('app.waehrungsrechner.offlineLetzterBekannterVerlauf');
       return;
     }
     box.hidden = false;
     document.getElementById('fxHistoryChart').innerHTML = '';
-    meta.textContent = 'Verlauf gerade nicht abrufbar.';
+    meta.textContent = _t('app.waehrungsrechner.verlaufGeradeNichtAbrufbar');
   }
 }
 function fxOnCcyChange() {
@@ -4818,10 +4867,10 @@ function renderBudget() {
   const pct = totalPlan ? Math.min(100, Math.round((totalSpent / totalPlan) * 100)) : 0;
   topCont.innerHTML = `
         <div class="budget-card">
-            <div class="home-card-title">Reisebudget</div>
-            <div class="budget-total">${fmtEuro(totalSpent)} <span class="budget-total-of">von ${fmtEuro(totalPlan)}</span></div>
+            <div class="home-card-title">${_t('app.waehrungsrechner.reisebudget')}</div>
+            <div class="budget-total">${fmtEuro(totalSpent)} <span class="budget-total-of">${_t('app.misc.vonBetrag', { total: fmtEuro(totalPlan) })}</span></div>
             <div class="budget-progress"><div class="budget-progress-fill${totalSpent > totalPlan ? ' over' : ''}" style="width:${totalPlan ? Math.max(pct, 2) : 0}%"></div></div>
-            <div class="budget-sub">${totalPlan ? (rest >= 0 ? `Noch <b>${fmtEuro(rest)}</b> übrig` : `<b class="over-text">${fmtEuro(-rest)}</b> über Budget`) : 'Noch kein Budget gesetzt – Budget je Kategorie unten eintragen.'} · ${budget.entries.length} Ausgabe${budget.entries.length === 1 ? '' : 'n'}</div>
+            <div class="budget-sub">${totalPlan ? (rest >= 0 ? `${_t('app.waehrungsrechner.nochUebrig', { amount: `<b>${fmtEuro(rest)}</b>` })}` : `<b class="over-text">${fmtEuro(-rest)}</b> ${_t('app.waehrungsrechner.ueberBudget')}`) : _t('app.waehrungsrechner.nochKeinBudgetGesetztBudget')} ${_t('app.waehrungsrechner.nAusgabe', { n: budget.entries.length })}${budget.entries.length === 1 ? '' : _t('app.plural.n')}</div>
             <div class="budget-daily" id="budgetDaily">${dailyBudgetInner()}</div>
         </div>`;
   // Kategorien in EINER Karte; ohne Ausgaben und ohne Budget nur auf Wunsch (vorher 5 Einzelkarten mit 0,00 €)
@@ -4833,7 +4882,7 @@ function renderBudget() {
   const moreCont = document.getElementById('budgetMore') || topCont;
   moreCont.innerHTML = `
         <div class="budget-card budget-cats">
-            <div class="home-card-title">Nach Kategorie</div>
+            <div class="home-card-title">${_t('app.waehrungsrechner.nachKategorie')}</div>
             ${shownCats
               .map(([emo, c]) => {
                 const sp = spentBy(c),
@@ -4841,19 +4890,19 @@ function renderBudget() {
                   cp = pl ? Math.min(100, Math.round((sp / pl) * 100)) : 0;
                 return `
             <div class="budget-cat" data-catrow="${c}">
-                <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="${c}" aria-expanded="${openBudgetCats.has(c)}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="${c}: Budget ändern">
+                <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="${c}" aria-expanded="${openBudgetCats.has(c)}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="${_t('app.waehrungsrechner.cBudgetAendern', { c })}">
                     <span class="budget-cat-name">${ico(emo, BUDGET_CATS.find(([, k]) => k === c)?.[2])} ${c}</span>
                     <span class="budget-cat-spent">${fmtEuro(sp)}${pl ? ` / ${fmtEuro(pl)}` : ''} ${ico('pencil-simple')}</span>
                 </button>
                 ${pl ? `<div class="budget-progress"><div class="budget-progress-fill${sp > pl ? ' over' : ''}" style="width:${Math.max(cp, 2)}%"></div></div>` : ''}
                 <label class="budget-cat-budget" ${openBudgetCats.has(c) ? '' : 'hidden'}>
-                    <input type="number" value="${pl || ''}" step="1" min="0" inputmode="numeric" aria-label="Budget für ${c} in Euro" data-cat="${c}" data-input="setCatBudget(this.dataset.cat, this.value, false)" data-change="setCatBudget(this.dataset.cat, this.value, true)">
-                    <span>€ Budget</span>
+                    <input type="number" value="${pl || ''}" step="1" min="0" inputmode="numeric" aria-label="${_t('app.waehrungsrechner.budgetFuerCInEuro', { c })}" data-cat="${c}" data-input="setCatBudget(this.dataset.cat, this.value, false)" data-change="setCatBudget(this.dataset.cat, this.value, true)">
+                    <span>${_t('app.waehrungsrechner.budget')}</span>
                 </label>
             </div>`;
               })
               .join('')}
-            ${hiddenN ? `<button type="button" class="link-btn budget-cats-more" data-click="showAllBudgets()">+ ${hiddenN} weitere Kategorie${hiddenN === 1 ? '' : 'n'}</button>` : ''}
+            ${hiddenN ? `<button type="button" class="link-btn budget-cats-more" data-click="showAllBudgets()">${_t(hiddenN === 1 ? 'app.waehrungsrechner.hiddennWeitereKategorie' : 'app.waehrungsrechner.hiddennWeitereKategorien', { hiddenN })}</button>` : ''}
         </div>
     `;
   entriesCont.innerHTML = `
@@ -4872,11 +4921,11 @@ function renderBudget() {
                     ${window.splitcosts?.entryMeta(e) || ''}
                 </div>
                 <div class="budget-e-amt">−${fmtEuro(e.amount)}${e.cur && e.cur !== 'EUR' && e.origAmount ? `<div style="font-size:.75em;opacity:.7">${esc(fmtMoney(e.origAmount, e.cur))}</div>` : ''}</div>
-                <button class="del-btn" data-id="${esc(e.id)}" data-click="delBudgetEntry(this.dataset.id)" aria-label="Ausgabe löschen">✕</button>
+                <button class="del-btn" data-id="${esc(e.id)}" data-click="delBudgetEntry(this.dataset.id)" aria-label="${_t('app.waehrungsrechner.ausgabeLoeschen')}">✕</button>
             </div>`,
                 )
                 .join('')
-            : '<div class="empty-acts">Noch keine Ausgaben erfasst.<br>Tippe auf <b>+</b>, um die erste einzutragen.<br><button type="button" class="btn empty-cta" data-click="openBudgetModal()">Ausgabe hinzufügen</button></div>'
+            : `<div class="empty-acts">${_t('app.waehrungsrechner.nochKeineAusgabenErfasst')}<br>${_t('app.waehrungsrechner.tippeAuf')} <b>+</b>${_t('app.waehrungsrechner.umDieErsteEinzutragen')}<br><button type="button" class="btn empty-cta" data-click="openBudgetModal()">${_t('app.waehrungsrechner.ausgabeHinzufuegen')}</button></div>`
         }
     `;
   window.splitcosts?.render(document.getElementById('budgetMore') || topCont);
@@ -4914,19 +4963,19 @@ function dailyBudgetInner() {
     .reduce((s, e) => s + Number(e.amount || 0), 0);
   const pct = daily ? Math.min(100, Math.round((today / daily) * 100)) : 0;
   return `
-        <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="__daily" aria-expanded="${openBudgetCats.has('__daily')}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="Tagesbudget ändern">
-            <span class="budget-cat-name">${ico('calendar-blank', '📅')} Pro Tag</span>
+        <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="__daily" aria-expanded="${openBudgetCats.has('__daily')}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="${_t('app.waehrungsrechner.tagesbudgetAendern')}">
+            <span class="budget-cat-name">${ico('calendar-blank', '📅')} ${_t('app.waehrungsrechner.proTag')}</span>
             <span class="budget-cat-spent">Ø ${fmtEuro(avg)} ${ico('pencil-simple')}</span>
         </button>
         ${
           daily
             ? `<div class="budget-progress"><div class="budget-progress-fill${today > daily ? ' over' : ''}" style="width:${Math.max(pct, 2)}%"></div></div>
-        <div class="budget-sub">Heute <b>${fmtEuro(today)}</b> von ${fmtEuro(daily)} · Ø ${avg > daily ? `<b class="over-text">über</b>` : 'im'} Tagesbudget</div>`
+        <div class="budget-sub">${_t('app.waehrungsrechner.heute')} <b>${fmtEuro(today)}</b> ${_t('app.waehrungsrechner.vonDaily', { daily: fmtEuro(daily) })} ${avg > daily ? `<b class="over-text">${_t('app.waehrungsrechner.ueber')}</b>` : _t('app.waehrungsrechner.im')} ${_t('app.waehrungsrechner.tagesbudget')}</div>`
             : ''
         }
         <label class="budget-cat-budget" ${openBudgetCats.has('__daily') ? '' : 'hidden'}>
-            <input type="number" id="dailyBudgetInput" value="${daily || ''}" step="1" min="0" inputmode="numeric" aria-label="Tagesbudget in Euro" data-input="setDailyBudget(this.value, false)" data-change="setDailyBudget(this.value, true)">
-            <span>€ Tagesbudget (optional)</span>
+            <input type="number" id="dailyBudgetInput" value="${daily || ''}" step="1" min="0" inputmode="numeric" aria-label="${_t('app.waehrungsrechner.tagesbudgetInEuro')}" data-input="setDailyBudget(this.value, false)" data-change="setDailyBudget(this.value, true)">
+            <span>${_t('app.waehrungsrechner.tagesbudgetOptional')}</span>
         </label>`;
 }
 function setDailyBudget(val, commit) {
@@ -4964,7 +5013,7 @@ function patchBudgetSummary() {
   const top = topCont.querySelector('.budget-card');
   if (top) {
     const tof = top.querySelector('.budget-total-of');
-    if (tof) tof.textContent = 'von ' + fmtEuro(totalPlan);
+    if (tof) tof.textContent = _t('app.misc.vonBetrag', { total: fmtEuro(totalPlan) });
     const fill = top.querySelector('.budget-progress-fill');
     if (fill) {
       fill.classList.toggle('over', totalSpent > totalPlan);
@@ -4972,13 +5021,15 @@ function patchBudgetSummary() {
     }
     const sub = top.querySelector('.budget-sub');
     if (sub)
-      sub.innerHTML =
-        (totalPlan
+      sub.innerHTML = _t('app.waehrungsrechner.pNAusgabeP2', {
+        p: totalPlan
           ? rest >= 0
-            ? `Noch <b>${fmtEuro(rest)}</b> übrig`
-            : `<b class="over-text">${fmtEuro(-rest)}</b> über Budget`
-          : 'Noch kein Budget gesetzt – Budget je Kategorie unten eintragen.') +
-        ` · ${budget.entries.length} Ausgabe${budget.entries.length === 1 ? '' : 'n'}`;
+            ? `${_t('app.waehrungsrechner.nochUebrig', { amount: `<b>${fmtEuro(rest)}</b>` })}`
+            : `<b class="over-text">${fmtEuro(-rest)}</b> ${_t('app.waehrungsrechner.ueberBudget')}`
+          : _t('app.waehrungsrechner.nochKeinBudgetGesetztBudget'),
+        n: budget.entries.length,
+        p2: budget.entries.length === 1 ? '' : _t('app.plural.n'),
+      });
   }
   BUDGET_CATS.forEach(([, c]) => {
     const row = document.querySelector(`#view-budget .budget-cat[data-catrow="${c}"]`);
@@ -5032,7 +5083,7 @@ function openBudgetModal() {
   const pos = places.length ? tripPosition() : { cur: -1, next: -1, leg: -1 };
   const here = pos.cur >= 0 ? pos.cur : pos.leg >= 0 ? pos.next : -1;
   document.getElementById('b-place').innerHTML =
-    '<option value="">— ohne Ort —</option>' +
+    `<option value="">${_t('app.waehrungsrechner.ohneOrt')}</option>` +
     places
       .map(
         (p, i) => `<option${i === here ? ' selected' : ''}>${esc(displayName(p.name, i))}</option>`,
@@ -5050,7 +5101,9 @@ function openBudgetModal() {
   };
   const sum = document.getElementById('b-more-sum');
   if (sum)
-    sum.textContent = `· Heute${here >= 0 ? ' · ' + displayName(places[here].name, here) : ''}`;
+    sum.textContent = _t('app.waehrungsrechner.heuteP', {
+      p: here >= 0 ? ' · ' + displayName(places[here].name, here) : '',
+    });
   document.getElementById('b-more').open = false;
   const tc = COUNTRY_LANG[tripCountry]?.cur;
   document.getElementById('b-cur').innerHTML = [...new Set([tc, 'EUR'].filter(Boolean))]
@@ -5064,7 +5117,7 @@ function openBudgetModal() {
 function addBudgetEntry() {
   const orig = parseDeNumber(document.getElementById('b-amount').value);
   if (!(orig > 0)) {
-    showToast('⚠️ Bitte einen gültigen Betrag eingeben');
+    showToast(_t('app.waehrungsrechner.bitteEinenGueltigenBetragEingeben'));
     return;
   }
   const split = window.splitcosts
@@ -5076,9 +5129,7 @@ function addBudgetEntry() {
   if (cur !== 'EUR') {
     const rates = fxRates || loadFxCache()?.rates;
     if (!rates || !rates[cur]) {
-      showToast(
-        `⚠️ Kein Wechselkurs für ${cur} verfügbar – bitte online gehen oder in EUR eintragen.`,
-      );
+      showToast(_t('app.waehrungsrechner.keinWechselkursFuerCurVerfuegbar', { cur }));
       return;
     }
     amount = Math.round((orig / rates[cur]) * 100) / 100;
@@ -5103,7 +5154,12 @@ function addBudgetEntry() {
   saveBudget();
   renderBudget();
   document.getElementById('modal-budget').close();
-  showToast(`✅ ${cur !== 'EUR' ? fmtMoney(orig, cur) + ' = ' : ''}${fmtEuro(amount)} erfasst`);
+  showToast(
+    _t('app.waehrungsrechner.pAmountErfasst', {
+      p: cur !== 'EUR' ? fmtMoney(orig, cur) + ' = ' : '',
+      amount: fmtEuro(amount),
+    }),
+  );
 }
 function delBudgetEntry(id) {
   const idx = budget.entries.findIndex((e) => e.id === id);
@@ -5112,12 +5168,15 @@ function delBudgetEntry(id) {
   const [entry] = budget.entries.splice(idx, 1);
   saveBudget();
   renderBudget();
-  showUndoToast(`🗑️ Ausgabe gelöscht (${fmtEuro(entry.amount)})`, () => {
-    if (budget.entries.some((e) => e.id === id)) return;
-    budget.entries.splice(Math.min(idx, budget.entries.length), 0, entry);
-    saveBudget();
-    renderBudget();
-  });
+  showUndoToast(
+    _t('app.waehrungsrechner.ausgabeGeloeschtAmount', { amount: fmtEuro(entry.amount) }),
+    () => {
+      if (budget.entries.some((e) => e.id === id)) return;
+      budget.entries.splice(Math.min(idx, budget.entries.length), 0, entry);
+      saveBudget();
+      renderBudget();
+    },
+  );
 }
 
 // ─── SPRACHFÜHRER ─────────────────────────────────────────────────────────
@@ -5264,7 +5323,7 @@ async function renderPhrases() {
     tripLangCode !== 'ja' &&
     !phraseCache[tripLangCode + '_' + (COUNTRY_LANG[tripCountry]?.cur || '')]
   )
-    cont.innerHTML = '<div class="empty-acts">Übersetze Sprachführer…</div>';
+    cont.innerHTML = `<div class="empty-acts">${_t('app.sprachfuehrer.uebersetzeSprachfuehrer')}</div>`;
   const phrases = await getActivePhrases();
   if (mySeq !== phrasesRenderSeq) return; // Sprache/Suche hat sich zwischenzeitlich geändert
   if (phrasesPartial && !phrasesOnlineHooked) {
@@ -5300,7 +5359,7 @@ async function renderPhrases() {
   const shown = q ? phrases : phrases.filter((g) => g.g === phraseCat);
   cont.innerHTML =
     (phrasesPartial
-      ? '<div class="empty-acts">Übersetzung unvollständig (offline?) – wird bei Verbindung erneut versucht.</div>'
+      ? `<div class="empty-acts">${_t('app.sprachfuehrer.uebersetzungUnvollstaendigOfflineWirdBei')}</div>`
       : '') +
     (shown
       .map((grp) => {
@@ -5329,7 +5388,8 @@ async function renderPhrases() {
               .join('')}
         </div>`;
       })
-      .join('') || '<div class="empty-acts">Keine passenden Phrasen gefunden.</div>');
+      .join('') ||
+      `<div class="empty-acts">${_t('app.sprachfuehrer.keinePassendenPhrasenGefunden')}</div>`);
 }
 const TTS_LOCALES = {
   no: 'nb-NO',
@@ -5374,10 +5434,8 @@ function nativeSpeak(text, lang, langName) {
   if (!P?.speak) return false;
   P.speak({ text, lang }).catch((e) => {
     if (/NO_VOICE/.test(e?.code || e?.message || ''))
-      showToast(
-        `Keine ${langName || lang}-Stimme installiert – in den Android-Einstellungen unter „Sprachausgabe“ nachladen.`,
-      );
-    else showToast('Vorlesen fehlgeschlagen.');
+      showToast(_t('app.sprachfuehrer.keinePStimmeInstalliertIn', { p: langName || lang }));
+    else showToast(_t('app.sprachfuehrer.vorlesenFehlgeschlagen'));
   });
   return true;
 }
@@ -5386,7 +5444,7 @@ function speakGerman(text) {
   if (nativeSpeak(text, 'de-DE', 'Deutsch')) return;
   try {
     if (!('speechSynthesis' in window)) {
-      showToast('Vorlesen wird auf diesem Gerät nicht unterstützt.');
+      showToast(_t('app.sprachfuehrer.vorlesenWirdAufDiesemGeraet'));
       return;
     }
     window.speechSynthesis.cancel();
@@ -5399,7 +5457,7 @@ function speakGerman(text) {
     if (v) u.voice = v;
     window.speechSynthesis.speak(u);
   } catch (e) {
-    showToast('Vorlesen fehlgeschlagen.');
+    showToast(_t('app.sprachfuehrer.vorlesenFehlgeschlagen'));
   }
 }
 function speakPhrase(text) {
@@ -5407,7 +5465,7 @@ function speakPhrase(text) {
     const base = tripLangCode.split('-')[0].toLowerCase();
     if (nativeSpeak(text, TTS_LOCALES[base] || tripLangCode, tripLangName)) return;
     if (!('speechSynthesis' in window)) {
-      showToast('Vorlesen wird auf diesem Gerät nicht unterstützt.');
+      showToast(_t('app.sprachfuehrer.vorlesenWirdAufDiesemGeraet'));
       return;
     }
     window.speechSynthesis.cancel();
@@ -5422,13 +5480,13 @@ function speakPhrase(text) {
       .getVoices()
       .find((v) => prefixes.some((p) => v.lang.toLowerCase().replace('_', '-').startsWith(p)));
     if (voice) u.voice = voice;
-    else showToast(`🔇 Keine ${tripLangName}-Stimme auf diesem Gerät installiert.`);
+    else showToast(_t('app.sprachfuehrer.keineTriplangnameStimmeAufDiesem', { tripLangName }));
     window.speechSynthesis.speak(u);
   } catch (e) {
     console.warn('TTS speak failed:', e);
     if (!ttsFailToastShown) {
       ttsFailToastShown = true;
-      showToast('🔇 Vorlesen fehlgeschlagen.');
+      showToast(_t('app.sprachfuehrer.vorlesenFehlgeschlagen2'));
     }
   }
 }
@@ -5512,7 +5570,9 @@ function translateLive() {
         document.getElementById('ttJa').textContent = '';
         document.getElementById('ttRo').textContent = '';
         document.getElementById('ttDe').style.display = '';
-        document.getElementById('ttDe').textContent = 'Keine Verbindung zum Übersetzer.';
+        document.getElementById('ttDe').textContent = _t(
+          'app.liveUebersetzer.keineVerbindungZumUebersetzer',
+        );
         document.getElementById('ttDir').textContent = 'offline';
       }
     });
@@ -5538,9 +5598,9 @@ function showTrans(r) {
     const txt = outText;
     try {
       await navigator.clipboard.writeText(txt);
-      showToast('Kopiert');
+      showToast(_t('app.liveUebersetzer.kopiert'));
     } catch (e) {
-      showToast('Kopieren nicht möglich');
+      showToast(_t('app.liveUebersetzer.kopierenNichtMoeglich'));
     }
   };
   const hint = document.getElementById('ttHint');
@@ -5553,8 +5613,8 @@ function renderTtHead() {
     t = document.getElementById('ttTo');
   if (!f || !t) return;
   const other = tripLangName || 'Japanisch';
-  f.textContent = ttRev ? other : 'Deutsch';
-  t.textContent = ttRev ? 'Deutsch' : other;
+  f.textContent = ttRev ? other : _t('app.liveUebersetzer.deutsch');
+  t.textContent = ttRev ? _t('app.liveUebersetzer.deutsch') : other;
 }
 function ttSwapDir() {
   ttRev = !ttRev;
@@ -5595,7 +5655,7 @@ async function ttDictate() {
       const r = await nat.listen({ lang: ttDictLang(), prompt: ttRev ? tripLangName : 'Deutsch' });
       if (r?.text) ttSetText(r.text);
     } catch (e) {
-      showToast('Spracheingabe auf diesem Gerät nicht verfügbar');
+      showToast(_t('app.liveUebersetzer.spracheingabeAufDiesemGeraetNicht'));
     } finally {
       btn?.classList.remove('on');
     }
@@ -5625,7 +5685,7 @@ async function ttDictate() {
   rec.onerror = (e) => {
     reset();
     if (e.error !== 'aborted' && e.error !== 'no-speech')
-      showToast('Spracheingabe nicht verfügbar');
+      showToast(_t('app.liveUebersetzer.spracheingabeNichtVerfuegbar'));
   };
   ttRecOn = rec;
   btn?.classList.add('on');
@@ -5667,8 +5727,7 @@ function renderJournal() {
   const list = document.getElementById('journalList');
   if (!list) return;
   if (!journal.length) {
-    list.innerHTML =
-      '<div class="empty-acts">Noch keine Einträge.<br>Mit <b>+</b> einen Moment festhalten.<br><button type="button" class="btn empty-cta" data-click="openJournalModal()">Eintrag schreiben</button></div>';
+    list.innerHTML = `<div class="empty-acts">${_t('app.reisetagebuch.nochKeineEintraege')}<br>${_t('app.reisetagebuch.mit')} <b>+</b> ${_t('app.reisetagebuch.einenMomentFesthalten')}<br><button type="button" class="btn empty-cta" data-click="openJournalModal()">${_t('app.reisetagebuch.eintragSchreiben')}</button></div>`;
     return;
   }
   const today = todayISO();
@@ -5686,22 +5745,22 @@ function renderJournal() {
   const jDay = (iso) =>
     iso
       ? parseISODate(iso)
-          .toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })
+          .toLocaleDateString(uiLocale(), { weekday: 'short', day: '2-digit', month: '2-digit' })
           .replace(',', '')
       : 'Ohne Datum';
   list.innerHTML = days
     .map(
       (d) => `
         <section class="journal-day">
-            <h3 class="journal-day-head" aria-level="2"><span>${d.date === today ? 'Heute' : esc(jDay(d.date))}</span>${[...new Set(d.items.map((e) => e.place).filter(Boolean))].map((p) => `<span class="journal-day-chip">${esc(p)}</span>`).join('')}</h3>
+            <h3 class="journal-day-head" aria-level="2"><span>${d.date === today ? _t('app.reisetagebuch.heute') : esc(jDay(d.date))}</span>${[...new Set(d.items.map((e) => e.place).filter(Boolean))].map((p) => `<span class="journal-day-chip">${esc(p)}</span>`).join('')}</h3>
             ${d.items
               .map(
                 (e) => `
             <article class="journal-entry">
                 <div class="journal-body"><div class="journal-text">${esc(e.text)}</div>${window.journalPlus?.entryHtml(e) || ''}</div>
                 <div class="journal-actions">
-                    <button type="button" class="journal-act" data-id="${esc(e.id)}" data-click="openJournalEdit(this.dataset.id)" aria-label="Eintrag bearbeiten">${ico('pencil-simple')}</button>
-                    <button type="button" class="journal-act" data-id="${esc(e.id)}" data-click="delJournalEntry(this.dataset.id)" aria-label="Eintrag löschen">${ico('trash')}</button>
+                    <button type="button" class="journal-act" data-id="${esc(e.id)}" data-click="openJournalEdit(this.dataset.id)" aria-label="${_t('app.reisetagebuch.eintragBearbeiten')}">${ico('pencil-simple')}</button>
+                    <button type="button" class="journal-act" data-id="${esc(e.id)}" data-click="delJournalEntry(this.dataset.id)" aria-label="${_t('app.reisetagebuch.eintragLoeschen')}">${ico('trash')}</button>
                 </div>
             </article>`,
               )
@@ -5721,7 +5780,9 @@ function fillJournalPlaces() {
 }
 function openJournalModal() {
   journalEditId = null;
-  document.getElementById('modal-journal').querySelector('h3').textContent = 'Tagebuch-Eintrag';
+  document.getElementById('modal-journal').querySelector('h3').textContent = _t(
+    'app.reisetagebuch.tagebuchEintrag',
+  );
   fillJournalPlaces();
   document.getElementById('j-place').value = currentStationCity() || '';
   document.getElementById('j-date').value = todayISO();
@@ -5733,7 +5794,9 @@ function openJournalEdit(id) {
   const e = journal.find((x) => x.id === id);
   if (!e) return;
   journalEditId = id;
-  document.getElementById('modal-journal').querySelector('h3').textContent = 'Eintrag bearbeiten';
+  document.getElementById('modal-journal').querySelector('h3').textContent = _t(
+    'app.reisetagebuch.eintragBearbeiten',
+  );
   fillJournalPlaces();
   document.getElementById('j-date').value = e.date || '';
   document.getElementById('j-text').value = e.text || '';
@@ -5744,7 +5807,7 @@ function openJournalEdit(id) {
 function saveJournalEntry() {
   const text = document.getElementById('j-text').value.trim();
   if (!text) {
-    showToast('⚠️ Bitte einen Text eingeben');
+    showToast(_t('app.reisetagebuch.bitteEinenTextEingeben'));
     return;
   }
   const date = document.getElementById('j-date').value || todayISO();
@@ -5773,7 +5836,7 @@ function saveJournalEntry() {
     window.journalPlus?.commit();
     renderJournal();
     document.getElementById('modal-journal').close();
-    showToast('✅ Eintrag gespeichert');
+    showToast(_t('app.reisetagebuch.eintragGespeichert'));
   }
 }
 function delJournalEntry(id) {
@@ -5784,7 +5847,7 @@ function delJournalEntry(id) {
   if (saveJournal()) {
     renderJournal();
     window.journalPlus?.onDelete(entry); // Fotos erst nach Ablauf von „Rückgängig" entfernen
-    showUndoToast('🗑️ Eintrag gelöscht', () => {
+    showUndoToast(_t('app.reisetagebuch.eintragGeloescht'), () => {
       if (journal.some((e) => e.id === id)) return;
       journal.splice(Math.min(idx, journal.length), 0, entry);
       if (saveJournal()) renderJournal();
@@ -5898,16 +5961,16 @@ function renderPackLists(store) {
     box.innerHTML = `<form class="pack-list-form" id="packListForm" autocomplete="off">
             <div class="pack-list-form-row">
                 <input type="text" id="packListName" maxlength="${PACK_NAME_MAX}" required enterkeyhint="done"
-                    placeholder="${isNew ? 'Name, z. B. Philipp' : 'Neuer Name'}" aria-label="${isNew ? 'Name der neuen Liste' : 'Neuer Name für ' + esc(cur.name)}"
+                    placeholder="${isNew ? _t('app.packlisteMehrereListen.nameZBPhilipp') : _t('app.packlisteMehrereListen.neuerName')}" aria-label="${isNew ? _t('app.packlisteMehrereListen.nameDerNeuenListe') : _t('app.packlisteMehrereListen.neuerNameFuerName', { name: esc(cur.name) })}"
                     value="${isNew ? '' : esc(cur.name)}">
-                <button type="submit" class="pack-list-ok" aria-label="${isNew ? 'Liste anlegen' : 'Namen speichern'}">${ico('check', '✓')}</button>
-                <button type="button" class="pack-list-cancel" aria-label="Abbrechen">${ico('x', '✕')}</button>
+                <button type="submit" class="pack-list-ok" aria-label="${isNew ? _t('app.packlisteMehrereListen.listeAnlegen') : _t('app.packlisteMehrereListen.namenSpeichern')}">${ico('check', '✓')}</button>
+                <button type="button" class="pack-list-cancel" aria-label="${_t('app.packlisteMehrereListen.abbrechen')}">${ico('x', '✕')}</button>
             </div>
             ${
               isNew
-                ? `<div class="pack-list-start" role="radiogroup" aria-label="Neue Liste startet">
-                <label><input type="radio" name="packListStart" value="empty" checked><span>Leer starten</span></label>
-                <label><input type="radio" name="packListStart" value="defaults"><span>Mit Standardeinträgen</span></label>
+                ? `<div class="pack-list-start" role="radiogroup" aria-label="${_t('app.packlisteMehrereListen.neueListeStartet')}">
+                <label><input type="radio" name="packListStart" value="empty" checked><span>${_t('app.packlisteMehrereListen.leerStarten')}</span></label>
+                <label><input type="radio" name="packListStart" value="defaults"><span>${_t('app.packlisteMehrereListen.mitStandardeintraegen')}</span></label>
             </div>`
                 : ''
             }
@@ -5926,7 +5989,7 @@ function renderPackLists(store) {
     return;
   }
   const multi = store.lists.length > 1;
-  box.innerHTML = `<div class="pack-list-tabs" role="group" aria-label="Packlisten">${store.lists
+  box.innerHTML = `<div class="pack-list-tabs" role="group" aria-label="${_t('app.packlisteMehrereListen.packlisten')}">${store.lists
     .map((l) => {
       const d = l.items.filter((x) => x.done).length;
       return `<button type="button" class="pack-list-chip${l.id === cur.id ? ' active' : ''}" data-list="${esc(l.id)}"
@@ -5934,11 +5997,11 @@ function renderPackLists(store) {
     })
     .join('')}${
     store.lists.length < PACK_LISTS_MAX
-      ? `<button type="button" class="pack-list-chip pack-list-new" aria-label="Neue Liste anlegen">${ico('plus', '+')}<span>Liste</span></button>`
+      ? `<button type="button" class="pack-list-chip pack-list-new" aria-label="${_t('app.packlisteMehrereListen.neueListeAnlegen')}">${ico('plus', '+')}<span>${_t('app.packlisteMehrereListen.liste')}</span></button>`
       : ''
   }</div>
-        <button type="button" class="pack-list-act pack-list-rename" aria-label="Liste „${esc(cur.name)}“ umbenennen" title="Umbenennen">${ico('pencil-simple', '✎')}</button>
-        ${multi ? `<button type="button" class="pack-list-act pack-list-del" aria-label="Liste „${esc(cur.name)}“ löschen" title="Liste löschen">${ico('trash', '🗑')}</button>` : ''}`;
+        <button type="button" class="pack-list-act pack-list-rename" aria-label="${_t('app.packlisteMehrereListen.listeNameUmbenennen', { name: esc(cur.name) })}" title="${_t('app.packlisteMehrereListen.umbenennen')}">${ico('pencil-simple', '✎')}</button>
+        ${multi ? `<button type="button" class="pack-list-act pack-list-del" aria-label="${_t('app.packlisteMehrereListen.listeNameLoeschen', { name: esc(cur.name) })}" title="${_t('app.packlisteMehrereListen.listeLoeschen')}">${ico('trash', '🗑')}</button>` : ''}`;
   // Nur die Tab-Leiste horizontal scrollen – scrollIntoView würde auch den App-Container verschieben,
   // solange das Sheet unterhalb des Bildschirms liegt (Kopfzeile/Menü rutschen sonst aus dem Bild).
   const tabs = box.querySelector('.pack-list-tabs'),
@@ -5961,28 +6024,35 @@ function renderPack() {
     items = list.items;
   renderPackLists(store);
   const row = (x) => `<div class="pack-item${x.done ? ' done' : ''}" data-id="${esc(x.id)}">
-            <span class="pack-grip" data-id="${esc(x.id)}" role="button" tabindex="0" aria-label="${esc(x.t)} verschieben (Pfeiltasten hoch/runter)" title="Ziehen zum Sortieren">≡</span>
+            <span class="pack-grip" data-id="${esc(x.id)}" role="button" tabindex="0" aria-label="${_t('app.packlisteMehrereListen.tVerschiebenPfeiltastenHochRunter', { t: esc(x.t) })}" title="${_t('app.packlisteMehrereListen.ziehenZumSortieren')}">≡</span>
             <label class="pack-check"><input type="checkbox" data-id="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="${esc(x.t)}"></label>
-            <span aria-hidden="true">${esc(x.e)}</span><button type="button" class="t pack-edit" data-id="${esc(x.id)}" aria-label="${esc(x.t)} umbenennen" title="Zum Umbenennen tippen">${esc(x.t)}</button>
+            <span aria-hidden="true">${esc(x.e)}</span><button type="button" class="t pack-edit" data-id="${esc(x.id)}" aria-label="${esc(x.t)} umbenennen" title="${_t('app.packlisteMehrereListen.zumUmbenennenTippen')}">${esc(x.t)}</button>
             <button type="button" class="pack-del" data-id="${esc(x.id)}" aria-label="${esc(x.t)} entfernen">✕</button>
         </div>`;
   cont.innerHTML =
     `<div class="pack-group-items" id="packFlat">${items.map(row).join('')}</div>` +
     (items.length
       ? ''
-      : '<p class="pack-empty">Die Liste ist leer – füge oben eigene Dinge hinzu.</p>') +
-    '<button type="button" class="link-btn pack-reset" id="packReset">Standardliste wiederherstellen</button>';
+      : `<p class="pack-empty">${_t('app.packlisteMehrereListen.dieListeIstLeerFuege')}</p>`) +
+    `<button type="button" class="link-btn pack-reset" id="packReset">${_t('app.packlisteMehrereListen.standardlisteWiederherstellen')}</button>`;
   const done = items.filter((x) => x.done).length;
   const txt = `${done}/${items.length}`;
   document.getElementById('packCount').textContent = txt;
   const hCount = document.getElementById('packHandleCount');
   if (hCount) {
     hCount.textContent = txt;
-    hCount.title = `${list.name}: ${done} von ${items.length} gepackt`;
+    hCount.title = _t('app.packlisteMehrereListen.nameDoneVonNGepackt', {
+      name: list.name,
+      done,
+      n: items.length,
+    });
   }
   const hLabel = document.getElementById('packHandleLabel');
   if (hLabel)
-    hLabel.textContent = store.lists.length > 1 ? `Packliste · ${list.name}` : 'Packliste';
+    hLabel.textContent =
+      store.lists.length > 1
+        ? _t('app.packlisteMehrereListen.packlisteName', { name: list.name })
+        : _t('app.packlisteMehrereListen.packliste');
 }
 // Bereinigt eine Eingabe; beginnt sie mit einem Emoji, wird es als Symbol verwendet.
 function parsePackText(text) {
@@ -6002,11 +6072,11 @@ function addPackItem(text) {
   if (!p) return false;
   const items = loadPack();
   if (items.length >= PACK_MAX) {
-    showToast(`Maximal ${PACK_MAX} Einträge`);
+    showToast(_t('app.packlisteMehrereListen.maximalPackMaxEintraege', { PACK_MAX }));
     return false;
   }
   if (packDuplicate(items, p.t)) {
-    showToast('Steht schon auf der Liste');
+    showToast(_t('app.packlisteMehrereListen.stehtSchonAufDerListe'));
     return false;
   }
   const id = packUid('u');
@@ -6033,7 +6103,7 @@ document.addEventListener('change', (e) => {
 function packSubmitListForm() {
   const name = packClean(document.getElementById('packListName')?.value, PACK_NAME_MAX);
   if (!name) {
-    showToast('Bitte einen Namen eingeben');
+    showToast(_t('app.packlisteMehrereListen.bitteEinenNamenEingeben'));
     return;
   }
   const store = loadPackStore(),
@@ -6043,12 +6113,12 @@ function packSubmitListForm() {
       l.name.toLowerCase() === name.toLowerCase() && (packListMode === 'new' || l.id !== cur.id),
   );
   if (taken) {
-    showToast('Diese Liste gibt es schon');
+    showToast(_t('app.packlisteMehrereListen.dieseListeGibtEsSchon'));
     return;
   }
   if (packListMode === 'new') {
     if (store.lists.length >= PACK_LISTS_MAX) {
-      showToast(`Maximal ${PACK_LISTS_MAX} Listen`);
+      showToast(_t('app.packlisteMehrereListen.maximalPackListsMaxListen', { PACK_LISTS_MAX }));
       return;
     }
     const withDefaults =
@@ -6073,7 +6143,7 @@ function deletePackList() {
   savePackStore(store);
   haptic(10);
   renderPack();
-  showUndoToast(`Liste „${removed.name}“ gelöscht`, () => {
+  showUndoToast(_t('app.packlisteMehrereListen.listeNameGeloescht', { name: removed.name }), () => {
     const cur = loadPackStore();
     if (cur.lists.some((l) => l.id === removed.id) || cur.lists.length >= PACK_LISTS_MAX) return;
     cur.lists.splice(Math.min(idx, cur.lists.length), 0, removed);
@@ -6134,7 +6204,7 @@ document.addEventListener('click', (e) => {
     const [removed] = items.splice(idx, 1);
     savePack(items, listId);
     renderPack();
-    showUndoToast(`„${removed.t}“ entfernt`, () => {
+    showUndoToast(_t('app.packlisteMehrereListen.tEntfernt', { t: removed.t }), () => {
       const store = loadPackStore(),
         list = packList(store, listId);
       if (!list || list.items.some((x) => x.id === removed.id)) return;
@@ -6154,7 +6224,7 @@ document.addEventListener('click', (e) => {
       before = loadPack(listId);
     savePack(packDefaults(), listId);
     renderPack();
-    showUndoToast('Standardliste wiederhergestellt', () => {
+    showUndoToast(_t('app.packlisteMehrereListen.standardlisteWiederhergestellt'), () => {
       savePack(before, listId);
       renderPack();
     });
@@ -6172,7 +6242,7 @@ function startPackRename(btn) {
   inp.maxLength = 90;
   inp.value = item.t;
   inp.enterKeyHint = 'done';
-  inp.setAttribute('aria-label', `Neuer Name für ${item.t}`);
+  inp.setAttribute('aria-label', _t('app.packlisteMehrereListen.neuerNameFuerT', { t: item.t }));
   btn.replaceWith(inp);
   inp.focus();
   inp.select();
@@ -6184,7 +6254,8 @@ function startPackRename(btn) {
     if (p) {
       const items = loadPack();
       const it = items.find((x) => x.id === id);
-      if (it && packDuplicate(items, p.t, id)) showToast('Steht schon auf der Liste');
+      if (it && packDuplicate(items, p.t, id))
+        showToast(_t('app.packlisteMehrereListen.stehtSchonAufDerListe'));
       else if (it && (p.t !== it.t || (p.e && p.e !== it.e))) {
         it.t = p.t;
         if (p.e) it.e = p.e;
@@ -6348,13 +6419,13 @@ document.getElementById('packAddForm')?.addEventListener('submit', (e) => {
       sheet.classList.add('open');
       handle.classList.add('open');
       handle.setAttribute('aria-expanded', 'true');
-      handle.setAttribute('aria-label', 'Packliste schließen');
+      handle.setAttribute('aria-label', _t('app.packlisteBottomSheet.packlisteSchliessen'));
       sheet.scrollTop = 0;
     } else {
       sheet.classList.remove('open');
       handle.classList.remove('open');
       handle.setAttribute('aria-expanded', 'false');
-      handle.setAttribute('aria-label', 'Packliste öffnen');
+      handle.setAttribute('aria-label', _t('app.packlisteBottomSheet.packlisteOeffnen'));
     }
   }
   function onPointerDown(e) {
@@ -6439,7 +6510,7 @@ function safeSetItem(key, value) {
     if (Date.now() - storageWarnedAt > 30000) {
       storageWarnedAt = Date.now();
       showToast(
-        '⚠️ Speichern fehlgeschlagen – Gerätespeicher voll? Bitte Backup exportieren.',
+        _t('app.packlisteBottomSheet.speichernFehlgeschlagenGeraetespeicherVollBitte'),
         6000,
       );
     }
@@ -6519,16 +6590,16 @@ function applyTripCountry(country, render = true) {
 }
 function renderTripHeader() {
   const nameEl = document.getElementById('drawer-tripname');
-  if (nameEl) nameEl.textContent = tripName || 'Reise';
+  if (nameEl) nameEl.textContent = tripName || _t('app.packlisteBottomSheet.reise');
   const labelEl = document.getElementById('menu-phrases-label');
-  if (labelEl) labelEl.textContent = tripLangName || 'Sprachführer';
+  if (labelEl) labelEl.textContent = tripLangName || _t('app.packlisteBottomSheet.sprachfuehrer');
   // Der Seitentitel wird von switchView() nur beim Klick statisch gesetzt – ist die
   // Sprachführer-Ansicht gerade sichtbar, muss der Titel bei einem Länderwechsel
   // zusätzlich sofort aktualisiert werden, sonst steht dort bis zum nächsten Tab-Wechsel
   // noch die alte Sprache.
   if (document.getElementById('view-phrases')?.classList.contains('active')) {
     const titleEl = document.getElementById('pageTitle');
-    if (titleEl) titleEl.innerText = tripLangName || 'Sprachführer';
+    if (titleEl) titleEl.innerText = tripLangName || _t('app.packlisteBottomSheet.sprachfuehrer');
   }
 }
 // Leitet das Reiseland automatisch aus dem ersten Reiseort her (Reverse-Geocoding via
@@ -6562,7 +6633,7 @@ function saveData() {
 }
 
 function appReset() {
-  if (!confirm('App zurücksetzen?')) return;
+  if (!confirm(_t('app.packlisteBottomSheet.appZuruecksetzen'))) return;
   // Die Reiseliste und die gespeicherten Stände anderer Reisen bleiben erhalten.
   const keep = {};
   Object.keys(localStorage).forEach((k) => {
@@ -6607,7 +6678,8 @@ function updateSyncUI() {
   if (!window.TripPlannerSync) return;
   const enabled = window.TripPlannerSync.isEnabled();
   if (statusEl) statusEl.textContent = window.TripPlannerSync.statusText();
-  if (labelEl) labelEl.textContent = enabled ? 'Cloud trennen' : 'Cloud verbinden';
+  if (labelEl)
+    labelEl.textContent = enabled ? _t('app.syncUi.cloudTrennen') : _t('app.syncUi.cloudVerbinden');
   if (btn) btn.classList.toggle('active', enabled);
   const nowBtn = document.getElementById('btnSyncNow');
   if (nowBtn) nowBtn.style.display = enabled ? '' : 'none';
@@ -6626,9 +6698,9 @@ async function renderVaultBox() {
   }
   const on = await s.hasVaultKey();
   if (on) {
-    box.innerHTML = `<div class="settings-field"><p class="settings-hint">${ico('lock-simple', '🔒')} <b>Verschlüsselung aktiv.</b> Reisedaten und Dokumente aller Reisen werden mit deinem Sync-Passwort verschlüsselt, bevor sie in Google Drive landen. Tagebuchfotos sichert nur das vollständige Backup.</p>
-            <label class="settings-check"><input type="checkbox" id="docsMobile" ${s.docsOnMobile() ? 'checked' : ''}> Dokumente auch über mobile Daten übertragen</label>
-            <label class="set-row set-switch-row bio-row" id="bioRow" for="bioToggle" hidden><span class="set-ic">${ico('fingerprint')}</span><span class="set-t">Mit Fingerabdruck sperren<small>Ver- und Entschlüsseln nur nach Fingerabdruck, nach 5 Minuten im Hintergrund wieder gesperrt</small></span><input type="checkbox" class="set-sw" id="bioToggle"></label></div>`;
+    box.innerHTML = `<div class="settings-field"><p class="settings-hint">${ico('lock-simple', '🔒')} <b>${_t('app.syncUi.verschluesselungAktiv')}</b> ${_t('app.syncUi.reisedatenUndDokumenteAllerReisen')}</p>
+            <label class="settings-check"><input type="checkbox" id="docsMobile" ${s.docsOnMobile() ? 'checked' : ''}> ${_t('app.syncUi.dokumenteAuchUeberMobileDaten')}</label>
+            <label class="set-row set-switch-row bio-row" id="bioRow" for="bioToggle" hidden><span class="set-ic">${ico('fingerprint')}</span><span class="set-t">${_t('app.syncUi.mitFingerabdruckSperren')}<small>${_t('app.syncUi.verUndEntschluesselnNurNach')}</small></span><input type="checkbox" class="set-sw" id="bioToggle"></label></div>`;
     box.querySelector('#docsMobile').onchange = (e) => s.setDocsOnMobile(e.target.checked);
     const v = window.tripVault;
     if (v?.bioAvailable && (await v.bioAvailable())) {
@@ -6644,46 +6716,47 @@ async function renderVaultBox() {
             tg.checked = !!ok;
             if (ok)
               showResultToast(
-                'Fingerabdruck eingerichtet – die Verschlüsselung ist jetzt damit gesperrt',
+                _t('app.syncUi.fingerabdruckEingerichtetDieVerschluesselungIst'),
                 'ok',
               );
           } else {
             await v.disableBiometric();
-            showResultToast(
-              'Fingerabdruck ausgeschaltet – der Schlüssel bleibt wieder auf dem Gerät',
-              'ok',
-            );
+            showResultToast(_t('app.syncUi.fingerabdruckAusgeschaltetDerSchluesselBleibt'), 'ok');
           }
         } catch (e) {
           tg.checked = await v.bioEnabled();
           if (!/CANCELLED/.test(e?.code || ''))
-            showResultToast('Fingerabdruck: ' + String(e?.message || e).slice(0, 160), 'err');
+            showResultToast(
+              _t('app.syncUi.fingerabdruckSlice', { slice: String(e?.message || e).slice(0, 160) }),
+              'err',
+            );
         } finally {
           tg.disabled = false;
         }
       };
     }
   } else if (s.isEnabled()) {
-    box.innerHTML = `<div class="settings-field"><p class="settings-hint">Reisedaten liegen unverschlüsselt in deinem privaten Drive-Ordner, Dokumente nur auf diesem Gerät. Mit einem Sync-Passwort wird beides verschlüsselt in der Cloud gesichert.</p>
-            <button type="button" class="settings-row" id="btnVaultSetup">${ico('lock-simple', '🔒')}<span>Verschlüsselung einrichten</span>${ico('caret-right')}</button></div>`;
+    box.innerHTML = `<div class="settings-field"><p class="settings-hint">${_t('app.syncUi.reisedatenLiegenUnverschluesseltInDeinem')}</p>
+            <button type="button" class="settings-row" id="btnVaultSetup">${ico('lock-simple', '🔒')}<span>${_t('app.syncUi.verschluesselungEinrichten')}</span>${ico('caret-right')}</button></div>`;
     box.querySelector('#btnVaultSetup').onclick = setupVaultUi;
   } else {
-    box.innerHTML =
-      '<div class="settings-field"><p class="settings-hint">Nach dem Verbinden kannst du ein Sync-Passwort festlegen. Dann werden Reisedaten und Dokumente verschlüsselt gesichert.</p></div>';
+    box.innerHTML = `<div class="settings-field"><p class="settings-hint">${_t('app.syncUi.nachDemVerbindenKannstDu')}</p></div>`;
   }
 }
 async function setupVaultUi() {
   const s = window.TripPlannerSync;
   try {
     if (!(await s.setupVault())) return;
-    showResultToast('Verschlüsselung eingerichtet – Daten werden übertragen …', 'ok');
+    showResultToast(_t('app.syncUi.verschluesselungEingerichtetDatenWerdenUebertragen'), 'ok');
     await s.syncNow({ interactive: true });
     updateSyncUI();
     await s.syncDocs();
-    showResultToast('Verschlüsselt gesichert', 'ok');
+    showResultToast(_t('app.syncUi.verschluesseltGesichert'), 'ok');
   } catch (e) {
     showResultToast(
-      'Verschlüsselung fehlgeschlagen: ' + String((e && e.message) || e).slice(0, 160),
+      _t('app.syncUi.verschluesselungFehlgeschlagenSlice', {
+        slice: String((e && e.message) || e).slice(0, 160),
+      }),
       'err',
     );
   }
@@ -6695,9 +6768,9 @@ function renderFullBackupBox() {
   box.dataset.ready = '1';
   document.getElementById('set-row-full')?.removeAttribute('hidden');
   document.getElementById('set-p-full')?.removeAttribute('hidden');
-  box.innerHTML = `<p class="settings-hint">Vollständiges Backup: alle Reisen mit allen Dokumenten und Tagebuchfotos, mit Passwort verschlüsselt (AES-256). Das Passwort legst du beim Sichern fest. Zum Wiederherstellen – auch auf einem neuen Gerät – unter „Wiederherstellen“ die .tpbackup-Datei wählen.</p>
-        <div class="set-two"><button type="button" class="set-btn" id="btnFullBackup">${ico('lock-simple', '🔒')} Verschlüsselt sichern</button>
-        <button type="button" class="set-btn" data-click="clickId('importFileInput')">${ico('upload-simple')} Wiederherstellen</button></div>`;
+  box.innerHTML = `<p class="settings-hint">${_t('app.syncUi.vollstaendigesBackupAlleReisenMit')}</p>
+        <div class="set-two"><button type="button" class="set-btn" id="btnFullBackup">${ico('lock-simple', '🔒')} ${_t('app.syncUi.verschluesseltSichern')}</button>
+        <button type="button" class="set-btn" data-click="clickId('importFileInput')">${ico('upload-simple')} ${_t('app.syncUi.wiederherstellen')}</button></div>`;
   box.querySelector('#btnFullBackup').onclick = exportFullBackup;
 }
 // Einstellungen: Zeilen mit data-expand klappen ihren Bereich direkt auf der Seite auf.
@@ -6714,27 +6787,30 @@ document.addEventListener('click', (e) => {
 
 function syncNowUi() {
   if (!window.TripPlannerSync) {
-    showToast('Sync noch nicht geladen');
+    showToast(_t('app.syncUi.syncNochNichtGeladen'));
     return;
   }
   window.TripPlannerSync.syncNow({ interactive: true })
     .then((r) => {
       updateSyncUI();
-      showToast('Synchronisiert (' + r.action + ')');
+      showToast(_t('app.syncUi.synchronisiertAction', { action: r.action }));
       return window.TripPlannerSync.syncDocs().then(updateSyncUI);
     })
     .catch((e) => {
       // Vollständiger Text bleibt in der Statuszeile stehen (der Toast wird abgeschnitten).
       updateSyncUI();
       const el = document.getElementById('sync-status');
-      if (el) el.textContent = 'Fehler: ' + e.message;
-      showResultToast('Sync fehlgeschlagen: ' + String(e.message).slice(0, 140), 'err');
+      if (el) el.textContent = _t('app.syncUi.fehlerMessage', { message: e.message });
+      showResultToast(
+        _t('app.syncUi.syncFehlgeschlagenSlice', { slice: String(e.message).slice(0, 140) }),
+        'err',
+      );
     });
 }
 
 function toggleSync() {
   if (!window.TripPlannerSync) {
-    showToast('Sync noch nicht geladen');
+    showToast(_t('app.syncUi.syncNochNichtGeladen'));
     return;
   }
   if (!window.TripPlannerSync.isEnabled()) {
@@ -6782,7 +6858,9 @@ const todoItems = (raw) => {
     localStorage.setItem('tp_todos', raw);
     window.__todosRescued = todoItems(raw).length;
     console.log(
-      `🛟 ${window.__todosRescued} ToDos aus der Sicherung vor dem Cloud-Abgleich wiederhergestellt`,
+      _t('app.exportImport.todosrescuedTodosAusDerSicherung', {
+        __todosRescued: window.__todosRescued,
+      }),
     );
   } catch (e) {
     softErr(e);
@@ -6801,7 +6879,7 @@ window.addEventListener('storage', (e) => {
       if (!document.hidden) location.reload();
     });
   } else {
-    showToast('🔄 Reisedaten wurden in einem anderen Fenster geändert – lade neu…', 2000);
+    showToast(_t('app.exportImport.reisedatenWurdenInEinemAnderen'), 2000);
     setTimeout(() => location.reload(), 1500);
   }
 });
@@ -6815,7 +6893,7 @@ function askText({
   placeholder = '',
   okLabel = 'OK',
   required = false,
-  requiredMsg = 'Bitte einen Namen eingeben.',
+  requiredMsg = _t('app.exportImport.bitteEinenNamenEingeben'),
   maxLength = 80,
 }) {
   return new Promise((resolve) => {
@@ -6826,7 +6904,7 @@ function askText({
       d.setAttribute('aria-labelledby', 'asktext-title');
       d.innerHTML = `<h3 id="asktext-title"></h3>
                 <div class="dialog-body"><div class="form-group"><label for="asktext-input" id="asktext-label"></label><input type="text" id="asktext-input" autocomplete="off" aria-describedby="asktext-err"><div class="rw-error" id="asktext-err" role="alert" hidden></div></div></div>
-                <div class="dialog-actions"><button type="button" class="btn" id="asktext-ok"></button><button type="button" class="btn btn-secondary" id="asktext-cancel">Abbrechen</button></div>`;
+                <div class="dialog-actions"><button type="button" class="btn" id="asktext-ok"></button><button type="button" class="btn btn-secondary" id="asktext-cancel">${_t('app.exportImport.abbrechen')}</button></div>`;
       document.body.appendChild(d);
     }
     const inp = d.querySelector('#asktext-input'),
@@ -6885,10 +6963,10 @@ const FULL_BACKUP_KEY = 'tp_last_full_backup',
 async function exportTripData() {
   const suggestion = tripName || 'Reise';
   const label = await askText({
-    title: 'Nur Reisedaten exportieren',
-    label: 'Name der Datei (ohne Dokumente, unverschlüsselt)',
+    title: _t('app.exportImport.nurReisedatenExportieren'),
+    label: _t('app.exportImport.nameDerDateiOhneDokumente'),
     value: suggestion,
-    okLabel: 'Exportieren',
+    okLabel: _t('app.exportImport.exportieren'),
   });
   if (label === null) return; // abgebrochen
   const data = {};
@@ -6923,7 +7001,7 @@ async function exportTripData() {
     softErr(e);
   }
   showResultToast(
-    `Nur Reisedaten exportiert („${payload.label}“) – ohne Dokumente, unverschlüsselt. Für eine vollständige Sicherung „Alles sichern, verschlüsselt“ nutzen.`,
+    _t('app.exportImport.nurReisedatenExportiertLabelOhne', { label: payload.label }),
     'ok',
   );
   renderBackupStatus();
@@ -7158,10 +7236,7 @@ async function exportFullBackup() {
   const v = window.tripVault,
     api = window.documentsFeature?.sync;
   if (!fullBackupAvailable()) {
-    showResultToast(
-      'Dokumentensicherung nicht verfügbar: Dieser Browser kann nicht verschlüsseln oder hat keinen Dokumentenspeicher. Möglich ist nur „Nur Reisedaten exportieren“ (ohne Dokumente).',
-      'err',
-    );
+    showResultToast(_t('app.exportImport.dokumentensicherungNichtVerfuegbarDieserBrowser'), 'err');
     return;
   }
   let all;
@@ -7169,9 +7244,9 @@ async function exportFullBackup() {
     all = await collectAllTrips(api);
   } catch (e) {
     showResultToast(
-      'Backup nicht möglich: Dokumente konnten nicht gelesen werden (' +
-        String((e && e.message) || e).slice(0, 120) +
-        ')',
+      _t('app.exportImport.backupNichtMoeglichDokumenteKonnten', {
+        slice: String((e && e.message) || e).slice(0, 120),
+      }),
       'err',
     );
     return;
@@ -7179,7 +7254,10 @@ async function exportFullBackup() {
   if (
     all.unreadable &&
     !confirm(
-      `${all.unreadable} Dokument(e) lassen sich auf diesem Gerät nicht entschlüsseln und fehlen im Backup. Trotzdem ein Backup mit den übrigen ${all.docs.length} Dokument(en) erstellen?`,
+      _t('app.exportImport.unreadableDokumentELassenSich', {
+        unreadable: all.unreadable,
+        n: all.docs.length,
+      }),
     )
   )
     return;
@@ -7187,20 +7265,20 @@ async function exportFullBackup() {
   if (
     lostPhotos &&
     !confirm(
-      `${lostPhotos} Tagebuchfoto(s) sind auf diesem Gerät beschädigt oder fehlen und können nicht gesichert werden. Trotzdem ein Backup mit den übrigen ${all.photos.length} Foto(s) erstellen? Es gilt dann nicht als vollständig.`,
+      _t('app.exportImport.lostphotosTagebuchfotoSSindAuf', { lostPhotos, n: all.photos.length }),
     )
   )
     return;
   const pw = await v.askPassword({
-    title: 'Backup-Passwort',
+    title: _t('app.exportImport.backupPasswort'),
     action: 'Backup erstellen',
     confirm: true,
     bio: false,
-    hint: 'Mit diesem Passwort wird die Backup-Datei verschlüsselt. Am einfachsten nimmst du dein Sync-Passwort. Ohne das Passwort lässt sich das Backup nicht öffnen – es gibt keine Hintertür.',
+    hint: _t('app.exportImport.mitDiesemPasswortWirdDie'),
   });
   if (!pw) return;
   try {
-    showResultToast('Backup wird erstellt und geprüft …', 'ok');
+    showResultToast(_t('app.exportImport.backupWirdErstelltUndGeprueft'), 'ok');
     const label = tripName || 'Reise';
     const payload = {
       app: 'trip-planer',
@@ -7228,7 +7306,7 @@ async function exportFullBackup() {
       plan.trips.length !== all.trips.length ||
       entriesIn !== all.entries
     )
-      throw new Error('Prüfung der Backup-Datei fehlgeschlagen');
+      throw new Error(_t('app.exportImport.pruefungDerBackupDateiFehlgeschlagen'));
     if (
       check.photos.length !== all.photos.length ||
       check.photos.some(
@@ -7236,7 +7314,7 @@ async function exportFullBackup() {
           !ph.ok || ph.sha !== all.photos[i].sha || ph.blob.size !== all.photos[i].blob.size,
       )
     )
-      throw new Error('Prüfung der Backup-Datei fehlgeschlagen: Tagebuchfotos unvollständig');
+      throw new Error(_t('app.exportImport.pruefungDerBackupDateiFehlgeschlagen2'));
     const url = URL.createObjectURL(blob);
     const slug =
       label
@@ -7270,19 +7348,33 @@ async function exportFullBackup() {
       t = all.trips.length,
       f = all.photos.length;
     const gaps = [
-      all.unreadable ? `${all.unreadable} Dokument(e) nicht lesbar` : '',
-      lostPhotos ? `${lostPhotos} Foto(s) beschädigt/fehlend` : '',
+      all.unreadable
+        ? _t('app.exportImport.unreadableDokumentENichtLesbar', { unreadable: all.unreadable })
+        : '',
+      lostPhotos ? _t('app.exportImport.lostphotosFotoSBeschaedigtFehlend', { lostPhotos }) : '',
     ]
       .filter(Boolean)
       .join(', ');
     showResultToast(
-      `${gaps ? 'Backup erstellt, aber NICHT vollständig' : 'Vollständiges verschlüsseltes Backup erstellt'}: ${t} Reise${t === 1 ? '' : 'n'}, ${n} Dokument${n === 1 ? '' : 'e'}, ${f} Foto${f === 1 ? '' : 's'}${gaps ? ` (${gaps})` : ''}`,
+      _t('app.exportImport.pTReiseP2N', {
+        p: gaps
+          ? _t('app.exportImport.backupErstelltAberNichtVollstaendig')
+          : _t('app.exportImport.vollstaendigesVerschluesseltesBackupErstellt'),
+        t,
+        p2: t === 1 ? '' : _t('app.plural.n'),
+        n,
+        p3: n === 1 ? '' : _t('app.plural.e'),
+        f,
+        p4: f === 1 ? '' : _t('app.plural.s'),
+        p5: gaps ? ` (${gaps})` : '',
+      }),
       gaps ? 'err' : 'ok',
     );
   } catch (e) {
     showResultToast(
-      'Backup fehlgeschlagen – keine Datei gespeichert: ' +
-        String((e && e.message) || e).slice(0, 160),
+      _t('app.exportImport.backupFehlgeschlagenKeineDateiGespeichert', {
+        slice: String((e && e.message) || e).slice(0, 160),
+      }),
       'err',
     );
   }
@@ -7342,19 +7434,16 @@ async function importFullBackup(bytes) {
   const v = window.tripVault,
     api = window.documentsFeature?.sync;
   if (!fullBackupAvailable()) {
-    showToast(
-      '⚠️ Vollständige Backups können hier nicht geöffnet werden (keine Verschlüsselung oder kein Dokumentenspeicher)',
-      5000,
-    );
+    showToast(_t('app.exportImport.vollstaendigeBackupsKoennenHierNicht'), 5000);
     return;
   }
   let res = null;
   for (;;) {
     const pw = await v.askPassword({
-      title: 'Backup-Passwort',
-      action: 'Öffnen',
+      title: _t('app.exportImport.backupPasswort'),
+      action: _t('app.exportImport.oeffnen'),
       bio: false,
-      hint: 'Dieses Backup ist verschlüsselt. Gib das Passwort ein, mit dem es erstellt wurde.',
+      hint: _t('app.exportImport.diesesBackupIstVerschluesseltGib'),
     });
     if (!pw) return;
     try {
@@ -7362,14 +7451,13 @@ async function importFullBackup(bytes) {
       break;
     } catch (e) {
       if (e.code === 'bad-key') {
-        showResultToast(
-          'Falsches Passwort – oder die Datei ist beschädigt. Nichts geändert.',
-          'err',
-        );
+        showResultToast(_t('app.exportImport.falschesPasswortOderDieDatei'), 'err');
         continue;
       }
       showResultToast(
-        'Backup nicht lesbar – nichts geändert: ' + String((e && e.message) || e).slice(0, 140),
+        _t('app.exportImport.backupNichtLesbarNichtsGeaendert', {
+          slice: String((e && e.message) || e).slice(0, 140),
+        }),
         'err',
       );
       return;
@@ -7379,18 +7467,14 @@ async function importFullBackup(bytes) {
   // Format 1 (bis v425): nur die aktive Reise
   const data = validateBackup(res.payload);
   if (!data) {
-    showToast('⚠️ Keine gültige Trip-Planer-Backup-Datei – nichts geändert', 4000);
+    showToast(_t('app.exportImport.keineGueltigeTripPlanerBackup'), 4000);
     return;
   }
   const label =
     typeof res.payload.label === 'string' && res.payload.label
       ? `„${res.payload.label.slice(0, 80)}"`
       : 'dieses Backup';
-  if (
-    !confirm(
-      `Aktuelle Reise-Daten durch ${label} ersetzen und ${res.docs.length} Dokument(e) übernehmen? Die bisherigen Reisedaten werden vorher gesichert („Letzten Import rückgängig machen“). Vorhandene Dokumente bleiben erhalten.`,
-    )
-  )
+  if (!confirm(_t('app.exportImport.aktuelleReiseDatenDurchLabel', { label, n: res.docs.length })))
     return;
   let failed = 0;
   for (const d of res.docs) {
@@ -7403,13 +7487,13 @@ async function importFullBackup(bytes) {
   }
   if (failed)
     showResultToast(
-      `${failed} von ${res.docs.length} Dokument(en) konnten nicht übernommen werden`,
+      _t('app.exportImport.failedVonNDokumentEn', { failed, n: res.docs.length }),
       'err',
     );
   replaceTripData(
     data,
     'Automatische Sicherung vor Import',
-    '✅ Backup importiert – App wird neu geladen…',
+    _t('app.exportImport.backupImportiertAppWirdNeu'),
   );
 }
 // Format 2: alle Reisen. Nichts wird gelöscht:
@@ -7421,7 +7505,7 @@ async function importFullBackupV2(res, api) {
   const photos = res.photos || [];
   const plan = validateFullBackup(res.payload, res.docs, photos);
   if (!plan) {
-    showToast('⚠️ Backup-Datei unvollständig oder ungültig – nichts geändert', 5000);
+    showToast(_t('app.exportImport.backupDateiUnvollstaendigOderUngueltig'), 5000);
     return;
   }
   const localActive = tripActiveId(),
@@ -7433,7 +7517,15 @@ async function importFullBackupV2(res, api) {
     badP = photos.filter((p) => !p.ok).length;
   if (
     !confirm(
-      `Backup mit ${nT} Reise${nT === 1 ? '' : 'n'}, ${nD} Dokument${nD === 1 ? '' : 'en'} und ${nP} Tagebuchfoto${nP === 1 ? '' : 's'} wiederherstellen?${badP ? `\n\nAchtung: ${badP} Foto(s) im Backup sind beschädigt und werden übersprungen.` : ''}\n\nVorhandene Reisen und Dokumente auf diesem Gerät bleiben erhalten. Die aktuelle Reise wird nur ersetzt, wenn das Backup dieselbe Reise enthält – ihr bisheriger Stand wird vorher gesichert („Letzten Import rückgängig machen“).`,
+      _t('app.exportImport.backupMitNtReiseP', {
+        nT,
+        p: nT === 1 ? '' : _t('app.plural.n'),
+        nD,
+        p2: nD === 1 ? '' : _t('app.plural.en'),
+        nP,
+        p3: nP === 1 ? '' : _t('app.plural.s'),
+        p4: badP ? _t('app.exportImport.achtungBadpFotoSIm', { badP }) : '',
+      }),
     )
   )
     return;
@@ -7520,25 +7612,34 @@ async function importFullBackupV2(res, api) {
       softErr(e2);
     }
     showToast(
-      '⚠️ Gerätespeicher voll – Reisen nicht wiederhergestellt' +
-        (nD - failed ? ' (Dokumente wurden übernommen)' : ''),
+      _t('app.exportImport.geraetespeicherVollReisenNichtWiederhergestellt', {
+        p: nD - failed ? _t('app.exportImport.dokumenteWurdenUebernommen') : '',
+      }),
       6000,
     );
     return;
   }
   const problems = [
-    failed ? `${failed} von ${nD} Dokument(en)` : '',
-    photosFailed ? `${photosFailed} von ${nP} Foto(s)` : '',
+    failed ? _t('app.misc.dokumenteVon', { a: failed, b: nD }) : '',
+    photosFailed ? _t('app.misc.fotosVon', { a: photosFailed, b: nP }) : '',
   ]
     .filter(Boolean)
-    .join(' und ');
+    .join(_t('app.misc.und'));
   if (problems)
     showResultToast(
-      `${problems} konnten nicht übernommen werden (beschädigt oder Speicher voll)`,
+      _t('app.exportImport.problemsKonntenNichtUebernommenWerden', { problems }),
       'err',
     );
   const nPh = photosAdded + photosDup;
-  const summary = `${problems ? '⚠️' : '✅'} ${nT} Reise${nT === 1 ? '' : 'n'}, ${nD - failed} Dokument${nD - failed === 1 ? '' : 'e'} und ${nPh} Foto${nPh === 1 ? '' : 's'} wiederhergestellt – App wird neu geladen…`;
+  const summary = _t('app.exportImport.pNtReiseP2P3', {
+    p: problems ? '⚠️' : '✅',
+    nT,
+    p2: nT === 1 ? '' : _t('app.plural.n'),
+    p3: nD - failed,
+    p4: nD - failed === 1 ? '' : _t('app.plural.e'),
+    nPh,
+    p5: nPh === 1 ? '' : _t('app.plural.s'),
+  });
   // 4. Aktive Reise: gleiche ID → ersetzen; neues, leeres Gerät → die im Backup aktive Reise öffnen
   const same = plan.trips.find((t) => t.id === localActive);
   if (same) {
@@ -7572,16 +7673,21 @@ function renderBackupStatus() {
     softErr(e);
   }
   const when = (ts) =>
-    new Date(ts).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+    new Date(ts).toLocaleDateString(uiLocale(), {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
   const parts = [];
-  if (!fullBackupAvailable()) parts.push('Dokumentensicherung hier nicht verfügbar');
+  if (!fullBackupAvailable())
+    parts.push(_t('app.exportImport.dokumentensicherungHierNichtVerfuegbar'));
   const gaps = full ? (full.missing || 0) + (full.photosMissing || 0) : 0;
   parts.push(
     full?.at
-      ? `${gaps ? 'Letztes Backup UNVOLLSTÄNDIG' : 'Vollständiges Backup'}: ${when(full.at)} (${full.trips} Reise${full.trips === 1 ? '' : 'n'}, ${full.docs} Dokument${full.docs === 1 ? '' : 'e'}${full.photos != null ? `, ${full.photos} Foto${full.photos === 1 ? '' : 's'}` : ', ohne Tagebuchfotos'}${gaps ? `, ${gaps} fehlen` : ''})`
-      : 'Noch kein vollständiges Backup',
+      ? `${gaps ? _t('app.exportImport.letztesBackupUnvollstaendig') : _t('app.exportImport.vollstaendigesBackup')}: ${when(full.at)} (${_t('app.exportImport.statusTrips', { n: full.trips, p: full.trips === 1 ? '' : _t('app.plural.n') })}, ${_t('app.exportImport.statusDocs', { n: full.docs, p: full.docs === 1 ? '' : _t('app.plural.e') })}${full.photos != null ? `, ${_t('app.exportImport.statusPhotos', { n: full.photos, p: full.photos === 1 ? '' : _t('app.plural.s') })}` : `, ${_t('app.exportImport.statusNoPhotos')}`}${gaps ? `, ${_t('app.exportImport.statusMissing', { n: gaps })}` : ''})`
+      : _t('app.exportImport.nochKeinVollstaendigesBackup'),
   );
-  if (json) parts.push(`Nur Reisedaten exportiert: ${when(json)}`);
+  if (json) parts.push(_t('app.exportImport.statusJsonOnly', { when: when(json) }));
   el.textContent = parts.join(' · ');
 }
 // Nur echte Exporte dieser App akzeptieren und jeden Wert prüfen, bevor irgendetwas gelöscht wird.
@@ -7687,11 +7793,11 @@ function savePreImportBackup(current, label) {
 function replaceTripData(data, backupLabel, okMsg) {
   const current = snapshotTripData();
   if (!savePreImportBackup(current, backupLabel)) {
-    showToast('⚠️ Gerätespeicher voll – nichts geändert. Bitte erst Platz schaffen.', 5000);
+    showToast(_t('app.exportImport.geraetespeicherVollNichtsGeaendertBitte'), 5000);
     return;
   }
   if (!writeTripData(data, current)) {
-    showToast('⚠️ Speicher reicht nicht für diese Daten – nichts geändert.', 5000);
+    showToast(_t('app.exportImport.speicherReichtNichtFuerDiese'), 5000);
     return;
   }
   try {
@@ -7720,23 +7826,18 @@ function importTripData(file) {
       data = null;
     }
     if (!data) {
-      showToast('⚠️ Keine gültige Trip-Planer-Backup-Datei – nichts geändert', 4000);
+      showToast(_t('app.exportImport.keineGueltigeTripPlanerBackup'), 4000);
       return;
     }
     const label =
       typeof payload.label === 'string' && payload.label
         ? `„${payload.label.slice(0, 80)}"`
         : 'dieses Backup';
-    if (
-      !confirm(
-        `Aktuelle Reise-Daten durch ${label} ersetzen? Die bisherigen Daten werden vorher gesichert („Letzten Import rückgängig machen“).`,
-      )
-    )
-      return;
+    if (!confirm(_t('app.exportImport.aktuelleReiseDatenDurchLabel2', { label }))) return;
     replaceTripData(
       data,
       'Automatische Sicherung vor Import',
-      '✅ Backup importiert – App wird neu geladen…',
+      _t('app.exportImport.backupImportiertAppWirdNeu'),
     );
   };
   reader.readAsArrayBuffer(file);
@@ -7752,15 +7853,15 @@ function restorePreImportBackup() {
     softErr(e);
   }
   if (!data) {
-    showToast('Keine gültige Sicherung vorhanden.');
+    showToast(_t('app.exportImport.keineGueltigeSicherungVorhanden'));
     updateUndoImportBtn();
     return;
   }
-  if (!confirm('Aktuelle Reise-Daten durch den Stand vor dem letzten Import ersetzen?')) return;
+  if (!confirm(_t('app.exportImport.aktuelleReiseDatenDurchDen'))) return;
   replaceTripData(
     data,
     'Automatische Sicherung vor Wiederherstellung',
-    '↩️ Vorheriger Stand wiederhergestellt – App wird neu geladen…',
+    _t('app.exportImport.vorherigerStandWiederhergestelltAppWird'),
   );
 }
 function updateUndoImportBtn() {
@@ -7774,10 +7875,10 @@ function updateUndoImportBtn() {
 }
 async function tripNewFromSettings() {
   const name = await askText({
-    title: 'Neue Reise',
-    label: 'Name der Reise',
-    placeholder: 'z. B. Sommerurlaub 2027',
-    okLabel: 'Anlegen',
+    title: _t('app.exportImport.neueReise'),
+    label: _t('app.exportImport.nameDerReise'),
+    placeholder: _t('app.exportImport.zBSommerurlaub2027'),
+    okLabel: _t('app.exportImport.anlegen'),
     required: true,
   });
   if (name === null) return;
@@ -7799,9 +7900,11 @@ function openSettings() {
   const tr = document.getElementById('s-trust');
   if (tr) tr.hidden = !first;
   const sv = document.getElementById('s-save');
-  if (sv) sv.textContent = first ? 'Reise anlegen' : 'Speichern';
+  if (sv)
+    sv.textContent = first ? _t('app.exportImport.reiseAnlegen') : _t('app.exportImport.speichern');
   const tt = document.getElementById('modal-settings-title');
-  if (tt) tt.textContent = first ? 'Neue Reise' : 'Reisedaten';
+  if (tt)
+    tt.textContent = first ? _t('app.exportImport.neueReise') : _t('app.exportImport.reisedaten');
   document.getElementById('modal-settings')?.showModal();
 }
 // Kanonischer Ländername wie in applyTripCountry() (z. B. "italy" → "Italien").
@@ -7823,7 +7926,14 @@ function clearTripForCountryChange(newCountry) {
     return false;
   if (
     !confirm(
-      `Reiseland von ${tripCountry} auf ${next} ändern?\n\nDeine ${places.length} Stationen und ${acts.length} Aktivitäten werden gelöscht, damit nichts aus ${tripCountry} im Plan von ${next} stehen bleibt. Budget, Tagebuch, Packliste und Dokumente bleiben erhalten.\n\nEine Sicherung wird angelegt (Einstellungen → „Letzten Import rückgängig machen“). Danach kannst du direkt eine neue Route vorschlagen lassen.`,
+      _t('app.exportImport.reiselandVonTripcountryAufNext', {
+        tripCountry,
+        next,
+        n: places.length,
+        n2: acts.length,
+        tripCountry2: tripCountry,
+        next2: next,
+      }),
     )
   )
     return null;
@@ -7833,7 +7943,7 @@ function clearTripForCountryChange(newCountry) {
       `Automatische Sicherung vor Länderwechsel ${tripCountry} → ${next}`,
     )
   ) {
-    showToast('⚠️ Gerätespeicher voll – Länderwechsel abgebrochen, nichts geändert.', 5000);
+    showToast(_t('app.exportImport.geraetespeicherVollLaenderwechselAbgebrochenNichts'), 5000);
     return null;
   }
   updateUndoImportBtn();
@@ -7909,7 +8019,7 @@ function saveSettings() {
     } catch (e) {
       softErr(e);
     }
-    showToast('✅ Einstellungen gespeichert');
+    showToast(_t('app.exportImport.einstellungenGespeichert'));
     saved = true;
   } catch (e) {
     console.error('saveSettings error:', e);
@@ -7917,10 +8027,7 @@ function saveSettings() {
     if (saved) document.getElementById('modal-settings')?.close();
   }
   if (cleared) {
-    showToast(
-      `🗑️ Stationen und Aktivitäten gelöscht – plane jetzt die Route für ${tripCountry}.`,
-      5000,
-    );
+    showToast(_t('app.exportImport.stationenUndAktivitaetenGeloeschtPlane', { tripCountry }), 5000);
     setTimeout(openRouteWizard, 350);
   }
 }
@@ -8001,7 +8108,10 @@ async function adaptStationToHotel(placeId) {
         topPlace: town,
         type: TRIP_TYPE,
         title: oldName,
-        desc: `Ursprüngliches Ziel – ca. ${Math.round(tripKm)} km von ${town}.`,
+        desc: _t('app.hotelGeoLookup.urspruenglichesZielCaTripkmKm', {
+          tripKm: Math.round(tripKm),
+          town,
+        }),
         lat: before.lat,
         lng: before.lng,
         favorite: true,
@@ -8020,7 +8130,11 @@ async function adaptStationToHotel(placeId) {
   renderDayPlan();
   refreshFarActs([town]);
   showUndoToast(
-    `Station „${oldName}“ heißt jetzt „${town}“ – dort liegt deine Unterkunft.${trip ? ` ${oldName} ist jetzt ein Tagesausflug.` : ''}`,
+    _t('app.hotelGeoLookup.stationOldnameHeisstJetztTown', {
+      oldName,
+      town,
+      p: trip ? _t('app.hotelGeoLookup.oldnameIstJetztEinTagesausflug', { oldName }) : '',
+    }),
     () => {
       const back = places.find((x) => x.id === placeId);
       if (!back || clean(back.name) !== town) return;
@@ -8072,10 +8186,10 @@ async function saveHotel(placeId, newHotel) {
     p0.hotelLat = null;
     p0.hotelLng = null;
     saveData();
-    showToast('Unterkunft entfernt.');
+    showToast(_t('app.hotelGeoLookup.unterkunftEntfernt'));
     return;
   }
-  showToast(`🔍 Suche Geodaten für "${newHotel}"…`, 5000);
+  showToast(_t('app.hotelGeoLookup.sucheGeodatenFuerNewhotel', { newHotel }), 5000);
   const geo = await lookupHotelGeo(
     newHotel,
     clean(p0.name),
@@ -8087,11 +8201,11 @@ async function saveHotel(placeId, newHotel) {
   if (geo) {
     p.hotelLat = geo.lat;
     p.hotelLng = geo.lng;
-    showToast('✅ Unterkunft-Marker aktualisiert!');
+    showToast(_t('app.hotelGeoLookup.unterkunftMarkerAktualisiert'));
   } else {
     p.hotelLat = null;
     p.hotelLng = null;
-    showToast('⚠️ Kein Geodaten-Treffer – Marker bleibt am Stadtmittelpunkt.');
+    showToast(_t('app.hotelGeoLookup.keinGeodatenTrefferMarkerBleibt'));
   }
   saveData();
   if (geo) await adaptStationToHotel(placeId);
@@ -8120,7 +8234,10 @@ function setMenuOpen(open) {
     drawer.removeAttribute('aria-modal');
   }
   btn?.setAttribute('aria-expanded', open);
-  btn?.setAttribute('aria-label', open ? 'Menü schließen' : 'Menü öffnen');
+  btn?.setAttribute(
+    'aria-label',
+    open ? _t('app.nav.menueSchliessen') : _t('app.nav.menueOeffnen'),
+  );
   if (open && !wasOpen)
     (drawer.querySelector('.menu-item.active') || drawer.querySelector('.menu-item'))?.focus({
       preventScroll: true,
@@ -8237,7 +8354,52 @@ const VIEW_ORDER = [
   'view-settings',
   'view-logs',
 ];
+// Seitentitel je Ansicht aus den Sprachdateien (Aufrufer übergeben den deutschen Titel; der bleibt Rückfall)
+const VIEW_TITLE_KEYS = {
+  'view-map': 'app.viewTitle.map',
+  'view-dayplan': 'app.viewTitle.dayplan',
+  'view-activities': 'app.viewTitle.activities',
+  'view-todos': 'app.viewTitle.todos',
+  'view-settings': 'app.viewTitle.settings',
+  'view-logs': 'app.viewTitle.logs',
+  'view-journal': 'app.viewTitle.journal',
+  'view-emergency': 'app.viewTitle.emergency',
+  'view-documents': 'app.viewTitle.documents',
+  'view-currency': 'app.viewTitle.currency',
+  'view-budget': 'app.viewTitle.budget',
+};
+// Sprachwechsel: alle von app.js gezeichneten Texte neu aufbauen. Der erste
+// tp:langchange beim Start meldet die schon aktive Sprache und wird übersprungen.
+let renderedLang = getLanguage();
+document.addEventListener('tp:langchange', (e) => {
+  const lang = e.detail?.lang || getLanguage();
+  if (lang === renderedLang) return;
+  renderedLang = lang;
+  try {
+    calculateDates();
+    renderPlaces();
+    renderActs();
+    renderBudget();
+    renderJournal();
+    renderTripHeader();
+    renderDayPlan();
+    renderPack();
+    updateSyncUI();
+    const cur = document.querySelector('.view.active');
+    if (cur) {
+      const title = document.getElementById('pageTitle');
+      if (cur.id === 'view-home') title.innerText = tripName || _t('app.nav.start');
+      else if (cur.id === 'view-places')
+        title.innerText = _t('app.nav.stationenN', { n: places.length });
+      else if (VIEW_TITLE_KEYS[cur.id]) title.innerText = _t(VIEW_TITLE_KEYS[cur.id]);
+      if (cur.id === 'view-phrases') renderPhrases();
+    }
+  } catch (err) {
+    softErr(err, 'Sprachwechsel');
+  }
+});
 function switchView(id, title, fromPop) {
+  if (VIEW_TITLE_KEYS[id]) title = _t(VIEW_TITLE_KEYS[id]);
   const cur = document.querySelector('.view.active');
   const prevIdx = cur ? VIEW_ORDER.indexOf(cur.id) : -1;
   const nextIdx = VIEW_ORDER.indexOf(id);
@@ -8251,7 +8413,9 @@ function switchView(id, title, fromPop) {
     }
   }
   document.getElementById('pageTitle').innerText =
-    id === 'view-home' ? tripName || 'Start' : title || `Stationen (${places.length})`;
+    id === 'view-home'
+      ? tripName || _t('app.nav.start')
+      : title || _t('app.nav.stationenN', { n: places.length });
   document.querySelectorAll('.view').forEach((v) => {
     v.classList.remove('active', 'nav-forward', 'nav-back', 'nav-quick');
   });
@@ -8435,7 +8599,7 @@ function tapVersionForLogs() {
     const item = document.getElementById('menu-logs');
     if (item && item.hidden) {
       item.hidden = false;
-      showToast('🪵 Logs-Menü freigeschaltet');
+      showToast(_t('app.verstecktesLogsMenue.logsMenueFreigeschaltet'));
     }
   }
 }
@@ -8444,14 +8608,14 @@ function tapVersionForLogs() {
 function renderLogs() {
   const el = document.getElementById('logsOutput');
   const logs = getLogs();
-  el.textContent = logs.length ? logs.join('\n') : '(noch keine Logs seit App-Start)';
+  el.textContent = logs.length ? logs.join('\n') : _t('app.logsTab.nochKeineLogsSeitApp');
   el.scrollTop = el.scrollHeight;
 }
 async function copyLogs() {
-  const text = getLogs().join('\n') || '(keine Logs)';
+  const text = getLogs().join('\n') || _t('app.logsTab.keineLogs');
   try {
     await navigator.clipboard.writeText(text);
-    showToast('📋 Logs kopiert');
+    showToast(_t('app.logsTab.logsKopiert'));
   } catch (e) {
     // Fallback ohne Clipboard-API-Berechtigung: Text markierbar machen.
     const el = document.getElementById('logsOutput');
@@ -8460,15 +8624,13 @@ async function copyLogs() {
     const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
-    showToast(
-      '⚠️ Automatisches Kopieren blockiert – Text ist markiert, manuell kopieren (lange drücken)',
-    );
+    showToast(_t('app.logsTab.automatischesKopierenBlockiertTextIst'));
   }
 }
 function clearLogsView() {
   clearLogs();
   renderLogs();
-  showToast('🗑️ Logs geleert');
+  showToast(_t('app.logsTab.logsGeleert'));
 }
 // Live-Aktualisierung, solange der Logs-Tab offen ist (z. B. während ein Ladevorgang läuft).
 setInterval(() => {
@@ -8753,7 +8915,7 @@ function renderMapRoute() {
   let km = 0;
   for (let i = 1; i < places.length; i++)
     km += distanceKm(places[i - 1].lat, places[i - 1].lng, places[i].lat, places[i].lng);
-  const sum = `${places.length} ${places.length === 1 ? 'Station' : 'Stationen'}${km ? ` · ca. ${Math.round(km).toLocaleString('de-DE')} km` : ''}`;
+  const sum = `${places.length} ${places.length === 1 ? _t('app.misc.station') : _t('app.misc.stationen')}${km ? ` · ${_t('app.misc.ca')} ${Math.round(km).toLocaleString('de-DE')} km` : ''}`;
   const rows = places
     .map((p, i) => {
       const cd = computedData[i] || {};
@@ -8765,16 +8927,17 @@ function renderMapRoute() {
         ? Math.round((parseISODate(cd.isoStart) - parseISODate(today)) / 864e5)
         : null;
       let sub;
-      if (isCur) sub = `<span class="mr-red">Du bist hier · bis ${esc(cd.strEnd)}</span>`;
+      if (isCur)
+        sub = `<span class="mr-red">${_t('app.nachladenNachDem.duBistHierBisStrend', { strEnd: esc(cd.strEnd) })}</span>`;
       else if (isPast)
         sub = [`${esc(cd.strStart)} – ${esc(cd.strEnd)}`, p.hotel ? esc(p.hotel) : '']
           .filter(Boolean)
           .join(' · ');
       else
         sub = [
-          until === 1 ? 'morgen' : esc(cd.strStart || ''),
+          until === 1 ? _t('app.places.morgen') : esc(cd.strStart || ''),
           trOpen
-            ? '<span class="mr-red">Transport offen</span>'
+            ? `<span class="mr-red">${_t('app.nachladenNachDem.transportOffen')}</span>`
             : esc(transportMode(tr).label || tr),
         ]
           .filter(Boolean)
@@ -8789,7 +8952,7 @@ function renderMapRoute() {
   box.classList.toggle('is-closed', !mapRouteOpen);
   box.innerHTML = `<div class="sheet-handle mr-grip" aria-hidden="true"></div>
         <button type="button" class="mr-head" aria-expanded="${mapRouteOpen}" aria-controls="mapRouteList">
-            <span class="mr-title">Route</span><span class="mr-sum">${sum}</span><i class="ph ph-caret-down mr-tog" aria-hidden="true"></i></button>
+            <span class="mr-title">${_t('app.nachladenNachDem.route')}</span><span class="mr-sum">${sum}</span><i class="ph ph-caret-down mr-tog" aria-hidden="true"></i></button>
         <div class="mr-list" id="mapRouteList"${mapRouteOpen ? '' : ' hidden'}>${rows}</div>`;
   if (!box.dataset.swipe) {
     box.dataset.swipe = '1';
@@ -8899,20 +9062,20 @@ function renderHomeSteps() {
   const steps = [
     {
       done: !!(tripName || tripCountry),
-      label: 'Reise einrichten',
-      hint: 'Name, Land und Startdatum',
+      label: _t('app.nachladenNachDem.reiseEinrichten'),
+      hint: _t('app.nachladenNachDem.nameLandUndStartdatum'),
       act: 'openSettings()',
     },
     {
       done: places.length > 0,
-      label: 'Erste Station hinzufügen',
-      hint: 'Oder die Route vorschlagen lassen',
+      label: _t('app.nachladenNachDem.ersteStationHinzufuegen'),
+      hint: _t('app.nachladenNachDem.oderDieRouteVorschlagenLassen'),
       act: "switchView('view-places','')",
     },
     {
       done: !!booked,
-      label: 'Buchung anhängen',
-      hint: 'Bestätigung an Hotel oder Anreise',
+      label: _t('app.nachladenNachDem.buchungAnhaengen'),
+      hint: _t('app.nachladenNachDem.bestaetigungAnHotelOderAnreise'),
       act: "switchView('view-places','')",
     },
   ];
@@ -8923,7 +9086,7 @@ function renderHomeSteps() {
   }
   box.hidden = false;
   box.innerHTML =
-    `<div class="home-steps-head"><span class="home-card-title">So kommst du in Gang</span><button type="button" class="link-btn" data-click="hideHomeSteps()">Ausblenden</button></div>` +
+    `<div class="home-steps-head"><span class="home-card-title">${_t('app.nachladenNachDem.soKommstDuInGang')}</span><button type="button" class="link-btn" data-click="hideHomeSteps()">${_t('app.nachladenNachDem.ausblenden')}</button></div>` +
     `<ol class="home-steps-list">${steps.map((x) => `<li class="${x.done ? 'done' : ''}"><button type="button" data-click="${x.act}"${x.done ? ' aria-disabled="true"' : ''}><span class="step-check" aria-hidden="true">${x.done ? '✓' : ''}</span><span class="step-text"><b>${x.label}</b><small>${x.hint}</small></span></button></li>`).join('')}</ol>`;
 }
 function hideHomeSteps() {
@@ -8945,14 +9108,16 @@ function renderPlaces() {
   list.replaceChildren();
   const menuPlaces = document.getElementById('menu-places');
   if (menuPlaces)
-    menuPlaces.innerHTML = `<span aria-hidden="true" class="menu-icon">${ico('path', '📋')}</span> Stationen (${places.length})`;
+    menuPlaces.innerHTML = `<span aria-hidden="true" class="menu-icon">${ico('path', '📋')}</span> ${_t('app.places.stationenN', { n: places.length })}`;
   const viewPlaces = document.getElementById('view-places');
   const pageTitle = document.getElementById('pageTitle');
   if (viewPlaces && viewPlaces.classList.contains('active') && pageTitle)
-    pageTitle.innerText = `Stationen (${places.length})`;
+    pageTitle.innerText = _t('app.places.stationenN', { n: places.length });
   const fabSuggest = document.getElementById('fabSuggestRoute');
   if (fabSuggest) {
-    const lbl = places.length ? 'Route optimieren' : 'Route vorschlagen';
+    const lbl = places.length
+      ? _t('app.routenVorschlag.routeOptimieren')
+      : _t('app.routenVorschlag.routeVorschlagen');
     fabSuggest.setAttribute('aria-label', lbl);
     const span = document.getElementById('fabSuggestLabel');
     if (span) span.textContent = lbl;
@@ -8973,11 +9138,11 @@ function renderPlaces() {
     const tot = places.reduce((n, p) => n + clampNights(p.nights), 0);
     sum.textContent =
       places.length && first && last
-        ? `${first.strStart} – ${last.strEnd} · ${tot} ${tot === 1 ? 'Nacht' : 'Nächte'}`
+        ? `${first.strStart} – ${last.strEnd} · ${tot} ${tot === 1 ? _t('app.places.nacht') : _t('app.places.naechte')}`
         : '';
   }
   if (!places.length) {
-    list.innerHTML = `<div class="empty-acts station-empty">Noch keine Stationen.<br>Füge deine erste Station hinzu oder lass dir eine Route vorschlagen.<br><button type="button" class="btn empty-cta" data-click="showDialog('modal-place')">Erste Station hinzufügen</button></div>`;
+    list.innerHTML = `<div class="empty-acts station-empty">${_t('app.places.nochKeineStationen')}<br>${_t('app.places.fuegeDeineErsteStationHinzu')}<br><button type="button" class="btn empty-cta" data-click="showDialog('modal-place')">${_t('app.places.ersteStationHinzufuegen')}</button></div>`;
     return;
   }
   // Fortschritt: laufende Station markieren, vergangene dämpfen (wie auf der Startseite).
@@ -9034,7 +9199,7 @@ function renderPlaces() {
     const isOpen = openStations.has(pid);
     const nights = clampNights(p.nights);
     const nDocs = attachCount(`hotel:${pid}`);
-    const status = i === curIdx ? '' : i === nextIdx ? 'Als Nächstes' : '';
+    const status = i === curIdx ? '' : i === nextIdx ? _t('app.places.alsNaechstes') : '';
     const here = i === curIdx ? stayProgress(i) : null;
     const isPast = isPastStation(i);
     // Kommende Stationen: „in 3 Tagen“ statt eines Etiketts; die Rolle (Ankunft/Abreise) leise hinter dem Namen
@@ -9043,20 +9208,22 @@ function renderPlaces() {
         ? Math.round((parseISODate(cd.isoStart) - parseISODate(today)) / 864e5)
         : null;
     const eyebrow = here
-      ? `<span class="station-status station-here">Du bist hier · Tag ${here.day} von ${here.days}</span>`
+      ? `<span class="station-status station-here">${_t('app.places.duBistHierTagDay', { day: here.day, days: here.days })}</span>`
       : until > 0
-        ? `<span class="station-eyebrow">${until === 1 ? 'morgen' : `in ${until} Tagen`}</span>`
+        ? `<span class="station-eyebrow">${until === 1 ? _t('app.places.morgen') : _t('app.places.inUntilTagen', { until })}</span>`
         : status
           ? `<span class="station-eyebrow">${status}</span>`
           : '';
     const role = i === 0 ? 'Ankunft' : i === places.length - 1 ? 'Abreise' : '';
-    const dates = `${cd.strStart} – ${cd.strEnd} · ${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}`;
+    const dates = `${cd.strStart} – ${cd.strEnd} · ${nights} ${nights === 1 ? _t('app.places.nacht') : _t('app.places.naechte')}`;
     card.dataset.pid = pid;
     card.classList.toggle('is-open', isOpen);
     card.classList.toggle('is-current', i === curIdx);
     card.classList.toggle('is-past', isPast);
     const markerHint =
-      p.hotel && !p.hotelLat ? `<span class="hotel-hint">Karte: Stationsmitte</span>` : '';
+      p.hotel && !p.hotelLat
+        ? `<span class="hotel-hint">${_t('app.places.karteStationsmitte')}</span>`
+        : '';
     const hotelOpen = !p.hotel;
 
     // Eingeklappt: drei ruhige Zeilen. Aufgeklappt: Nächte, Unterkunft, Buchungen, Notiz.
@@ -9069,60 +9236,60 @@ function renderPlaces() {
                         <span class="station-name" role="heading" aria-level="2">${escHtml(clean(p.name))}${role ? `<em class="station-role">${role}</em>` : ''}</span>
                         <span class="place-dates">${dates}${isPast && p.hotel ? ` · ${escHtml(p.hotel)}` : ''}</span>
                         ${here ? stayBarHtml(here, cd) : ''}
-                        <span class="station-sub">${ico('bed', '🛏')}<span${p.hotel ? '' : ' class="is-open"'}>${escHtml(p.hotel) || 'Unterkunft offen'}</span>${nDocs ? `<span class="station-count">${nDocs} ${nDocs === 1 ? 'Dokument' : 'Dokumente'}</span>` : ''}${p.notes ? `<span class="station-count">Notiz</span>` : ''}</span>
+                        <span class="station-sub">${ico('bed', '🛏')}<span${p.hotel ? '' : ' class="is-open"'}>${escHtml(p.hotel) || _t('app.places.unterkunftOffen')}</span>${nDocs ? `<span class="station-count">${nDocs} ${nDocs === 1 ? _t('app.places.dokument') : _t('app.places.dokumente')}</span>` : ''}${p.notes ? `<span class="station-count">${_t('app.places.notiz')}</span>` : ''}</span>
                     </span>
                     ${ico('caret-down')}
                 </button>
                 <div class="station-details" id="st-det-${pid}" ${isOpen ? '' : 'hidden'}>
                     <div class="st-group st-nights">
                         <div class="nights-row">
-                            <button class="nights-btn" data-click="changeNights(${i},-1)" aria-label="Weniger Nächte">−</button>
-                            <button type="button" class="nights-val" data-i="${i}" data-click="editNights(+this.dataset.i, this)" aria-label="Nächte direkt eingeben">${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}</button>
-                            <button class="nights-btn" data-click="changeNights(${i},1)" aria-label="Mehr Nächte">+</button>
+                            <button class="nights-btn" data-click="changeNights(${i},-1)" aria-label="${_t('app.places.wenigerNaechte')}">−</button>
+                            <button type="button" class="nights-val" data-i="${i}" data-click="editNights(+this.dataset.i, this)" aria-label="${_t('app.places.naechteDirektEingeben')}">${nights} ${nights === 1 ? _t('app.places.nacht') : _t('app.places.naechte')}</button>
+                            <button class="nights-btn" data-click="changeNights(${i},1)" aria-label="${_t('app.places.mehrNaechte')}">+</button>
                         </div>
                     </div>
-                    <section class="st-group" aria-label="Unterkunft">
-                        <h4 class="st-title" aria-level="3">Unterkunft</h4>
-                        <button type="button" class="hotel-row hotel-row-btn" data-click="toggleHotelEdit(${pid})" aria-label="Unterkunft ${p.hotel ? 'ändern' : 'eintragen'}">
-                            <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel) || 'Unterkunft eintragen'}</span>${markerHint}</span></span>${ico('pencil-simple', '✏️')}
+                    <section class="st-group" aria-label="${_t('app.places.unterkunft')}">
+                        <h4 class="st-title" aria-level="3">${_t('app.places.unterkunft')}</h4>
+                        <button type="button" class="hotel-row hotel-row-btn" data-click="toggleHotelEdit(${pid})" aria-label="${_t('app.places.unterkunft')} ${p.hotel ? _t('app.places.aendern') : 'eintragen'}">
+                            <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel) || _t('app.places.unterkunftEintragen')}</span>${markerHint}</span></span>${ico('pencil-simple', '✏️')}
                         </button>
                         <div class="hotel-input-wrap${hotelOpen ? ' open' : ''}" id="${editId}">
-                            <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="${escHtml(p.stayHint ? `z. B. ${p.stayHint}` : 'Unterkunft eingeben…')}" aria-label="Unterkunft">
+                            <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="${escHtml(p.stayHint ? `z. B. ${p.stayHint}` : 'Unterkunft eingeben…')}" aria-label="${_t('app.places.unterkunft')}">
                             <button class="hotel-save-btn" data-click="saveHotelFromInput(${pid})">OK</button>
                         </div>
                         ${
                           p.hotel
                             ? `<div class="st-links">
-                            <button type="button" class="st-link hotel-nav" data-click="navigateToHotel(${pid})">${ico('navigation-arrow', '🧭')}<span>Navigation</span></button>
-                            <button type="button" class="st-link taxi-open" data-click="taxiCard.openPlace(${pid})">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>
+                            <button type="button" class="st-link hotel-nav" data-click="navigateToHotel(${pid})">${ico('navigation-arrow', '🧭')}<span>${_t('app.places.navigation')}</span></button>
+                            <button type="button" class="st-link taxi-open" data-click="taxiCard.openPlace(${pid})">${ico('taxi', '🚕')}<span>${_t('app.places.taxiKarte')}</span></button>
                         </div>`
                             : ''
                         }
                     </section>
-                    <section class="st-group" aria-label="Buchungen">
-                        <h4 class="st-title" aria-level="3">Buchungen</h4>
+                    <section class="st-group" aria-label="${_t('app.places.buchungen')}">
+                        <h4 class="st-title" aria-level="3">${_t('app.places.buchungen')}</h4>
                         ${attachHtml(`hotel:${pid}`, 'hotel', `Buchung ${p.hotel || clean(p.name)}`)}
                     </section>
-                    <section class="st-group" aria-label="Notiz">
-                        <h4 class="st-title" aria-level="3">Notiz</h4>
+                    <section class="st-group" aria-label="${_t('app.places.notiz')}">
+                        <h4 class="st-title" aria-level="3">${_t('app.places.notiz')}</h4>
                         ${
                           p.notes
-                            ? `<div class="place-notes">${ico('note-pencil', '📝')}<span>${linkify(p.notes)}</span><button type="button" class="edit-btn" data-click="openPlaceNotes(${pid})" aria-label="Notizen zu ${escHtml(clean(p.name))} bearbeiten" title="Notizen bearbeiten">${ico('pencil-simple', '✏️')}</button></div>`
-                            : `<button type="button" class="st-link" data-click="openPlaceNotes(${pid})">${ico('note-pencil', '📝')}<span>Notiz hinzufügen</span></button>`
+                            ? `<div class="place-notes">${ico('note-pencil', '📝')}<span>${linkify(p.notes)}</span><button type="button" class="edit-btn" data-click="openPlaceNotes(${pid})" aria-label="${_t('app.places.notizenZuBearbeiten', { name: escHtml(clean(p.name)) })}" title="${_t('app.places.notizenBearbeiten')}">${ico('pencil-simple', '✏️')}</button></div>`
+                            : `<button type="button" class="st-link" data-click="openPlaceNotes(${pid})">${ico('note-pencil', '📝')}<span>${_t('app.places.notizHinzufuegen')}</span></button>`
                         }
                     </section>
                 </div>
             </div>
             <div class="place-side">
                 <details class="place-more">
-                    <summary class="more-btn" aria-label="${escHtml(clean(p.name))}: Aktionen">${ico('dots-three-vertical', '⋯')}</summary>
+                    <summary class="more-btn" aria-label="${escHtml(clean(p.name))}${_t('app.places.aktionen')}">${ico('dots-three-vertical', '⋯')}</summary>
                     <div class="more-menu">
-                        <button type="button" data-click="openRenamePlace(${pid})">${ico('pencil-simple', '✏️')} Umbenennen</button>
-                        <div class="menu-row"><span>Reihenfolge</span><span class="menu-pair">
-                            <button type="button" data-i="${i}" data-d="-1" data-click="movePlace(+this.dataset.i, +this.dataset.d)" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>${ico('arrow-up', '↑')}</button>
-                            <button type="button" data-i="${i}" data-d="1" data-click="movePlace(+this.dataset.i, +this.dataset.d)" aria-label="Nach unten" ${i === places.length - 1 ? 'disabled' : ''}>${ico('arrow-down', '↓')}</button>
+                        <button type="button" data-click="openRenamePlace(${pid})">${ico('pencil-simple', '✏️')} ${_t('app.places.umbenennen')}</button>
+                        <div class="menu-row"><span>${_t('app.places.reihenfolge')}</span><span class="menu-pair">
+                            <button type="button" data-i="${i}" data-d="-1" data-click="movePlace(+this.dataset.i, +this.dataset.d)" aria-label="${_t('app.places.nachOben')}" ${i === 0 ? 'disabled' : ''}>${ico('arrow-up', '↑')}</button>
+                            <button type="button" data-i="${i}" data-d="1" data-click="movePlace(+this.dataset.i, +this.dataset.d)" aria-label="${_t('app.places.nachUnten')}" ${i === places.length - 1 ? 'disabled' : ''}>${ico('arrow-down', '↓')}</button>
                         </span></div>
-                        <button type="button" class="danger" data-click="delPlace(${pid})">${ico('trash', '✕')} Löschen</button>
+                        <button type="button" class="danger" data-click="delPlace(${pid})">${ico('trash', '✕')} ${_t('app.places.loeschen')}</button>
                     </div>
                 </details>
             </div>`;
@@ -9138,7 +9305,7 @@ function renderPlaces() {
           .querySelector('.transit-sum-text b')
           ?.insertAdjacentHTML(
             'beforeend',
-            ' <span class="station-status leg-now">Unterwegs</span>',
+            ` <span class="station-status leg-now">${_t('app.places.unterwegs')}</span>`,
           );
       }
       frag.appendChild(legNode);
@@ -9183,15 +9350,15 @@ function scrollToCurrentStation() {
 function stayBarHtml(here, cd) {
   const wd = (iso) => {
     const d = parseISODate(iso);
-    return `${d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')}, ${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}`;
+    return `${d.toLocaleDateString(uiLocale(), { weekday: 'short' }).replace('.', '')}, ${d.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' })}`;
   };
   const segs = Array.from({ length: here.days }, (_, k) => {
     const f = Math.min(1, Math.max(0, here.frac * here.days - k));
     return `<i style="--f:${(f * 100).toFixed(0)}%"></i>`;
   }).join('');
   return (
-    `<span class="stay-bar" role="progressbar" aria-label="Aufenthalt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(here.frac * 100)}"><span class="stay-segs">${segs}</span>` +
-    `<span class="stay-lbl"><span>${wd(cd.isoStart)}</span><b>Heute</b><span>${wd(cd.isoEnd)}</span></span></span>`
+    `<span class="stay-bar" role="progressbar" aria-label="${_t('app.places.aufenthalt')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(here.frac * 100)}"><span class="stay-segs">${segs}</span>` +
+    `<span class="stay-lbl"><span>${wd(cd.isoStart)}</span><b>${_t('app.places.heute')}</b><span>${wd(cd.isoEnd)}</span></span></span>`
   );
 }
 
@@ -9251,12 +9418,12 @@ function attachHtml(ref, cat, title) {
   // Jede Bestätigung ist eine Pille: Tipp auf den Titel öffnet sie, „⋯“ bietet Neu lesen und Entfernen.
   const pill = (d) =>
     `<span class="att-pill">` +
-    `<button type="button" class="att-part att-open" data-att-open="${escHtml(d.id)}" aria-label="${escHtml(d.title)} öffnen">${ico(d.kind === 'pdf' ? 'file-pdf' : 'image', '📎')}<span>${escHtml(d.title)}</span></button>` +
-    `<details class="att-more"><summary class="att-part att-menu" aria-label="${escHtml(d.title)}: weitere Aktionen">${ico('dots-three', '⋯')}</summary><div class="att-menu-list">` +
-    `<button type="button" class="att-refresh" data-att-scan="${escHtml(ref)}" data-att-doc="${escHtml(d.id)}">${ico('arrows-clockwise', '↻')}<span>Neu lesen</span></button>` +
-    `<button type="button" class="att-del danger" data-att-del="${escHtml(d.id)}">${ico('trash', '✕')}<span>Entfernen</span></button>` +
+    `<button type="button" class="att-part att-open" data-att-open="${escHtml(d.id)}" aria-label="${escHtml(d.title)} ${_t('app.places.oeffnen')}">${ico(d.kind === 'pdf' ? 'file-pdf' : 'image', '📎')}<span>${escHtml(d.title)}</span></button>` +
+    `<details class="att-more"><summary class="att-part att-menu" aria-label="${escHtml(d.title)}${_t('app.places.weitereAktionen')}">${ico('dots-three', '⋯')}</summary><div class="att-menu-list">` +
+    `<button type="button" class="att-refresh" data-att-scan="${escHtml(ref)}" data-att-doc="${escHtml(d.id)}">${ico('arrows-clockwise', '↻')}<span>${_t('app.places.neuLesen')}</span></button>` +
+    `<button type="button" class="att-del danger" data-att-del="${escHtml(d.id)}">${ico('trash', '✕')}<span>${_t('app.places.entfernen')}</span></button>` +
     `</div></details></span>`;
-  return `<div class="att-row">${docs.map(pill).join('')}<button type="button" class="att-chip att-add" data-att-add="${escHtml(ref)}" data-att-cat="${escHtml(cat)}" data-att-title="${escHtml(String(title).slice(0, 80))}">${ico('paperclip', '📎')}<span>Bestätigung anhängen</span></button></div>`;
+  return `<div class="att-row">${docs.map(pill).join('')}<button type="button" class="att-chip att-add" data-att-add="${escHtml(ref)}" data-att-cat="${escHtml(cat)}" data-att-title="${escHtml(String(title).slice(0, 80))}">${ico('paperclip', '📎')}<span>${_t('app.places.bestaetigungAnhaengen')}</span></button></div>`;
 }
 
 // Transportmittel liegt im transport-Feld der Zielstation; bei der ersten Station ist es die Anreise.
@@ -9275,7 +9442,9 @@ function buildTransportLeg(target, isArrival, from, now = false) {
   const booking = isArrival ? places[0]?.transit : returnBooking;
   const booked =
     !!(booking && (booking.train || booking.dep || booking.seat)) || attachCount(kind) > 0;
-  const title = isArrival ? `Anreise nach ${clean(from.name)}` : `Rückreise ab ${clean(from.name)}`;
+  const title = isArrival
+    ? `Anreise nach ${clean(from.name)}`
+    : _t('app.places.rueckreiseAbName', { name: clean(from.name) });
   const conn = booking
     ? [booking.train, booking.dep ? `ab ${booking.dep} Uhr` : ''].filter(Boolean).join(' · ')
     : '';
@@ -9287,7 +9456,7 @@ function buildTransportLeg(target, isArrival, from, now = false) {
     el.open ? openEnds.add(kind) : openEnds.delete(kind);
   });
   el.innerHTML = `
-        <summary>${ico(set ? transportMode(tr).icon : isArrival ? 'airplane-landing' : 'airplane-takeoff')}<span class="transit-sum-text"><b>${escHtml(title)}</b><small>${!set || !booked ? `<span class="open-flag"><span class="is-open">Transport offen</span>${small ? ' · ' : ''}</span>` : ''}${escHtml(small)}</small></span>${ico('caret-down')}</summary>
+        <summary>${ico(set ? transportMode(tr).icon : isArrival ? 'airplane-landing' : 'airplane-takeoff')}<span class="transit-sum-text"><b>${escHtml(title)}</b><small>${!set || !booked ? `<span class="open-flag"><span class="is-open">${_t('app.places.transportOffen')}</span>${small ? ' · ' : ''}</span>` : ''}${escHtml(small)}</small></span>${ico('caret-down')}</summary>
         <div class="transit-body">
             ${window.transit?.connectionHtml?.(booking) || ''}
             <div class="transit-actions"></div>
@@ -9296,13 +9465,13 @@ function buildTransportLeg(target, isArrival, from, now = false) {
   if (now)
     el.querySelector('.transit-sum-text b')?.insertAdjacentHTML(
       'beforeend',
-      ' <span class="station-status leg-now">Unterwegs</span>',
+      ` <span class="station-status leg-now">${_t('app.places.unterwegs')}</span>`,
     );
   const actions = el.querySelector('.transit-actions');
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'transit-link transit-edit';
-  btn.innerHTML = `${ico(booking ? 'pencil-simple' : 'plus', booking ? '✏️' : '+')}<span>${booking ? 'Transport und Buchung ändern' : 'Transport und Buchung eintragen'}</span>`;
+  btn.innerHTML = `${ico(booking ? 'pencil-simple' : 'plus', booking ? '✏️' : '+')}<span>${booking ? _t('app.places.transportUndBuchungAendern') : _t('app.places.transportUndBuchungEintragen')}</span>`;
   btn.onclick = () => window.transit?.openEditor(isArrival ? 0 : -1, kind);
   actions.appendChild(btn);
   return el;
@@ -9325,19 +9494,22 @@ function buildLegButton(target, isArrival, from) {
   const what = isArrival
     ? `Anreise nach ${name}`
     : isReturn
-      ? `Rückreise ab ${name}`
+      ? _t('app.places.rueckreiseAbName', { name })
       : `Transportmittel nach ${name}`;
-  leg.setAttribute('aria-label', `${what}: ${set ? tr : 'noch nicht festgelegt'}. Ändern`);
+  leg.setAttribute(
+    'aria-label',
+    _t('app.places.whatPAendern', { what, p: set ? tr : _t('app.places.nochNichtFestgelegt') }),
+  );
   const text = set
     ? isArrival
       ? `Anreise: ${tr}`
       : isReturn
-        ? `Rückreise: ${tr}`
+        ? _t('app.places.rueckreiseTr', { tr })
         : tr
     : isArrival
       ? `Anreise nach ${name} festlegen`
       : isReturn
-        ? `Rückreise ab ${name} festlegen`
+        ? _t('app.places.rueckreiseAbNameFestlegen', { name })
         : `Transport nach ${name} festlegen`;
   leg.innerHTML = `${ico(transportMode(tr).icon)}<span>${escHtml(text)}</span>${ico('pencil-simple')}`;
   return leg;
@@ -9392,14 +9564,14 @@ function openTransport(placeId) {
         ? cur
         : '';
   document.getElementById('modal-transport-title').textContent = isReturn
-    ? 'Rückreise'
+    ? _t('app.places.rueckreise')
     : isArrival
-      ? 'Anreise'
-      : 'Transportmittel';
+      ? _t('app.places.anreise')
+      : _t('app.places.transportmittel');
   document.getElementById('tr-route').textContent = isReturn
-    ? `Rückreise ab ${clean(places[idx].name)}`
+    ? _t('app.places.rueckreiseAbName', { name: clean(places[idx].name) })
     : isArrival
-      ? `Anreise nach ${clean(places[0].name)}`
+      ? _t('app.places.anreiseNachName', { name: clean(places[0].name) })
       : `${clean(places[idx - 1].name)} → ${clean(places[idx].name)}`;
   document.getElementById('tr-modes').innerHTML = TRANSPORT_MODES.map((m) => {
     const on = mode?.label === m.label;
@@ -9457,7 +9629,7 @@ function editNights(i, btn) {
   inp.inputMode = 'numeric';
   inp.className = 'nights-input';
   inp.value = clampNights(places[i].nights);
-  inp.setAttribute('aria-label', 'Nächte');
+  inp.setAttribute('aria-label', _t('app.places.naechte'));
   let done = false;
   const commit = (save) => {
     if (done) return;
@@ -9496,7 +9668,7 @@ function saveRenamePlace() {
   if (!p) return;
   const name = document.getElementById('rn-name').value.trim().slice(0, 80);
   if (!name) {
-    showToast('⚠️ Bitte einen Namen eingeben');
+    showToast(_t('app.places.bitteEinenNamenEingeben'));
     return;
   }
   const oldName = clean(p.name);
@@ -9505,7 +9677,7 @@ function saveRenamePlace() {
     return;
   }
   if (places.some((x) => x !== p && clean(x.name) === name)) {
-    showToast('⚠️ Diesen Ort gibt es schon');
+    showToast(_t('app.places.diesenOrtGibtEsSchon'));
     return;
   }
   haptic();
@@ -9516,7 +9688,7 @@ function saveRenamePlace() {
   saveData();
   renderDayPlan();
   document.getElementById('modal-rename').close();
-  showToast(`Umbenannt in „${name}“`);
+  showToast(_t('app.places.umbenanntInName', { name }));
 }
 function renameStation(p, name) {
   const oldName = clean(p.name);
@@ -9553,7 +9725,9 @@ function openPlaceNotes(id) {
   if (!p) return;
   notesPlaceId = Number(id);
   document.querySelectorAll('.place-more[open]').forEach((d) => d.removeAttribute('open'));
-  document.getElementById('modal-place-notes-title').textContent = `Notizen: ${clean(p.name)}`;
+  document.getElementById('modal-place-notes-title').textContent = _t('app.places.notizenName', {
+    name: clean(p.name),
+  });
   document.getElementById('pn-text').value = p.notes || '';
   document.getElementById('modal-place-notes').showModal();
   document.getElementById('pn-text').focus();
@@ -9596,7 +9770,12 @@ function delPlace(id) {
   saveData();
   const n = removedActs.length;
   showUndoToast(
-    `🗑️ ${key} gelöscht${n ? ` (+ ${n} ${n === 1 ? 'Aktivität' : 'Aktivitäten'})` : ''}`,
+    _t('app.places.keyGeloeschtP', {
+      key,
+      p: n
+        ? ` (+ ${n} ${n === 1 ? _t('app.places.aktivitaet') : _t('app.places.aktivitaeten')})`
+        : '',
+    }),
     () => {
       if (places.some((x) => x.id === id)) return;
       places.splice(Math.min(idx, places.length), 0, p);
@@ -9876,7 +10055,7 @@ async function runCrawler() {
   const totalMs = performance.now() - t0;
   console.log(`⏱️ Crawler fertig: ${(totalMs / 1000).toFixed(1)}s für ${cities.length} Orte`);
   // Nur melden, wenn wirklich etwas Neues da ist (früher auch „geladen (0.0s)“ ganz ohne Station)
-  if (crawlerAdded) showToast(`${crawlerAdded} neue Tipps für deine Reise gefunden`);
+  if (crawlerAdded) showToast(_t('app.crawler.crawleraddedNeueTippsFuerDeine', { crawlerAdded }));
   persist();
   renderActs();
 }
@@ -10031,7 +10210,7 @@ function renderActsNow() {
   // Reihenfolge: Mein Standort, die Station, an der man laut Plan gerade ist, die folgenden, dann die schon besuchten.
   // (Kein Favoriten-Filter mehr – gemerkte Aktivitäten verwaltet der Tagesplan.)
   const fBarHtml = [
-    `<button class="chip chip-here ${currentFilter === '__here__' ? 'active' : ''}" aria-pressed="${currentFilter === '__here__'}" data-click="setFilter('__here__')">${ico('navigation-arrow')} Mein Standort</button>`,
+    `<button class="chip chip-here ${currentFilter === '__here__' ? 'active' : ''}" aria-pressed="${currentFilter === '__here__'}" data-click="setFilter('__here__')">${ico('navigation-arrow')} ${_t('app.aktivitaetskartenNurNeu.meinStandort')}</button>`,
   ].join('');
   // Stationen wie die Reise: aktuelle, dann die folgenden, zuletzt die schon besuchten (vor/nach der Reise: Reihenfolge der Route)
   cities.splice(0, cities.length, ...routeCityOrder());
@@ -10102,7 +10281,7 @@ function renderActsNow() {
   if (tBar) {
     tBar.style.display = 'flex';
     let catBusyAny = false;
-    let tBarHtml = `<button class="chip chip-sm ${currentTypeFilter === 'Alle' ? 'active' : ''}" aria-pressed="${currentTypeFilter === 'Alle'}" data-click="setTypeFilter('Alle')">Alle Arten</button>`;
+    let tBarHtml = `<button class="chip chip-sm ${currentTypeFilter === 'Alle' ? 'active' : ''}" aria-pressed="${currentTypeFilter === 'Alle'}" data-click="setTypeFilter('Alle')">${_t('app.aktivitaetskartenNurNeu.alleArten')}</button>`;
     for (const cat of CATS) {
       const busy = !!catBase && catsLoading.has(catBase + '|' + cat.t);
       if (busy) catBusyAny = true;
@@ -10180,21 +10359,21 @@ function renderActsNow() {
     const catBusy =
       isCityFilter(currentFilter) && catsLoading.has(currentFilter + '|' + currentTypeFilter);
     const msg = sq
-      ? `Keine Treffer für „${esc(actSearch.trim())}“ in deinen Aktivitäten.`
+      ? _t('app.aktivitaetskartenNurNeu.keineTrefferFuerTrimIn', { trim: esc(actSearch.trim()) })
       : currentFilter === '__favs__'
-        ? '♡ Noch keine Favoriten markiert.'
+        ? _t('app.aktivitaetskartenNurNeu.nochKeineFavoritenMarkiert')
         : currentFilter === '__here__'
           ? userLocation
             ? currentTypeFilter === TRIP_TYPE
-              ? `Keine Ausflüge bis ${TRIP_MAX_KM} km von deinem Standort.`
-              : `Keine Aktivitäten im Umkreis von ${HERE_RADIUS_KM} km um deinen Standort.`
+              ? _t('app.aktivitaetskartenNurNeu.keineAusfluegeBisTripMax', { TRIP_MAX_KM })
+              : _t('app.aktivitaetskartenNurNeu.keineAktivitaetenImUmkreisVon', { HERE_RADIUS_KM })
             : hereFailed
-              ? 'Standort nicht verfügbar – bitte die Standortfreigabe für die App erlauben.'
-              : 'Standort wird ermittelt …'
+              ? _t('app.aktivitaetskartenNurNeu.standortNichtVerfuegbarBitteDie')
+              : _t('app.aktivitaetskartenNurNeu.standortWirdErmittelt')
           : catBusy
-            ? `⏳ ${currentTypeFilter} wird geladen…`
+            ? _t('app.aktivitaetskartenNurNeu.currenttypefilterWirdGeladen', { currentTypeFilter })
             : crawlerDone
-              ? 'Keine Aktivitäten gefunden.'
+              ? _t('app.aktivitaetskartenNurNeu.keineAktivitaetenGefunden')
               : 'Wird geladen…';
     list.innerHTML = `<div class="empty-acts">${msg}</div>`;
     appendWebSearch(list, sq);
@@ -10210,10 +10389,10 @@ function renderActsNow() {
     const fromWhat = !o
       ? ''
       : o === userLocation
-        ? ' von dir'
+        ? _t('app.misc.vonDir')
         : stationOf(a.topPlace)?.hotelLat != null
-          ? ' vom Hotel'
-          : ' vom Zentrum';
+          ? _t('app.misc.vomHotel')
+          : _t('app.misc.vomZentrum');
     const liveDistance = isFinite(dKm)
       ? (dKm < 1
           ? `${Math.round(dKm * 1000)} m`
@@ -10267,21 +10446,21 @@ function renderActsNow() {
                 <p class="act-desc"${a.desc ? '' : ' hidden'}>${escHtml(a.desc)}</p>
                 ${a.notes ? `<p class="act-notes">${escHtml(a.notes)}</p>` : ''}
                 <div class="act-ideas-slot" data-id="${escHtml(String(a.id))}">${ideasHtml(a)}</div>
-                ${Array.isArray(a.descSrc) && a.descSrc.length && a.desc ? `<p class="act-src">Quellen: ${escHtml(a.descSrc.slice(0, 5).join(', '))}</p>` : ''}
-                <button class="act-desc-toggle" style="display:none">Mehr anzeigen</button>
-                ${puterReady() && !a.manual && !a.descPuter && a.type !== '🍣 Restaurant' ? `<button type="button" class="act-desc-improve" data-id="${escHtml(String(a.id))}">${ico('sparkle')}<span>Kurzinfo mit Puter verbessern</span></button>` : ''}
+                ${Array.isArray(a.descSrc) && a.descSrc.length && a.desc ? `<p class="act-src">${_t('app.aktivitaetskartenNurNeu.quellen')} ${escHtml(a.descSrc.slice(0, 5).join(', '))}</p>` : ''}
+                <button class="act-desc-toggle" style="display:none">${_t('app.aktivitaetskartenNurNeu.mehrAnzeigen')}</button>
+                ${puterReady() && !a.manual && !a.descPuter && a.type !== '🍣 Restaurant' ? `<button type="button" class="act-desc-improve" data-id="${escHtml(String(a.id))}">${ico('sparkle')}<span>${_t('app.aktivitaetskartenNurNeu.kurzinfoMitPuterVerbessern')}</span></button>` : ''}
                 ${ratingHtmlFor(a)}
                 <!-- Sichtbar nur das Wichtigste: Route, Einplanen, „⋯“ für den Rest -->
                 <div class="act-btns">
-                    <button class="btn-icon btn-nav-act" title="Navigation ab aktuellem Standort (Google Maps)">${ico('navigation-arrow')}<span>Route</span></button>
-                    <button class="btn-icon btn-plan-act${a.day ? ' is-planned' : ''}" aria-label="${a.day ? 'Eingeplant – Tag ändern' : 'Einem Tag zuordnen'}">${ico(a.day ? 'check-circle' : 'plus', '🗓️')}<span>${a.day ? escHtml(parseISODate(a.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })) + (a.time ? ' · ' + escHtml(a.time) : '') : 'Einplanen'}</span></button>
+                    <button class="btn-icon btn-nav-act" title="${_t('app.aktivitaetskartenNurNeu.navigationAbAktuellemStandortGoogle')}">${ico('navigation-arrow')}<span>${_t('app.aktivitaetskartenNurNeu.route')}</span></button>
+                    <button class="btn-icon btn-plan-act${a.day ? ' is-planned' : ''}" aria-label="${a.day ? _t('app.aktivitaetskartenNurNeu.eingeplantTagAendern') : _t('app.aktivitaetskartenNurNeu.einemTagZuordnen')}">${ico(a.day ? 'check-circle' : 'plus', '🗓️')}<span>${a.day ? escHtml(parseISODate(a.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })) + (a.time ? ' · ' + escHtml(a.time) : '') : _t('app.aktivitaetskartenNurNeu.einplanen')}</span></button>
                     <details class="act-more place-more">
-                        <summary class="btn-icon act-btn-round" aria-label="Weitere Aktionen für ${escHtml(actTitle(a))}">${ico('dots-three', '⋯')}</summary>
+                        <summary class="btn-icon act-btn-round" aria-label="${_t('app.aktivitaetskartenNurNeu.weitereAktionenFuer')} ${escHtml(actTitle(a))}">${ico('dots-three', '⋯')}</summary>
                         <div class="att-menu-list">
-                            ${a.lat && a.lng ? `<button type="button" class="btn-map-act" aria-label="Auf der Karte zeigen">${ico('map-trifold')}<span>Auf der Karte</span></button>` : ''}
-                            <button type="button" class="btn-taxi-act" data-click="taxiCard.openAct(${Number(a.id)})">${ico('taxi', '🚕')}<span>Taxi-Karte</span></button>
-                            <button type="button" class="btn-web-act">${ico('globe-simple')}<span>Im Web suchen</span></button>
-                            ${a.manual || a.found ? `<button type="button" class="act-menu-del">${ico('trash', '🗑️')}<span>Löschen</span></button>` : ''}
+                            ${a.lat && a.lng ? `<button type="button" class="btn-map-act" aria-label="${_t('app.aktivitaetskartenNurNeu.aufDerKarteZeigen')}">${ico('map-trifold')}<span>${_t('app.aktivitaetskartenNurNeu.aufDerKarte')}</span></button>` : ''}
+                            <button type="button" class="btn-taxi-act" data-click="taxiCard.openAct(${Number(a.id)})">${ico('taxi', '🚕')}<span>${_t('app.aktivitaetskartenNurNeu.taxiKarte')}</span></button>
+                            <button type="button" class="btn-web-act">${ico('globe-simple')}<span>${_t('app.aktivitaetskartenNurNeu.imWebSuchen')}</span></button>
+                            ${a.manual || a.found ? `<button type="button" class="act-menu-del">${ico('trash', '🗑️')}<span>${_t('app.aktivitaetskartenNurNeu.loeschen')}</span></button>` : ''}
                         </div>
                     </details>
                 </div>
@@ -10298,7 +10477,9 @@ function renderActsNow() {
     if (shortDesc.length < fullDesc.length) {
       const show = (open) => {
         descEl.textContent = open ? fullDesc : shortDesc;
-        toggleEl.textContent = open ? 'Weniger anzeigen' : 'Mehr anzeigen';
+        toggleEl.textContent = open
+          ? _t('app.aktivitaetskartenNurNeu.wenigerAnzeigen')
+          : _t('app.aktivitaetskartenNurNeu.mehrAnzeigen');
       };
       show(descOpen.has(descKey));
       toggleEl.style.display = 'inline-block';
@@ -10374,7 +10555,7 @@ function renderActsNow() {
   if (filterCity()) {
     const footer = document.createElement('div');
     footer.style.cssText = 'padding:8px 12px 16px;text-align:center;';
-    footer.innerHTML = `<button class="btn-icon load-more-footer">${ico('arrows-clockwise')} Weitere Aktivitäten laden</button>`;
+    footer.innerHTML = `<button class="btn-icon load-more-footer">${ico('arrows-clockwise')} ${_t('app.aktivitaetskartenNurNeu.weitereAktivitaetenLaden')}</button>`;
     footer
       .querySelector('.load-more-footer')
       .addEventListener('click', () => loadMoreActs(filterCity(), false, currentTypeFilter, true));
@@ -10383,8 +10564,7 @@ function renderActsNow() {
     const notice = document.createElement('div');
     notice.style.cssText =
       'padding:8px 24px 18px;text-align:center;font-size:12px;color:var(--muted);';
-    notice.innerText =
-      'Wähle einen Ort aus, um beim Scrollen automatisch weitere Aktivitäten zu laden.';
+    notice.innerText = _t('app.aktivitaetskartenNurNeu.waehleEinenOrtAusUm');
     frag.appendChild(notice);
   }
   list.appendChild(frag);
@@ -10564,24 +10744,24 @@ async function loadIdeas(a) {
 function ideasHtml(a) {
   if (a.type !== TRIP_TYPE) return '';
   if (ideasLoading.has(a.id))
-    return `<p class="act-ideas-wait">Suche, was es in ${escHtml(actTitle(a))} zu sehen gibt …</p>`;
+    return `<p class="act-ideas-wait">${_t('app.ausflugWasEs.sucheWasEsIn')} ${escHtml(actTitle(a))} ${_t('app.ausflugWasEs.zuSehenGibt')}</p>`;
   const list = Array.isArray(a.ideas) ? a.ideas : [];
   if (!list.length) return '';
   const item = (x, i) => {
     const nav = navUrl(x.lat, x.lng, `${x.n}, ${a.title}`);
     return `<li class="act-idea">
             <div class="act-idea-text"><b>${escHtml(x.n)}</b>${x.d ? `<span>${escHtml(x.d)}</span>` : ''}</div>
-            <a class="act-idea-nav" href="${escHtml(nav)}" target="_blank" rel="noopener" aria-label="Route zu ${escHtml(x.n)}" title="Route (Google Maps)">${ico('navigation-arrow')}</a>
+            <a class="act-idea-nav" href="${escHtml(nav)}" target="_blank" rel="noopener" aria-label="${_t('app.ausflugWasEs.routeZu')} ${escHtml(x.n)}" title="${_t('app.ausflugWasEs.routeGoogleMaps')}">${ico('navigation-arrow')}</a>
             <button type="button" class="act-idea-fav" data-trip="${escHtml(String(a.id))}" data-i="${i}" aria-pressed="${!!ideaAct(a, x)?.day}"
-                aria-label="${escHtml(x.n)} einplanen" title="Einplanen">${ico(ideaAct(a, x)?.day ? 'calendar-check' : 'calendar-plus', '🗓️')}</button>
+                aria-label="${escHtml(x.n)} einplanen" title="${_t('app.ausflugWasEs.einplanen')}">${ico(ideaAct(a, x)?.day ? 'calendar-check' : 'calendar-plus', '🗓️')}</button>
         </li>`;
   };
   // Aufklappbar; der Zustand übersteht das Neuzeichnen der Liste (z. B. nach dem Favorisieren).
   const favs = list.filter((x) => ideaAct(a, x)?.day).length;
   return `<details class="act-ideas" data-id="${escHtml(String(a.id))}"${ideasOpen.has(String(a.id)) ? ' open' : ''}>
-        <summary><span>Das gibt es in ${escHtml(actTitle(a))}</span><span class="act-ideas-count">${list.length}${favs ? ` · ${favs} eingeplant` : ''}</span>${ico('caret-down')}</summary>
+        <summary><span>${_t('app.ausflugWasEs.dasGibtEsIn')} ${escHtml(actTitle(a))}</span><span class="act-ideas-count">${list.length}${favs ? _t('app.ausflugWasEs.favsEingeplant', { favs }) : ''}</span>${ico('caret-down')}</summary>
         <ul>${list.map(item).join('')}</ul>
-        <p class="act-src">Quellen: ${escHtml([...new Set(list.map((x) => x.src).filter(Boolean))].join(', ') || 'Wikivoyage')}</p>
+        <p class="act-src">${_t('app.ausflugWasEs.quellen')} ${escHtml([...new Set(list.map((x) => x.src).filter(Boolean))].join(', ') || 'Wikivoyage')}</p>
     </details>`;
 }
 // Einzelne Ziele eines Ausflugs einplanen: Sie werden zur eigenen Aktivität der Station
@@ -10764,7 +10944,7 @@ function renderActImage(container, activity) {
           }
           if (!url)
             console.log(
-              `🖼️ ${activity.title}: ${netFailed ? 'Bildersuche am Netz gescheitert – später erneut' : 'kein Bild gefunden'}`,
+              `🖼️ ${activity.title}: ${netFailed ? _t('app.ausflugWasEs.bildersucheAmNetzGescheitertSpaeter') : _t('app.ausflugWasEs.keinBildGefunden')}`,
             );
           if (url) {
             // Erst merken, wenn das Bild wirklich lädt – sonst bliebe ein kaputtes Bild gespeichert
@@ -10812,9 +10992,13 @@ function placeDays(city) {
   return days.sort();
 }
 const fmtDayLong = (iso) =>
-  parseISODate(iso).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  parseISODate(iso).toLocaleDateString(uiLocale(), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
 const fmtDayShort = (iso) =>
-  parseISODate(iso).toLocaleDateString('de-DE', {
+  parseISODate(iso).toLocaleDateString(uiLocale(), {
     weekday: 'short',
     day: '2-digit',
     month: '2-digit',
@@ -10864,9 +11048,9 @@ function dayEntryHtml(e, inDay, entries, i) {
   // Selteneres (Tag ändern, Reihenfolge, Bearbeiten, Entfernen) liegt im „⋯“-Menü statt als 4–6 Knöpfe in jeder Zeile
   const menu = inDay
     ? `<details class="act-more place-more dayplan-more">
-            <summary class="dayplan-more-btn" aria-label="Weitere Aktionen für ${safeTitle}">${ico('dots-three', '⋯')}</summary>
+            <summary class="dayplan-more-btn" aria-label="${_t('app.dayPlan.weitereAktionenFuerSafetitle', { safeTitle })}">${ico('dots-three', '⋯')}</summary>
             <div class="att-menu-list">
-                ${a ? item('dp-day', `data-id="${id}" data-click="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', 'Tag oder Uhrzeit ändern') : ''}
+                ${a ? item('dp-day', `data-id="${id}" data-click="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', _t('app.dayPlan.tagOderUhrzeitAendern')) : ''}
                 ${canUp ? item('reorder-btn dp-up', `data-kind="${e.kind}" data-id="${id}" data-d="-1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach oben"`, 'arrow-up', '↑', 'Nach oben') : ''}
                 ${canDown ? item('reorder-btn dp-down', `data-kind="${e.kind}" data-id="${id}" data-d="1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${safeTitle} nach unten"`, 'arrow-down', '↓', 'Nach unten') : ''}
                 ${
@@ -10898,15 +11082,15 @@ function dayEntryHtml(e, inDay, entries, i) {
     : '';
   return `
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
-            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} data-change="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? 'wieder öffnen' : 'abhaken'}"></label>` : ''}
+            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} data-change="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? _t('app.dayPlan.wiederOeffnen') : 'abhaken'}"></label>` : ''}
             ${time || thumb}
             <div class="dayplan-item-text"${a ? ` role="button" tabindex="0" data-id="${id}" data-click="poiSheet.openAct(+this.dataset.id)" data-enter-space="poiSheet.openAct(+this.dataset.id)" aria-label="${safeTitle} – Details"` : ''}>
                 <div class="dayplan-item-title">${safeTitle}</div>
                 <div class="dayplan-item-type">${sub}</div>
             </div>
             <div class="dayplan-controls">
-            <button type="button" class="dayplan-nav" data-kind="${e.kind}" data-id="${id}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)" aria-label="Navigation zu ${safeTitle}" title="Navigation (Google Maps)">${ico('navigation-arrow')}</button>
-            ${!inDay && a ? `<button type="button" class="dayplan-plan" data-id="${id}" data-click="openActDayPicker(+this.dataset.id)">${ico('calendar-plus', '🗓️')}<span>Einplanen</span></button>` : ''}
+            <button type="button" class="dayplan-nav" data-kind="${e.kind}" data-id="${id}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)" aria-label="${_t('app.dayPlan.navigationZuSafetitle', { safeTitle })}" title="${_t('app.dayPlan.navigationGoogleMaps')}">${ico('navigation-arrow')}</button>
+            ${!inDay && a ? `<button type="button" class="dayplan-plan" data-id="${id}" data-click="openActDayPicker(+this.dataset.id)">${ico('calendar-plus', '🗓️')}<span>${_t('app.dayPlan.einplanen')}</span></button>` : ''}
             ${menu}
             </div>
             ${a ? window.openingHours?.warnHtml(a) || '' : ''}
@@ -11164,7 +11348,7 @@ function renderDayPlanNow() {
   const favs = acts.filter((a) => a.favorite);
   const tripDays = tripDayList();
   if (!tripDays.length && !favs.length && !planPoints.length) {
-    list.innerHTML = `<div class="empty-acts">Noch nichts eingeplant.<br>Tippe bei einer Aktivität auf „Einplanen“, um sie einem Reisetag zuzuordnen.<br><button type="button" class="btn empty-cta" data-click="switchView('view-activities','Aktivitäten')">Aktivitäten entdecken</button></div>`;
+    list.innerHTML = `<div class="empty-acts">${_t('app.dayPlan.nochNichtsEingeplant')}<br>${_t('app.dayPlan.tippeBeiEinerAktivitaetAuf')}<br><button type="button" class="btn empty-cta" data-click="switchView('view-activities','Aktivitäten')">${_t('app.dayPlan.aktivitaetenEntdecken')}</button></div>`;
     window.calendarExport?.decorateDayPlan(list);
     return;
   }
@@ -11184,7 +11368,15 @@ function renderDayPlanNow() {
   if (sel) autoOrderDay(sel);
 
   list.innerHTML = '';
-  const addCard = (title, entries, sub, onRoute, isDay, city, routeLabel = 'Route') => {
+  const addCard = (
+    title,
+    entries,
+    sub,
+    onRoute,
+    isDay,
+    city,
+    routeLabel = _t('app.dayPlan.route'),
+  ) => {
     const nStops = entries.filter((e) => !e.done).length; // Abgehakte Punkte gehören nicht mehr in die Route
     const card = document.createElement('div');
     card.className =
@@ -11202,7 +11394,7 @@ function renderDayPlanNow() {
                 <span class="dayplan-count">${escHtml(sub)}</span>
             </div>
             <div class="dayplan-items">
-                ${entries.length ? entries.map((e, i) => dayEntryHtml(e, !!isDay, entries, i)).join('') : '<p class="dayplan-empty">Noch keine Punkte an diesem Tag – über den Plus-Knopf oder bei einer Aktivität „Einplanen“.</p>'}
+                ${entries.length ? entries.map((e, i) => dayEntryHtml(e, !!isDay, entries, i)).join('') : `<p class="dayplan-empty">${_t('app.dayPlan.nochKeinePunkteAnDiesem')}</p>`}
             </div>
             ${nStops ? `<button type="button" class="dp-btn dp-route">${ico('navigation-arrow')}<span>${escHtml(routeLabel)}</span></button>` : ''}`;
     card.querySelector('.dp-route')?.addEventListener('click', () => {
@@ -11212,7 +11404,10 @@ function renderDayPlanNow() {
       if (r && r.undo) {
         renderDayPlan();
         showUndoToast(
-          `Für die Route nach kürzestem Weg sortiert – ca. ${fmtKm(r.saved)} km kürzer${r.road ? ' (Straße)' : ''}`,
+          _t('app.dayPlan.fuerDieRouteNachKuerzestem', {
+            saved: fmtKm(r.saved),
+            p: r.road ? _t('app.dayPlan.strasse') : '',
+          }),
           r.undo,
           6000,
         );
@@ -11231,15 +11426,15 @@ function renderDayPlanNow() {
     const strip = document.createElement('div');
     strip.className = 'dp-days';
     strip.setAttribute('role', 'tablist');
-    strip.setAttribute('aria-label', 'Reisetag wählen');
+    strip.setAttribute('aria-label', _t('app.dayPlan.reisetagWaehlen'));
     strip.innerHTML =
       '<span class="dp-pill" aria-hidden="true"></span>' +
       tripDays
         .map((d) => {
           const dt = parseISODate(d),
             n = dayEntries(d).length;
-          const wd = dt.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
-          return `<button type="button" role="tab" class="dp-d${d < today ? ' past' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-day="${d}" aria-selected="${d === sel}" aria-label="${escHtml(fmtDayLong(d))}${n ? `, ${n} Punkte` : ''}">
+          const wd = dt.toLocaleDateString(uiLocale(), { weekday: 'short' }).replace('.', '');
+          return `<button type="button" role="tab" class="dp-d${d < today ? ' past' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-day="${d}" aria-selected="${d === sel}" aria-label="${escHtml(fmtDayLong(d))}${n ? _t('app.dayPlan.nPunkte', { n }) : ''}">
                 <span class="dp-wd">${escHtml(wd)}</span><span class="dp-n">${dt.getDate()}</span><span class="dp-dot${n ? ' on' : ''}"></span></button>`;
         })
         .join('');
@@ -11285,7 +11480,10 @@ function renderDayPlanNow() {
           ),
         sel,
         clean(places[leg + 1].name),
-        `Route ${clean(places[leg].name)} → ${clean(places[leg + 1].name)}`,
+        _t('app.misc.routeVonNach', {
+          a: clean(places[leg].name),
+          b: clean(places[leg + 1].name),
+        }),
       );
     else
       addCard(
@@ -11321,9 +11519,9 @@ function renderDayPlanNow() {
       const best = cand.sort((x, y) => km(x) - km(y))[0];
       const box = document.createElement('div');
       box.className = 'dp-sugg';
-      box.innerHTML = `<p class="dayplan-section">Vorschlag in der Nähe</p>
+      box.innerHTML = `<p class="dayplan-section">${_t('app.dayPlan.vorschlagInDerNaehe')}</p>
                 <div class="dp-sugg-card"><span class="dp-sugg-ic">${ico(typeIcon(best.type))}</span>
-                <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(String(best.type || '').replace(/^[^\p{L}]+/u, ''))} · ${fmtKm(km(best))} km von ${escHtml(actTitle(anchor) || anchor.text || '')}</small></span>
+                <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(String(best.type || '').replace(/^[^\p{L}]+/u, ''))} ${_t('app.dayPlan.bestKmVon', { best: fmtKm(km(best)) })} ${escHtml(actTitle(anchor) || anchor.text || '')}</small></span>
                 <button type="button" class="dp-sugg-btn" aria-label="${escHtml(actTitle(best))} einplanen" data-click="openActDayPicker(${Number(best.id)})">${ico('calendar-plus')}</button></div>`;
       list.appendChild(box);
     }
@@ -11332,8 +11530,8 @@ function renderDayPlanNow() {
     const h = document.createElement('div');
     h.className = 'dayplan-section';
     h.textContent = sel
-      ? 'Gemerkt, noch ohne Tag'
-      : 'Gemerkt – wähle einen Tag, um sie einzuplanen';
+      ? _t('app.dayPlan.gemerktNochOhneTag')
+      : _t('app.dayPlan.gemerktWaehleEinenTagUm');
     list.appendChild(h);
   }
   loose.forEach((g) =>
@@ -11347,7 +11545,7 @@ function renderDayPlanNow() {
         order: 0,
         done: false,
       })),
-      `${g.favs.length} ohne Tag`,
+      _t('app.misc.nOhneTag', { n: g.favs.length }),
       () => planDayRoute(g.city, g.favs, false),
       null,
       g.city,
@@ -11367,16 +11565,16 @@ function openActDayPicker(id) {
     dlg = document.createElement('dialog');
     dlg.id = 'modal-actday';
     dlg.setAttribute('aria-labelledby', 'actday-title');
-    dlg.innerHTML = `<h3 id="actday-title">Einplanen</h3>
+    dlg.innerHTML = `<h3 id="actday-title">${_t('app.dayPlan.einplanen')}</h3>
             <div class="dialog-body">
                 <p class="settings-hint" id="actday-what"></p>
-                <div class="chip-group actday-days" id="actday-days" role="radiogroup" aria-label="Tag"></div>
-                <div class="form-group" style="margin-top:14px"><label for="actday-time">Uhrzeit (optional)</label><input type="time" id="actday-time"></div>
+                <div class="chip-group actday-days" id="actday-days" role="radiogroup" aria-label="${_t('app.dayPlan.tag')}"></div>
+                <div class="form-group" style="margin-top:14px"><label for="actday-time">${_t('app.dayPlan.uhrzeitOptional')}</label><input type="time" id="actday-time"></div>
             </div>
             <div class="dialog-actions">
-                <button type="button" class="btn" id="actday-save">Einplanen</button>
-                <button type="button" class="btn btn-secondary actday-remove" id="actday-remove" hidden>${ico('calendar-x')} Aus dem Plan nehmen</button>
-                <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">Abbrechen</button>
+                <button type="button" class="btn" id="actday-save">${_t('app.dayPlan.einplanen')}</button>
+                <button type="button" class="btn btn-secondary actday-remove" id="actday-remove" hidden>${ico('calendar-x')} ${_t('app.dayPlan.ausDemPlanNehmen')}</button>
+                <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">${_t('app.dayPlan.abbrechen')}</button>
             </div>`;
     document.getElementById('app').appendChild(dlg);
     dlg.querySelector('#actday-days').addEventListener('click', (e) => {
@@ -11400,11 +11598,15 @@ function openActDayPicker(id) {
             `<button type="button" class="chip chip-sm${d === pick ? ' active' : ''}" role="radio" aria-checked="${d === pick}" data-day="${d}">${escHtml(fmtDayShort(d))}</button>`,
         )
         .join('')
-    : '<p class="settings-hint">Für diese Station gibt es noch keine Reisetage – lege zuerst Startdatum und Nächte fest.</p>';
+    : `<p class="settings-hint">${_t('app.dayPlan.fuerDieseStationGibtEs')}</p>`;
   dlg.querySelector('#actday-time').value = a.time || '';
   const planned = !!(a.day || a.favorite);
-  dlg.querySelector('#actday-title').textContent = planned ? 'Eingeplant' : 'Einplanen';
-  dlg.querySelector('#actday-save').textContent = planned ? 'Speichern' : 'Einplanen';
+  dlg.querySelector('#actday-title').textContent = planned
+    ? _t('app.dayPlan.eingeplant')
+    : _t('app.dayPlan.einplanen');
+  dlg.querySelector('#actday-save').textContent = planned
+    ? _t('app.dayPlan.speichern')
+    : _t('app.dayPlan.einplanen');
   const rm = dlg.querySelector('#actday-remove');
   rm.hidden = !planned;
   rm.onclick = () => {
@@ -11425,8 +11627,12 @@ function openActDayPicker(id) {
     dlg.close();
     showToast(
       day
-        ? `🗓️ ${actTitle(a)} am ${fmtDayShort(day)}${a.time ? ' um ' + a.time : ''} eingeplant`
-        : `${actTitle(a)} aus dem Plan genommen`,
+        ? _t('app.dayPlan.aAmDayPEingeplant', {
+            a: actTitle(a),
+            day: fmtDayShort(day),
+            p: a.time ? _t('app.dayPlan.atTime', { time: a.time }) : '',
+          })
+        : _t('app.dayPlan.aAusDemPlanGenommen', { a: actTitle(a) }),
     );
   };
   dlg.onclose = () => dropUnplannedIdea(a);
@@ -11461,7 +11667,7 @@ function unplanAct(id) {
   setActDay(id, '');
   renderActs();
   drawMap();
-  showToast(`${actTitle(a)} aus dem Plan genommen`);
+  showToast(_t('app.dayPlan.aAusDemPlanGenommen', { a: actTitle(a) }));
 }
 function findDayEntry(kind, id) {
   return kind === 'act' ? acts.find((a) => a.id === id) : planPoints.find((p) => p.id === id);
@@ -11513,14 +11719,14 @@ function openPlanModal(editId = null, preset = null) {
     .map((p, i) => ({ city: clean(p.name), label: displayName(p.name, i) }))
     .filter((c) => !seen.has(c.city) && seen.add(c.city) && placeDays(c.city).length);
   if (!cities.length) {
-    showToast('Noch keine Reisetage für eine Station – zuerst Stationen anlegen');
+    showToast(_t('app.dayPlan.nochKeineReisetageFuerEine'));
     return;
   }
   const edit = editId == null ? null : planPoints.find((p) => p.id === editId);
   planEditId = edit ? edit.id : null;
   document.getElementById('modal-plan-title').textContent = edit
-    ? 'Tagesplan-Punkt bearbeiten'
-    : 'Tagesplan-Punkt';
+    ? _t('app.dayPlan.tagesplanPunktBearbeiten')
+    : _t('app.dayPlan.tagesplanPunkt');
   document.getElementById('pl-city').innerHTML = cities
     .map((c) => `<option value="${esc(c.city)}">${esc(c.label)}</option>`)
     .join('');
@@ -11548,11 +11754,11 @@ function savePlanPoint() {
   const city = document.getElementById('pl-city').value,
     day = document.getElementById('pl-day').value;
   if (!text) {
-    showToast('⚠️ Bitte einen Punkt eintragen');
+    showToast(_t('app.dayPlan.bitteEinenPunktEintragen'));
     return;
   }
   if (!city || !day) {
-    showToast('⚠️ Bitte Station und Tag wählen');
+    showToast(_t('app.dayPlan.bitteStationUndTagWaehlen'));
     return;
   }
   haptic();
@@ -11600,7 +11806,7 @@ function delPlanPoint(id) {
   planPoints = planPoints.filter((x) => x.id !== id);
   persist();
   renderDayPlan();
-  showToast(`„${p.text}“ entfernt`);
+  showToast(_t('app.dayPlan.textEntfernt', { text: p.text }));
 }
 
 // Nearest-neighbor Heuristik: baut ab `start` die kürzeste Kette durch alle `points`,
@@ -12031,7 +12237,10 @@ function planLegRoute(i, items) {
   }
   if (stops.length > MAPS_MAX_WAYPOINTS)
     showToast(
-      `Google Maps zeigt höchstens ${MAPS_MAX_WAYPOINTS} Zwischenstopps – die ersten ${MAPS_MAX_WAYPOINTS} sind dabei.`,
+      _t('app.echteFahrstreckeFuer.googleMapsZeigtHoechstensMaps', {
+        MAPS_MAX_WAYPOINTS,
+        MAPS_MAX_WAYPOINTS2: MAPS_MAX_WAYPOINTS,
+      }),
       4500,
     );
   haptic();
@@ -12048,7 +12257,11 @@ function planDayRoute(city, items, keepOrder, day) {
     .map((x) => routeStop(x, city))
     .filter(Boolean);
   if (!stops.length) {
-    showToast(`Keine Einträge für ${city || 'diesen Tag'}`);
+    showToast(
+      _t('app.echteFahrstreckeFuer.keineEintraegeFuerP', {
+        p: city || _t('app.echteFahrstreckeFuer.diesenTag'),
+      }),
+    );
     return;
   }
 
@@ -12060,7 +12273,7 @@ function planDayRoute(city, items, keepOrder, day) {
     stops = stops.slice(1);
   }
   if (!stops.length) {
-    showToast('Nur ein Eintrag – nutze dafür die Navigation.');
+    showToast(_t('app.echteFahrstreckeFuer.nurEinEintragNutzeDafuer'));
     return;
   }
 
@@ -12075,7 +12288,10 @@ function planDayRoute(city, items, keepOrder, day) {
   const waypoints = home ? stops : stops.slice(0, -1);
   if (waypoints.length > MAPS_MAX_WAYPOINTS)
     showToast(
-      `Google Maps zeigt höchstens ${MAPS_MAX_WAYPOINTS} Zwischenstopps – die ersten ${MAPS_MAX_WAYPOINTS} sind dabei.`,
+      _t('app.echteFahrstreckeFuer.googleMapsZeigtHoechstensMaps', {
+        MAPS_MAX_WAYPOINTS,
+        MAPS_MAX_WAYPOINTS2: MAPS_MAX_WAYPOINTS,
+      }),
       4500,
     );
   // Mit Mietwagen angereist: auch die Tagesroute mit dem Auto. ÖPNV kann Maps nicht mit
@@ -12108,7 +12324,8 @@ async function loadMoreActs(city, silent = false, typeFilter = 'Alle', userAsked
     return 0;
 
   activityLoadInProgress = true;
-  if (!silent) showToast(`🔍 Weitere Aktivitäten für ${city} werden geladen…`, 4500);
+  if (!silent)
+    showToast(_t('app.echteFahrstreckeFuer.weitereAktivitaetenFuerCityWerden', { city }), 4500);
   let added = 0;
   try {
     // Bei ausgewählter Kategorie nur diese nachladen, sonst alle Kategorien.
@@ -12119,7 +12336,7 @@ async function loadMoreActs(city, silent = false, typeFilter = 'Alle', userAsked
       let n = await loadCategory(city, cat, silent);
       if (!n && userAsked) {
         if (!widened && !silent)
-          showToast(`Im Umkreis nichts Neues – suche weiter entfernt …`, 4500);
+          showToast(_t('app.echteFahrstreckeFuer.imUmkreisNichtsNeuesSuche'), 4500);
         widened = true;
         n = await loadCategory(city, cat, true, null, true);
       }
@@ -12130,8 +12347,8 @@ async function loadMoreActs(city, silent = false, typeFilter = 'Alle', userAsked
     if (!silent)
       showToast(
         added
-          ? `✅ ${added} neue Aktivitäten für ${city}`
-          : '🔍 Keine weiteren neuen Aktivitäten gefunden',
+          ? _t('app.echteFahrstreckeFuer.addedNeueAktivitaetenFuerCity', { added, city })
+          : _t('app.echteFahrstreckeFuer.keineWeiterenNeuenAktivitaetenGefunden'),
       );
   }
   return added;
@@ -12168,7 +12385,7 @@ async function refreshActivities() {
   );
   persist();
   renderActs();
-  showToast(`Aktivitäten werden neu geladen …`, 4000);
+  showToast(_t('app.echteFahrstreckeFuer.aktivitaetenWerdenNeuGeladen'), 4000);
   let total = 0;
   try {
     for (const city of cities) total += await loadMoreActs(city, true, currentTypeFilter, true);
@@ -12181,7 +12398,11 @@ async function refreshActivities() {
   renderActs();
   translateActTitles();
   fillMissingDescs();
-  showToast(total ? `${total} Aktivitäten neu geladen` : 'Keine Aktivitäten gefunden – offline?');
+  showToast(
+    total
+      ? _t('app.echteFahrstreckeFuer.totalAktivitaetenNeuGeladen', { total })
+      : _t('app.echteFahrstreckeFuer.keineAktivitaetenGefundenOffline'),
+  );
 }
 
 let actSearch = '',
@@ -12504,9 +12725,13 @@ function webSlotHtml() {
   const key = webNorm(actSearch);
   if (key.length < WEB_MIN) return '';
   const c = webCache.get(key);
-  if (!c) return navigator.onLine === false ? '' : `<p class="web-hint">Suche überall …</p>`;
-  if (c.busy) return `<p class="web-hint">Suche überall …</p>`;
-  if (!c.items.length) return `<p class="web-hint">Auch sonst nichts gefunden.</p>`;
+  if (!c)
+    return navigator.onLine === false
+      ? ''
+      : `<p class="web-hint">${_t('app.allgemeineSuche.sucheUeberall')}</p>`;
+  if (c.busy) return `<p class="web-hint">${_t('app.allgemeineSuche.sucheUeberall')}</p>`;
+  if (!c.items.length)
+    return `<p class="web-hint">${_t('app.allgemeineSuche.auchSonstNichtsGefunden')}</p>`;
   const kmTxt = (km) =>
     km < 1
       ? `${Math.round(km * 1000)} m`
@@ -12519,25 +12744,26 @@ function webSlotHtml() {
       const where = !isFinite(km)
         ? ''
         : userLocation
-          ? `${kmTxt(km)} von dir${st ? ` · bei ${st}` : ''}`
+          ? _t('app.misc.distVonDir', { dist: kmTxt(km) }) +
+            (st ? _t('app.misc.beiStation', { st }) : '')
           : ns.km < 1
-            ? `in ${st}`
-            : `${kmTxt(ns.km)} von ${st}`;
+            ? _t('app.misc.inStation', { st })
+            : _t('app.misc.kmVonStation', { km: kmTxt(ns.km), st });
       const typ = ns && ns.km >= TRIP_MIN_KM ? 'Tagesausflug' : r.type.replace(/^[^\p{L}]+/u, '');
       const open = webMapOpen === webMapKey(r);
       return `<div class="web-item${open ? ' map-open' : ''}" data-i="${i}">
-            <div class="web-main" role="button" tabindex="0" aria-label="${esc(r.title)} – Details"><div class="web-title">${esc(r.title)}</div>${r.orig ? `<div class="web-orig" lang="${esc(langForCountry(tripCountry).lang || '')}">${esc(r.orig)}</div>` : ''}
+            <div class="web-main" role="button" tabindex="0" aria-label="${_t('app.allgemeineSuche.titleDetails', { title: esc(r.title) })}"><div class="web-title">${esc(r.title)}</div>${r.orig ? `<div class="web-orig" lang="${esc(langForCountry(tripCountry).lang || '')}">${esc(r.orig)}</div>` : ''}
                 <div class="web-meta">${esc([typ, r.addr].filter(Boolean).join(' · '))}</div>
                 <div class="web-meta">${where}${where ? ' · ' : ''}${esc([...r.srcs].join(', '))}</div></div>
             <div class="web-actions">
                 ${
                   have
-                    ? `<span class="web-have">${ico('check')} In deiner Liste</span>`
-                    : `<button type="button" class="btn-icon web-add" data-i="${i}" ${ns ? '' : 'disabled title="Erst eine Station anlegen"'}>${ico('plus')} Hinzufügen</button>`
+                    ? `<span class="web-have">${ico('check')} ${_t('app.allgemeineSuche.inDeinerListe')}</span>`
+                    : `<button type="button" class="btn-icon web-add" data-i="${i}" ${ns ? '' : `disabled title="${_t('app.allgemeineSuche.erstEineStationAnlegen')}"`}>${ico('plus')} ${_t('app.allgemeineSuche.hinzufuegen')}</button>`
                 }
-                <button type="button" class="btn-icon web-map-btn" data-i="${i}" aria-expanded="${open}">${ico('map-trifold')} Karte</button>
+                <button type="button" class="btn-icon web-map-btn" data-i="${i}" aria-expanded="${open}">${ico('map-trifold')} ${_t('app.allgemeineSuche.karte')}</button>
             </div>
-            ${open ? '<div class="web-map" role="img" aria-label="Lage auf der Karte"></div>' : ''}
+            ${open ? `<div class="web-map" role="img" aria-label="${_t('app.allgemeineSuche.lageAufDerKarte')}"></div>` : ''}
         </div>`;
     })
     .join('');
@@ -12613,8 +12839,8 @@ function appendWebSearch(list, sq) {
   const sec = document.createElement('section');
   sec.id = 'webResults';
   sec.className = 'web-results';
-  sec.setAttribute('aria-label', 'Überall gefunden');
-  sec.innerHTML = `<h3 class="web-head" aria-level="2">Überall gefunden</h3><div class="web-list" aria-live="polite">${webSlotHtml()}</div>`;
+  sec.setAttribute('aria-label', _t('app.allgemeineSuche.ueberallGefunden'));
+  sec.innerHTML = `<h3 class="web-head" aria-level="2">${_t('app.allgemeineSuche.ueberallGefunden')}</h3><div class="web-list" aria-live="polite">${webSlotHtml()}</div>`;
   sec.addEventListener('click', (e) => {
     const b = e.target.closest('.web-add'),
       mb = e.target.closest('.web-map-btn'),
@@ -12636,7 +12862,7 @@ function deleteOwnAct(id) {
   persist();
   renderActs();
   drawMap();
-  showUndoToast(`🗑️ ${actTitle(a)} gelöscht`, () => {
+  showUndoToast(_t('app.allgemeineSuche.aGeloescht', { a: actTitle(a) }), () => {
     if (acts.some((x) => x.id === a.id)) return;
     acts.splice(Math.min(i, acts.length), 0, a);
     persist();
@@ -12674,7 +12900,12 @@ function addWebResult(i) {
   renderActs();
   drawMap();
   showToast(
-    `➕ ${r.title} bei ${clean(ns.st.name)}${type === TRIP_TYPE && r.type !== TRIP_TYPE ? ' als Tagesausflug' : ''} hinzugefügt`,
+    _t('app.allgemeineSuche.titleBeiNamePHinzugefuegt', {
+      title: r.title,
+      name: clean(ns.st.name),
+      p:
+        type === TRIP_TYPE && r.type !== TRIP_TYPE ? _t('app.allgemeineSuche.alsTagesausflug') : '',
+    }),
   );
   // Foto des konkreten Orts von Google nachladen (kostet einen Aufruf, nur beim Hinzufügen)
   if (!a.imgUrl && r.photoName)
@@ -12810,9 +13041,9 @@ function renderCuisineFilter(list) {
   bar.hidden = false;
   const chip = (c, label, n) =>
     `<button type="button" class="chip chip-sm ${currentCuisine === c ? 'active' : ''}" aria-pressed="${currentCuisine === c}" data-cuisine="${esc(c)}" data-click="setCuisine(this.dataset.cuisine)">${escHtml(label)}${n ? ` <b style="opacity:.8">${n}</b>` : ''}</button>`;
-  bar.setAttribute('aria-label', 'Küche');
+  bar.setAttribute('aria-label', _t('app.allgemeineSuche.kueche'));
   bar.innerHTML =
-    chip('', 'Alle Küchen', 0) +
+    chip('', _t('app.allgemeineSuche.alleKuechen'), 0) +
     [...counts.entries()]
       .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'de'))
       .map(([c, n]) => chip(c, c, n))
@@ -12831,7 +13062,7 @@ function delAct(id) {
   persist();
   renderActs();
   drawMap();
-  showUndoToast(`🗑️ ${act.title} gelöscht`, () => {
+  showUndoToast(_t('app.allgemeineSuche.titleGeloescht', { title: act.title }), () => {
     if (acts.some((a) => a.id === id)) return;
     acts.splice(Math.min(idx, acts.length), 0, act);
     persist();
@@ -12845,8 +13076,8 @@ function renderActLocStatus() {
   const st = document.getElementById('a-loc-status');
   if (!st) return;
   st.innerHTML = actLoc
-    ? `📍 ${esc(actLoc.label || 'Standort gesetzt')} <button type="button" class="link-btn" data-click="clearActivityLocation()">Entfernen</button>`
-    : 'Ohne Standort – Karte und Route sind dann nicht verfügbar.';
+    ? `📍 ${esc(actLoc.label || 'Standort gesetzt')} <button type="button" class="link-btn" data-click="clearActivityLocation()">${_t('app.allgemeineSuche.entfernen')}</button>`
+    : _t('app.allgemeineSuche.ohneStandortKarteUndRoute');
 }
 function clearActivityLocation() {
   actLoc = null;
@@ -12885,8 +13116,8 @@ function openActivityDialog(a) {
   document.getElementById('a-loc-results').innerHTML = '';
   window.openingHours?.fillDialog(a);
   document.getElementById('modal-activity-title').textContent = a
-    ? 'Aktivität bearbeiten'
-    : 'Aktivität hinzufügen';
+    ? _t('app.allgemeineSuche.aktivitaetBearbeiten')
+    : _t('app.allgemeineSuche.aktivitaetHinzufuegen');
   renderActLocStatus();
   syncActivitySave();
   document.getElementById('modal-activity').showModal();
@@ -12902,7 +13133,7 @@ async function searchActivityLocation() {
   const q = document.getElementById('a-loc').value.trim();
   if (!q) return;
   const box = document.getElementById('a-loc-results');
-  box.textContent = 'Sucht…';
+  box.textContent = _t('app.allgemeineSuche.sucht');
   const city = document.getElementById('a-city').value;
   try {
     const d = await (
@@ -12912,7 +13143,7 @@ async function searchActivityLocation() {
     ).json();
     box.innerHTML = '';
     if (!d.length) {
-      box.innerHTML = '<p class="form-hint">Nichts gefunden.</p>';
+      box.innerHTML = `<p class="form-hint">${_t('app.allgemeineSuche.nichtsGefunden')}</p>`;
       return;
     }
     d.slice(0, 4).forEach((item) => {
@@ -12931,7 +13162,7 @@ async function searchActivityLocation() {
       box.appendChild(div);
     });
   } catch (e) {
-    box.innerHTML = '<p class="form-hint">Netzwerkfehler</p>';
+    box.innerHTML = `<p class="form-hint">${_t('app.allgemeineSuche.netzwerkfehler')}</p>`;
   }
 }
 function saveActivityManual() {
@@ -12969,7 +13200,11 @@ function saveActivityManual() {
   renderActs();
   drawMap();
   document.getElementById('modal-activity').close();
-  showToast(existing ? '✏️ Aktivität gespeichert' : `➕ ${title} hinzugefügt`);
+  showToast(
+    existing
+      ? _t('app.allgemeineSuche.aktivitaetGespeichert')
+      : _t('app.allgemeineSuche.titleHinzugefuegt', { title }),
+  );
 }
 
 // ─── PLACE SEARCH ─────────────────────────────────────────────────────────
@@ -12977,7 +13212,7 @@ async function searchPlace() {
   const q = document.getElementById('p-search').value;
   if (!q) return;
   const box = document.getElementById('searchResults');
-  box.innerHTML = 'Sucht…';
+  box.innerHTML = _t('app.placeSearch.sucht');
   try {
     // Keine Land-Einschränkung mehr (App ist nicht mehr nur für Japan) – falls ein
     // Reiseland gesetzt ist, wird nur als Sortier-Hinweis mitgegeben, nicht als Filter,
@@ -12989,7 +13224,7 @@ async function searchPlace() {
     ).json();
     box.innerHTML = '';
     if (!d.length) {
-      box.innerHTML = '<p style="padding:8px">Nichts gefunden.</p>';
+      box.innerHTML = `<p style="padding:8px">${_t('app.placeSearch.nichtsGefunden')}</p>`;
       return;
     }
     // Städte/Orte zuerst, Präfekturen/Regionen danach (sonst landet die Station im Nirgendwo)
@@ -13008,13 +13243,12 @@ async function searchPlace() {
         document.getElementById('p-name').value = item.name || item.display_name.split(',')[0];
         document.getElementById('p-lat').value = item.lat;
         document.getElementById('p-lng').value = item.lon;
-        box.innerHTML =
-          '<span style="color:green;font-weight:bold;padding:8px;display:block">✓ Übernommen</span>';
+        box.innerHTML = `<span style="color:green;font-weight:bold;padding:8px;display:block">${_t('app.placeSearch.uebernommen')}</span>`;
       };
       box.appendChild(div);
     });
   } catch (e) {
-    box.innerHTML = '<p style="color:red;padding:8px">Netzwerkfehler</p>';
+    box.innerHTML = `<p style="color:red;padding:8px">${_t('app.placeSearch.netzwerkfehler')}</p>`;
   }
 }
 // ─── ROUTEN-VORSCHLAG (für den "Route vorschlagen"-Button bei leerer Route) ─
@@ -13315,8 +13549,8 @@ function openRouteWizard() {
   }
   updateRwCounter();
   document.getElementById('modal-routewizard-title').textContent = rwOptimize
-    ? 'Route optimieren'
-    : 'Route vorschlagen';
+    ? _t('app.routenVorschlag.routeOptimieren')
+    : _t('app.routenVorschlag.routeVorschlagen');
   const nightsInp = document.getElementById('rw-nights');
   nightsInp.value = rwOptimize
     ? clampNights(places.reduce((s, p) => s + (Number(p.nights) || 0), 0) || 7)
@@ -13324,8 +13558,10 @@ function openRouteWizard() {
   nightsInp.oninput = () => rwNightsError('');
   rwNightsError('');
   document.getElementById('rw-hint').textContent = rwOptimize
-    ? `Die KI passt deine bestehende Route (${places.map((p) => p.name).join(' → ')}) an deine Wünsche an.`
-    : `Die KI plant daraus eine Route durch ${tripCountry}.`;
+    ? _t('app.routenVorschlag.dieKiPasstDeineBestehende', {
+        join: places.map((p) => p.name).join(' → '),
+      })
+    : _t('app.routenVorschlag.dieKiPlantDarausEine', { tripCountry });
   document.getElementById('modal-routewizard').showModal();
 }
 
@@ -13534,7 +13770,7 @@ function puterBridgeReady(retry = false) {
       return;
     }
     puterFrame = document.createElement('iframe');
-    puterFrame.title = 'Puter-Anmeldung';
+    puterFrame.title = _t('app.multiProviderKi.puterAnmeldung');
     puterFrame.className = 'puter-frame';
     puterFrame.setAttribute(
       'sandbox',
@@ -13809,7 +14045,7 @@ async function fixRegionStations() {
   if (fixed.length) {
     saveData();
     showToast(
-      `Standort korrigiert: ${fixed.join(', ')} (lag auf der Region statt auf der Stadt)`,
+      _t('app.multiProviderKi.standortKorrigiertJoinLagAuf', { join: fixed.join(', ') }),
       6000,
     );
     refreshFarActs(fixed);
@@ -13936,11 +14172,11 @@ function setRouteWizardLoading(loading, msg) {
   if (label)
     label.textContent = loading
       ? rwOptimize
-        ? 'KI optimiert Route…'
-        : 'KI erstellt Route…'
+        ? _t('app.multiProviderKi.kiOptimiertRoute')
+        : _t('app.multiProviderKi.kiErstelltRoute')
       : rwOptimize
-        ? 'Route optimieren'
-        : 'Route erstellen';
+        ? _t('app.multiProviderKi.routeOptimieren')
+        : _t('app.multiProviderKi.routeErstellen');
   const ta = document.getElementById('rw-prompt');
   if (ta) ta.readOnly = loading;
   const nightsInput = document.getElementById('rw-nights');
@@ -13957,7 +14193,7 @@ document.getElementById('modal-routewizard')?.addEventListener('close', () => {
   rwRunId++;
   rwLoading = false;
   setRouteWizardLoading(false);
-  showToast('Routenerstellung abgebrochen.');
+  showToast(_t('app.multiProviderKi.routenerstellungAbgebrochen'));
 });
 async function submitRouteWizard() {
   // Fehlt das Reiseland, wird es hier gleich mit festgelegt (statt Umweg über die Reisedaten).
@@ -13967,7 +14203,7 @@ async function submitRouteWizard() {
     const val = (ci?.value || '').trim();
     if (!val) {
       if (ce) {
-        ce.textContent = 'Bitte ein Reiseland eingeben.';
+        ce.textContent = _t('app.multiProviderKi.bitteEinReiselandEingeben');
         ce.hidden = false;
       }
       ci?.setAttribute('aria-invalid', 'true');
@@ -13981,7 +14217,7 @@ async function submitRouteWizard() {
   const rawNights = (document.getElementById('rw-nights')?.value || '').trim();
   const n = Number(rawNights);
   if (!rawNights || !Number.isInteger(n) || n < 1 || n !== clampNights(n)) {
-    rwNightsError('Bitte eine ganze Zahl zwischen 1 und 365 eingeben.');
+    rwNightsError(_t('app.multiProviderKi.bitteEineGanzeZahlZwischen'));
     document.getElementById('rw-nights')?.focus();
     return;
   }
@@ -14002,7 +14238,7 @@ async function submitRouteWizard() {
   await ensurePuterAuthDecision(); // wartet ggf. auf Login-Entscheidung, bevor die eigentliche KI-Abfrage losläuft
   if (stale()) return;
 
-  setRouteWizardLoading(true, `Frage KI nach einer Route für ${tripCountry} …`);
+  setRouteWizardLoading(true, _t('app.multiProviderKi.frageKiNachEinerRoute', { tripCountry }));
 
   let finalStops = null; // [{name, lat, lng, nights, stay?}]
   let usedAi = false;
@@ -14016,7 +14252,10 @@ async function submitRouteWizard() {
     if (stale()) return;
     setRouteWizardLoading(
       true,
-      `Ermittle Koordinaten für ${aiStops.length} Station${aiStops.length === 1 ? '' : 'en'} …`,
+      _t('app.multiProviderKi.ermittleKoordinatenFuerNStation', {
+        n: aiStops.length,
+        p: aiStops.length === 1 ? '' : _t('app.plural.en'),
+      }),
     );
     // Bestehende Stationen (gleicher Name) behalten ihre Koordinaten – kein erneutes Geocoding.
     const geocoded = await mapPool(aiStops, 3, async (s) => {
@@ -14030,7 +14269,7 @@ async function submitRouteWizard() {
     if (stale()) return;
     const withGeo = geocoded.filter((s) => s.geo);
     if (!withGeo.length)
-      throw Object.assign(new Error('Keine der KI-Stationen ließ sich geokodieren'), {
+      throw Object.assign(new Error(_t('app.multiProviderKi.keineDerKiStationenLiess')), {
         aiGarbage: true,
       });
     const nights = normalizeAiNights(
@@ -14051,13 +14290,21 @@ async function submitRouteWizard() {
     if (e?.aiGarbage) failReason = 'garbage';
     console.warn('KI-Routenvorschlag fehlgeschlagen:', e.message || e);
   }
-  const failText = failReason === 'garbage' ? 'KI-Antwort nicht verwertbar' : 'KI nicht erreichbar';
+  const failText =
+    failReason === 'garbage'
+      ? _t('app.multiProviderKi.kiAntwortNichtVerwertbar')
+      : _t('app.multiProviderKi.kiNichtErreichbar');
   if (!finalStops && optimize) {
     unlockLogsMenu();
     rwLoading = false;
     setRouteWizardLoading(false);
     showToast(
-      `⚠️ ${failReason === 'garbage' ? 'KI-Antwort nicht verwertbar' : 'KI nicht erreichbar'} – deine Route bleibt unverändert. Bitte später erneut versuchen.`,
+      _t('app.multiProviderKi.pDeineRouteBleibtUnveraendert', {
+        p:
+          failReason === 'garbage'
+            ? _t('app.multiProviderKi.kiAntwortNichtVerwertbar')
+            : _t('app.multiProviderKi.kiNichtErreichbar'),
+      }),
       5000,
     );
     return;
@@ -14085,10 +14332,7 @@ async function submitRouteWizard() {
   setRouteWizardLoading(false);
 
   if (!finalStops || !finalStops.length) {
-    showToast(
-      `Für ${tripCountry} konnte keine Route erstellt werden – füge deine Stationen bitte selbst hinzu oder versuch es später noch einmal.`,
-      5000,
-    );
+    showToast(_t('app.multiProviderKi.fuerTripcountryKonnteKeineRoute', { tripCountry }), 5000);
     document.getElementById('modal-routewizard').close();
     document.getElementById('modal-place').showModal();
     return;
@@ -14097,9 +14341,7 @@ async function submitRouteWizard() {
   if (
     places.length &&
     places.map((p) => p.id).join() !== placesBefore &&
-    !confirm(
-      'Während der Routenerstellung wurden Stationen geändert. Durch den KI-Vorschlag ersetzen?',
-    )
+    !confirm(_t('app.multiProviderKi.waehrendDerRoutenerstellungWurdenStationen'))
   )
     return;
   const previous = places;
@@ -14140,10 +14382,10 @@ async function submitRouteWizard() {
     // Rückgängig nur, solange die Stationen seitdem unverändert sind – sonst gingen Änderungen verloren.
     const optimized = JSON.stringify(places);
     showUndoToast(
-      `✨ Route optimiert: ${places.map((p) => p.name).join(' → ')}`,
+      _t('app.multiProviderKi.routeOptimiertJoin', { join: places.map((p) => p.name).join(' → ') }),
       () => {
         if (JSON.stringify(places) !== optimized) {
-          showToast('Rückgängig nicht mehr möglich – die Route wurde inzwischen geändert.', 4000);
+          showToast(_t('app.multiProviderKi.rueckgaengigNichtMehrMoeglichDie'), 4000);
           return;
         }
         places = previous;
@@ -14155,8 +14397,8 @@ async function submitRouteWizard() {
   }
   showToast(
     usedAi
-      ? `✨ KI-Routenvorschlag für ${tripCountry} übernommen – Stationen wie gewohnt anpassbar.`
-      : `⚠️ ${failText} – Standard-Route für ${tripCountry} übernommen. Du kannst sie anpassen oder es später noch einmal versuchen.`,
+      ? _t('app.multiProviderKi.kiRoutenvorschlagFuerTripcountryUebernommen', { tripCountry })
+      : _t('app.multiProviderKi.failtextStandardRouteFuerTripcountry', { failText, tripCountry }),
     6000,
   );
 }
@@ -14166,7 +14408,7 @@ function savePlace() {
     lg = parseFloat(document.getElementById('p-lng').value),
     nt = parseInt(document.getElementById('p-nights').value);
   if (!n || isNaN(la)) {
-    alert('Bitte erst Ort suchen und auswählen.');
+    alert(_t('app.multiProviderKi.bitteErstOrtSuchenUnd'));
     return;
   }
   places.push({
@@ -14279,10 +14521,19 @@ document.addEventListener('DOMContentLoaded', () => {
   restoreLastView();
   window.__appReveal?.(); // erster Stand gezeichnet → einblenden (siehe index.html)
   if (window.__todosRescued)
-    setTimeout(() => showToast(`${window.__todosRescued} ToDos wiederhergestellt`, 5000), 900);
+    setTimeout(
+      () =>
+        showToast(
+          _t('app.init.todosrescuedTodosWiederhergestellt', {
+            __todosRescued: window.__todosRescued,
+          }),
+          5000,
+        ),
+      900,
+    );
   if (isFirstRun)
     setTimeout(() => {
-      showToast('👋 Willkommen! Leg zuerst deine Reise an.');
+      showToast(_t('app.init.willkommenLegZuerstDeineReise'));
       openSettings();
     }, 400);
   // Nach dem ersten Bild: Karte und Module nachladen, danach die Hintergrund-Aufgaben (brauchen actSources)
@@ -14384,7 +14635,7 @@ function tripSwitch(id) {
 function tripCreate(name) {
   const trimmed = (name || '').trim();
   if (!trimmed) {
-    showToast('Bitte einen Namen eingeben');
+    showToast(_t('app.mehrereReisen.bitteEinenNamenEingeben'));
     return;
   }
   tripFlushSync(() => {
@@ -14403,16 +14654,10 @@ function tripDelete(id) {
   const target = list.find((t) => t.id === id);
   if (!target) return;
   if (list.length <= 1) {
-    showToast('Die letzte Reise kann nicht gelöscht werden');
+    showToast(_t('app.mehrereReisen.dieLetzteReiseKannNicht'));
     return;
   }
-  if (
-    !confirm(
-      'Reise „' +
-        target.name +
-        '“ endgültig löschen? Ihre Fotos und Dokumente gehen verloren und die Sicherung in Google Drive wird entfernt.',
-    )
-  )
+  if (!confirm(_t('app.mehrereReisen.reiseNameEndgueltigLoeschenIhre', { name: target.name })))
     return;
   const finish = () => {
     const rest = tripsLoad().filter((t) => t.id !== id);
@@ -14437,7 +14682,10 @@ function tripDelete(id) {
   if (!s || !s.isEnabled()) return finish();
   // Erst in Drive löschen. Scheitert das, bleibt die Reise lokal erhalten.
   s.deleteRemote(id).then(finish, (e) =>
-    showToast('Löschen in Google Drive fehlgeschlagen: ' + e.message, 6000),
+    showToast(
+      _t('app.mehrereReisen.loeschenInGoogleDriveFehlgeschlagen', { message: e.message }),
+      6000,
+    ),
   );
 }
 
@@ -14475,7 +14723,7 @@ function tripsOpenRender() {
   const box = document.createElement('div');
   box.className = 'trips-box';
   const h = document.createElement('h3');
-  h.textContent = 'Meine Reisen';
+  h.textContent = _t('app.mehrereReisen.meineReisen');
   box.appendChild(h);
   // Der Name der aktiven Reise kann in den Einstellungen geändert worden sein.
   let list = tripsLoad();
@@ -14506,7 +14754,7 @@ function tripsOpenRender() {
     if (isActive) {
       const b = document.createElement('span');
       b.className = 'trips-badge';
-      b.textContent = 'Aktiv';
+      b.textContent = _t('app.mehrereReisen.aktiv');
       name.append(' ', b);
     }
     row.appendChild(name);
@@ -14514,14 +14762,14 @@ function tripsOpenRender() {
       const go = document.createElement('button');
       go.type = 'button';
       go.className = 'btn-icon';
-      go.textContent = 'Öffnen';
+      go.textContent = _t('app.mehrereReisen.oeffnen');
       go.addEventListener('click', () => tripSwitch(t.id));
       row.appendChild(go);
     }
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'btn-icon';
-    del.textContent = 'Löschen';
+    del.textContent = _t('app.mehrereReisen.loeschen');
     del.addEventListener('click', () => tripDelete(t.id));
     row.appendChild(del);
     box.appendChild(row);
@@ -14531,18 +14779,18 @@ function tripsOpenRender() {
   const input = document.createElement('input');
   input.type = 'text';
   input.maxLength = 60;
-  input.placeholder = 'Name der neuen Reise';
+  input.placeholder = _t('app.mehrereReisen.nameDerNeuenReise');
   const add = document.createElement('button');
   add.type = 'button';
   add.className = 'btn-icon';
-  add.textContent = 'Neue Reise';
+  add.textContent = _t('app.mehrereReisen.neueReise');
   add.addEventListener('click', () => tripCreate(input.value));
   form.append(input, add);
   box.appendChild(form);
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'btn btn-secondary trips-close';
-  close.textContent = 'Schließen';
+  close.textContent = _t('app.mehrereReisen.schliessen');
   close.addEventListener('click', tripsClose);
   box.appendChild(close);
   ov.replaceChildren(box);

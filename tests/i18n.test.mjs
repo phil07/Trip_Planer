@@ -231,3 +231,24 @@ test('i18n: Wörterbuch nicht ladbar → Schlüssel bzw. deutscher Rückfall, ke
   assert.deepEqual({ ...(await ctx.__out.i18nLoad('en')) }, {});
   assert.equal(ctx.__out.t('app.language.label'), 'app.language.label');
 });
+
+test('i18n: jeder _t()-Schlüssel aus app.js steht in de.json', () => {
+  const src = read('app.js');
+  const have = new Set(leaves(de).map(([k]) => k));
+  const used = [...src.matchAll(/'(app\.[\w.]+)'/g)].map((m) => m[1]);
+  assert.ok(used.length > 400);
+  assert.deepEqual(
+    [...new Set(used)].filter((k) => !have.has(k)),
+    [],
+  );
+});
+
+test('i18n: Deutsch und Englisch haben dieselben Platzhalter', () => {
+  const ph = (s) => (s.match(/\{\w+\}/g) || []).sort().join(',');
+  const enMap = new Map(leaves(en));
+  const diff = leaves(de)
+    .filter(([k]) => !k.startsWith('app.plural.'))
+    .filter(([k, v]) => ph(v) !== ph(enMap.get(k) || ''))
+    .map(([k]) => k);
+  assert.deepEqual(diff, []);
+});

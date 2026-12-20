@@ -139,6 +139,9 @@ export function grabConst(src, name) {
   return src.slice(m.index, i + 1);
 }
 
+// Wörterbücher und t()/_t() (app.js-Texte laufen über _t, Standard Deutsch)
+const I18N_PRELUDE = () => `${read('i18n/dicts.js')}\n${read('core/i18n.js')}`;
+
 // Lädt gewählte Funktionen/Konstanten aus app.js und liefert sie zurück.
 // Kern-Skripte (core/) laden vor app.js; ihre Konstanten zählen wie die aus app.js.
 const CORE = [
@@ -153,7 +156,7 @@ export function loadApp({ funcs = [], consts = [], globals = {}, extra = '', als
   const code =
     [...consts.map((n) => grabConst(src, n)), ...funcs.map((n) => grab(src, n)), extra].join('\n') +
     `\n;__out = { ${[...consts, ...funcs, ...also].join(', ')} };`;
-  const { ctx } = run(`var __out; ${code}`, globals);
+  const { ctx } = run(`var __out; ${I18N_PRELUDE()}\n${code}`, { self: {}, ...globals });
   return ctx.__out;
 }
 
@@ -164,7 +167,7 @@ export function loadFeature(file, internals = [], globals = {}, prelude = '') {
   src = src.slice(0, end) + `\n;window.__t = { ${internals.join(', ')} };\n` + src.slice(end);
   // Vorspann und Feature getrennt ausführen (gemeinsamer Kontext): so stimmen die Positionen im Feature mit
   // der Datei überein und die Coverage lässt sich ihr zuordnen. Nur das angehängte __t verschiebt das Dateiende.
-  const { win, ctx } = run(prelude, globals);
+  const { win, ctx } = run(`${I18N_PRELUDE()}\n${prelude}`, { self: {}, ...globals });
   vm.runInContext(src, ctx, { filename: appPath(`features/${file}.js`) });
   return { win, ctx, t: win.__t };
 }

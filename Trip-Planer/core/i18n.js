@@ -152,11 +152,16 @@ function setLanguage(lang) {
   } catch {
     // ohne Speicher gilt die Wahl nur für diese Sitzung
   }
-  if (typeof document !== 'undefined') document.documentElement.lang = lang;
+  if (typeof document !== 'undefined' && document.documentElement)
+    document.documentElement.lang = lang;
   return Promise.all([i18nLoad(I18N_DEFAULT), i18nLoad(lang)]).then(() => {
     applyI18n();
     i18nMarkSwitcher();
-    if (typeof document !== 'undefined')
+    if (
+      typeof document !== 'undefined' &&
+      document.dispatchEvent &&
+      typeof CustomEvent === 'function'
+    )
       document.dispatchEvent(new CustomEvent('tp:langchange', { detail: { lang } }));
     return lang;
   });

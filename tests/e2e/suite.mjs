@@ -712,12 +712,23 @@ t(
       () => document.getElementById('todoNewBtn')?.getAttribute('aria-label') === 'New task',
     );
     assert.equal(await page.locator('#modal-todo-title').innerText(), 'Edit task');
+    // Texte aus app.js: Seitentitel, Stationsliste
+    assert.equal(await page.locator('#pageTitle').innerText(), 'To-dos');
+    await go('view-places', '');
+    assert.match(await page.locator('#pageTitle').innerText(), /^Stops \(\d+\)$/);
+    assert.match(await page.locator('#view-places').innerText(), /\bnights?\b/);
+    assert.doesNotMatch(await page.locator('#view-places').innerText(), /Nächte|Unterkunft/);
     await page.reload();
     await page.waitForFunction(() => document.documentElement.lang === 'en');
     await page.waitForFunction(
       () => document.getElementById('set-lang')?.textContent === 'Language',
     );
     await page.evaluate(() => setLanguage('de'));
+    // tp:langchange zeichnet die App-Texte sofort neu
+    await page.waitForFunction(() =>
+      /^Stationen \(\d+\)$/.test(document.getElementById('pageTitle').innerText),
+    );
+    assert.match(await page.locator('#view-places').innerText(), /Nächte?/);
     assert.ok((await menuSettings()).includes('Einstellungen'));
     assert.equal(
       await page.getAttribute('#modal-budget #b-desc', 'placeholder'),
