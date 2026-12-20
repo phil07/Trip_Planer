@@ -708,6 +708,34 @@
             </div>
           </div>
 
+          <h3 class="set-head" aria-level="2" id="set-lang">Sprache</h3>
+          <div class="set-group set-pad" role="group" aria-labelledby="set-lang">
+            <div class="theme-switcher" id="langSwitcher" role="group" aria-label="Sprache">
+              <button
+                type="button"
+                class="theme-btn"
+                data-lang="de"
+                data-click="setLanguage('de')"
+                lang="de"
+                translate="no"
+                aria-pressed="true"
+              >
+                <span>Deutsch</span>
+              </button>
+              <button
+                type="button"
+                class="theme-btn"
+                data-lang="en"
+                data-click="setLanguage('en')"
+                lang="en"
+                translate="no"
+                aria-pressed="false"
+              >
+                <span>English</span>
+              </button>
+            </div>
+          </div>
+
           <h3 class="set-head" aria-level="2" id="set-advanced">Erweitert</h3>
           <div class="set-group" role="group" aria-labelledby="set-advanced">
             <label class="set-row set-switch-row" id="set-booking"
@@ -1465,6 +1493,7 @@
     <script src="core/errors.js" defer></script>
     <script src="core/export-keys.js" defer></script>
     <script src="core/config.js" defer></script>
+    <script src="core/i18n.js" defer></script>
     <script src="app.js" defer></script>
     <script src="features/taxicard.js" defer></script>
     <script src="features/wxicons.js" defer></script>

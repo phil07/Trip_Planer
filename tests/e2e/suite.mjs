@@ -684,6 +684,45 @@ t('Design: Dunkelmodus per Systemeinstellung und Umschalten', async () => {
   );
 });
 
+t(
+  'Sprache: Umschalten auf Englisch ohne Neuladen, bleibt gespeichert, zurück auf Deutsch',
+  async () => {
+    await open();
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'de');
+    const menuSettings = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('#sideMenu *, nav *')]
+          .map((e) => e.childNodes)
+          .flatMap((c) => [...c])
+          .filter((n) => n.nodeType === 3)
+          .map((n) => n.nodeValue.trim())
+          .filter(Boolean),
+      );
+    await page.evaluate(() => setLanguage('en'));
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+    assert.ok((await menuSettings()).includes('Settings'));
+    assert.equal(
+      await page.getAttribute('#modal-budget #b-desc', 'placeholder'),
+      'e.g. train Nagoya → Tokyo',
+    );
+    assert.equal(await page.getAttribute('[data-lang="en"]', 'aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => t('app.language.label')), 'Language');
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.lang === 'en');
+    await page.waitForFunction(
+      () => document.getElementById('set-lang')?.textContent === 'Language',
+    );
+    await page.evaluate(() => setLanguage('de'));
+    assert.ok((await menuSettings()).includes('Einstellungen'));
+    assert.equal(
+      await page.getAttribute('#modal-budget #b-desc', 'placeholder'),
+      'z. B. Zug Nagoya → Tokio',
+    );
+    assert.equal(await page.evaluate(() => localStorage.getItem('tp_lang')), 'de');
+    assert.deepEqual(errors, []);
+  },
+);
+
 t('Erstes Öffnen ohne Daten: Willkommen-Dialog statt Fehler', async () => {
   await open({});
   assert.deepEqual(errors, []);

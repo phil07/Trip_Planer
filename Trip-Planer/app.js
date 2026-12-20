@@ -45,7 +45,7 @@ function applyTheme(pref) {
   themePref = pref === 'light' || pref === 'dark' ? pref : 'auto';
   const t = themePref === 'auto' ? (darkMQ?.matches ? 'dark' : 'light') : themePref;
   document.documentElement.setAttribute('data-theme', t);
-  document.querySelectorAll('.theme-btn').forEach((b) => {
+  document.querySelectorAll('.theme-btn[data-theme]').forEach((b) => {
     const on = b.dataset.theme === themePref;
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', on);

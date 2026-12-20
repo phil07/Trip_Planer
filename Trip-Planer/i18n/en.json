@@ -1,0 +1,249 @@
+{
+  "app": {
+    "language": {
+      "label": "Language",
+      "de": "Deutsch",
+      "en": "English",
+      "hint": "Applies to the menu, settings and dialogs. More texts will follow step by step."
+    }
+  },
+  "html": {
+    "common": {
+      "offlineKarteUndGespeicherte": "Offline – map and saved data available",
+      "packliste": "Packing list",
+      "tripPlanerInstallieren": "Install Trip Planer",
+      "alsAppAufDem": "Save as an app on your home screen",
+      "installieren": "Install",
+      "spater": "Later",
+      "eigenenEintragHinzufugen": "Add your own item …",
+      "eigenenEintragZurPackliste": "Add your own item to the packing list",
+      "packlisteOffnen": "Open packing list",
+      "appInstallieren": "Install app"
+    },
+    "header": {
+      "start": "Home"
+    },
+    "map": {
+      "unterkunft": "Accommodation:",
+      "anreise": "Arrival:",
+      "aktivitatenAnzeigen": "Show activities",
+      "kartentyp": "Map type",
+      "standardkarte": "Standard map",
+      "standard": "Standard",
+      "satellitenkarte": "Satellite map",
+      "satellit": "Satellite",
+      "gelandekarte": "Terrain map",
+      "gelande": "Terrain",
+      "zuMeinemStandort": "Go to my location"
+    },
+    "places": {
+      "routeVorschlagen": "Suggest route",
+      "stationHinzufugen": "Add stop"
+    },
+    "currency": {
+      "betragUmrechnen": "Convert amount",
+      "kursWirdGeladen": "Loading rate…",
+      "kursverlauf30Tage": "Rate history · 30 days",
+      "betragQuellwahrung": "Amount in source currency",
+      "quellwahrung": "Source currency",
+      "wahrungenTauschen": "Swap currencies",
+      "betragZielwahrung": "Amount in target currency",
+      "zielwahrung": "Target currency",
+      "schnellbetrage": "Quick amounts"
+    },
+    "budget": {
+      "ausgaben": "Expenses"
+    },
+    "phrases": {
+      "deutsch": "German",
+      "japanisch": "Japanese",
+      "richtungTauschen": "Swap direction",
+      "textEingebenOderSprechen": "Type or speak text",
+      "textZumUbersetzen": "Text to translate",
+      "sprechen": "Speak",
+      "ubersetzungVorlesen": "Read translation aloud",
+      "ubersetzungKopieren": "Copy translation",
+      "kategorien": "Categories"
+    },
+    "logs": {
+      "kopieren": "Copy",
+      "leeren": "Clear",
+      "protokollDerApp": "App log"
+    },
+    "settings": {
+      "reise": "Trip",
+      "reisedatenBearbeiten": "Edit trip details",
+      "meineReisen": "My trips",
+      "datenUndSync": "Data and sync",
+      "cloudGoogleDrive": "Cloud (Google Drive)",
+      "cloudVerbinden": "Connect cloud",
+      "jetztSynchronisieren": "Sync now",
+      "reiseTeilen": "Share trip",
+      "backup": "Backup",
+      "offlineCheckUndSicherung": "Offline check and backup",
+      "kartenTaxiKartenDokumente": "Maps, taxi cards, documents, backup",
+      "nurReisedatenExportieren": "Export trip data only",
+      "aktiveReiseAlsDatei": "Active trip as a file – without documents, unencrypted",
+      "exportieren": "Export",
+      "wiederherstellen": "Restore",
+      "keinVollstandigesBackupDokumente": "Not a full backup: documents are missing. Restore recognises both file types (.json and .tpbackup).",
+      "letztenImportRuckgangigMachen": "Undo last import",
+      "allesSichernVerschlusselt": "Back up everything, encrypted",
+      "mitDokumentenMitPasswort": "Including documents, password-protected",
+      "benachrichtigungen": "Notifications",
+      "design": "Theme",
+      "hell": "Light",
+      "dunkel": "Dark",
+      "auto": "Auto",
+      "erweitert": "Advanced",
+      "bildKiFurBestatigungen": "Image AI for confirmations",
+      "liestFotoOderPdf": "Reads a photo or PDF when text recognition finds nothing. The image is sent unchanged to Puter or Cloudflare.",
+      "kiPuter": "AI (Puter)",
+      "nichtVerbunden": "Not connected",
+      "mitKostenlosemPuterKonto": "With a free Puter account, a stronger model summarises texts from Wikipedia, Wikivoyage, Wikidata, OpenStreetMap and OpenTripMap into short info – using only their facts. Requests count against your Puter quota.",
+      "mitPuterVerbinden": "Connect to Puter",
+      "eigeneSchlussel": "Your own keys",
+      "optionalGoogleUndMapbox": "Optional – Google and Mapbox",
+      "ohneEintragNutztDie": "Without an entry, the app uses the keys stored in the Cloudflare worker. Your own key stays on this device, takes precedence and is sent directly to the service.",
+      "googleMapsSchlusselPlaces": "Google Maps key (Places API New)",
+      "testen": "Test",
+      "mapboxZugangstokenOrteIn": "Mapbox access token (nearby places)",
+      "speichern": "Save",
+      "googleConsoleCloudGoogle": "Google: console.cloud.google.com → enable “Places API (New)”, restrict the key to this API and your app address. Mapbox: account.mapbox.com → “Access tokens”, public token (pk.…).",
+      "app": "App",
+      "version": "Version",
+      "nachUpdatesSuchen": "Check for updates",
+      "rechtliches": "Legal",
+      "datenschutz": "Privacy",
+      "nutzungsbedingungen": "Terms of use",
+      "impressum": "Legal notice",
+      "zurucksetzen": "Reset",
+      "dieReisedatenLiegenNur": "Trip data is stored only on this device. After resetting, it is gone.",
+      "allesZurucksetzen": "Reset everything",
+      "hellesDesign": "Light theme",
+      "dunklesDesign": "Dark theme",
+      "wieHandyEinstellung": "Same as phone setting",
+      "aiza": "AIza…",
+      "pk": "pk.…",
+      "sprache": "Language"
+    },
+    "menu": {
+      "karteRoute": "Map & route",
+      "stationen": "Stops",
+      "aktivitatenEssen": "Activities & food",
+      "tagesplan": "Day plan",
+      "extras": "Extras",
+      "wahrungsrechner": "Currency converter",
+      "reisekosten": "Travel costs",
+      "todos": "To-dos",
+      "sprachfuhrer": "Phrasebook",
+      "dokumente": "Documents",
+      "tagebuch": "Journal",
+      "notfallInfos": "Emergency info",
+      "logs": "Logs",
+      "einstellungen": "Settings",
+      "menuOffnen": "Open menu",
+      "hauptmenu": "Main menu",
+      "reiseBearbeitenOderNeue": "Edit trip or create a new trip"
+    },
+    "modalsettings": {
+      "reisedaten": "Trip details",
+      "reisename": "Trip name",
+      "reiseland": "Destination country",
+      "startdatum": "Start date",
+      "keinKontoNotigDeine": "No account needed – your trip stays on this phone. You can turn on a backup to Google Drive later.",
+      "neueReiseAnlegen": "＋ Create new trip",
+      "abbrechen": "Cancel",
+      "zBSommerurlaub2026": "e.g. Summer holiday 2026",
+      "zBItalienJapan": "e.g. Italy, Japan, Thailand …"
+    },
+    "modalplace": {
+      "neueStation": "New stop",
+      "ortSuchenOpenstreetmap": "Search place (OpenStreetMap)",
+      "name": "Name",
+      "nachte": "Nights",
+      "hinzufugen": "Add",
+      "zBOsaka": "e.g. Osaka",
+      "ortSuchen": "Search place"
+    },
+    "modalrename": {
+      "stationUmbenennen": "Rename stop"
+    },
+    "modalplacenotes": {
+      "notizen": "Notes",
+      "notizenZurStation": "Notes for this stop",
+      "zBCheckIn": "e.g. check-in from 3 pm, restaurant tip, reservation …"
+    },
+    "modaltransport": {
+      "transportmittel": "Transport",
+      "detailsOptional": "Details (optional)",
+      "transportmittelWahlen": "Choose transport",
+      "zBNozomi10": "e.g. Nozomi 10:03, platform 14"
+    },
+    "modalroutewizard": {
+      "deineWunscheFurDie": "Your wishes for the route",
+      "nachteInsgesamt": "Total nights",
+      "deineWunscheUndDie": "🔒 Your wishes and the current route are sent to AI services (Pollinations, possibly Puter) for processing. Please do not enter personal data such as names, addresses or booking numbers.",
+      "routeErstellen": "Create route",
+      "beschreibeHierDeineReise": "Describe your trip here, e.g.:\n• rough route (start, end, general direction)\n• what you definitely want to see or do\n• preferences: cities or nature, pace, accommodation, food\n• what you would like to avoid"
+    },
+    "modalputer": {
+      "zusatzlicheKiQuelle": "Additional AI source",
+      "ohnePuterFortfahren": "Continue without Puter"
+    },
+    "modalactivity": {
+      "aktivitatHinzufugen": "Add activity",
+      "legeZuerstUnterStationen": "First add a place under “Stops” – activities always belong to a stop.",
+      "ort": "Place",
+      "art": "Type",
+      "sehenswurdigkeit": "🏯 Sight",
+      "restaurant": "🍣 Restaurant",
+      "ausflug": "🏔️ Excursion",
+      "shopping": "🛍️ Shopping",
+      "titel": "Title",
+      "beschreibung": "Description",
+      "standortOptional": "Location (optional)",
+      "suchen": "Search",
+      "zBTicketsVorab": "e.g. book tickets in advance, opening hours …",
+      "ortOderAdresseSuchen": "Search place or address…"
+    },
+    "modalbudget": {
+      "ausgabeHinzufugen": "Add expense",
+      "betrag": "Amount",
+      "kategorie": "Category",
+      "mehrDetails": "More details",
+      "datum": "Date",
+      "wahrung": "Currency",
+      "zBZugNagoya": "e.g. train Nagoya → Tokyo"
+    },
+    "modalplan": {
+      "tagesplanPunkt": "Day plan item",
+      "station": "Stop",
+      "tag": "Day",
+      "punkt": "Item",
+      "zBFruhstuckAm": "e.g. breakfast at the station"
+    },
+    "modaljournal": {
+      "tagebuchEintrag": "Journal entry",
+      "ortOptional": "Place (optional)",
+      "eintrag": "Entry",
+      "zBBandaiBridge": "e.g. Bandai Bridge, Niigata",
+      "wasHastDuErlebt": "What did you experience?"
+    },
+    "activities": {
+      "aktivitatenDurchsuchen": "Search activities…",
+      "aktivitatenDurchsuchen2": "Search activities",
+      "aktivitatenNeuLaden": "Reload activities",
+      "neuLaden": "Reload"
+    },
+    "dayplan": {
+      "tagesplanPunktHinzufugen": "Add day plan item"
+    },
+    "journal": {
+      "tagebuchEintragHinzufugen": "Add journal entry"
+    },
+    "documents": {
+      "dokumentHinzufugen": "Add document"
+    }
+  }
+}
