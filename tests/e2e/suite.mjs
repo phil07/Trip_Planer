@@ -728,6 +728,45 @@ t(
   },
 );
 
+t(
+  'Tastatur: Fokus bleibt im offenen Menü und im Dialog und kehrt nach dem Schließen zurück',
+  async () => {
+    await open();
+    const where = () =>
+      page.evaluate(() => {
+        const a = document.activeElement;
+        return {
+          id: a?.id || '',
+          inDrawer: !!a?.closest('#drawer'),
+          inDialog: !!a?.closest('dialog[open]'),
+        };
+      });
+    await page.focus('#menuBtn');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.activeElement?.closest('#drawer'));
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab');
+      const w = await where();
+      assert.ok(w.inDrawer || w.id === 'menuBtn', `Fokus außerhalb des Menüs: ${w.id}`);
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.id === 'menuBtn');
+    // Dialog (showModal): Tab bleibt im Dialog, Escape gibt den Fokus an den Auslöser zurück
+    await go('view-todos', 'ToDos');
+    await page.focus('#todoNewBtn');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('modal-todo')?.open);
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab');
+      const w = await where();
+      assert.ok(w.inDialog || w.id === '', `Fokus außerhalb des Dialogs: ${w.id}`);
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.id === 'todoNewBtn');
+    assert.deepEqual(errors, []);
+  },
+);
+
 t('Erstes Öffnen ohne Daten: Willkommen-Dialog statt Fehler', async () => {
   await open({});
   assert.deepEqual(errors, []);

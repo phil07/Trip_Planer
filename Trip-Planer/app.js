@@ -3961,10 +3961,12 @@ function refreshUserLocation() {
     goToUserLocation(known);
   }
   btn?.classList.add('loading');
+  btn?.setAttribute('aria-busy', 'true');
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
       btn?.classList.remove('loading');
+      btn?.removeAttribute('aria-busy');
       drawMap(true);
       renderActs();
       if (!known) {
@@ -3975,6 +3977,7 @@ function refreshUserLocation() {
     },
     () => {
       btn?.classList.remove('loading');
+      btn?.removeAttribute('aria-busy');
       if (!known) showToast('Standort konnte nicht ermittelt werden.');
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
@@ -4520,8 +4523,10 @@ function renderFxMeta(offline) {
     meta.textContent = offline
       ? 'Kurs konnte nicht geladen werden – offline?'
       : 'Kurs wird geladen…';
+    meta.setAttribute('aria-busy', String(!offline));
     return;
   }
+  meta.removeAttribute('aria-busy');
   const cache = loadFxCache();
   const ageMin = cache ? Math.round((Date.now() - cache.ts) / 60000) : null;
   const ageTxt =
@@ -8129,6 +8134,38 @@ function setMenuOpen(open) {
   )
     btn?.focus({ preventScroll: true });
 }
+// Fokusfalle im offenen Menü (aria-modal): Tab/Umschalt+Tab wandern nur zwischen dem Menüknopf (schließt das
+// Menü) und den Einträgen im Menü, statt in die verdeckte Seite dahinter.
+function menuFocusables() {
+  const drawer = document.getElementById('drawer');
+  const list = [
+    document.getElementById('menuBtn'),
+    ...(drawer?.querySelectorAll(
+      'a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])',
+    ) || []),
+  ];
+  return list.filter((el) => el && !el.hidden && el.getClientRects().length);
+}
+document.addEventListener('keydown', (e) => {
+  if (
+    e.key !== 'Tab' ||
+    !app.classList.contains('menu-open') ||
+    document.querySelector('dialog[open]')
+  )
+    return;
+  const els = menuFocusables();
+  if (!els.length) return;
+  const i = els.indexOf(document.activeElement);
+  const next = e.shiftKey
+    ? i <= 0
+      ? els[els.length - 1]
+      : els[i - 1]
+    : i === -1 || i === els.length - 1
+      ? els[0]
+      : els[i + 1];
+  e.preventDefault();
+  next.focus();
+});
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   if (app.classList.contains('menu-open')) {
@@ -12106,6 +12143,10 @@ async function refreshActivities() {
   if (activityLoadInProgress) return;
   const btn = document.getElementById('activitiesFab');
   btn?.classList.add('spinning');
+  // Während des Neuladens: Liste und Knopf als „beschäftigt“ melden (Screenreader warten mit dem Vorlesen)
+  const list = document.getElementById('activitiesList');
+  btn?.setAttribute('aria-busy', 'true');
+  list?.setAttribute('aria-busy', 'true');
   haptic();
   const cities = filterCity() ? [filterCity()] : [...new Set(places.map((p) => clean(p.name)))];
 
@@ -12132,6 +12173,8 @@ async function refreshActivities() {
     for (const city of cities) total += await loadMoreActs(city, true, currentTypeFilter, true);
   } finally {
     btn?.classList.remove('spinning');
+    btn?.removeAttribute('aria-busy');
+    list?.removeAttribute('aria-busy');
   }
   persist();
   renderActs();
