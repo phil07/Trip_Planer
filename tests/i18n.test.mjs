@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { read, runFiles } from './helpers.mjs';
+import { renderDicts } from '../scripts/build-i18n.mjs';
 
 const de = JSON.parse(read('i18n/de.json'));
 const en = JSON.parse(read('i18n/en.json'));
@@ -27,6 +28,20 @@ test('i18n: de.json und en.json haben dieselben Schlüssel', () => {
   const b = leaves(en).map(([k]) => k);
   assert.deepEqual([...b].sort(), [...a].sort());
   for (const [k, v] of leaves(en)) assert.ok(v.trim(), `leere Übersetzung: ${k}`);
+});
+
+test('i18n: i18n/dicts.js passt zu den JSON-Dateien (sonst: node scripts/build-i18n.mjs)', () => {
+  assert.equal(read('i18n/dicts.js'), renderDicts());
+});
+
+test('i18n: mit dicts.js stehen die Texte sofort bereit, _t ist ein Alias von t', () => {
+  const { ctx } = runFiles(['i18n/dicts.js', 'core/i18n.js'], '__out = { t, _t };', {
+    __out: null,
+    self: {},
+    localStorage: { getItem: () => 'en', setItem() {} },
+  });
+  assert.equal(ctx.__out.t('app.language.label'), 'Language');
+  assert.equal(ctx.__out._t('todos.new'), 'New task');
 });
 
 test('i18n: alle html.*-Texte stehen so im Markup von index.html', () => {

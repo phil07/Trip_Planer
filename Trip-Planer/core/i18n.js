@@ -14,7 +14,9 @@ const I18N_LANGS = ['de', 'en'];
 const I18N_DEFAULT = 'de';
 const I18N_STORE = 'tp_lang';
 const I18N_ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
-const i18nDicts = {};
+// Wörterbücher: aus i18n/dicts.js (generiert aus den JSON-Dateien, lädt vor diesem Skript) – damit stehen alle
+// Texte schon beim ersten Bildaufbau synchron bereit. Ohne dicts.js (z. B. in Tests) werden die JSON-Dateien geladen.
+const i18nDicts = { ...(typeof self !== 'undefined' && self.I18N_DICTS) };
 let i18nLang = I18N_DEFAULT;
 try {
   const saved = localStorage.getItem(I18N_STORE);
@@ -39,6 +41,9 @@ function t(key, params) {
   if (!params) return s;
   return s.replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m));
 }
+
+// Kurzname für app.js: dort heißen viele lokale Variablen „t“ und würden die Funktion verdecken.
+const _t = (key, params) => t(key, params);
 
 function getLanguage() {
   return i18nLang;
@@ -169,6 +174,7 @@ const i18nReady =
 
 if (typeof window !== 'undefined') {
   window.t = t;
+  window._t = _t;
   window.setLanguage = setLanguage;
   window.getLanguage = getLanguage;
 }

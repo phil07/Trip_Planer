@@ -13,6 +13,7 @@ const PRECACHE = [
   './core/i18n.js',
   './i18n/de.json',
   './i18n/en.json',
+  './i18n/dicts.js',
   './app.js',
   './sync.js',
   './version.js',
