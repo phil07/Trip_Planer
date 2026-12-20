@@ -1,0 +1,18 @@
+# Wöchentliche Update-Vorschläge für npm-Pakete (Build, Tests, Capacitor) und GitHub Actions.
+# Hinweis: Die CDN-Bibliotheken der App (pdf.js, Tesseract.js, ZXing) erkennt Dependabot nicht –
+# sie sind in IMPROVEMENTS.md aufgeführt und werden von .github/workflows/cdn-check.yml geprüft.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
