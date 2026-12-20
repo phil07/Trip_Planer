@@ -1541,7 +1541,9 @@
       "minuten": "{m} Min.",
       "ca": "ca. ",
       "abT": "ab {t}",
-      "transportOffen": "Transport offen"
+      "transportOffen": "Transport offen",
+      "gleicheBuchung": "Gleiche Buchung wie bei „Weiter nach {name}“",
+      "buchungBearbeiten": "Buchung bearbeiten (Weiter nach {name})"
     },
     "label": {
       "abflughafen": "Abflughafen",

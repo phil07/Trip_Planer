@@ -317,8 +317,24 @@
   }
   // Eingeklappte Zeile: zuerst immer Verkehrsmittel, Entfernung und Dauer, dann kurz die Buchung
   // (Nummer/Fahrzeug und Abfahrt) – alle Einzelheiten stehen beim Aufklappen.
+  // Ein Mietwagen gilt oft für mehrere Etappen hintereinander (gleiche Buchung). Hat diese Etappe selbst
+  // keine Buchung/Anhänge, aber eine unmittelbar benachbarte Mietwagen-Etappe, zeigt sie deren Buchung mit.
+  // Es wird nichts kopiert: Ändern oder Anhängen bei einer der Etappen gilt für alle.
+  const ownBooking = (p) =>
+    !!(p.transit && (p.transit.train || p.transit.dep || p.transit.seat || p.transit.note)) ||
+    (window.documentsFeature?.byRef?.(`leg:${Number(p.id)}`) || []).length > 0;
+  const isCarLeg = (p) => transportMode(p.transport).label === 'Mietwagen';
+  function sharedSource(to) {
+    if (!to || !isCarLeg(to) || ownBooking(to)) return null;
+    const i = places.indexOf(to);
+    for (const step of [-1, 1])
+      for (let k = i + step; k >= 1 && k < places.length && isCarLeg(places[k]); k += step)
+        if (ownBooking(places[k])) return places[k];
+    return null;
+  }
+  const effTransit = (info) => info.to.transit || sharedSource(info.to)?.transit || null;
   function lineText(info) {
-    const t = info.to.transit;
+    const t = effTransit(info);
     const short = t
       ? [t.train, t.dep ? _t('transit.misc.abT', { t: t.dep }) : ''].filter(Boolean).join(' · ')
       : '';
@@ -338,7 +354,8 @@
   }
   function lineHtml(info) {
     const flag =
-      isOpenLeg(info) || !isBooked(info.to.transit, `leg:${Number(info.to.id)}`)
+      isOpenLeg(info) ||
+      !(isBooked(info.to.transit, `leg:${Number(info.to.id)}`) || sharedSource(info.to))
         ? _t('transit.misc.transportOffen')
         : '';
     return (
@@ -414,15 +431,23 @@
                   ? _t('transit.zugverbindungenZwischenStationen.flugIstGgfSchneller')
                   : '',
             });
+    const src = sharedSource(info.to);
     const t = info.to.transit;
+    const srcName = src ? clean(src.name) : '';
+    const sharedHtml = src
+      ? `<div class="transit-shared">${connectionHtml(src.transit)}<p class="transit-conn-note">${esc(_t('transit.misc.gleicheBuchung', { name: srcName }))}</p>
+            <div class="transit-actions"><button type="button" class="transit-link transit-edit" data-i="${places.indexOf(src) - 1}">${ico('pencil-simple', '✏️')}<span>${esc(_t('transit.misc.buchungBearbeiten', { name: srcName }))}</span></button></div>
+            ${typeof attachHtml === 'function' ? attachHtml('leg:' + src.id, 'jrpass', `${info.fromName} → ${info.toName}`) : ''}</div>`
+      : '';
     // Ebene 1: gebuchte Verbindung, ein Knopf für Transport und Buchung, Anhänge.
     // Ebene 2 („Routen und Richtwert“): Karten-Links und die Erklärung der Schätzung.
     return `
             ${connectionHtml(t)}
+            ${sharedHtml}
             <div class="transit-actions">
                 <button type="button" class="transit-link transit-edit" data-i="${idx}">${ico(t ? 'pencil-simple' : 'plus', t ? '✏️' : '+')}<span>${t ? _t('transit.zugverbindungenZwischenStationen.transportUndBuchungAendern') : _t('transit.zugverbindungenZwischenStationen.transportUndBuchungEintragen')}</span></button>
             </div>
-            ${typeof attachHtml === 'function' ? attachHtml('leg:' + info.to.id, transportMode(info.to.transport).label === 'Flug' ? 'ticket' : 'jrpass', `${info.fromName} → ${info.toName}`) : ''}
+            ${typeof attachHtml === 'function' && !src ? attachHtml('leg:' + info.to.id, transportMode(info.to.transport).label === 'Flug' ? 'ticket' : 'jrpass', `${info.fromName} → ${info.toName}`) : ''}
             <details class="transit-routes">
                 <summary>${ico('map-trifold', '🗺')}<span>${_t('transit.zugverbindungenZwischenStationen.routenUndRichtwert')}</span>${ico('caret-down')}</summary>
                 <div class="transit-actions">

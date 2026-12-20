@@ -8848,3 +8848,45 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+t(
+  'Mietwagen über mehrere Etappen: dieselbe Buchung ist bei beiden Etappen sichtbar und bearbeitbar',
+  async () => {
+    const seed = FIXTURE();
+    const places = JSON.parse(seed.tp_places);
+    places.push({
+      id: 4,
+      name: 'Nara',
+      nights: 1,
+      lat: 34.6851,
+      lng: 135.8048,
+      hotel: 'Nara Hotel',
+      transport: 'Mietwagen',
+    });
+    places[2].transit = {
+      train: 'Note e-POWER',
+      seat: 'Nr. 26122002852',
+      note: 'Rückgabe: Flughafen',
+    };
+    seed.tp_places = JSON.stringify(places);
+    await open(seed);
+    await page.evaluate(() => switchView('view-places', ''));
+    const legs = page.locator('#placesList .transit-leg:not(.transit-leg--end)');
+    const osaka = legs.nth(1),
+      nara = legs.nth(2);
+    await nara.locator('> summary').click();
+    const body = nara.locator('.transit-body');
+    assert.match(await body.innerText(), /Note e-POWER/);
+    assert.match(await body.innerText(), /Same booking|Gleiche Buchung/);
+    assert.match(await nara.locator('> summary').innerText(), /Note e-POWER/);
+    // Der Knopf öffnet die Buchung der Etappe, zu der sie gehört
+    await nara.locator('.transit-shared .transit-edit').click();
+    await page.waitForFunction(() => document.getElementById('modal-transit')?.open);
+    assert.equal(await page.inputValue('#transit-train'), 'Note e-POWER');
+    await page.evaluate(() => document.getElementById('modal-transit').close());
+    // Eigene Buchung der Etappe: kein Mitzeigen mehr; Zug-Etappe zeigt nichts fremdes
+    assert.doesNotMatch(await legs.nth(0).innerText(), /Note e-POWER/);
+    assert.match(await osaka.innerText(), /Note e-POWER/);
+    assert.deepEqual(errors, []);
+  },
+);
