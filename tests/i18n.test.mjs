@@ -63,3 +63,156 @@ test('i18n: Platzhalter {name} werden ersetzt, unbekannte bleiben stehen', () =>
   i18nDicts.de = { x: { greet: 'Hallo {name}, {n} Tage – {offen}' } };
   assert.equal(t('x.greet', { name: 'Anna', n: 3 }), 'Hallo Anna, 3 Tage – {offen}');
 });
+
+// ── Mini-DOM für applyI18n/setLanguage: Elemente mit Attributen, Textknoten, TreeWalker, closest ──
+function el(tag, attrs = {}, ...kids) {
+  const e = {
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    children: [],
+    parentElement: null,
+    dataset: {},
+    classList: {
+      _s: new Set(),
+      toggle(c, on) {
+        on ? this._s.add(c) : this._s.delete(c);
+      },
+    },
+    getAttribute: (a) => (a in e.attrs ? e.attrs[a] : null),
+    setAttribute: (a, v) => {
+      e.attrs[a] = String(v);
+    },
+    closest(sel) {
+      for (let x = e; x; x = x.parentElement) {
+        if (x.attrs.translate === 'no' && sel.includes('translate')) return x;
+        if (['SCRIPT', 'STYLE'].includes(x.tagName)) return x;
+      }
+      return null;
+    },
+    querySelectorAll(sel) {
+      const names = [...sel.matchAll(/\[([\w-]+)\]/g)].map((m) => m[1]);
+      const out = [];
+      const walk = (x) =>
+        x.children.forEach((c) => {
+          if (c.tagName) {
+            if (names.some((n) => n in c.attrs)) out.push(c);
+            walk(c);
+          }
+        });
+      walk(e);
+      return out;
+    },
+  };
+  for (const [k, v] of Object.entries(attrs)) if (k.startsWith('data-')) e.dataset[k.slice(5)] = v;
+  for (const k of kids) {
+    const n = typeof k === 'string' ? { nodeValue: k } : k;
+    n.parentElement = e;
+    e.children.push(n);
+  }
+  return e;
+}
+function makeDoc(body) {
+  const listeners = {};
+  return {
+    body,
+    readyState: 'complete',
+    documentElement: { lang: 'de' },
+    events: [],
+    addEventListener: (n, f) => (listeners[n] = f),
+    dispatchEvent(ev) {
+      this.events.push(ev);
+    },
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    createTreeWalker(root) {
+      const texts = [];
+      const walk = (x) => x.children.forEach((c) => (c.tagName ? walk(c) : texts.push(c)));
+      walk(root);
+      let i = -1;
+      return { nextNode: () => texts[++i] || null };
+    },
+  };
+}
+const loadWithDom = (body, storage = {}) => {
+  const store = { ...storage };
+  const document = makeDoc(body);
+  const { ctx } = runFiles(
+    ['core/i18n.js'],
+    '__out = { setLanguage, applyI18n, getLanguage, i18nDicts, i18nReady };',
+    {
+      __out: null,
+      document,
+      localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = v) },
+      CustomEvent: class {
+        constructor(type, init) {
+          this.type = type;
+          this.detail = init?.detail;
+        }
+      },
+      fetch: (url) =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(url.endsWith('en.json') ? en : de),
+        }),
+    },
+  );
+  return { ...ctx.__out, document, store };
+};
+
+test('i18n: Sprachwechsel übersetzt Markup-Texte und Attribute und stellt sie wieder her', async () => {
+  const input = el('input', { placeholder: 'z. B. Zug Nagoya → Tokio', 'aria-label': 'Betrag' });
+  const keep = el('span', { translate: 'no' }, 'Deutsch');
+  const free = el('p', {}, 'Freitext bleibt');
+  const label = el('label', {}, '\n   Speichern  ');
+  const body = el('div', {}, label, input, keep, free);
+  const { setLanguage, i18nReady, document, store } = loadWithDom(body);
+  await i18nReady;
+  assert.equal(label.children[0].nodeValue, '\n   Speichern  ');
+  await setLanguage('en');
+  assert.equal(label.children[0].nodeValue, '\n   Save  '); // Leerraum ringsum bleibt
+  assert.equal(input.getAttribute('placeholder'), 'e.g. train Nagoya → Tokyo');
+  assert.equal(input.getAttribute('aria-label'), 'Amount');
+  assert.equal(keep.children[0].nodeValue, 'Deutsch'); // translate="no"
+  assert.equal(free.children[0].nodeValue, 'Freitext bleibt'); // nicht im Wörterbuch
+  assert.equal(document.documentElement.lang, 'en');
+  assert.equal(store.tp_lang, 'en');
+  assert.equal(document.events.at(-1).type, 'tp:langchange');
+  assert.equal(document.events.at(-1).detail.lang, 'en');
+  await setLanguage('de');
+  assert.equal(label.children[0].nodeValue, '\n   Speichern  ');
+  assert.equal(input.getAttribute('placeholder'), 'z. B. Zug Nagoya → Tokio');
+});
+
+test('i18n: von der App inzwischen neu gesetzte Texte werden beim Zurückschalten nicht überschrieben', async () => {
+  const status = el('span', {}, 'Nicht verbunden');
+  const { setLanguage, i18nReady } = loadWithDom(el('div', {}, status));
+  await i18nReady;
+  await setLanguage('en');
+  assert.equal(status.children[0].nodeValue, 'Not connected');
+  status.children[0].nodeValue = 'Verbunden als Anna'; // App setzt neuen Stand
+  await setLanguage('de');
+  assert.equal(status.children[0].nodeValue, 'Verbunden als Anna');
+});
+
+test('i18n: unbekannte Sprache fällt auf Deutsch zurück, Schalter zeigt die aktive Sprache', async () => {
+  const bDe = el('button', { 'data-lang': 'de' });
+  const bEn = el('button', { 'data-lang': 'en' });
+  const { setLanguage, getLanguage, i18nReady } = loadWithDom(el('div', {}, bDe, bEn), {
+    tp_lang: 'en',
+  });
+  await i18nReady;
+  assert.equal(getLanguage(), 'en');
+  assert.equal(bEn.getAttribute('aria-pressed'), 'true');
+  assert.equal(bDe.getAttribute('aria-pressed'), 'false');
+  assert.equal(await setLanguage('fr'), 'de');
+  assert.equal(bDe.getAttribute('aria-pressed'), 'true');
+  assert.ok(bDe.classList._s.has('active'));
+});
+
+test('i18n: Wörterbuch nicht ladbar → Schlüssel bzw. deutscher Rückfall, kein Absturz', async () => {
+  const { ctx } = runFiles(['core/i18n.js'], '__out = { t, i18nLoad };', {
+    __out: null,
+    fetch: () => Promise.resolve({ ok: false }),
+  });
+  assert.deepEqual({ ...(await ctx.__out.i18nLoad('en')) }, {});
+  assert.equal(ctx.__out.t('app.language.label'), 'app.language.label');
+});
