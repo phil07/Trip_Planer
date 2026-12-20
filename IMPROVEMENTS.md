@@ -99,3 +99,124 @@ Geprüft mit:
 - **Screenreader**: automatisiert geprüft (axe-core, Accessibility-Baum). Ein Test mit echtem
   NVDA, VoiceOver oder TalkBack steht aus.
 - **Tag `pre-improvements-…`**: muss in GitHub von Hand angelegt werden (siehe Baseline).
+
+---
+
+# Runde 2 (Auftrag „Weitere Verbesserungen“)
+
+## Baseline (vor Runde 2, Stand v448, Commit 99a9da8)
+
+| Messgröße            | Wert                                                                    |
+| -------------------- | ----------------------------------------------------------------------- |
+| Unit-Tests           | 200 bestanden                                                           |
+| Browser-Tests (E2E)  | 168 bestanden                                                           |
+| Coverage             | nicht gemessen (kein Werkzeug)                                          |
+| `app.js` / `sync.js` | 14.505 Zeilen (583 KB) / 1.326 Zeilen (51 KB)                           |
+| `index.html`         | 1.484 Zeilen                                                            |
+| `CACHE_VERSION`      | `v448` (`APP_VERSION` in `Trip-Planer/version.js`, daraus der SW-Cache) |
+| Lint / Format        | 0 Fehler (nur Warnungen) / Prettier sauber                              |
+
+Externe Abhängigkeiten zur Laufzeit (nicht über npm, daher nicht von Dependabot erfasst):
+
+| Bibliothek                 | Version  | Quelle                                    | Verwendung                       |
+| -------------------------- | -------- | ----------------------------------------- | -------------------------------- |
+| pdf.js                     | 3.11.174 | cdnjs (`pdf.min.js`, `pdf.worker.min.js`) | Buchungs-PDFs lesen              |
+| pdfjs-dist (Assets)        | 3.11.174 | jsDelivr                                  | Schriften/CMaps für pdf.js       |
+| Tesseract.js               | 5.1.1    | jsDelivr                                  | Texterkennung in Fotos           |
+| @zxing/library             | 0.21.3   | jsDelivr                                  | QR-/Barcodes in Buchungen        |
+| Google Identity Services   | –        | accounts.google.com/gsi/client            | Anmeldung für den Drive-Abgleich |
+| Leaflet                    | lokal    | `Trip-Planer/vendor/leaflet`              | Karte (im Precache)              |
+| qrcode-generator, Phosphor | lokal    | `Trip-Planer/vendor/`                     | QR-Codes, Symbole                |
+
+Die CDN-Skripte haben noch keine Integritätsprüfung (Finding F1). Ihre Erreichbarkeit prüft jetzt
+wöchentlich `.github/workflows/cdn-check.yml`.
+
+**Tag `pre-improvements-round2-20261220`**: Der Proxy dieser Sitzung blockiert Tag-Pushes. Bitte
+in GitHub von Hand auf Commit `99a9da8` anlegen.
+
+## Ergebnis (Stand v451)
+
+| Messgröße         | vorher  | nachher                                         |
+| ----------------- | ------- | ----------------------------------------------- |
+| Unit-Tests        | 200     | 220                                             |
+| Browser-Tests     | 168     | 170                                             |
+| Coverage (Zeilen) | –       | Baseline 49,66 % → 54,96 %, CI-Schwelle 54,66 % |
+| Sprachen          | Deutsch | Deutsch, Englisch (statische Oberfläche, ToDos) |
+
+### Phase 1 – i18n
+
+- `core/i18n.js`: `t(key, params)` mit Rückfall auf Deutsch, `setLanguage()` ohne Neuladen,
+  `tp_lang` in `localStorage`, `<html lang>`.
+- `i18n/de.json` und `i18n/en.json`: 223 Schlüssel, davon 187 statische Texte aus `index.html`.
+- Sprachschalter in den Einstellungen.
+- `features/todos.js` vollständig extrahiert.
+- Inventar und Vorgehen für die übrigen Dateien: [i18n-inventory.md](i18n-inventory.md).
+- **Abweichung**: Die statischen Texte bleiben im Markup deutsch und werden beim Wechsel ersetzt.
+  Es gibt also keine `data-i18n`-Attribute. Begründung: Der erste Bildaufbau bleibt sofort fertig
+  und offline ohne Wörterbuch lesbar, die 170 Browser-Tests mit deutschen Texten bleiben gültig,
+  und das Markup musste nicht an 200 Stellen umgebaut werden.
+- **Nicht erreicht**: Die Extraktion von `app.js` und der übrigen Feature-Module (rund 1.000–1.500
+  Texte) ist offen. Das ist mehrtägige Arbeit, das Inventar zeigt den Plan.
+
+### Phase 2 – Coverage
+
+- `npm run test:coverage` (c8, neue Dev-Abhängigkeit laut Auftrag), Konfiguration in `.c8rc.json`.
+  Die Unit-Tests in CI laufen mit Coverage.
+- Gemessen werden die Dateien, die die Tests ganz laden: `core/`, Feature-Skripte, `worker/` und
+  `scripts/`. **`app.js` zählt nicht mit**, weil die Tests daraus nur einzelne Funktionen ziehen.
+  Damit die vm-Ausführung den Dateien zugeordnet wird, gibt es den Helfer `runFiles()`, und
+  `loadFeature()` führt Vorspann und Feature getrennt aus.
+- Baseline 49,66 %. Nach 13 neuen Unit-Tests (i18n 4, weather 3, reminders 3, transit 3; je Modul
+  ein Commit) liegt sie bei 54,96 %. Gate = min(49,66 + 5, 70) = **54,66 %**.
+
+### Phase 3 – Barrierefreiheit
+
+- Seitenmenü: Fokusfalle, Tab und Umschalt+Tab bleiben zwischen Menüknopf und Einträgen.
+- Dialoge (alle `showModal()`): Fokus bleibt drin und kehrt zum Auslöser zurück. Ein Browser-Test
+  sichert das jetzt ab.
+- `aria-busy` beim Laden: Standort, Aktivitätenliste, Neu-laden-Knopf, Kursanzeige. Die
+  Kursanzeige ist jetzt `aria-live="polite"`. Bestehend: Sync-Status `aria-live`, Offline-Leiste
+  `role=status`, Toasts `status`/`alert`.
+- Tastatur: Karte (Leaflet-Tastatursteuerung, Zoom- und Standort-Knöpfe), Filter (Knöpfe),
+  Buchungserkennung (Dialog mit Knöpfen) und Sync-Status sind per Tab erreichbar. Geprüft im
+  Tastatur-Rundgang aus Runde 1.
+- **Offen**: Test mit echtem Screenreader (NVDA, VoiceOver, TalkBack). Das ist hier nicht
+  möglich.
+
+### Phase 4 – Lazy Loading: eskaliert, nicht begonnen
+
+Wie vorgegeben nur ein Vorschlag:
+
+- (a) **Vorschlag**: Branch `perf/lazy-loading`.
+- (b) **Kandidaten**, die heute beim Start geladen werden, aber erst bei Bedarf nötig sind:
+  `features/documents.js`, `vault.js`, `bookingread.js`, `extract-prompt.js` (Dokumente und
+  Buchungen); `share.js`, `calendar.js`, `splitcosts.js`, `journalplus.js`, `taxicard.js`,
+  `emergency.js` (Dialoge bzw. eigene Ansichten). pdf.js, Tesseract und ZXing werden schon jetzt
+  erst bei Bedarf geladen.
+- (c) **Nötige SW-Änderungen**: Die nachgeladenen Dateien müssen im Precache bleiben (Offline-
+  Pflicht). Nur das Laden der Skripte wird verzögert, nicht der Cache. `sw.js` müsste dafür nur
+  sicherstellen, dass `import()`- bzw. `<script>`-Nachladen aus dem Cache bedient wird; das
+  passiert schon heute. Das Risiko liegt im Startcode, der heute Funktionen der Module beim
+  Start erwartet (`DOMContentLoaded`-Handler in acht Modulen).
+- (d) **Blockiert**, weil Service Worker und Ladereihenfolge betroffen sind (Regel 7).
+
+### Phase 5 – Abhängigkeiten
+
+- `.github/dependabot.yml`: npm und GitHub Actions, wöchentlich, Label `dependencies`.
+- CDN-Bibliotheken siehe Tabelle oben. `scripts/check-cdn.mjs` mit wöchentlichem Workflow
+  `cdn-check.yml` liest die URLs aus dem Code und prüft sie.
+
+### Phase 6
+
+Auf Wunsch übersprungen.
+
+## Offene Punkte (Runde 2)
+
+- i18n für `app.js` und die übrigen Module (siehe [i18n-inventory.md](i18n-inventory.md)),
+  Datumsformate je Sprache, Rechtstexte.
+- Phase 4 (Lazy Loading) auf eigenem Branch.
+- Coverage für `app.js`: geht erst, wenn Teile in eigene Dateien wandern oder die Tests die ganze
+  Datei laden.
+- Echter Screenreader-Test.
+- Tag `pre-improvements-round2-20261220` von Hand anlegen.
+- Findings F1–F6 weiter offen (siehe [SECURITY_FINDINGS.md](SECURITY_FINDINGS.md)).

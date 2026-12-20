@@ -7,6 +7,22 @@ eigenen Branch mit Review.
 Priorität: **Hoch** = zeitnah beheben, **Mittel** = einplanen, **Niedrig** = bei Gelegenheit,
 **Info** = bewusste Entscheidung, nur festgehalten.
 
+## Status (Runde 2, v451)
+
+| Finding                         | Priorität | Status      | Bemerkung                                                                         |
+| ------------------------------- | --------- | ----------- | --------------------------------------------------------------------------------- |
+| F1 CDN-Skripte ohne SRI         | Mittel    | offen       | Erreichbarkeit wird jetzt wöchentlich geprüft (`cdn-check.yml`), SRI fehlt weiter |
+| F2 API-Schlüssel im Klartext    | Mittel    | offen       | berührt Verschlüsselung → eigener Branch                                          |
+| F3 OAuth-Token in localStorage  | Niedrig   | offen       |                                                                                   |
+| F4 Passwort-Mindestlänge 8      | Niedrig   | offen       | berührt Verschlüsselung                                                           |
+| F5 Iterationszahl nicht gelesen | Niedrig   | offen       | berührt Verschlüsselung                                                           |
+| F6 weite img-src/connect-src    | Info      | unverändert | bewusste Entscheidung                                                             |
+
+Runde 2 hat keine neuen Findings ergeben. Die Sprachdateien (`i18n/*.json`) kommen vom eigenen
+Origin, enthalten nur Texte und werden per `nodeValue`/`setAttribute` eingesetzt, nie als HTML.
+Übersetzungen in Modulen (`t()` in Template-Strings) laufen wie bisher durch `esc()`, wo
+Nutzerdaten eingesetzt werden.
+
 ## F1 – Fremdskripte von CDNs ohne Integritätsprüfung · Mittel
 
 `features/bookingread.js` lädt pdf.js (cdnjs), Tesseract und ZXing (jsDelivr) zur Laufzeit,
