@@ -1,8 +1,12 @@
 // Gemeinsame Hilfen: lädt Browser-Skripte (IIFEs) und einzelne Funktionen aus app.js in eine vm –
 // ohne Kopie des Codes, mit minimaler Fake-Umgebung (window, document, localStorage).
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+
+// Absoluter Pfad einer App-Datei – als vm-filename, damit die Coverage (c8) den Code der Datei zuordnet.
+export const appPath = (rel) => fileURLToPath(new URL(`../Trip-Planer/${rel}`, import.meta.url));
 
 export const read = (rel) =>
   readFileSync(new URL(`../Trip-Planer/${rel}`, import.meta.url), 'utf8');
@@ -55,7 +59,7 @@ function fakeEl() {
 }
 
 // Führt Quelltext in einem Kontext mit Fake-Browser aus; `globals` werden vorab gesetzt.
-export function run(code, globals = {}) {
+export function run(code, globals = {}, filename) {
   const storage = globals.localStorage || makeStorage();
   const win = {};
   const doc = {
@@ -107,8 +111,17 @@ export function run(code, globals = {}) {
   win.addEventListener = noop;
   win.removeEventListener = noop;
   win.matchMedia = () => ({ matches: false, addEventListener: noop });
-  vm.runInContext(code, ctx);
+  vm.runInContext(code, ctx, filename ? { filename } : undefined);
   return { ctx, win };
+}
+
+// Führt App-Dateien nacheinander in einem gemeinsamen Kontext aus (je mit Dateiname, für die Coverage),
+// danach den Code `tail` (z. B. "__out = { … };").
+export function runFiles(files, tail = '', globals = {}) {
+  const r = run('', globals);
+  for (const f of files) vm.runInContext(read(f), r.ctx, { filename: appPath(f) });
+  if (tail) vm.runInContext(tail, r.ctx);
+  return r;
 }
 
 // Zieht `const name = ...;` (auch mehrzeilig) aus einem Quelltext.
@@ -149,7 +162,10 @@ export function loadFeature(file, internals = [], globals = {}, prelude = '') {
   let src = read(`features/${file}.js`);
   const end = src.lastIndexOf('})');
   src = src.slice(0, end) + `\n;window.__t = { ${internals.join(', ')} };\n` + src.slice(end);
-  const { win, ctx } = run(prelude + '\n' + src, globals);
+  // Vorspann und Feature getrennt ausführen (gemeinsamer Kontext): so stimmen die Positionen im Feature mit
+  // der Datei überein und die Coverage lässt sich ihr zuordnen. Nur das angehängte __t verschiebt das Dateiende.
+  const { win, ctx } = run(prelude, globals);
+  vm.runInContext(src, ctx, { filename: appPath(`features/${file}.js`) });
   return { win, ctx, t: win.__t };
 }
 

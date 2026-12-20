@@ -1,13 +1,14 @@
 // Tests für die Kern-Skripte unter Trip-Planer/core/ (klassische Skripte, in einer vm geladen).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { read, run } from './helpers.mjs';
+import { runFiles } from './helpers.mjs';
 
 // Eigene console je Test: initLogCapture überschreibt deren Methoden
 const fakeConsole = () => ({ log() {}, warn() {}, error() {} });
 const loadLogging = () => {
-  const { ctx } = run(
-    `${read('core/logging.js')}\n;__out = { pushLog, getLogs, clearLogs, initLogCapture };`,
+  const { ctx } = runFiles(
+    ['core/logging.js'],
+    '__out = { pushLog, getLogs, clearLogs, initLogCapture };',
     { console: fakeConsole(), __out: null },
   );
   return { ...ctx.__out, console: ctx.console };
@@ -54,7 +55,7 @@ test('logging: initLogCapture wickelt console nur einmal ein', () => {
 
 // ───────────────────────── Export-Schlüssel ─────────────────────────
 const loadKeys = () => {
-  const { ctx, win } = run(`${read('core/export-keys.js')}\n;__out = EXPORT_KEYS;`, {
+  const { ctx, win } = runFiles(['core/export-keys.js'], '__out = EXPORT_KEYS;', {
     __out: null,
   });
   return { keys: [...ctx.__out], win };
@@ -78,8 +79,9 @@ test('export-keys: keine Zugangsdaten (API-Schlüssel, Tokens) im Export', () =>
 
 // ───────────────────────── Konfiguration ─────────────────────────
 test('config: Google-Anmeldung nur mit Web-Client-ID und Scope drive.appdata', () => {
-  const { ctx } = run(
-    `${read('core/config.js')}\n;__out = { TP_SYNC_CLIENT_ID, TP_SYNC_SCOPE, TP_DRIVE_API, TP_DRIVE_UPLOAD };`,
+  const { ctx } = runFiles(
+    ['core/config.js'],
+    '__out = { TP_SYNC_CLIENT_ID, TP_SYNC_SCOPE, TP_DRIVE_API, TP_DRIVE_UPLOAD };',
     { __out: null },
   );
   const c = ctx.__out;
@@ -93,10 +95,11 @@ test('config: Google-Anmeldung nur mit Web-Client-ID und Scope drive.appdata', (
 
 // ───────────────────────── softErr ─────────────────────────
 const loadErrors = () => {
-  const { ctx } = run(
-    `${read('core/logging.js')}\n${read('core/errors.js')}\n;__out = { softErr, getLogs };`,
-    { console: fakeConsole(), setTimeout, __out: null },
-  );
+  const { ctx } = runFiles(['core/logging.js', 'core/errors.js'], '__out = { softErr, getLogs };', {
+    console: fakeConsole(),
+    setTimeout,
+    __out: null,
+  });
   return ctx.__out;
 };
 
@@ -152,8 +155,9 @@ test('softErr mit retry: höchstens 3 Versuche, danach der letzte Fehler', async
 });
 
 test('export-keys: Sync-Liste = Export-Liste plus Tagesbudget, Reihenfolge wie früher in sync.js', () => {
-  const { ctx, win } = run(
-    `${read('core/export-keys.js')}\n;__out = { exp: EXPORT_KEYS, sync: SYNC_EXPORT_KEYS };`,
+  const { ctx, win } = runFiles(
+    ['core/export-keys.js'],
+    '__out = { exp: EXPORT_KEYS, sync: SYNC_EXPORT_KEYS };',
     { __out: null },
   );
   const old = [

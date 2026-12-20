@@ -65,7 +65,10 @@ jobs:
           node-version: 22
 
       - run: npm install
-      - run: npm test
+      # Unit-Tests mit Coverage (c8, Schwellen in .c8rc.json). Gemessen werden die Dateien, die die Tests
+      # laden: core/, Feature-Skripte, worker/, scripts/. app.js zählt nicht mit, weil die Tests daraus
+      # nur einzelne Funktionen ziehen. Gate: min(Baseline + 5, 70) % Zeilen, siehe IMPROVEMENTS.md.
+      - run: npm run test:coverage
 
   e2e:
     name: Browser-Tests

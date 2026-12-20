@@ -1,0 +1,8 @@
+{
+  "include": ["Trip-Planer/**", "worker/**", "scripts/**"],
+  "exclude": ["tests/**", "Trip-Planer/vendor/**", "node_modules/**"],
+  "reporter": ["text-summary", "text", "html"],
+  "reports-dir": "coverage",
+  "check-coverage": true,
+  "lines": 49
+}

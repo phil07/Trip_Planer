@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "test:coverage": "c8 node --test tests/*.test.mjs",
     "build": "node scripts/build.mjs",
     "test:e2e": "node --test tests/e2e/*.e2e.mjs",
     "build:native": "esbuild native/login.js --bundle --format=iife --minify --outfile=Trip-Planer/vendor/native-login.js",
@@ -13,6 +14,7 @@
   "devDependencies": {
     "@capacitor/cli": "8.5.3",
     "@eslint/js": "^9.39.5",
+    "c8": "^10.1.3",
     "esbuild": "0.25.12",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.2.0",

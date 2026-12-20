@@ -1,7 +1,7 @@
 // Tests für core/i18n.js und die Wörterbücher unter Trip-Planer/i18n/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { read, run } from './helpers.mjs';
+import { read, runFiles } from './helpers.mjs';
 
 const de = JSON.parse(read('i18n/de.json'));
 const en = JSON.parse(read('i18n/en.json'));
@@ -12,10 +12,10 @@ const leaves = (o, p = '') =>
   );
 
 const loadI18n = (storage = {}) => {
-  const { ctx } = run(
-    `${read('core/i18n.js')}\n;__out = { t, getLanguage, i18nDicts, i18nLookup };`,
-    { __out: null, localStorage: { getItem: (k) => storage[k] ?? null, setItem() {} } },
-  );
+  const { ctx } = runFiles(['core/i18n.js'], '__out = { t, getLanguage, i18nDicts, i18nLookup };', {
+    __out: null,
+    localStorage: { getItem: (k) => storage[k] ?? null, setItem() {} },
+  });
   const o = ctx.__out;
   o.i18nDicts.de = de;
   o.i18nDicts.en = en;
