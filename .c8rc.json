@@ -4,5 +4,5 @@
   "reporter": ["text-summary", "text", "html"],
   "reports-dir": "coverage",
   "check-coverage": true,
-  "lines": 49
+  "lines": 54.66
 }
