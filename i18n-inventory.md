@@ -122,3 +122,8 @@ Sprachführer- und Notfallsätze als Übersetzungsquelle). Angezeigt werden sie 
 `data.*` in de/en.json, Emoji-Präfix bleibt); Unbekanntes erscheint unverändert. Währungs-, Sprach- und
 Ländernamen kommen im Englischen aus `Intl.DisplayNames` (`intlName`). Datumsformate folgen `uiLocale()`.
 Beschreibungen sind deutsch gespeichert; im Englischen werden sie bei der Anzeige übersetzt (`descToEnglish`, Cache `tp_en_*`, offline bleibt der deutsche Text). Nicht übersetzt: KI-Prompts, Logmeldungen.
+
+Aktivitätsbeschreibungen: Neben dem deutschen `desc` speichert die App `descEn` (Kurzfassung der englischen
+Wikipedia, sonst Wikivoyage – keine Übersetzung). Neue Aktivitäten bekommen es beim Anreichern, ältere einmal
+nachträglich (`fillEnglishDescs`, `descEnTried`); ohne Treffer greift die Anzeige-Übersetzung. Eigene Texte
+(`descEdited`) bleiben unberührt.

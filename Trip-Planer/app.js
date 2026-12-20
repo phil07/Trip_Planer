@@ -1487,6 +1487,8 @@ async function improveActDesc(id) {
     a.desc = await puterSummary(window.actSources.sourceText(info, 4000), actTitle(a), a.topPlace);
     a.descDe = true;
     a.descPuter = true;
+    const enNew = englishDescFromInfo(info);
+    if (enNew) a.descEn = enNew;
     a.descSrc = info.sources;
     a.srcV = window.actSources?.SRC_VERSION || 0;
     persist();
@@ -1805,6 +1807,7 @@ function watchSeen(card, a) {
           enrichActs();
           fillMissingDescs();
         }
+        if (getLanguage() !== I18N_DEFAULT && needsDescEn(en.target._act)) fillEnglishDescs();
       }),
     { rootMargin: '200px 0px' },
   );
@@ -1871,6 +1874,8 @@ function enrichActs() {
           a.descDe = true;
           a.descSrc = info.sources;
         }
+        const en = englishDescFromInfo(info);
+        if (en) a.descEn = en;
         a.srcV = window.actSources.SRC_VERSION;
         changed++;
       } catch (e) {
@@ -1969,11 +1974,70 @@ async function descToEnglish(text) {
   }
   return null;
 }
-// Beschreibung in ein Element setzen: Deutsch direkt, Englisch sobald übersetzt.
-function fillDesc(el, text) {
+// Englische Fassung aus den Quellen (englische Wikipedia, sonst Wikivoyage) – ohne Übersetzung.
+function englishDescFromInfo(info) {
+  const t =
+    info?.texts?.find((x) => x.src === 'Wikipedia (en)') ||
+    info?.texts?.find((x) => x.src === 'Wikivoyage (en)');
+  const out = t ? summarizeText(String(t.text).replace(/\s+/g, ' ').trim()) : '';
+  return out.length >= 30 ? out : '';
+}
+const needsDescEn = (a) =>
+  !a.descEn &&
+  !a.descEnTried &&
+  a.desc &&
+  !a.manual &&
+  !a.descEdited &&
+  a.type !== '🍣 Restaurant' &&
+  !isShortInfo(a.desc);
+// Bestehende Aktivitäten (vor dieser Funktion angelegt): englischen Text einmal aus der englischen
+// Wikipedia nachholen. Ohne Treffer bleibt es bei der Übersetzung der deutschen Fassung.
+let descEnJob = null;
+function fillEnglishDescs() {
+  if (descEnJob || !window.actSources || navigator.onLine === false) return descEnJob;
+  if (getLanguage() === I18N_DEFAULT) return null;
+  descEnJob = (async () => {
+    let changed = 0;
+    for (let n = 0; n < 400; n++) {
+      const a = acts.find(needsDescEn);
+      if (!a || getLanguage() === I18N_DEFAULT || navigator.onLine === false) break;
+      a.descEnTried = 1;
+      try {
+        const info = await window.actSources.gather(a, { osm: false });
+        const en = englishDescFromInfo(info);
+        if (en) {
+          a.descEn = en;
+          changed++;
+        }
+      } catch (e) {
+        softErr(e, 'Englische Kurzinfo');
+      }
+      if (changed && changed % 5 === 0) {
+        persist();
+        renderActs();
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    if (changed) {
+      persist();
+      renderActs();
+    }
+  })().finally(() => {
+    descEnJob = null;
+  });
+  return descEnJob;
+}
+// Beschreibung in ein Element setzen: Deutsch direkt, Englisch aus der englischen Quelle (descEn),
+// sonst übersetzt sobald verfügbar.
+function fillDesc(el, a) {
   if (!el) return;
+  const text = a.desc;
   el.textContent = descText(text);
   if (getLanguage() === I18N_DEFAULT) return;
+  if (a.descEn) {
+    el.textContent = a.descEn;
+    return;
+  }
   descToEnglish(text).then((out) => {
     if (out && getLanguage() !== I18N_DEFAULT && el.isConnected !== false) el.textContent = out;
   });
@@ -8524,6 +8588,7 @@ document.addEventListener('tp:langchange', (e) => {
     window.emergency?.render();
     window.documentsFeature?.render();
     window.weatherFeature?.renderHome();
+    fillEnglishDescs();
     window.weatherFeature?.renderDayPlan();
     // Währungsrechner: Namen in der Auswahl, Kurszeile und Verlauf (Beträge bleiben stehen)
     document.querySelectorAll('#fxFromCcy option, #fxToCcy option').forEach((o) => {
@@ -10645,7 +10710,7 @@ function renderActsNow() {
             </div>`;
 
     const descEl = div.querySelector('.act-desc');
-    if (a.desc) fillDesc(descEl, a.desc);
+    if (a.desc) fillDesc(descEl, a);
     const toggleEl = div.querySelector('.act-desc-toggle');
     // Zugeklappt: die ersten 3 Sätze; „Mehr anzeigen“ nur, wenn danach noch etwas kommt.
     // Aufgeklappt bleibt aufgeklappt, auch wenn die Liste im Hintergrund neu aufgebaut wird
@@ -13370,7 +13435,10 @@ function saveActivityManual() {
     // Unveränderter (deutscher) Titel: Original für Links/Bilder behalten. Geänderter Titel ist der eigene.
     if (title === actTitle(existing)) delete fields.title;
     else fields.titleDe = '';
-    if (fields.desc !== (existing.desc || '')) fields.descEdited = true; // eigene Kurzinfo nie automatisch überschreiben
+    if (fields.desc !== (existing.desc || '')) {
+      fields.descEdited = true;
+      fields.descEn = ''; // eigener Text: keine fremde englische Fassung daneben
+    } // eigene Kurzinfo nie automatisch überschreiben
     Object.assign(existing, fields);
   } else {
     acts.push({ id: Date.now(), imgUrl: null, manual: true, titleDe: '', ...fields });

@@ -209,7 +209,7 @@
   function localizeDesc(root) {
     const el = root?.querySelector('.poi-desc');
     const a = cur?.kind === 'act' ? curAct() : null;
-    if (el && a?.desc) fillDesc(el, a.desc);
+    if (el && a?.desc) fillDesc(el, a);
   }
   function refresh() {
     if (!cur) return;

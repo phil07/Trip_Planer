@@ -8822,3 +8822,29 @@ t('Englisch: Beschreibung wird übersetzt angezeigt, Speicherung bleibt deutsch'
   assert.match(stored, /älteste Tempel/);
   assert.deepEqual(errors, []);
 });
+
+t(
+  'Englisch: vorhandene englische Wikipedia-Fassung (descEn) wird ohne Übersetzung angezeigt',
+  async () => {
+    const seed = FIXTURE();
+    seed.tp_lang = 'en';
+    const acts = JSON.parse(seed.tp_acts);
+    acts[0].desc = 'Der älteste Tempel der Stadt.';
+    acts[0].descEn = 'The oldest temple in the city, founded in 645.';
+    seed.tp_acts = JSON.stringify(acts);
+    let asked = 0;
+    await open(seed, {
+      beforeGoto: (p) =>
+        p.route(/translate\.googleapis\.com/, (r) => {
+          if (/lteste/.test(decodeURIComponent(r.request().url()))) asked++;
+          r.abort();
+        }),
+    });
+    await page.evaluate(() => switchView('view-activities', ''));
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.act-desc')].some((e) => /founded in 645/.test(e.textContent)),
+    );
+    assert.equal(asked, 0);
+    assert.deepEqual(errors, []);
+  },
+);
