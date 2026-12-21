@@ -52,7 +52,31 @@ ein falscher Hash wird vom Browser blockiert. Offline (nach einmaliger Nutzung) 
   Freigabe gemacht (Tesseract-Kern und -Worker müssten dafür vorher genau erfasst werden). Die gründlichere
   Lösung bleibt das Selbst-Ausliefern unter `Trip-Planer/vendor/` (≈ 20 MB, Service Worker/Precache).
 
-## F2 – API-Schlüssel der Dienste im Klartext in localStorage · Mittel · offen, Entscheidung nötig
+## F2 – API-Schlüssel der Dienste im Klartext in localStorage · Mittel · behoben (mit Einschränkungen)
+
+**Umsetzung 2026-12-21 (Runde 3, v467–v468).** `core/secrets.js`: Die Schlüssel (`tp_google_key_user`,
+`tp_mapbox_key_user`, `tp_otm_key_user`, `tp_geoapify_key_user`, `tp_yelp_key_user`, `tp_ta_key`,
+`tp_mapillary_token`) liegen als `enc1:`+Base64(IV‖Geheimtext) in `localStorage`, verschlüsselt mit einem
+nicht exportierbaren AES-256-GCM-Schlüssel in IndexedDB (`tp_secrets`); der Name des Eintrags ist als
+zusätzliche authentifizierte Angabe gebunden. Die Variante über den Vault (Passwort) wurde bewusst nicht
+gewählt (siehe Analyse unten). Bestehende Nutzer werden beim Start automatisch umgestellt: verschlüsseln, zur
+Kontrolle entschlüsseln, erst dann überschreiben; ein zweiter Start ändert nichts (idempotent). Neue Eingaben
+laufen nur noch verschlüsselt. „App zurücksetzen“ löscht auch den Schlüssel in IndexedDB. Unit-Tests
+(`tests/secrets.test.mjs`) und im Browser geprüft: Migration, zweiter Start, offline, Zurücksetzen.
+
+**Einschränkungen:**
+
+- Läuft fremder Code in der Seite (XSS), kann er `tpSecrets.get()` aufrufen oder den IndexedDB-Schlüssel zum
+  Entschlüsseln benutzen. Geschützt ist der ruhende Speicher (Abbilder von `localStorage`, Sicherungen,
+  Auslesen ohne Skriptzugriff), nicht ein Angriff innerhalb der laufenden App. Hauptschutz bleibt die CSP.
+- Ohne IndexedDB/WebCrypto (z. B. manche privaten Modi) bleibt der Wert im Klartext, die Konsole warnt einmal.
+- Löscht der Browser nur die IndexedDB, aber nicht `localStorage`, ist der Wert unlesbar; die App zeigt
+  ihn leer an (Geheimtext bleibt erhalten, Neueintrag überschreibt). Die Schlüssel sind ohnehin nicht Teil von
+  Export, Backup, Teilen oder Sync.
+- Die ersten Millisekunden nach dem Start sind die Schlüssel noch nicht entschlüsselt; Abfragen warten darauf
+  (`directPlaces`, Einstellungen).
+
+Analyse vor der Umsetzung:
 
 **Analyse Runde 3 (2026-12-21), nichts geändert.** Die App liefert selbst keine Schlüssel mit: Orte,
 Bewertungen und Fotos laufen über den Worker, dessen Schlüssel als Secrets dort liegen. In `localStorage`

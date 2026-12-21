@@ -245,4 +245,5 @@ Auf Wunsch übersprungen.
   (Netz aus, Seite neu laden, PDF lesen) bestanden. Grenze: Wer ein Feature nie online benutzt hat, hat es
   offline nicht. Alles in den Precache zu legen hieße rund 20 MB mehr bei jeder Installation (Tesseract) –
   bewusst nicht gemacht; Service Worker unverändert.
-- **F2 (API-Schlüssel):** **nicht umgesetzt, eskaliert** – siehe `SECURITY_FINDINGS.md` F2.
+- **F2 (API-Schlüssel):** nach Freigabe des Menschen umgesetzt (v467 Modul + Tests, v468 Einbindung): verschlüsselt mit nicht exportierbarem IndexedDB-Schlüssel statt Vault; Einschränkungen in `SECURITY_FINDINGS.md`.
+- **Abschluss:** 236 Unit-Tests (vorher 229), 178 Browser-Tests, alle CI-Läufe grün. Versionen v463–v468.
