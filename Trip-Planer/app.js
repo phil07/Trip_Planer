@@ -3610,6 +3610,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
           ? { wikidata: det.otmDetail?.wikidata || p.wikidata }
           : {}),
         ...(p.voyage ? { voyage: p.voyage } : {}),
+        ...(p.srcs?.includes('Blog-Tipp') ? { blog: true } : {}),
         ...(cat.t === '🍣 Restaurant' && cuisineOf(p.categories, p.title).length
           ? { cuisine: cuisineOf(p.categories, p.title) }
           : {}),
@@ -10400,6 +10401,7 @@ function actCardSig(a, meta, typeLabel) {
     a.topPlace,
     a.cuisine,
     a.badges,
+    a.blog,
     a.desc,
     a.notes,
     ideasHtml(a),
@@ -10690,9 +10692,11 @@ function renderActsNow() {
                 <h3 class="act-title" aria-level="2"><button type="button" class="act-open" data-id="${Number(a.id)}" data-click="poiSheet.openAct(+this.dataset.id)">${escHtml(actTitle(a))}</button></h3>
                 ${a.type === '🍣 Restaurant' && a.cuisine?.length ? `<div class="act-cuisine">${ico('fork-knife')}<span>${a.cuisine.map((c) => escHtml(dataText(c))).join(' · ')}</span></div>` : ''}
                 ${
-                  Array.isArray(a.badges) && a.badges.length
-                    ? `<div class="act-badges">${a.badges
-                        .slice(0, 2)
+                  a.blog || (Array.isArray(a.badges) && a.badges.length)
+                    ? `<div class="act-badges">${[
+                        ...(a.blog ? [_t('app.blogTipp')] : []),
+                        ...(Array.isArray(a.badges) ? a.badges.slice(0, 2) : []),
+                      ]
                         .map((b) => `<span class="act-badge">${escHtml(String(b))}</span>`)
                         .join('')}</div>`
                     : ''

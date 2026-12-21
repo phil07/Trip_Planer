@@ -3816,6 +3816,15 @@ t(
       await card.locator('.act-src').innerText(),
       /Quellen: Wikivoyage, Wikipedia, Wikidata/,
     );
+    // Blog-Tipp: eigenes Label vor den übrigen Auszeichnungen
+    await page.evaluate(() => {
+      acts.find((x) => x.id === 8).blog = true;
+      renderActs();
+    });
+    assert.deepEqual(await card.locator('.act-badge').allInnerTexts(), [
+      'Blog-Tipp',
+      'UNESCO-Welterbe',
+    ]);
     assert.deepEqual(errors, []);
   },
 );
@@ -4620,6 +4629,10 @@ t(
         return { places: [{ rating: 3.9, userRatingCount: 5 }] };
       },
     });
+    // Startabfragen im Hintergrund abwarten, dann Zähler und „aus“-Zustand zurücksetzen
+    await page.waitForLoadState('networkidle');
+    direct.length = 0;
+    proxied.length = 0;
     await page.evaluate(() => serverOff.clear());
     const r1 = await page.evaluate(() => googleServerText('Ichiran', 35.01, 135.76, 'rating'));
     assert.equal(r1.rating, 4.2);
