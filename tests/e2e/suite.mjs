@@ -4633,6 +4633,9 @@ t(
     assert.deepEqual(proxied, []);
     // Eigener Schlüssel abgelehnt: ab dann über den Worker
     googleOk = false;
+    // Hintergrundabfragen vom Start (andere Operationen → 501 der Attrappe) können den Dienst als „aus“
+    // vermerkt haben; hier prüft der Test nur das Zurückfallen nach einem abgelehnten eigenen Schlüssel.
+    await page.evaluate(() => serverOff.clear());
     assert.equal(
       (await page.evaluate(() => googleServerText('Ichiran', 35.01, 135.76, 'rating'))).rating,
       3.9,
