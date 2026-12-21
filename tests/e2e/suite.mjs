@@ -9075,8 +9075,10 @@ test('Sehenswürdigkeiten: Geschäfte (Fahrradladen, Verleih) werden nicht vorge
     desc: [
       'North Bicycle ist ein Fahrradladen oder -verleih in Sapporo.',
       'Der Hokkaidō-Schrein ist ein Shintō-Schrein in Sapporo.',
+      'Asahi No.1 Dam ist ein Gravitationsdamm in der Präfektur Hokkaido in Japan, der für die Wasserversorgung verwendet wird.',
+      'Asahi No.1 Dam is a gravity dam in Hokkaido Prefecture, Japan.',
     ].map((d) => notASight(d, { t: '🏯 Sehenswürdigkeit' })),
   }));
   assert.deepEqual(r.title, [true, true, false, false]);
-  assert.deepEqual(r.desc, [true, false]);
+  assert.deepEqual(r.desc, [true, false, true, true]);
 });

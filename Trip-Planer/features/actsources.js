@@ -1322,7 +1322,14 @@
   async function tripIdeas(a, max = 8) {
     const ideas = [];
     const add = (x) => {
-      if (!ideas.some((i) => sameName(i.n, x.n)) && !sameName(x.n, a.title)) ideas.push(x);
+      // Staudämme, Ereignisse, Schulen, Geschäfte usw. sind keine Ideen für einen Ausflug (Filter aus app.js)
+      const skip =
+        (typeof DAM_TITLE_RE !== 'undefined' && DAM_TITLE_RE.test(x.n)) ||
+        (x.src === 'Wikipedia' &&
+          ((typeof NOT_SIGHT_TITLE_RE !== 'undefined' && NOT_SIGHT_TITLE_RE.test(x.n)) ||
+            (typeof EVENT_TITLE_RE !== 'undefined' && EVENT_TITLE_RE.test(x.n)))) ||
+        (typeof notASight === 'function' && notASight(x.d, { t: '🏯 Sehenswürdigkeit' }));
+      if (!skip && !ideas.some((i) => sameName(i.n, x.n)) && !sameName(x.n, a.title)) ideas.push(x);
     };
     const around = a.lat != null ? { lat: a.lat, lng: a.lng } : null;
     const pages = a.voyage

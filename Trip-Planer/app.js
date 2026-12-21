@@ -2438,13 +2438,13 @@ function fillMissingDescs() {
 // Wikipedia/OpenTripMap kennen auch Stadtteile, Bahnhöfe, Schulen, Firmen … – das sind keine
 // Sehenswürdigkeiten. Erkannt am ersten Satz des Artikels („X ist ein Stadtteil …“).
 const NOT_SIGHT_RE = new RegExp(
-  '^[^.]{0,120}?\\b(?:' +
+  '^(?:[^.]|\\.(?=\\d)){0,120}?\\b(?:' + // Punkt vor Ziffer ("No.1") beendet den Satz nicht
     'is (?:a|an|the) (?:[\\w-]+ ){0,3}(?:district|neighbou?rhood|ward|area|subprefecture|prefecture|municipality|city|town|village|' +
-    'railway station|train station|metro station|subway station|station|school|high school|university|college|company|corporation|hospital|office building|expressway|' +
+    'railway station|train station|metro station|subway station|station|school|high school|university|college|company|corporation|hospital|office building|expressway|dam|gravity dam|reservoir|' +
     'bicycle shop|bike shop|bicycle store|bike store|bicycle rental|shop|store|supermarket|convenience store|department store|hair salon|barber)\\b' +
     '|ist (?:ein|eine|der|die|das) (?:[\\wäöüß-]+ ){0,3}(?:Stadtteil|Bezirk|Stadtbezirk|Ortsteil|Viertel|Stadtviertel|Stadt|Gemeinde|Präfektur|' +
     'Bahnhof|Haltestelle|Schule|Oberschule|Universität|Hochschule|Unternehmen|Firma|Krankenhaus|Bürogebäude|Autobahn|' +
-    'Fahrradladen|Fahrradgeschäft|Fahrradverleih|Geschäft|Laden|Supermarkt|Kaufhaus|Friseur|Friseursalon|Autohaus|Werkstatt)\\b)',
+    'Damm|Staudamm|Gravitationsdamm|Talsperre|Stausee|Fahrradladen|Fahrradgeschäft|Fahrradverleih|Geschäft|Laden|Supermarkt|Kaufhaus|Friseur|Friseursalon|Autohaus|Werkstatt)\\b)',
   'i',
 );
 // Am Namen erkennbar: Hochschulen, Schulen, Bahnhöfe, Krankenhäuser. Ausnahme: denkmalgeschützt
