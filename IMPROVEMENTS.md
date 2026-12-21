@@ -253,3 +253,15 @@ Auf Wunsch übersprungen.
   bewusst nicht gemacht; Service Worker unverändert.
 - **F2 (API-Schlüssel):** nach Freigabe des Menschen umgesetzt (v467 Modul + Tests, v468 Einbindung): verschlüsselt mit nicht exportierbarem IndexedDB-Schlüssel statt Vault; Einschränkungen in `SECURITY_FINDINGS.md`.
 - **Abschluss:** 236 Unit-Tests (vorher 229), 178 Browser-Tests, alle CI-Läufe grün. Versionen v463–v468.
+
+## Nachtrag: `core/lazy.js` (v471)
+
+`loadScriptOnce(url, integrity)` in `Trip-Planer/core/lazy.js` ist jetzt der eine Weg, Bibliotheken bei Bedarf
+zu laden (`loadScript` in `features/bookingread.js` ruft ihn auf): `<script>` mit SRI und `crossorigin`, ein Promise
+je Adresse (mehrfacher Aufruf lädt nicht doppelt), bei Fehler wird der Eintrag verworfen, damit ein späterer
+Versuch (z. B. wieder online) neu lädt. `core/lazy.js` steht im Precache. Die Bibliotheken selbst (pdf.js,
+Tesseract, ZXing) bleiben nicht im Precache, sondern kommen nach der ersten Online-Nutzung aus dem
+Laufzeit-Cache des Service Workers; sie ins Precache zu legen hieße fremde Hosts bei der Installation
+anzufragen und rund 20 MB ohne SRI zu laden, das ist bewusst nicht umgesetzt (siehe `SECURITY_FINDINGS.md`,
+F1-Restrisiko, Option b). Tests: `tests/lazy.test.mjs`. Mit echter CSP im Browser geprüft: PDF, Barcode und
+OCR laufen, fremde Pakete bleiben blockiert.

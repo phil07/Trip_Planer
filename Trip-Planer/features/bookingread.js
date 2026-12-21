@@ -804,23 +804,17 @@
   const hasFullTransit = (t) => !!(t && t.from && t.arr);
   const sameTransit = (a, b) => !!a && !!b && a.train === b.train && a.dep === b.dep;
 
+  // Laden über core/lazy.js (loadScriptOnce: einmal je Adresse, mit SRI); Fehlermeldung bleibt übersetzt
   function loadScript(src, integrity) {
-    return new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = src;
-      // Subresource Integrity: eine veränderte Datei auf dem CDN wird vom Browser nicht ausgeführt
-      if (integrity) s.integrity = integrity;
-      s.async = true;
-      s.crossOrigin = 'anonymous';
-      s.onload = () => resolve();
-      s.onerror = () =>
-        reject(
+    return window
+      .loadScriptOnce(src, integrity)
+      .catch(() =>
+        Promise.reject(
           new Error(
             _t('bookingread.buchungenAusBestaetigungen.bibliothekKonnteNichtGeladenWerden'),
           ),
-        );
-      document.head.appendChild(s);
-    });
+        ),
+      );
   }
 
   // pdf.js bei Bedarf laden (auch für die PDF-Anzeige in features/documents.js)
