@@ -3816,13 +3816,13 @@ t(
       await card.locator('.act-src').innerText(),
       /Quellen: Wikivoyage, Wikipedia, Wikidata/,
     );
-    // Blog-Tipp: eigenes Label vor den übrigen Auszeichnungen
+    // KI-Tipp: eigenes Label vor den übrigen Auszeichnungen
     await page.evaluate(() => {
-      acts.find((x) => x.id === 8).blog = true;
+      acts.find((x) => x.id === 8).aiTip = true;
       renderActs();
     });
     assert.deepEqual(await card.locator('.act-badge').allInnerTexts(), [
-      'Blog-Tipp',
+      'KI-Tipp',
       'UNESCO-Welterbe',
     ]);
     assert.deepEqual(errors, []);

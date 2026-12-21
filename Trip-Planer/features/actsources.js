@@ -1172,42 +1172,91 @@
     return found.sort((x, y) => Math.abs(x.km - 50) - Math.abs(y.km - 50));
   }
 
-  // ── Blog-Tipps ───────────────────────────────────────────────────
-  // Was Reiseblogs und Reiseführer für die Station typischerweise empfehlen, von der KI aus ihrem
-  // Wissen genannt (kein Suchdienst, keine echten Blog-Links). Jeder Tipp braucht einen
-  // englischen Wikipedia-Artikel mit Koordinaten in der Nähe – so landet nichts Erfundenes in der Liste.
-  async function blogTips(city, lat, lng, country, maxKm = 15) {
-    if (typeof aiTextRace !== 'function' || lat == null) return [];
+  // ── KI-Tipps ─────────────────────────────────────────────────────
+  // Was Reiseblogs, Reiseführer und Einheimische je Station empfehlen, von der KI aus ihrem Wissen genannt
+  // (kein Suchdienst, keine echten Links). Jeder Tipp wird geprüft, damit nichts Erfundenes in der Liste landet:
+  //   Sehenswürdigkeit: englischer Wikipedia-Artikel mit Koordinaten in der Nähe;
+  //   Restaurant, Shopping: Treffer in OpenStreetMap (Nominatim) im Umkreis der Station.
+  // Ergebnis je Station und Art wird pro Sitzung gemerkt (ein KI-Aufruf, nicht bei jedem Nachladen).
+  const TIP_PROMPTS = {
+    sight:
+      'Nenne 10 Orte IN oder direkt bei der genannten Stadt, die Reiseblogs und Reiseführer besonders empfehlen: ' +
+      'Klassiker UND weniger bekannte Geheimtipps (Tempel, Schreine, Museen, Parks, Aussichtspunkte, Viertel, Märkte). ' +
+      'Keine Restaurants, Hotels oder Geschäfte.',
+    food:
+      'Nenne 10 Lokale IN der genannten Stadt, die Einheimische und Reiseführer empfehlen: Restaurants, Imbisse, ' +
+      'Izakayas, Cafés oder Spezialitätenläden für die Küche der Region. Nur bekannte, real existierende Lokale mit ' +
+      'ihrem üblichen Namen (möglichst in lateinischer Schrift).',
+    shop:
+      'Nenne 10 Orte IN der genannten Stadt zum Einkaufen, die Reiseführer empfehlen: Märkte, Einkaufsstraßen, ' +
+      'Kaufhäuser, Souvenirläden, Spezialgeschäfte der Region. Nur real existierende Orte mit üblichem Namen.',
+  };
+  const tipCache = new Map();
+  async function aiTips(city, lat, lng, country, kind = 'sight', maxKm = 15) {
+    if (typeof aiTextRace !== 'function' || lat == null || !TIP_PROMPTS[kind]) return [];
+    const key = [city, kind, Math.round(lat * 10), Math.round(lng * 10)].join('|');
+    if (tipCache.has(key)) return tipCache.get(key);
     const system =
       'Du bist ein erfahrener Reiseblogger. Antworte NUR mit JSON im Format {"d":[{"name":"...","en":"..."}]}. ' +
-      'Nenne 10 Orte IN oder direkt bei der genannten Stadt, die Reiseblogs besonders empfehlen: Klassiker UND ' +
-      'weniger bekannte Geheimtipps (Tempel, Schreine, Museen, Parks, Aussichtspunkte, Viertel, Märkte). ' +
-      'Keine Restaurants, Hotels oder Geschäfte. "name" ist der übliche Name, "en" der Titel des englischen ' +
-      'Wikipedia-Artikels. Nur real existierende Orte.';
+      TIP_PROMPTS[kind] +
+      ' "name" ist der übliche Name, "en" der Titel des englischen Wikipedia-Artikels (bei Lokalen und Läden der ' +
+      'Name in lateinischer Schrift). Nur real existierende Orte.';
     let list = [];
     try {
       const r = await aiTextRace(system, JSON.stringify({ stadt: city, land: country || '' }));
       list = (Array.isArray(r) ? r : [])
-        .map((x) => String(x?.en || x?.name || '').trim())
-        .filter((x) => x && x.length < 80)
+        .map((x) => ({ name: String(x?.name || '').trim(), en: String(x?.en || '').trim() }))
+        .filter((x) => (x.en || x.name) && (x.en || x.name).length < 80)
         .slice(0, 12);
     } catch (e) {
       return [];
     }
+    if (!list.length) return [];
     const out = [];
-    (await pagesInfo('en.wikipedia.org', list)).forEach((p) => {
-      if (distanceKm(lat, lng, p.lat, p.lng) > maxKm) return;
-      const title = p.title.replace(/\s*\((?:[^)]*prefecture|town|city|village)\)$/i, '');
-      if (sameName(title, city) || out.some((o) => sameName(o.title, title))) return;
-      out.push({
-        title,
-        lat: p.lat,
-        lng: p.lng,
-        desc: p.text,
-        photoUrl: p.img,
-        source: 'Blog-Tipp',
+    const keep = (x) => {
+      if (sameName(x.title, city) || out.some((o) => sameName(o.title, x.title))) return;
+      out.push({ ...x, source: 'KI-Tipp' });
+    };
+    if (kind === 'sight') {
+      (
+        await pagesInfo(
+          'en.wikipedia.org',
+          list.map((x) => x.en || x.name),
+        )
+      ).forEach((p) => {
+        if (distanceKm(lat, lng, p.lat, p.lng) > maxKm) return;
+        const title = p.title.replace(/\s*\((?:[^)]*prefecture|town|city|village)\)$/i, '');
+        keep({ title, lat: p.lat, lng: p.lng, desc: p.text, photoUrl: p.img });
       });
-    });
+    } else if (typeof nominatimFetch === 'function') {
+      const dLat = maxKm / 111,
+        dLng = maxKm / (111 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+      const box = [lng - dLng, lat + dLat, lng + dLng, lat - dLat]
+        .map((v) => v.toFixed(4))
+        .join(',');
+      for (const x of list.slice(0, 6)) {
+        const q = x.en || x.name;
+        try {
+          const res = await (
+            await nominatimFetch(
+              `https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&viewbox=${box}&q=${encodeURIComponent(q)}`,
+            )
+          ).json();
+          const r = Array.isArray(res) ? res[0] : null;
+          if (!r) continue;
+          const rl = +r.lat,
+            rn = +r.lon;
+          const name = r.name || String(r.display_name || '').split(',')[0];
+          // Treffer muss zum genannten Namen passen (der Suchtext allein ist zu unscharf)
+          if (!sameName(name, q) && !sameName(name, x.name)) continue;
+          if (!Number.isFinite(rl) || distanceKm(lat, lng, rl, rn) > maxKm) continue;
+          keep({ title: name, lat: rl, lng: rn });
+        } catch (e) {
+          /* nächster Tipp */
+        }
+      }
+    }
+    tipCache.set(key, out);
     return out;
   }
 
@@ -1505,7 +1554,7 @@
     tripIdeas,
     voyageIdeas,
     citySights,
-    blogTips,
+    aiTips,
     germanNames,
     TRIP_MIN_KM,
     TRIP_MAX_KM,

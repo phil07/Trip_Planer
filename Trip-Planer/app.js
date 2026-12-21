@@ -2449,6 +2449,12 @@ const NOT_SIGHT_RE = new RegExp(
 );
 // Am Namen erkennbar: Hochschulen, Schulen, Bahnhöfe, Krankenhäuser. Ausnahme: denkmalgeschützt
 // (Wikidata-Schutzstatus, z. B. Bahnhof Tokio) oder vom Reiseführer Wikivoyage als Sehenswürdigkeit geführt.
+// Kategorien, für die die KI Tipps nennt (siehe actsources.aiTips)
+const AI_TIP_KIND = {
+  '🏯 Sehenswürdigkeit': 'sight',
+  '🍣 Restaurant': 'food',
+  '🛍️ Shopping': 'shop',
+};
 const NOT_SIGHT_TITLE_RE =
   /\b(?:universit(?:y|ät|é|à)|college|hochschule|fachhochschule|high school|school|schule|gymnasium|gakuen|gakuin|daigaku|campus|hospital|krankenhaus|klinik|clinic|station|bahnhof|hauptbahnhof|haltestelle|bus terminal|busbahnhof|eki|stadium|stadion|arena|ballpark|championships?|meisterschaft(?:en)?|olympics|toll ?gate|mautstelle|interchange|expressway|highway|autobahn|airport|flughafen|city hall|rathaus|river|fluss|district|landkreis|bezirk|line|linie|bicycles?|cycles?|bikes?|rent-a-car|rental|shop|store|supermarket|convenience|pharmacy|apotheke|fahrrad|verleih|laden)\b|daigakk[oō]|universität|hochschule|^[^\s,]+, [^\s,]+$|大学|学園|学院|学校|高校|中学|小学|駅|病院|キャンパス/i;
 // Wikipedia-Artikel über Ereignisse/Organisationen haben auch Koordinaten („Battle of Toba–Fushimi“)
@@ -3351,7 +3357,7 @@ async function sightNotable(p) {
   if (p.notable !== undefined) return p.notable;
   const S = window.actSources;
   const srcs = p.srcs || [];
-  if (p.voyage || srcs.includes('Wikivoyage') || srcs.includes('Blog-Tipp'))
+  if (p.voyage || srcs.includes('Wikivoyage') || srcs.includes('KI-Tipp'))
     return (p.notable = true);
   if (
     NOT_SIGHT_TITLE_RE.test(p.title) ||
@@ -3612,7 +3618,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
           ? { wikidata: det.otmDetail?.wikidata || p.wikidata }
           : {}),
         ...(p.voyage ? { voyage: p.voyage } : {}),
-        ...(p.srcs?.includes('Blog-Tipp') ? { blog: true } : {}),
+        ...(p.srcs?.includes('KI-Tipp') ? { aiTip: true } : {}),
         ...(cat.t === '🍣 Restaurant' && cuisineOf(p.categories, p.title).length
           ? { cuisine: cuisineOf(p.categories, p.title) }
           : {}),
@@ -3737,11 +3743,17 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
                     ],
                   ]
                 : []),
-              ...(cat.t === '🏯 Sehenswürdigkeit' && window.actSources?.blogTips
+              ...(AI_TIP_KIND[cat.t] && window.actSources?.aiTips
                 ? [
                     [
-                      'Blog-Tipp',
-                      window.actSources.blogTips(cityKey, root.lat, root.lng, tripCountry),
+                      'KI-Tipp',
+                      window.actSources.aiTips(
+                        cityKey,
+                        root.lat,
+                        root.lng,
+                        tripCountry,
+                        AI_TIP_KIND[cat.t],
+                      ),
                     ],
                   ]
                 : []),
@@ -10403,6 +10415,7 @@ function actCardSig(a, meta, typeLabel) {
     a.topPlace,
     a.cuisine,
     a.badges,
+    a.aiTip,
     a.blog,
     a.desc,
     a.notes,
@@ -10694,9 +10707,9 @@ function renderActsNow() {
                 <h3 class="act-title" aria-level="2"><button type="button" class="act-open" data-id="${Number(a.id)}" data-click="poiSheet.openAct(+this.dataset.id)">${escHtml(actTitle(a))}</button></h3>
                 ${a.type === '🍣 Restaurant' && a.cuisine?.length ? `<div class="act-cuisine">${ico('fork-knife')}<span>${a.cuisine.map((c) => escHtml(dataText(c))).join(' · ')}</span></div>` : ''}
                 ${
-                  a.blog || (Array.isArray(a.badges) && a.badges.length)
+                  a.aiTip || a.blog || (Array.isArray(a.badges) && a.badges.length)
                     ? `<div class="act-badges">${[
-                        ...(a.blog ? [_t('app.blogTipp')] : []),
+                        ...(a.aiTip || a.blog ? [_t('app.kiTipp')] : []),
                         ...(Array.isArray(a.badges) ? a.badges.slice(0, 2) : []),
                       ]
                         .map((b) => `<span class="act-badge">${escHtml(String(b))}</span>`)
