@@ -4620,6 +4620,7 @@ t(
         return { places: [{ rating: 3.9, userRatingCount: 5 }] };
       },
     });
+    await page.evaluate(() => serverOff.clear());
     const r1 = await page.evaluate(() => googleServerText('Ichiran', 35.01, 135.76, 'rating'));
     assert.equal(r1.rating, 4.2);
     const mb = await page.evaluate(() =>

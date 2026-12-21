@@ -3349,7 +3349,8 @@ async function sightNotable(p) {
   if (p.notable !== undefined) return p.notable;
   const S = window.actSources;
   const srcs = p.srcs || [];
-  if (p.voyage || srcs.includes('Wikivoyage')) return (p.notable = true);
+  if (p.voyage || srcs.includes('Wikivoyage') || srcs.includes('Blog-Tipp'))
+    return (p.notable = true);
   if (
     NOT_SIGHT_TITLE_RE.test(p.title) ||
     EVENT_TITLE_RE.test(p.title) ||
@@ -3730,6 +3731,14 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
                                 ? distanceKm(root.lat, root.lng, root.hotelLat, root.hotelLng)
                                 : 0),
                       ),
+                    ],
+                  ]
+                : []),
+              ...(cat.t === '🏯 Sehenswürdigkeit' && window.actSources?.blogTips
+                ? [
+                    [
+                      'Blog-Tipp',
+                      window.actSources.blogTips(cityKey, root.lat, root.lng, tripCountry),
                     ],
                   ]
                 : []),

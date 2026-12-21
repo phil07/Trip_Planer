@@ -1172,6 +1172,45 @@
     return found.sort((x, y) => Math.abs(x.km - 50) - Math.abs(y.km - 50));
   }
 
+  // ── Blog-Tipps ───────────────────────────────────────────────────
+  // Was Reiseblogs und Reiseführer für die Station typischerweise empfehlen, von der KI aus ihrem
+  // Wissen genannt (kein Suchdienst, keine echten Blog-Links). Jeder Tipp braucht einen
+  // englischen Wikipedia-Artikel mit Koordinaten in der Nähe – so landet nichts Erfundenes in der Liste.
+  async function blogTips(city, lat, lng, country, maxKm = 15) {
+    if (typeof aiTextRace !== 'function' || lat == null) return [];
+    const system =
+      'Du bist ein erfahrener Reiseblogger. Antworte NUR mit JSON im Format {"d":[{"name":"...","en":"..."}]}. ' +
+      'Nenne 10 Orte IN oder direkt bei der genannten Stadt, die Reiseblogs besonders empfehlen: Klassiker UND ' +
+      'weniger bekannte Geheimtipps (Tempel, Schreine, Museen, Parks, Aussichtspunkte, Viertel, Märkte). ' +
+      'Keine Restaurants, Hotels oder Geschäfte. "name" ist der übliche Name, "en" der Titel des englischen ' +
+      'Wikipedia-Artikels. Nur real existierende Orte.';
+    let list = [];
+    try {
+      const r = await aiTextRace(system, JSON.stringify({ stadt: city, land: country || '' }));
+      list = (Array.isArray(r) ? r : [])
+        .map((x) => String(x?.en || x?.name || '').trim())
+        .filter((x) => x && x.length < 80)
+        .slice(0, 12);
+    } catch (e) {
+      return [];
+    }
+    const out = [];
+    (await pagesInfo('en.wikipedia.org', list)).forEach((p) => {
+      if (distanceKm(lat, lng, p.lat, p.lng) > maxKm) return;
+      const title = p.title.replace(/\s*\((?:[^)]*prefecture|town|city|village)\)$/i, '');
+      if (sameName(title, city) || out.some((o) => sameName(o.title, title))) return;
+      out.push({
+        title,
+        lat: p.lat,
+        lng: p.lng,
+        desc: p.text,
+        photoUrl: p.img,
+        source: 'Blog-Tipp',
+      });
+    });
+    return out;
+  }
+
   // ── Was es am Ausflugsziel gibt ────────────────────────────────────
   // Zu einem Tagesausflug (z. B. Aso) die Sehenswürdigkeiten und Aktivitäten vor Ort:
   // zuerst die „See“/„Do“-Einträge der Wikivoyage-Seite des Ziels, ergänzt um Wikipedia-
@@ -1466,6 +1505,7 @@
     tripIdeas,
     voyageIdeas,
     citySights,
+    blogTips,
     germanNames,
     TRIP_MIN_KM,
     TRIP_MAX_KM,
