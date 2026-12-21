@@ -9,34 +9,67 @@ Priorität: **Hoch** = zeitnah beheben, **Mittel** = einplanen, **Niedrig** = be
 
 ## Status (Runde 2, v451)
 
-| Finding                         | Priorität | Status      | Bemerkung                                                                         |
-| ------------------------------- | --------- | ----------- | --------------------------------------------------------------------------------- |
-| F1 CDN-Skripte ohne SRI         | Mittel    | offen       | Erreichbarkeit wird jetzt wöchentlich geprüft (`cdn-check.yml`), SRI fehlt weiter |
-| F2 API-Schlüssel im Klartext    | Mittel    | offen       | berührt Verschlüsselung → eigener Branch                                          |
-| F3 OAuth-Token in localStorage  | Niedrig   | offen       |                                                                                   |
-| F4 Passwort-Mindestlänge 8      | Niedrig   | offen       | berührt Verschlüsselung                                                           |
-| F5 Iterationszahl nicht gelesen | Niedrig   | offen       | berührt Verschlüsselung                                                           |
-| F6 weite img-src/connect-src    | Info      | unverändert | bewusste Entscheidung                                                             |
+| Finding                         | Priorität | Status                    | Bemerkung                                                             |
+| ------------------------------- | --------- | ------------------------- | --------------------------------------------------------------------- |
+| F1 CDN-Skripte ohne SRI         | Mittel    | behoben (teilweise, v466) | SRI für pdf.js, Tesseract, ZXing und den pdf.js-Worker; Rest siehe F1 |
+| F2 API-Schlüssel im Klartext    | Mittel    | offen                     | berührt Verschlüsselung → eigener Branch                              |
+| F3 OAuth-Token in localStorage  | Niedrig   | offen                     |                                                                       |
+| F4 Passwort-Mindestlänge 8      | Niedrig   | offen                     | berührt Verschlüsselung                                               |
+| F5 Iterationszahl nicht gelesen | Niedrig   | offen                     | berührt Verschlüsselung                                               |
+| F6 weite img-src/connect-src    | Info      | unverändert               | bewusste Entscheidung                                                 |
 
 Runde 2 hat keine neuen Findings ergeben. Die Sprachdateien (`i18n/*.json`) kommen vom eigenen
 Origin, enthalten nur Texte und werden per `nodeValue`/`setAttribute` eingesetzt, nie als HTML.
 Übersetzungen in Modulen (`t()` in Template-Strings) laufen wie bisher durch `esc()`, wo
 Nutzerdaten eingesetzt werden.
 
-## F1 – Fremdskripte von CDNs ohne Integritätsprüfung · Mittel
+## F1 – Fremdskripte von CDNs ohne Integritätsprüfung · Mittel · behoben (teilweise)
 
-`features/bookingread.js` lädt pdf.js (cdnjs), Tesseract und ZXing (jsDelivr) zur Laufzeit,
-ohne Subresource Integrity (`integrity="sha384-…"`). Die CSP erlaubt dazu die **ganzen** Hosts
-`https://cdnjs.cloudflare.com` und `https://cdn.jsdelivr.net` in `script-src`.
+**Stand 2026-12-21 (Runde 3, v463–v466).** Inventar (alles in `features/bookingread.js`, geladen erst
+beim ersten Bedarf, immer mit exakter Version):
 
-Risiko: Wird eine Datei auf dem CDN verändert, läuft fremder Code mit vollem Zugriff auf die
-entschlüsselten Reisedaten und Dokumente. Zudem könnte ein eingeschleustes Skript-Tag beliebige
-Pakete von jsDelivr nachladen und so die CSP umgehen.
+| Datei                                 | Quelle   | Schutz                                                |
+| ------------------------------------- | -------- | ----------------------------------------------------- |
+| pdf.js 3.11.174 `pdf.min.js`          | cdnjs    | `integrity` (sha384), `crossorigin=anonymous`         |
+| pdf.js-Worker `pdf.worker.min.js`     | cdnjs    | `fetch(integrity)` → Blob-Worker (`worker-src blob:`) |
+| Tesseract.js 5.1.1 `tesseract.min.js` | jsDelivr | `integrity` (sha384)                                  |
+| ZXing 0.21.3 `index.min.js`           | jsDelivr | `integrity` (sha384)                                  |
 
-Vorschlag: feste Versionen mit SRI laden oder die drei Bibliotheken unter `Trip-Planer/vendor/`
-selbst ausliefern; `script-src` danach auf exakte Pfade bzw. `'self'` einschränken.
+Die Hashes wurden nicht nur vom Ursprungs-CDN berechnet, sondern gegen eine zweite, unabhängige
+Quelle abgeglichen (cdnjs = jsDelivr/pdfjs-dist, jsDelivr = unpkg): jeweils identisch. Im Browser mit dem
+echten CDN geprüft: alle drei Bibliotheken laden, ein PDF wird gelesen, ein Test-Bild per OCR erkannt;
+ein falscher Hash wird vom Browser blockiert. Offline (nach einmaliger Nutzung) funktioniert pdf.js weiter.
 
-## F2 – API-Schlüssel der Dienste im Klartext in localStorage · Mittel
+**Weiter offen (Restrisiko):**
+
+- Tesseract lädt nach dem Skript selbst Worker, WASM-Kern und Sprachdaten von jsDelivr – dafür gibt es
+  keinen SRI-Schutz (der Hash der Bibliothek schützt nur `tesseract.min.js`).
+- pdf.js holt Zeichentabellen und Standardschriften (reine Daten, kein Code) von jsDelivr.
+- Die CSP erlaubt weiter die **ganzen** Hosts `cdnjs.cloudflare.com` und `cdn.jsdelivr.net` in
+  `script-src`; ein eingeschleustes Skript-Tag könnte andere Pakete laden. Möglich wäre, die CSP auf die
+  exakten Pfade einzuschränken (`…/pdf.js/3.11.174/`, `…/tesseract.js@5.1.1/`, `…/tesseract.js-core@…/`,
+  `…/@zxing/library@0.21.3/`) – CSP erlaubt Pfade in Quellen. Das ändert die CSP und wurde nicht ohne
+  Freigabe gemacht (Tesseract-Kern und -Worker müssten dafür vorher genau erfasst werden). Die gründlichere
+  Lösung bleibt das Selbst-Ausliefern unter `Trip-Planer/vendor/` (≈ 20 MB, Service Worker/Precache).
+
+## F2 – API-Schlüssel der Dienste im Klartext in localStorage · Mittel · offen, Entscheidung nötig
+
+**Analyse Runde 3 (2026-12-21), nichts geändert.** Die App liefert selbst keine Schlüssel mit: Orte,
+Bewertungen und Fotos laufen über den Worker, dessen Schlüssel als Secrets dort liegen. In `localStorage`
+stehen nur Schlüssel, die der Nutzer selbst einträgt: `tp_google_key_user`, `tp_mapbox_key_user`
+(Einstellungen → Eigene Schlüssel) sowie ältere `tp_otm_key_user`, `tp_geoapify_key_user`,
+`tp_yelp_key_user`, `tp_ta_key`, `tp_mapillary_token` (`app.js`, `SAVED_KEY`, `SOURCE_KEYS`).
+
+Die im Auftrag empfohlene Option (a) „mit dem Vault-Schlüssel verschlüsseln“ passt nicht: Der Vault
+(`features/vault.js`) ist optional und passwortbasiert, der Schlüssel entsteht erst nach Entsperren. Die
+Schlüssel werden aber beim Start synchron gelesen (`let googleKey = userKey(…)`); Nutzer ohne Vault
+bräuchten weiter Klartext, Nutzer mit Vault verlören Karte/Suche bis zum Entsperren. Besser passt die
+Variante dieses Findings (nicht exportierbarer AES-GCM-Schlüssel in IndexedDB, wie bei den Dokumenten):
+unabhängig vom Passwort, aber das Lesen wird asynchron – Start, Einstellungen, Backup/Wiederherstellung
+und Reisewechsel müssten darauf umgestellt werden, mit Migration der Altwerte. Das berührt Verschlüsselung
+und Datenmigration und wartet auf eine Entscheidung.
+
+Ursprüngliche Beschreibung:
 
 Google-Places-, Mapbox-, OpenTripMap-, Geoapify- und Yelp-Schlüssel (`tp_*_key`) liegen
 unverschlüsselt in `localStorage`. Sie verlassen das Gerät nicht (nicht in Export, Backup, Teilen

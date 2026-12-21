@@ -221,3 +221,28 @@ Auf Wunsch übersprungen.
 - Echter Screenreader-Test.
 - Tag `pre-improvements-round2-20261220` von Hand anlegen.
 - Findings F1–F6 weiter offen (siehe [SECURITY_FINDINGS.md](SECURITY_FINDINGS.md)).
+
+# Runde 3 (Auftrag „Restliche Punkte auf main“: F1, F2, Lazy Loading)
+
+## Baseline (vor Runde 3, Stand v462)
+
+- Tests: 229 Unit-Tests, 178 Browser-Tests (E2E); Coverage 55,29 % (Gate 54,66 %).
+- `APP_VERSION` (Service-Worker-Cache leitet sich davon ab, es gibt kein `CACHE_VERSION`): v462.
+- Backup-Tag `pre-improvements-round3-20261221` lokal gesetzt; das Pushen des Tags schlägt in dieser
+  Umgebung fehl (Proxy bricht die Verbindung ab) – bitte bei Bedarf selbst pushen.
+
+## Ergebnis
+
+- **F1 (SRI):** pdf.js, Tesseract.js, ZXing und der pdf.js-Worker sind geschützt (siehe
+  `SECURITY_FINDINGS.md`, v463–v466). Ein Commit je Bibliothek, jeweils mit echtem CDN im Browser geprüft.
+  Die Annahme „ungepinnt“ aus dem Auftrag traf nicht zu: alle Versionen waren schon exakt gepinnt.
+- **Lazy Loading:** war schon umgesetzt (P8): `bookingread.js` selbst ist ein Lazy-Modul, und pdf.js,
+  Tesseract und ZXing werden erst in `ocr()`/`loadPdfJs()`/`decodeBarcodes()` per `loadScript()` nachgeladen
+  – nicht beim App-Start und nicht in `index.html`. Ein eigenes `core/lazy.js` wäre nur ein Umbenennen
+  des einzigen Nutzers; `loadScript(src, integrity)` bekommt die SRI-Hashes aus F1.
+  **Offline:** Die Bibliotheken stehen nicht im Precache, sondern kommen über die Cache-Strategie für
+  CDN-Hosts im Service Worker (`CDN_HOSTS` in `sw.js`) nach der ersten Nutzung online in den Cache. Offline-Test
+  (Netz aus, Seite neu laden, PDF lesen) bestanden. Grenze: Wer ein Feature nie online benutzt hat, hat es
+  offline nicht. Alles in den Precache zu legen hieße rund 20 MB mehr bei jeder Installation (Tesseract) –
+  bewusst nicht gemacht; Service Worker unverändert.
+- **F2 (API-Schlüssel):** **nicht umgesetzt, eskaliert** – siehe `SECURITY_FINDINGS.md` F2.
