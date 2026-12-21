@@ -452,18 +452,22 @@
     const attLabel = `${info.fromName} → ${info.toName}`;
     const attSharedHtml =
       attSrc && typeof attachHtml === 'function'
-        ? `<div class="transit-shared"><p class="transit-conn-note">${esc(_t('transit.misc.gleicheAnhaenge', { name: clean(attSrc.name) }))}</p>${attachHtml('leg:' + attSrc.id, 'jrpass', attLabel)}</div>`
+        ? `<div class="transit-shared"><p class="transit-conn-note">${esc(_t('transit.misc.gleicheAnhaenge', { name: clean(attSrc.name) }))}</p>${attachHtml('leg:' + attSrc.id, 'transport', attLabel)}</div>`
         : '';
+    // Verkehrsmittel der Etappe: immer sichtbar und vom Nutzer gewählt (bestimmt auch das Symbol zwischen den Stationen)
+    const curMode = transportMode(info.to.transport).label;
+    const quickModes = `<div class="chip-group transit-quick" role="radiogroup" aria-label="${esc(_t('transit.misc.verkehrsmittel'))}">${TRANSPORT_MODES.map((m) => `<button type="button" class="chip chip-sm${m.label === curMode ? ' active' : ''}" role="radio" aria-checked="${m.label === curMode}" data-mode="${esc(m.label)}" data-i="${idx}">${ico(m.icon, m.fb)} ${esc(transportModeText(m.label))}</button>`).join('')}</div>`;
     // Ebene 1: gebuchte Verbindung, ein Knopf für Transport und Buchung, Anhänge.
     // Ebene 2 („Routen und Richtwert“): Karten-Links und die Erklärung der Schätzung.
     return `
+            ${quickModes}
             ${connectionHtml(t)}
             ${sharedHtml}
             <div class="transit-actions">
                 <button type="button" class="transit-link transit-edit" data-i="${idx}">${ico(t ? 'pencil-simple' : 'plus', t ? '✏️' : '+')}<span>${t ? _t('transit.zugverbindungenZwischenStationen.transportUndBuchungAendern') : _t('transit.zugverbindungenZwischenStationen.transportUndBuchungEintragen')}</span></button>
             </div>
             ${attSharedHtml}
-            ${typeof attachHtml === 'function' && !attSrc ? attachHtml('leg:' + info.to.id, transportMode(info.to.transport).label === 'Flug' ? 'ticket' : 'jrpass', `${info.fromName} → ${info.toName}`) : ''}
+            ${typeof attachHtml === 'function' && !attSrc ? attachHtml('leg:' + info.to.id, 'transport', `${info.fromName} → ${info.toName}`) : ''}
             <details class="transit-routes">
                 <summary>${ico('map-trifold', '🗺')}<span>${_t('transit.zugverbindungenZwischenStationen.routenUndRichtwert')}</span>${ico('caret-down')}</summary>
                 <div class="transit-actions">
@@ -478,7 +482,20 @@
                 <p class="transit-basis">${basis}</p>
             </details>`;
   }
+  // Verkehrsmittel direkt an der Etappe setzen; Zusatz (z. B. „LH 716“) bleibt, wenn das Mittel gleich bleibt.
+  function quickMode(idx, mode) {
+    const to = places[idx + 1];
+    if (!to) return;
+    if (transportMode(to.transport).label === mode) return;
+    to.transport = mode;
+    saveData();
+    window.renderPlaces?.();
+    window.renderDayPlan?.();
+  }
   function wire(root) {
+    root
+      .querySelectorAll('.transit-quick .chip')
+      .forEach((b) => b.addEventListener('click', () => quickMode(+b.dataset.i, b.dataset.mode)));
     root
       .querySelectorAll('.transit-edit')
       .forEach((b) => b.addEventListener('click', () => openEditor(+b.dataset.i)));

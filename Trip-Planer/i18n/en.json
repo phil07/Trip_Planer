@@ -1279,7 +1279,8 @@
       "hotel": "Hotel bookings",
       "jrpass": "JR Pass & rail",
       "insurance": "Insurance",
-      "other": "Other"
+      "other": "Other",
+      "transport": "Transport"
     }
   },
   "share": {
@@ -1544,7 +1545,8 @@
       "transportOffen": "Transport open",
       "gleicheBuchung": "Same booking as “On to {name}”",
       "buchungBearbeiten": "Edit booking (On to {name})",
-      "gleicheAnhaenge": "Attachments from “On to {name}”"
+      "gleicheAnhaenge": "Attachments from “On to {name}”",
+      "verkehrsmittel": "Mode of transport"
     },
     "label": {
       "abflughafen": "Departure airport",

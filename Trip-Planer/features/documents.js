@@ -23,14 +23,17 @@
   // [id, Schlüssel der Bezeichnung (i18n), Phosphor-Icon, Ersatz-Emoji]
   const CATS = [
     ['passport', 'documents.cats.passport', 'identification-card', '🛂'],
-    ['ticket', 'documents.cats.ticket', 'airplane-tilt', '✈️'],
+    ['transport', 'documents.cats.transport', 'airplane-tilt', '✈️'],
     ['hotel', 'documents.cats.hotel', 'bed', '🏨'],
-    ['jrpass', 'documents.cats.jrpass', 'train', '🚄'],
     ['insurance', 'documents.cats.insurance', 'first-aid-kit', '🩺'],
     ['other', 'documents.cats.other', 'file', '📄'],
   ];
-  const CAT_IDS = new Set(CATS.map((c) => c[0]));
-  const catOf = (id) => CATS.find((c) => c[0] === id) || CATS[CATS.length - 1];
+  // Früher „Tickets & Flüge“ (ticket) und „JR-Pass & Bahn“ (jrpass): jetzt eine Kategorie „Transport“.
+  // Gespeicherte Werte bleiben gültig und werden nur beim Anzeigen zusammengeführt.
+  const LEGACY_CATS = { ticket: 'transport', jrpass: 'transport' };
+  const canonCat = (id) => LEGACY_CATS[id] || id;
+  const CAT_IDS = new Set([...CATS.map((c) => c[0]), ...Object.keys(LEGACY_CATS)]);
+  const catOf = (id) => CATS.find((c) => c[0] === canonCat(id)) || CATS[CATS.length - 1];
   const icon = (name, fb) => `<i class="ph ph-${name}" data-fb="${fb}" aria-hidden="true"></i>`;
 
   let docs = []; // normalisierte Datensätze inkl. Blob-Referenzen
@@ -632,7 +635,7 @@
     }
     const groups = CATS.map((c) => ({
       c,
-      items: docs.filter((d) => d.cat === c[0]).sort((a, b) => b.created - a.created),
+      items: docs.filter((d) => canonCat(d.cat) === c[0]).sort((a, b) => b.created - a.created),
     })).filter((g) => g.items.length);
     list.innerHTML =
       note +
@@ -921,7 +924,11 @@
         ? cleanTitle(preset.title)
         : '';
     document.getElementById('doc-cat').value =
-      pre && CAT_IDS.has(pre.cat) ? pre.cat : CAT_IDS.has(preset?.cat) ? preset.cat : 'passport';
+      pre && CAT_IDS.has(pre.cat)
+        ? canonCat(pre.cat)
+        : CAT_IDS.has(preset?.cat)
+          ? canonCat(preset.cat)
+          : 'passport';
     setPending(null);
     document.getElementById('docPasteBox').hidden = true;
     document.getElementById('docPasteText').value =
@@ -942,7 +949,7 @@
     document.getElementById('docPasteBox').hidden = true;
     document.getElementById('docSizeHint').hidden = true;
     document.getElementById('doc-title').value = d.title;
-    document.getElementById('doc-cat').value = d.cat;
+    document.getElementById('doc-cat').value = canonCat(d.cat);
     document.getElementById('modal-doc').showModal();
   }
   let saving = false;

@@ -8939,3 +8939,63 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+t(
+  'Neue Station: nur Ort suchen genügt (kein Namensfeld), Transport wird an der Etappe gewählt',
+  async () => {
+    await open();
+    await page.route(/nominatim\.openstreetmap\.org\/search/, (r) =>
+      r.fulfill({
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify([
+          {
+            name: 'Nara',
+            display_name: 'Nara, Japan',
+            lat: '34.6851',
+            lon: '135.8048',
+            type: 'city',
+          },
+        ]),
+      }),
+    );
+    await page.evaluate(() => switchView('view-places', ''));
+    await page.evaluate(() => showDialog('modal-place'));
+    assert.equal(await page.locator('#modal-place #p-name:visible').count(), 0);
+    await page.fill('#p-search', 'Nara');
+    await page.click('#modal-place [data-click="savePlace()"]');
+    await page.waitForFunction(() => places.some((p) => p.name === 'Nara'));
+    assert.equal(await page.evaluate(() => places.at(-1).transport), 'Ausstehend');
+    // Verkehrsmittel direkt an der Etappe wählen
+    const leg = page.locator('#placesList .transit-leg:not(.transit-leg--end)').last();
+    await leg.locator('> summary').click();
+    await leg.locator('.transit-quick [data-mode="Flug"]').click();
+    assert.equal(await page.evaluate(() => places.at(-1).transport), 'Flug');
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Dokumente: eine Kategorie Transport, alte Kategorien ticket/jrpass erscheinen darunter',
+  async () => {
+    await open();
+    await page.evaluate(async () => {
+      const mk = (id, cat) => ({
+        id,
+        title: 'Beleg ' + id,
+        cat,
+        kind: 'image',
+        created: 1,
+        blob: new Blob([new Uint8Array([1])], { type: 'image/png' }),
+      });
+      await documentsFeature.sync.put(mk('a1', 'ticket'));
+      await documentsFeature.sync.put(mk('a2', 'jrpass'));
+    });
+    const opts = await page.evaluate(() => {
+      documentsFeature.openAdd?.();
+      return [...document.querySelectorAll('#doc-cat option')].map((o) => o.value);
+    });
+    assert.deepEqual(opts, ['passport', 'transport', 'hotel', 'insurance', 'other']);
+    assert.deepEqual(errors, []);
+  },
+);

@@ -9685,7 +9685,7 @@ function buildTransportLeg(target, isArrival, from, now = false) {
         <div class="transit-body">
             ${window.transit?.connectionHtml?.(booking) || ''}
             <div class="transit-actions"></div>
-            ${attachHtml(kind, 'ticket', title)}
+            ${attachHtml(kind, 'transport', title)}
         </div>`;
   if (now)
     el.querySelector('.transit-sum-text b')?.insertAdjacentHTML(
@@ -13490,6 +13490,9 @@ async function searchPlace() {
         document.getElementById('p-name').value = item.name || item.display_name.split(',')[0];
         document.getElementById('p-lat').value = item.lat;
         document.getElementById('p-lng').value = item.lon;
+        document.getElementById('p-name').dataset.q = document
+          .getElementById('p-search')
+          .value.trim();
         box.innerHTML = `<span style="color:green;font-weight:bold;padding:8px;display:block">${_t('app.placeSearch.uebernommen')}</span>`;
       };
       box.appendChild(div);
@@ -14649,7 +14652,49 @@ async function submitRouteWizard() {
     6000,
   );
 }
-function savePlace() {
+// Ort aus dem Suchtext: erstes passendes Ergebnis (Orte vor Regionen), wenn keins angetippt wurde.
+async function resolveTypedPlace() {
+  const q = document.getElementById('p-search').value.trim();
+  if (!q) return false;
+  try {
+    const d = await (
+      await nominatimFetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}`,
+      )
+    ).json();
+    if (!Array.isArray(d) || !d.length) return false;
+    const rank = (r) =>
+      SETTLEMENT_TYPES.includes(r.addresstype || r.type)
+        ? 0
+        : REGION_TYPES.includes(r.addresstype || r.type)
+          ? 2
+          : 1;
+    const item = d.slice().sort((a, b) => rank(a) - rank(b))[0];
+    document.getElementById('p-name').value = item.name || item.display_name.split(',')[0];
+    document.getElementById('p-lat').value = item.lat;
+    document.getElementById('p-lng').value = item.lon;
+    return true;
+  } catch (e) {
+    softErr(e, 'Ort suchen');
+    return false;
+  }
+}
+async function savePlace() {
+  const typed = document.getElementById('p-search').value.trim();
+  // Geänderter Suchtext nach einem gewählten Ergebnis: neu auflösen statt den alten Ort zu nehmen
+  if (
+    document.getElementById('p-lat').value === '' ||
+    document.getElementById('p-name').dataset.q !== typed
+  ) {
+    const btn = document.querySelector('#modal-place [data-click="savePlace()"]');
+    if (btn) btn.disabled = true;
+    const ok = await resolveTypedPlace();
+    if (btn) btn.disabled = false;
+    if (!ok) {
+      alert(_t('app.multiProviderKi.bitteErstOrtSuchenUnd'));
+      return;
+    }
+  }
   const n = document.getElementById('p-name').value,
     la = parseFloat(document.getElementById('p-lat').value),
     lg = parseFloat(document.getElementById('p-lng').value),
@@ -14671,7 +14716,8 @@ function savePlace() {
   });
   saveData();
   document.getElementById('modal-place').close();
-  document.getElementById('p-name').value = '';
+  for (const id of ['p-name', 'p-lat', 'p-lng', 'p-search']) document.getElementById(id).value = '';
+  delete document.getElementById('p-name').dataset.q;
   document.getElementById('searchResults').innerHTML = '';
   crawlerDone = false;
   localStorage.removeItem('tp_crawled');
