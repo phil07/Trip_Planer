@@ -1228,32 +1228,59 @@
         const title = p.title.replace(/\s*\((?:[^)]*prefecture|town|city|village)\)$/i, '');
         keep({ title, lat: p.lat, lng: p.lng, desc: p.text, photoUrl: p.img });
       });
-    } else if (typeof nominatimFetch === 'function') {
+    } else {
       const dLat = maxKm / 111,
         dLng = maxKm / (111 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
       const box = [lng - dLng, lat + dLat, lng + dLng, lat - dLat]
         .map((v) => v.toFixed(4))
         .join(',');
+      // Zuerst Photon (OSM-Geocoder von Komoot, ohne Schlüssel, ohne Sekundentakt, Umgebung bevorzugt),
+      // sonst Nominatim (eine Anfrage pro Sekunde über die gemeinsame Warteschlange der App).
+      const viaPhoton = async (q) => {
+        const d = await (
+          await fetch(
+            `https://photon.komoot.io/api/?lang=en&limit=3&lat=${lat}&lon=${lng}&q=${encodeURIComponent(q)}`,
+            { signal: AbortSignal.timeout(8000) },
+          )
+        ).json();
+        return (d?.features || []).map((f) => ({
+          name: f.properties?.name || '',
+          lat: f.geometry?.coordinates?.[1],
+          lng: f.geometry?.coordinates?.[0],
+        }));
+      };
+      const viaNominatim = async (q) => {
+        if (typeof nominatimFetch !== 'function') return [];
+        const d = await (
+          await nominatimFetch(
+            `https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&viewbox=${box}&q=${encodeURIComponent(q)}`,
+          )
+        ).json();
+        return (Array.isArray(d) ? d : []).map((r) => ({
+          name: r.name || String(r.display_name || '').split(',')[0],
+          lat: +r.lat,
+          lng: +r.lon,
+        }));
+      };
       for (const x of list.slice(0, 6)) {
         const q = x.en || x.name;
-        try {
-          const res = await (
-            await nominatimFetch(
-              `https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&viewbox=${box}&q=${encodeURIComponent(q)}`,
-            )
-          ).json();
-          const r = Array.isArray(res) ? res[0] : null;
-          if (!r) continue;
-          const rl = +r.lat,
-            rn = +r.lon;
-          const name = r.name || String(r.display_name || '').split(',')[0];
-          // Treffer muss zum genannten Namen passen (der Suchtext allein ist zu unscharf)
-          if (!sameName(name, q) && !sameName(name, x.name)) continue;
-          if (!Number.isFinite(rl) || distanceKm(lat, lng, rl, rn) > maxKm) continue;
-          keep({ title: name, lat: rl, lng: rn });
-        } catch (e) {
-          /* nächster Tipp */
+        let hit = null;
+        for (const find of [viaPhoton, viaNominatim]) {
+          try {
+            // Treffer muss zum genannten Namen passen und in der Nähe liegen (Suchtext allein ist zu unscharf)
+            hit = (await find(q)).find(
+              (r) =>
+                Number.isFinite(r.lat) &&
+                Number.isFinite(r.lng) &&
+                (sameName(r.name, q) || sameName(r.name, x.name)) &&
+                distanceKm(lat, lng, r.lat, r.lng) <= maxKm,
+            );
+          } catch (e) {
+            hit = null;
+          }
+          if (hit) break;
         }
+        if (hit) keep({ title: hit.name, lat: hit.lat, lng: hit.lng });
       }
     }
     tipCache.set(key, out);

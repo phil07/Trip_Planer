@@ -216,3 +216,45 @@ test('Bilder kombiniert: Anfragen mehrerer Karten gebündelt, Wikidata-Treffer w
   );
   assert.equal(asked.filter((u) => u.includes('imageinfo') && !u.includes('geosearch')).length, 1);
 });
+
+test('KI-Tipps (Lokale): Photon bestätigt in der Nähe, fremde Treffer und erfundene Namen fallen weg, Nominatim als Rückfall', async () => {
+  const calls = [];
+  ctx.distanceKm = (a, b, c, d) => Math.hypot(a - c, b - d) * 100; // grob: 1° ≈ 100 km
+  ctx.aiTextRace = async () => [
+    { name: 'Ichiran', en: 'Ichiran' },
+    { name: 'Weit weg', en: 'Far Away Ramen' },
+    { name: 'Erfunden', en: 'Totally Invented Place' },
+    { name: 'Nur Nominatim', en: 'Nominatim Cafe' },
+  ];
+  ctx.fetch = async (url) => {
+    calls.push('photon');
+    const q = decodeURIComponent(String(url).split('&q=')[1]);
+    const f = {
+      Ichiran: { name: 'Ichiran', c: [141.35, 43.06] },
+      'Far Away Ramen': { name: 'Far Away Ramen', c: [150, 50] },
+    }[q];
+    return {
+      json: async () => ({
+        features: f ? [{ properties: { name: f.name }, geometry: { coordinates: f.c } }] : [],
+      }),
+    };
+  };
+  ctx.nominatimFetch = async (url) => {
+    calls.push('nominatim');
+    const hit = /Nominatim%20Cafe/.test(url);
+    return {
+      json: async () => (hit ? [{ name: 'Nominatim Cafe', lat: '43.061', lon: '141.351' }] : []),
+    };
+  };
+  const out = await S.aiTips('Sapporo', 43.06, 141.35, 'Japan', 'food');
+  assert.deepEqual(
+    Array.from(out, (x) => x.title),
+    ['Ichiran', 'Nominatim Cafe'],
+  );
+  assert.ok(out.every((x) => x.source === 'KI-Tipp'));
+  assert.ok(calls.includes('photon') && calls.includes('nominatim'));
+  // zweiter Aufruf: aus dem Zwischenspeicher, keine neuen Anfragen
+  const n = calls.length;
+  await S.aiTips('Sapporo', 43.06, 141.35, 'Japan', 'food');
+  assert.equal(calls.length, n);
+});
