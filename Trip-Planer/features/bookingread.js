@@ -12,6 +12,8 @@
   const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
   const PDFJS_SRI = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
   const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const PDFJS_WORKER_SRI =
+    'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2';
   // Zeichentabellen und Standardschriften: ohne sie liefern PDFs mit nicht eingebetteten
   // (v. a. japanischen) Schriften keinen Text und eine leere Seite – z. B. E-Tickets der
   // japanischen Fluglinien. cdnjs führt diese Dateien nicht, daher jsDelivr (gleiche Version).
@@ -822,11 +824,28 @@
   }
 
   // pdf.js bei Bedarf laden (auch für die PDF-Anzeige in features/documents.js)
+  // Worker-Skripte kennen kein SRI-Attribut: Datei mit Integritätsprüfung holen und als Blob-Worker starten
+  // (CSP: worker-src erlaubt blob:). Schlägt das fehl (z. B. offline ohne Cache), bleibt der CDN-Pfad.
+  let pdfWorkerUrl = null;
+  async function pdfWorkerSrc() {
+    if (pdfWorkerUrl) return pdfWorkerUrl;
+    try {
+      const r = await fetch(PDFJS_WORKER, { integrity: PDFJS_WORKER_SRI, mode: 'cors' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      pdfWorkerUrl = URL.createObjectURL(
+        new Blob([await r.arrayBuffer()], { type: 'text/javascript' }),
+      );
+    } catch (e) {
+      console.warn('pdf.js-Worker mit Integritätsprüfung nicht ladbar:', e.message || e);
+      return PDFJS_WORKER;
+    }
+    return pdfWorkerUrl;
+  }
   async function loadPdfJs() {
     if (!window.pdfjsLib) await loadScript(PDFJS, PDFJS_SRI);
     const lib = window.pdfjsLib;
     if (!lib) throw new Error(_t('bookingread.buchungenAusBestaetigungen.pdfJsNichtVerfuegbar'));
-    lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+    lib.GlobalWorkerOptions.workerSrc = await pdfWorkerSrc();
     return lib;
   }
   // ─── Bordkarten-Barcode (IATA BCBP) ─────────────────────────────────────
