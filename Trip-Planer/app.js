@@ -347,9 +347,9 @@ async function directPlaces(op, p) {
   await window.tpSecrets.ready;
   const key =
     provider === 'google'
-      ? googleKey
+      ? userKey('tp_google_key_user')
       : provider === 'mapbox'
-        ? mapboxKey
+        ? userKey('tp_mapbox_key_user')
         : SAVED_KEY[provider]
           ? userKey(SAVED_KEY[provider])
           : '';

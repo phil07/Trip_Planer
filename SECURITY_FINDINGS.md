@@ -45,12 +45,16 @@ ein falscher Hash wird vom Browser blockiert. Offline (nach einmaliger Nutzung) 
 - Tesseract lädt nach dem Skript selbst Worker, WASM-Kern und Sprachdaten von jsDelivr – dafür gibt es
   keinen SRI-Schutz (der Hash der Bibliothek schützt nur `tesseract.min.js`).
 - pdf.js holt Zeichentabellen und Standardschriften (reine Daten, kein Code) von jsDelivr.
-- Die CSP erlaubt weiter die **ganzen** Hosts `cdnjs.cloudflare.com` und `cdn.jsdelivr.net` in
-  `script-src`; ein eingeschleustes Skript-Tag könnte andere Pakete laden. Möglich wäre, die CSP auf die
-  exakten Pfade einzuschränken (`…/pdf.js/3.11.174/`, `…/tesseract.js@5.1.1/`, `…/tesseract.js-core@…/`,
-  `…/@zxing/library@0.21.3/`) – CSP erlaubt Pfade in Quellen. Das ändert die CSP und wurde nicht ohne
-  Freigabe gemacht (Tesseract-Kern und -Worker müssten dafür vorher genau erfasst werden). Die gründlichere
-  Lösung bleibt das Selbst-Ausliefern unter `Trip-Planer/vendor/` (≈ 20 MB, Service Worker/Precache).
+- ~~Die CSP erlaubte ganze CDN-Hosts.~~ **Erledigt (v469):** `script-src` und `worker-src` nennen nur noch
+  exakte, versionierte Pfade: `cdnjs…/ajax/libs/pdf.js/3.11.174/`, `jsdelivr…/npm/tesseract.js@5.1.1/`,
+  `…/tesseract.js@v5.1.1/` (Worker), `…/tesseract.js-core@v5.1.1/` (WASM-Kern), `…/@zxing/library@0.21.3/`.
+  Mit der echten CSP im Browser geprüft (PDF, Barcode, OCR laufen; fremde Pakete von denselben Hosts werden
+  blockiert). `tests/csp.test.mjs` prüft, dass jede CDN-Adresse in `bookingread.js` freigegeben ist und kein
+  ganzer Host mehr auftaucht. Ein Versionssprung einer Bibliothek braucht Änderungen an `bookingread.js`
+  (Adresse + Hash) **und** an `_headers`.
+- Rest: Skripte vom selben Pfad bleiben erlaubt (nur mit SRI geladen sind sie geschützt); Tesseracts Worker,
+  Kern und Sprachdaten laden ohne SRI. Die gründlichere Lösung bleibt das Selbst-Ausliefern unter
+  `Trip-Planer/vendor/` (≈ 20 MB, Service Worker/Precache).
 
 ## F2 – API-Schlüssel der Dienste im Klartext in localStorage · Mittel · behoben (mit Einschränkungen)
 
