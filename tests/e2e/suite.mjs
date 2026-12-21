@@ -4509,15 +4509,20 @@ t(
       'tp_ta_key',
       'tp_mapillary_token',
     ];
-    assert.deepEqual(await page.evaluate((k) => k.map((x) => localStorage.getItem(x)), kept), [
-      'MEIN-G',
-      'pk.x',
-      'O',
-      'G',
-      'Y',
-      'TA-1',
-      'MLY|1',
-    ]);
+    // Die Werte der Nutzer sind lesbar, liegen aber nur noch verschlüsselt in localStorage (core/secrets.js)
+    assert.deepEqual(
+      await page.evaluate(async (k) => {
+        await tpSecrets.ready;
+        return k.map((x) => tpSecrets.get(x));
+      }, kept),
+      ['MEIN-G', 'pk.x', 'O', 'G', 'Y', 'TA-1', 'MLY|1'],
+    );
+    const stored = await page.evaluate((k) => k.map((x) => localStorage.getItem(x)), kept);
+    assert.ok(
+      stored.every((v) => v.startsWith('enc1:')),
+      'alle verschlüsselt',
+    );
+    assert.ok(!stored.join('').match(/MEIN-G|pk\.x|TA-1|MLY/), 'kein Klartext mehr');
     assert.deepEqual(await page.evaluate(() => [googleKey, mapboxKey]), ['MEIN-G', 'pk.x']);
     const src = await page.evaluate(
       async () =>
@@ -4544,15 +4549,21 @@ t(
     await page.fill('#key-google', 'NEU-G');
     await page.fill('#key-mapbox', '');
     await page.click('#keys-save');
-    assert.deepEqual(
-      await page.evaluate(() => [
-        googleKey,
-        mapboxKey,
-        localStorage.getItem('tp_google_key_user'),
-        localStorage.getItem('tp_mapbox_key_user'),
-      ]),
-      ['NEU-G', '', 'NEU-G', null],
-    );
+    const after = await page.evaluate(() => [
+      googleKey,
+      mapboxKey,
+      localStorage.getItem('tp_google_key_user'),
+      localStorage.getItem('tp_mapbox_key_user'),
+    ]);
+    assert.deepEqual(after.slice(0, 2), ['NEU-G', '']);
+    assert.match(after[2], /^enc1:/);
+    assert.ok(!after[2].includes('NEU-G'));
+    assert.equal(after[3], null);
+    // Nach Neuladen: gleicher Wert (entschlüsselt), Einstellungsfeld gefüllt
+    await page.reload();
+    await page.waitForFunction(() => typeof tpSecrets !== 'undefined');
+    await page.evaluate(() => tpSecrets.ready);
+    assert.equal(await page.evaluate(() => tpSecrets.get('tp_google_key_user')), 'NEU-G');
     assert.deepEqual(errors, []);
   },
 );

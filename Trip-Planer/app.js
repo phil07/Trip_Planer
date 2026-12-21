@@ -316,15 +316,15 @@ try {
 } catch (e) {
   softErr(e);
 }
-const userKey = (k) => {
-  try {
-    return (localStorage.getItem(k) || '').trim();
-  } catch (e) {
-    return '';
-  }
-};
-let googleKey = userKey('tp_google_key_user');
-let mapboxKey = userKey('tp_mapbox_key_user');
+// Die Schlüssel der Nutzer liegen verschlüsselt (core/secrets.js); gelesen wird synchron aus dessen Cache, der
+// erst nach tpSecrets.ready gefüllt ist – wer beim Start liest, wartet darauf (directPlaces, Einstellungen).
+const userKey = (k) => window.tpSecrets.get(k);
+let googleKey = '';
+let mapboxKey = '';
+window.tpSecrets.ready.then(() => {
+  googleKey = userKey('tp_google_key_user');
+  mapboxKey = userKey('tp_mapbox_key_user');
+});
 // Früher eingetragene Schlüssel der übrigen Dienste (ohne Eingabefeld, nur weiter genutzt)
 const SAVED_KEY = {
   otm: 'tp_otm_key_user',
@@ -344,6 +344,7 @@ const G_TEXT_MASK = {
 };
 async function directPlaces(op, p) {
   const provider = op.split('.')[0];
+  await window.tpSecrets.ready;
   const key =
     provider === 'google'
       ? googleKey
@@ -1513,16 +1514,11 @@ const SOURCE_KEYS = [
   ['key-google', 'tp_google_key_user'],
   ['key-mapbox', 'tp_mapbox_key_user'],
 ];
-function renderKeySettings() {
+async function renderKeySettings() {
+  await window.tpSecrets.ready;
   SOURCE_KEYS.forEach(([id, k]) => {
     const el = document.getElementById(id);
-    if (el) {
-      try {
-        el.value = localStorage.getItem(k) || '';
-      } catch (e) {
-        softErr(e);
-      }
-    }
+    if (el) el.value = userKey(k);
   });
 }
 // „Testen“: prüft den eingetragenen (noch nicht gespeicherten) Schlüssel mit einer echten Abfrage
@@ -1631,17 +1627,16 @@ async function testSourceKey(kind) {
     if (btn) btn.disabled = false;
   }
 }
-function saveKeySettings() {
-  SOURCE_KEYS.forEach(([id, k]) => {
+async function saveKeySettings() {
+  for (const [id, k] of SOURCE_KEYS) {
     const el = document.getElementById(id);
-    if (!el) return;
-    const v = el.value.trim();
+    if (!el) continue;
     try {
-      v ? localStorage.setItem(k, v) : localStorage.removeItem(k);
+      await window.tpSecrets.set(k, el.value);
     } catch (e) {
       softErr(e);
     }
-  });
+  }
   googleKey = userKey('tp_google_key_user');
   mapboxKey = userKey('tp_mapbox_key_user');
   directOff.clear();
@@ -6822,6 +6817,7 @@ function appReset() {
       keep[k] = localStorage.getItem(k);
   });
   localStorage.clear();
+  window.tpSecrets.wipe(); // Schlüssel der eigenen API-Schlüssel mit löschen
   Object.keys(keep).forEach((k) => localStorage.setItem(k, keep[k]));
   places = JSON.parse(JSON.stringify(INITIAL_PLACES));
   acts = [];

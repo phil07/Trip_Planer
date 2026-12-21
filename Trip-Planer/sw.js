@@ -10,6 +10,7 @@ const PRECACHE = [
   './core/errors.js',
   './core/export-keys.js',
   './core/config.js',
+  './core/secrets.js',
   './core/i18n.js',
   './i18n/de.json',
   './i18n/en.json',
