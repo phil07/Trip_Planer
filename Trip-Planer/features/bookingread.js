@@ -23,6 +23,7 @@
     standardFontDataUrl: PDFJS_ASSETS + 'standard_fonts/',
   });
   const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  const TESSERACT_SRI = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
   const MAX_LEN = 80;
   // Konkrete Unterkunftsarten für freie Zeilen. Allgemeine Wörter wie „Unterkunft“ oder „Accommodation“
   // stehen oft im Seitentitel („Unterkunft in Tokyo“) und zählen deshalb nur in beschrifteten Zeilen.
@@ -965,7 +966,7 @@
   }
 
   async function ocr(canvasOrBlob) {
-    if (!window.Tesseract) await loadScript(TESSERACT);
+    if (!window.Tesseract) await loadScript(TESSERACT, TESSERACT_SRI);
     if (!window.Tesseract)
       throw new Error(_t('bookingread.buchungenAusBestaetigungen.texterkennungNichtVerfuegbar'));
     let res;
@@ -2210,6 +2211,7 @@
   window.bookingRead = {
     spreadRental,
     modeOfBooking,
+    ocr,
     readMailText,
     htmlToText,
     structuredBooking,
