@@ -459,3 +459,18 @@ test('Mietwagen: Mietzeitraum als Datum (für alle Etappen bis zur Rückgabe)', 
   assert.equal(b.start, '2026-11-30');
   assert.equal(b.until, '2026-12-04');
 });
+
+test('Verkehrsmittel aus dem Beleg: Art aus der Quelle, sonst aus der Nummer', () => {
+  const mode = ctx.window.bookingRead.modeOfBooking;
+  assert.equal(mode({ kind: 'rental', train: 'Yaris' }), 'Mietwagen');
+  assert.equal(mode({ kind: 'flight', train: 'LH 716' }), 'Flug');
+  assert.equal(mode({ kind: 'train', train: 'X' }), 'Zug');
+  assert.equal(mode({ kind: 'bus', train: 'X' }), 'Bus');
+  assert.equal(mode({ kind: 'ferry', train: 'X' }), 'Fähre');
+  assert.equal(mode({ train: 'LH 716', from: 'NRT', terminal: '2' }), 'Flug');
+  assert.equal(mode({ train: 'LH716' }, true), 'Flug');
+  assert.equal(mode({ train: 'Nozomi 215' }), 'Zug');
+  assert.equal(mode({ train: 'ICE 123' }), 'Zug');
+  assert.equal(mode({ train: 'AB 12' }), '', 'ohne Hinweis auf Flug: nichts raten');
+  assert.equal(mode({}), '');
+});

@@ -8999,3 +8999,41 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+t(
+  'Beleg gelesen: erkanntes Verkehrsmittel ersetzt die bisherige Wahl; Auswahl auch bei Anreise und Rückreise',
+  async () => {
+    await open();
+    await go('view-places', 'Stationen');
+    const id = await page.evaluate(() => {
+      places[2].transit = null;
+      places[2].transport = 'Zug'; // vom Nutzer gewählt – der gelesene Mietwagen-Beleg ersetzt es
+      saveData();
+      return places[2].id;
+    });
+    const mail =
+      'Reservierungsnummer: W8350993\nAbholort: Mietstandort Hakata Eki Chikushi-guchi\nRückgabeort: Miyazaki Tachibana-dori\nFahrzeugklasse: EA CLASS Ökoauto\nAbholdatum: 20.12.2026 09:30\nMietzeitraum: 20.12.2026 - 25.12.2026';
+    const run = page.evaluate(
+      ([id, mail]) => window.bookingRead.applyTransit('leg:' + id, mail, null, false),
+      [id, mail],
+    );
+    const review = page.locator('#modal-booking-review');
+    await review.locator('[data-br="ok"]').waitFor({ timeout: 10000 });
+    await review.locator('[data-br="ok"]').click();
+    await run;
+    assert.equal(
+      await page.evaluate((i) => places.find((x) => x.id === i).transport, id),
+      'Mietwagen',
+    );
+    // Anreise und Rückreise: Auswahl wie bei den Etappen
+    const arrival = page.locator('#placesList .transit-leg--end').first();
+    await arrival.locator('> summary').click();
+    await arrival.locator('.transit-quick [data-mode="Zug"]').click();
+    assert.equal(await page.evaluate(() => arrivalTransport), 'Zug');
+    const ret = page.locator('#placesList .transit-leg--end').last();
+    await ret.locator('> summary').click();
+    await ret.locator('.transit-quick [data-mode="Bus"]').click();
+    assert.equal(await page.evaluate(() => returnTransport), 'Bus');
+    assert.deepEqual(errors, []);
+  },
+);

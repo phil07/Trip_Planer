@@ -9683,6 +9683,7 @@ function buildTransportLeg(target, isArrival, from, now = false) {
   el.innerHTML = `
         <summary>${ico(set ? transportMode(tr).icon : isArrival ? 'airplane-landing' : 'airplane-takeoff')}<span class="transit-sum-text"><b>${escHtml(title)}</b><small>${!set || !booked ? `<span class="open-flag"><span class="is-open">${_t('app.places.transportOffen')}</span>${small ? ' · ' : ''}</span>` : ''}${escHtml(small)}</small></span>${ico('caret-down')}</summary>
         <div class="transit-body">
+            ${window.transit?.quickModesHtml?.(transportMode(tr).label, kind, isArrival ? 0 : -1) || ''}
             ${window.transit?.connectionHtml?.(booking) || ''}
             <div class="transit-actions"></div>
             ${attachHtml(kind, 'transport', title)}
@@ -9692,6 +9693,11 @@ function buildTransportLeg(target, isArrival, from, now = false) {
       'beforeend',
       ` <span class="station-status leg-now">${_t('app.places.unterwegs')}</span>`,
     );
+  el.querySelectorAll('.transit-quick .chip').forEach((b) =>
+    b.addEventListener('click', () =>
+      window.transit?.quickMode(kind, isArrival ? 0 : -1, b.dataset.mode),
+    ),
+  );
   const actions = el.querySelector('.transit-actions');
   const btn = document.createElement('button');
   btn.type = 'button';

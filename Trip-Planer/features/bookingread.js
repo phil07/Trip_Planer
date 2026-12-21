@@ -1500,7 +1500,7 @@
             : ''
           : s60(d.seat, 20),
       note: s60(d.note, 200),
-      kind: k === 'rental' ? 'rental' : '',
+      kind: k === 'other' ? '' : k,
     };
     if (k === 'rental' && o.to && !o.note.includes(o.to))
       o.note = `Rückgabe: ${o.to}${o.note ? `, ${o.note}` : ''}`.slice(0, 200);
@@ -1821,6 +1821,46 @@
       if (p && unset(p.transport)) p.transport = 'Mietwagen';
     }
   }
+  // Verkehrsmittel aus dem ausgelesenen Beleg: Art aus der Quelle (Mail-Daten, KI, Bild), sonst aus der Nummer.
+  const MODE_BY_KIND = {
+    flight: 'Flug',
+    train: 'Zug',
+    bus: 'Bus',
+    ferry: 'Fähre',
+    rental: 'Mietwagen',
+  };
+  function modeOfBooking(v, hasBarcode) {
+    if (MODE_BY_KIND[v.kind]) return MODE_BY_KIND[v.kind];
+    const n = String(v.train || '').trim();
+    if (!n) return '';
+    const airport = /^[A-Z]{3}$/.test(v.from || '') || /\([A-Z]{3}\)/.test(v.from || '');
+    if (/^[A-Z0-9]{2}\s?\d{1,4}[A-Z]?$/.test(n) && (airport || v.terminal || v.gate || hasBarcode))
+      return 'Flug';
+    if (
+      /nozomi|hikari|kodama|sakura|mizuho|tsubame|hayabusa|komachi|kagayaki|yamabiko|shinkansen|limited express|\bICE\b|\bTGV\b|eurostar|intercity|\bIC\b|regional|\bzug\b|\btrain\b/i.test(
+        n,
+      )
+    )
+      return 'Zug';
+    return '';
+  }
+  // Erkanntes Verkehrsmittel an Anreise, Etappe oder Rückreise eintragen. Beim stillen Nachlesen nur,
+  // wenn noch keins gewählt ist; sonst ersetzt der gelesene Beleg die bisherige Wahl.
+  function setDetectedMode(ref, mode, quiet) {
+    if (!mode) return false;
+    const unset = (v) => !v || /^ausstehend$/i.test(String(v).trim());
+    const label = (v) => (typeof transportMode === 'function' ? transportMode(v || '').label : '');
+    const apply = (cur, set) => {
+      if (label(cur) === mode || (quiet && !unset(cur))) return false;
+      set(mode);
+      return true;
+    };
+    if (ref === 'arrival') return apply(arrivalTransport, (v) => (arrivalTransport = v));
+    if (ref === 'return') return apply(returnTransport, (v) => (returnTransport = v));
+    const m = /^leg:(-?\d+(?:\.\d+)?)$/.exec(ref || '');
+    const p = m && places.find((x) => Number(x.id) === Number(m[1]));
+    return p ? apply(p.transport, (v) => (p.transport = v)) : false;
+  }
   async function applyTransit(ref, text, codeInfo, toast, quiet, canvas, ld) {
     const rules = extractTransit(text);
     const sl = ld && ld.kind !== 'hotel' ? ld : null;
@@ -1894,13 +1934,14 @@
     });
     if (!value) return true;
     slot.set(value);
-    if (pick.kind === 'rental') setRentalMode(ref);
+    const modeSet = setDetectedMode(ref, modeOfBooking(pick, !!codeInfo), quiet);
+    if (!modeSet && pick.kind === 'rental') setRentalMode(ref);
     // Nur nach Bestätigung im Prüfdialog, nie beim stillen Nachlesen
     const until = /^\d{4}-\d{2}-\d{2}$/.test(pick.until || '') ? pick.until : '';
     const more =
       !quiet && pick.kind === 'rental' && until ? spreadRental(ref, value, pick.start, until) : 0;
     saveData();
-    if (more) {
+    if (more || modeSet) {
       try {
         window.renderPlaces?.();
         window.renderDayPlan?.();
@@ -2165,6 +2206,7 @@
   }
   window.bookingRead = {
     spreadRental,
+    modeOfBooking,
     readMailText,
     htmlToText,
     structuredBooking,

@@ -455,8 +455,7 @@
         ? `<div class="transit-shared"><p class="transit-conn-note">${esc(_t('transit.misc.gleicheAnhaenge', { name: clean(attSrc.name) }))}</p>${attachHtml('leg:' + attSrc.id, 'transport', attLabel)}</div>`
         : '';
     // Verkehrsmittel der Etappe: immer sichtbar und vom Nutzer gewählt (bestimmt auch das Symbol zwischen den Stationen)
-    const curMode = transportMode(info.to.transport).label;
-    const quickModes = `<div class="chip-group transit-quick" role="radiogroup" aria-label="${esc(_t('transit.misc.verkehrsmittel'))}">${TRANSPORT_MODES.map((m) => `<button type="button" class="chip chip-sm${m.label === curMode ? ' active' : ''}" role="radio" aria-checked="${m.label === curMode}" data-mode="${esc(m.label)}" data-i="${idx}">${ico(m.icon, m.fb)} ${esc(transportModeText(m.label))}</button>`).join('')}</div>`;
+    const quickModes = quickModesHtml(transportMode(info.to.transport).label, 'leg', idx);
     // Ebene 1: gebuchte Verbindung, ein Knopf für Transport und Buchung, Anhänge.
     // Ebene 2 („Routen und Richtwert“): Karten-Links und die Erklärung der Schätzung.
     return `
@@ -482,12 +481,15 @@
                 <p class="transit-basis">${basis}</p>
             </details>`;
   }
+  // Auswahl des Verkehrsmittels (Etappe, Anreise, Rückreise): immer sichtbar, Wahl durch den Nutzer.
+  function quickModesHtml(curMode, kind, idx) {
+    return `<div class="chip-group transit-quick" role="radiogroup" aria-label="${esc(_t('transit.misc.verkehrsmittel'))}">${TRANSPORT_MODES.map((m) => `<button type="button" class="chip chip-sm${m.label === curMode ? ' active' : ''}" role="radio" aria-checked="${m.label === curMode}" data-mode="${esc(m.label)}" data-kind="${kind}" data-i="${idx}">${ico(m.icon, m.fb)} ${esc(transportModeText(m.label))}</button>`).join('')}</div>`;
+  }
   // Verkehrsmittel direkt an der Etappe setzen; Zusatz (z. B. „LH 716“) bleibt, wenn das Mittel gleich bleibt.
-  function quickMode(idx, mode) {
-    const to = places[idx + 1];
-    if (!to) return;
-    if (transportMode(to.transport).label === mode) return;
-    to.transport = mode;
+  function quickMode(kind, idx, mode) {
+    if (kind === 'leg' && !places[idx + 1]) return;
+    if (transportLabelFor(kind, idx) === mode) return;
+    setTransport(kind, idx, mode);
     saveData();
     window.renderPlaces?.();
     window.renderDayPlan?.();
@@ -495,7 +497,11 @@
   function wire(root) {
     root
       .querySelectorAll('.transit-quick .chip')
-      .forEach((b) => b.addEventListener('click', () => quickMode(+b.dataset.i, b.dataset.mode)));
+      .forEach((b) =>
+        b.addEventListener('click', () =>
+          quickMode(b.dataset.kind || 'leg', +b.dataset.i, b.dataset.mode),
+        ),
+      );
     root
       .querySelectorAll('.transit-edit')
       .forEach((b) => b.addEventListener('click', () => openEditor(+b.dataset.i)));
@@ -786,7 +792,16 @@
     });
   }
 
-  window.transit = { isBooked, legEl, legInfo, openEditor, bookingOf, connectionHtml };
+  window.transit = {
+    isBooked,
+    legEl,
+    legInfo,
+    openEditor,
+    bookingOf,
+    connectionHtml,
+    quickModesHtml,
+    quickMode,
+  };
   // Skript lädt nach app.js – evtl. schon gerenderte Listen einmal nachziehen.
   if (typeof places !== 'undefined' && places.length) {
     try {
