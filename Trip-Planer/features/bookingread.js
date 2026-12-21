@@ -864,6 +864,7 @@
   }
   const BARCODE_FORMATS = ['pdf417', 'aztec', 'qr_code', 'data_matrix'];
   const ZXING = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+  const ZXING_SRI = 'sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB';
   async function decodeBarcodes(canvas) {
     // 1) Eingebaute Erkennung des Browsers (Chrome/Android), 2) sonst ZXing bei Bedarf laden
     try {
@@ -882,7 +883,7 @@
       /* weiter mit ZXing */
     }
     try {
-      if (!window.ZXing) await loadScript(ZXING);
+      if (!window.ZXing) await loadScript(ZXING, ZXING_SRI);
       const Z = window.ZXing;
       if (!Z) return [];
       const hints = new Map();
