@@ -56,6 +56,17 @@ ein falscher Hash wird vom Browser blockiert. Offline (nach einmaliger Nutzung) 
   Kern und Sprachdaten laden ohne SRI. Die gründlichere Lösung bleibt das Selbst-Ausliefern unter
   `Trip-Planer/vendor/` (≈ 20 MB, Service Worker/Precache).
 
+**Empfehlung zum Restrisiko (Entscheidung offen, nicht umgesetzt):**
+
+- (a) **Akzeptieren** und dokumentieren: Die Bibliotheken sind gepinnt, mit SRI geladen und per CSP auf exakte
+  Pfade beschränkt. Nicht geschützt sind nur Tesseracts Worker, WASM-Kern und Sprachdaten sowie die
+  pdf.js-Daten (Zeichentabellen, Schriften).
+- (b) **Selbst ausliefern** unter `Trip-Planer/vendor/` (≈ 20 MB, betrifft Service Worker und Precache):
+  schließt die Lücke ganz, erhöht aber Wartungsaufwand und Installationsgröße.
+- (c) **CSP auf exakte Pfade:** bereits umgesetzt (v469).
+- Empfehlung: (a) zusammen mit (c). Der Nutzen von (b) ist für eine PWA, die ohnehin externe Dienste
+  nutzt, begrenzt. Wer das Restrisiko nicht tragen will, wählt (b) als eigenes Vorhaben.
+
 ## F2 – API-Schlüssel der Dienste im Klartext in localStorage · Mittel · behoben (mit Einschränkungen)
 
 **Umsetzung 2026-12-21 (Runde 3, v467–v468).** `core/secrets.js`: Die Schlüssel (`tp_google_key_user`,

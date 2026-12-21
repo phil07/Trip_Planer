@@ -1,5 +1,11 @@
 # Verbesserungen (Auftrag „Schritt-für-Schritt-Verbesserung“)
 
+> **Aktueller Stand: v470.** Dieses Dokument ist ein Verlauf nach Runden (1, 2, 3). Die Abschnitte
+> „Offene Punkte“ der Runden 1 und 2 sind historisch. **Maßgeblich für F1–F6 ist
+> [SECURITY_FINDINGS.md](SECURITY_FINDINGS.md):** F1 teilweise behoben (Restrisiko: Tesseract-Worker,
+> WASM-Kern und Sprachdaten ohne SRI), F2 behoben mit Einschränkungen. Lazy Loading: siehe Runde 3.
+> Aktuell 240 Unit-Tests, 178 Browser-Tests, Coverage 55,29 % (Schwelle 54,66 %).
+
 ## Baseline (vor Phase 1)
 
 Stand: Commit `8e4d44b` auf `main` (App-Version v431).
@@ -88,10 +94,10 @@ Geprüft mit:
 
 ## Offene Punkte
 
-- **Phase 5 (Performance/Lazy Loading)**: nicht begonnen, wie vorgegeben. Vorschlag: Branch
+- **Phase 5 (Performance/Lazy Loading)**: _(Stand Runde 1; erledigt, siehe Runde 3)_ nicht begonnen. Vorschlag: Branch
   `perf/lazy-loading`. Feature-Skripte und Bibliotheken werden schon heute teilweise erst bei
   Bedarf geladen (z. B. pdf.js, Tesseract).
-- **Sicherheits-Findings F1 und F2** (CDN-Skripte ohne SRI, API-Schlüssel im Klartext in
+- **Sicherheits-Findings F1 und F2** _(Stand Runde 1; seit Runde 3 behoben bzw. teilweise behoben, siehe SECURITY_FINDINGS.md)_ (CDN-Skripte ohne SRI, API-Schlüssel im Klartext in
   `localStorage`) auf eigenem Branch beheben. Sie berühren CSP und Verschlüsselung.
 - **Kriterium „`app.js` und `sync.js` unter 400 Zeilen“** nicht erreicht. Die fünf vorgegebenen
   Extraktionen umfassen zusammen rund 180 Zeilen. Für das Ziel müssten Dutzende weitere Module
@@ -220,7 +226,7 @@ Auf Wunsch übersprungen.
   Datei laden.
 - Echter Screenreader-Test.
 - Tag `pre-improvements-round2-20261220` von Hand anlegen.
-- Findings F1–F6 weiter offen (siehe [SECURITY_FINDINGS.md](SECURITY_FINDINGS.md)).
+- Findings (Stand Runde 2): F1–F6 offen. **Seit Runde 3 überholt:** F1 teilweise, F2 behoben mit Einschränkungen (siehe [SECURITY_FINDINGS.md](SECURITY_FINDINGS.md)).
 
 # Runde 3 (Auftrag „Restliche Punkte auf main“: F1, F2, Lazy Loading)
 
