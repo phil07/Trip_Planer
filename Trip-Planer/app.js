@@ -2440,15 +2440,17 @@ function fillMissingDescs() {
 const NOT_SIGHT_RE = new RegExp(
   '^[^.]{0,120}?\\b(?:' +
     'is (?:a|an|the) (?:[\\w-]+ ){0,3}(?:district|neighbou?rhood|ward|area|subprefecture|prefecture|municipality|city|town|village|' +
-    'railway station|train station|metro station|subway station|station|school|high school|university|college|company|corporation|hospital|office building|expressway)\\b' +
+    'railway station|train station|metro station|subway station|station|school|high school|university|college|company|corporation|hospital|office building|expressway|' +
+    'bicycle shop|bike shop|bicycle store|bike store|bicycle rental|shop|store|supermarket|convenience store|department store|hair salon|barber)\\b' +
     '|ist (?:ein|eine|der|die|das) (?:[\\wäöüß-]+ ){0,3}(?:Stadtteil|Bezirk|Stadtbezirk|Ortsteil|Viertel|Stadtviertel|Stadt|Gemeinde|Präfektur|' +
-    'Bahnhof|Haltestelle|Schule|Oberschule|Universität|Hochschule|Unternehmen|Firma|Krankenhaus|Bürogebäude|Autobahn)\\b)',
+    'Bahnhof|Haltestelle|Schule|Oberschule|Universität|Hochschule|Unternehmen|Firma|Krankenhaus|Bürogebäude|Autobahn|' +
+    'Fahrradladen|Fahrradgeschäft|Fahrradverleih|Geschäft|Laden|Supermarkt|Kaufhaus|Friseur|Friseursalon|Autohaus|Werkstatt)\\b)',
   'i',
 );
 // Am Namen erkennbar: Hochschulen, Schulen, Bahnhöfe, Krankenhäuser. Ausnahme: denkmalgeschützt
 // (Wikidata-Schutzstatus, z. B. Bahnhof Tokio) oder vom Reiseführer Wikivoyage als Sehenswürdigkeit geführt.
 const NOT_SIGHT_TITLE_RE =
-  /\b(?:universit(?:y|ät|é|à)|college|hochschule|fachhochschule|high school|school|schule|gymnasium|gakuen|gakuin|daigaku|campus|hospital|krankenhaus|klinik|clinic|station|bahnhof|hauptbahnhof|haltestelle|bus terminal|busbahnhof|eki|stadium|stadion|arena|ballpark|championships?|meisterschaft(?:en)?|olympics|toll ?gate|mautstelle|interchange|expressway|highway|autobahn|airport|flughafen|city hall|rathaus|river|fluss|district|landkreis|bezirk|line|linie)\b|daigakk[oō]|universität|hochschule|^[^\s,]+, [^\s,]+$|大学|学園|学院|学校|高校|中学|小学|駅|病院|キャンパス/i;
+  /\b(?:universit(?:y|ät|é|à)|college|hochschule|fachhochschule|high school|school|schule|gymnasium|gakuen|gakuin|daigaku|campus|hospital|krankenhaus|klinik|clinic|station|bahnhof|hauptbahnhof|haltestelle|bus terminal|busbahnhof|eki|stadium|stadion|arena|ballpark|championships?|meisterschaft(?:en)?|olympics|toll ?gate|mautstelle|interchange|expressway|highway|autobahn|airport|flughafen|city hall|rathaus|river|fluss|district|landkreis|bezirk|line|linie|bicycles?|cycles?|bikes?|rent-a-car|rental|shop|store|supermarket|convenience|pharmacy|apotheke|fahrrad|verleih|laden)\b|daigakk[oō]|universität|hochschule|^[^\s,]+, [^\s,]+$|大学|学園|学院|学校|高校|中学|小学|駅|病院|キャンパス/i;
 // Wikipedia-Artikel über Ereignisse/Organisationen haben auch Koordinaten („Battle of Toba–Fushimi“)
 // Staudämme und Talsperren sind keine Ausflugsziele (kommen oft über die Wikipedia-Umkreissuche).
 // „Dam“ nur am Ende des Titels – „Dam Square“ in Amsterdam bleibt.

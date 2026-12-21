@@ -9065,3 +9065,18 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+test('Sehenswürdigkeiten: Geschäfte (Fahrradladen, Verleih) werden nicht vorgeschlagen', async () => {
+  await open(FIXTURE());
+  const r = await page.evaluate(() => ({
+    title: ['North Bicycle', 'Rent-a-car Sapporo', 'Hokkaido Shrine', 'Odori Park'].map((t) =>
+      nonSightByName({ type: '🏯 Sehenswürdigkeit', title: t }),
+    ),
+    desc: [
+      'North Bicycle ist ein Fahrradladen oder -verleih in Sapporo.',
+      'Der Hokkaidō-Schrein ist ein Shintō-Schrein in Sapporo.',
+    ].map((d) => notASight(d, { t: '🏯 Sehenswürdigkeit' })),
+  }));
+  assert.deepEqual(r.title, [true, true, false, false]);
+  assert.deepEqual(r.desc, [true, false]);
+});
