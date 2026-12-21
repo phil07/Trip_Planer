@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  const PDFJS_SRI = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
   const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   // Zeichentabellen und Standardschriften: ohne sie liefern PDFs mit nicht eingebetteten
   // (v. a. japanischen) Schriften keinen Text und eine leere Seite – z. B. E-Tickets der
@@ -800,10 +801,12 @@
   const hasFullTransit = (t) => !!(t && t.from && t.arr);
   const sameTransit = (a, b) => !!a && !!b && a.train === b.train && a.dep === b.dep;
 
-  function loadScript(src) {
+  function loadScript(src, integrity) {
     return new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = src;
+      // Subresource Integrity: eine veränderte Datei auf dem CDN wird vom Browser nicht ausgeführt
+      if (integrity) s.integrity = integrity;
       s.async = true;
       s.crossOrigin = 'anonymous';
       s.onload = () => resolve();
@@ -819,7 +822,7 @@
 
   // pdf.js bei Bedarf laden (auch für die PDF-Anzeige in features/documents.js)
   async function loadPdfJs() {
-    if (!window.pdfjsLib) await loadScript(PDFJS);
+    if (!window.pdfjsLib) await loadScript(PDFJS, PDFJS_SRI);
     const lib = window.pdfjsLib;
     if (!lib) throw new Error(_t('bookingread.buchungenAusBestaetigungen.pdfJsNichtVerfuegbar'));
     lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
