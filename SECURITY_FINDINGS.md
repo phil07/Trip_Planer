@@ -7,16 +7,16 @@ eigenen Branch mit Review.
 Priorität: **Hoch** = zeitnah beheben, **Mittel** = einplanen, **Niedrig** = bei Gelegenheit,
 **Info** = bewusste Entscheidung, nur festgehalten.
 
-## Status (Runde 2, v451)
+## Status (Runde 3, v469)
 
-| Finding                         | Priorität | Status                    | Bemerkung                                                             |
-| ------------------------------- | --------- | ------------------------- | --------------------------------------------------------------------- |
-| F1 CDN-Skripte ohne SRI         | Mittel    | behoben (teilweise, v466) | SRI für pdf.js, Tesseract, ZXing und den pdf.js-Worker; Rest siehe F1 |
-| F2 API-Schlüssel im Klartext    | Mittel    | offen                     | berührt Verschlüsselung → eigener Branch                              |
-| F3 OAuth-Token in localStorage  | Niedrig   | offen                     |                                                                       |
-| F4 Passwort-Mindestlänge 8      | Niedrig   | offen                     | berührt Verschlüsselung                                               |
-| F5 Iterationszahl nicht gelesen | Niedrig   | offen                     | berührt Verschlüsselung                                               |
-| F6 weite img-src/connect-src    | Info      | unverändert               | bewusste Entscheidung                                                 |
+| Finding                         | Priorität | Status                              | Bemerkung                                                                                   |
+| ------------------------------- | --------- | ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| F1 CDN-Skripte ohne SRI         | Mittel    | behoben (teilweise, v469)           | SRI für pdf.js, Tesseract, ZXing und den pdf.js-Worker; CSP auf exakte Pfade; Rest siehe F1 |
+| F2 API-Schlüssel im Klartext    | Mittel    | behoben (mit Einschränkungen, v468) | verschlüsselt mit nicht auslesbarem Schlüssel in IndexedDB; siehe F2                        |
+| F3 OAuth-Token in localStorage  | Niedrig   | offen                               |                                                                                             |
+| F4 Passwort-Mindestlänge 8      | Niedrig   | offen                               | berührt Verschlüsselung                                                                     |
+| F5 Iterationszahl nicht gelesen | Niedrig   | offen                               | berührt Verschlüsselung                                                                     |
+| F6 weite img-src/connect-src    | Info      | unverändert                         | bewusste Entscheidung                                                                       |
 
 Runde 2 hat keine neuen Findings ergeben. Die Sprachdateien (`i18n/*.json`) kommen vom eigenen
 Origin, enthalten nur Texte und werden per `nodeValue`/`setAttribute` eingesetzt, nie als HTML.
