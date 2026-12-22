@@ -9314,7 +9314,9 @@ t(
     assert.equal(asked, 0);
     await go('view-emergency', 'Notfall');
     await page.waitForFunction(() =>
-      /nicht abrufbar/.test(document.getElementById('emQuake')?.innerText),
+      /Aktuelle Meldungen sind gerade nicht abrufbar/.test(
+        document.getElementById('emQuake')?.innerText,
+      ),
     );
     assert.doesNotMatch(await page.locator('#emQuake').innerText(), /Keine Tsunami-Warnung/);
     down = false;
@@ -9325,7 +9327,9 @@ t(
     down = true;
     await page.locator('[data-qk-reload]').click();
     await page.waitForFunction(() =>
-      /nicht abrufbar/.test(document.getElementById('emQuake')?.innerText),
+      /Aktuelle Meldungen sind gerade nicht abrufbar/.test(
+        document.getElementById('emQuake')?.innerText,
+      ),
     );
     assert.doesNotMatch(await page.locator('#emQuake').innerText(), /Keine Tsunami-Warnung/);
     assert.deepEqual(errors, []);
