@@ -9635,3 +9635,85 @@ t('Verbindungen: nur auf Tippen, Ortszeit, Später blättert, Ausfall mit Hinwei
   assert.equal(asked.length, 3);
   assert.deepEqual(errors, []);
 });
+
+t(
+  'Losgehen: Schätzung auf Start und im Tagesplan, Verbindung wählen, Erinnerung folgt',
+  async () => {
+    const seed = FIXTURE();
+    seed.tp_start = day(-1);
+    const act = (id, title, time, lat, lng) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: '', lat, lng, favorite: true, day: day(1), dayOrder: id, time }); // prettier-ignore
+    seed.tp_acts = JSON.stringify([
+      act(1, 'Senso-ji', '10:00', 35.7148, 139.7967),
+      act(2, 'Shibuya Sky', '14:00', 35.6585, 139.7022),
+    ]);
+    const asked = [];
+    await open(seed, {
+      beforeGoto: (p) =>
+        p.route(/api\.transitous\.org/, (r) => {
+          const q = new URL(r.request().url()).searchParams;
+          asked.push(q);
+          const end = Date.parse(q.get('time'));
+          const it = (before) => ({
+            startTime: new Date(end - before * 6e4),
+            endTime: new Date(end - (before - 40) * 6e4),
+            legs: [
+              {
+                mode: 'SUBWAY',
+                displayName: 'Ginza',
+                from: { name: 'Asakusa', tz: 'Asia/Tokyo' },
+                to: { name: 'Shibuya', tz: 'Asia/Tokyo' },
+                startTime: new Date(end - (before - 5) * 6e4),
+                endTime: new Date(end - (before - 38) * 6e4),
+              },
+            ],
+          });
+          r.fulfill({
+            contentType: 'application/json',
+            headers: { 'access-control-allow-origin': '*' },
+            body: JSON.stringify({ itineraries: [it(50), it(30)] }), // die zweite käme zu spät an
+          });
+        }),
+    });
+    await go('view-dayplan', 'Tagesplan');
+    await page.locator(`.dp-days [data-day="${day(1)}"]`).click();
+    const row = page.locator('.lv-row[data-id="2"]');
+    await row.waitFor();
+    assert.match(await row.innerText(), /ca\. 55 Min\. Weg · Losgehen ca\. 13:00/);
+    assert.equal(asked.length, 0);
+    const ev = () =>
+      page.evaluate(() => reminders.buildEvents().find((e) => /Shibuya/.test(e.text)));
+    const before = await ev();
+    await row.click();
+    const dlg = page.locator('#modal-leave');
+    await dlg.locator('.tc-row').first().waitFor();
+    assert.equal(await dlg.locator('.tc-row').count(), 1);
+    assert.match(
+      await dlg.innerText(),
+      /ab Senso-ji · Ankunft bis 14:00[\s\S]*13:15 – 13:48[\s\S]*Ginza/,
+    );
+    assert.equal(asked[0].get('arriveBy'), 'true');
+    assert.equal(asked[0].get('time'), `${day(1)}T05:00:00Z`);
+    await dlg.locator('.lv-pick').click();
+    assert.match(await dlg.locator('.lv-pick').innerText(), /Gewählt: um 13:10 losgehen/);
+    const after = await ev();
+    assert.notEqual(after.notifyFrom, before.notifyFrom);
+    assert.equal(after.notifyFrom, Date.parse(`${day(1)}T04:10:00Z`) - 6e5);
+    assert.match(after.text, /Losgehen um 13:10: Shibuya Sky \(14:00\), Ginza/);
+    await page.keyboard.press('Escape');
+    assert.match(await row.innerText(), /^Ginza · Losgehen um 13:10/);
+    assert.deepEqual(errors, []);
+  },
+);
+
+t('Losgehen: Startseite zeigt den Aufbruch zum nächsten Punkt', async () => {
+  const seed = FIXTURE();
+  seed.tp_start = day(-1);
+  seed.tp_acts = JSON.stringify([
+    { id: 1, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Senso-ji', desc: '', lat: 35.7148, lng: 139.7967, favorite: true, day: day(0), dayOrder: 0, time: '23:59' }, // prettier-ignore
+  ]);
+  await open(seed);
+  const b = page.locator('#homeToday .lv-home');
+  await b.waitFor();
+  assert.match(await b.innerText(), /Losgehen ca\. 2\d:\d\d|Jetzt losgehen/);
+  assert.deepEqual(errors, []);
+});

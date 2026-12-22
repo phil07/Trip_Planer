@@ -10,7 +10,7 @@
 // echtem Server-Push (worker/ – noch nicht deployt, s. docs/push-setup.md).
 (function () {
   'use strict';
-  const SETTINGS_KEY = 'tp_reminders'; // { eveOn, eve, dayOn, todoOn } – Geräte-Einstellung, nicht im Backup
+  const SETTINGS_KEY = 'tp_reminders'; // { eveOn, eve, dayOn, todoOn, goOn } – Geräte-Einstellung, nicht im Backup
   const STATE_KEY = 'tp_reminders_state'; // { sent: {key: ts}, hidden: {key: ts} }
   const SYNC_TAG = 'trip-planer-reminders';
   const DB_NAME = 'jp26-reminders',
@@ -29,13 +29,20 @@
       eveOn: flag('eveOn'),
       dayOn: flag('dayOn'),
       todoOn: flag('todoOn'),
+      goOn: flag('goOn'),
       eve: validHHMM(s.eve) ? s.eve : '19:00',
     };
-    o.on = o.eveOn || o.dayOn || o.todoOn;
+    o.on = o.eveOn || o.dayOn || o.todoOn || o.goOn;
     return o;
   }
   function saveSettings(o) {
-    writeJson(SETTINGS_KEY, { eveOn: !!o.eveOn, dayOn: !!o.dayOn, todoOn: !!o.todoOn, eve: o.eve });
+    writeJson(SETTINGS_KEY, {
+      eveOn: !!o.eveOn,
+      dayOn: !!o.dayOn,
+      todoOn: !!o.todoOn,
+      goOn: !!o.goOn,
+      eve: o.eve,
+    });
   }
   function cleanMap(m) {
     const out = {},
@@ -124,12 +131,16 @@
     return out;
   }
   function buildEvents(settings) {
-    return buildAllEvents(settings).filter((e) =>
-      e.kind === 'todo' ? settings.todoOn : e.kind === 'day' ? settings.dayOn : settings.eveOn,
-    );
+    const on = {
+      todo: settings.todoOn,
+      day: settings.dayOn,
+      eve: settings.eveOn,
+      go: settings.goOn,
+    };
+    return buildAllEvents(settings).filter((e) => on[e.kind]);
   }
   function buildAllEvents(settings) {
-    const evs = todoEvents();
+    const evs = [...todoEvents(), ...(window.leave?.events() || [])]; // Aufbruch: features/leave.js
     if (!Array.isArray(places) || !places.length || !computedData.length) return evs;
     const coText = (co) =>
       validHHMM(co)
@@ -285,6 +296,7 @@
       const events = s.on
         ? buildEvents(s)
             .filter((e) => e.notifyTo > now && !(st.sent[e.key] && st.sent[e.key] <= now))
+            .sort((a, b) => a.notifyFrom - b.notifyFrom) // bei vielen zählen die nächsten
             .slice(0, NATIVE_MAX)
         : [];
       try {
@@ -520,6 +532,7 @@
             <label class="set-row rem-time-row" for="rem-eve"${s.eveOn ? '' : ' hidden'}><span class="set-ic">${ico('alarm', '')}</span><span class="set-t">${_t('reminders.erinnerungenVorStationswechseln.uhrzeitAmVorabend')}</span><input type="time" class="set-time" id="rem-eve" step="60" value="${esc(s.eve)}"></label>
             ${sw('rem-day-on', s.dayOn, _t('reminders.erinnerungenVorStationswechseln.checkOutAmAbreisetag'), _t('reminders.erinnerungenVorStationswechseln.morgensSpaetestens30MinutenVorher'), 'door-open')}
             ${sw('rem-todo-on', s.todoOn, _t('reminders.erinnerungenVorStationswechseln.faelligeTodos'), _t('reminders.erinnerungenVorStationswechseln.x24StundenVorherUndZur'), 'check-square')}
+            ${sw('rem-go-on', s.goOn, _t('leave.schalter'), _t('leave.schalterHinweis'), 'person-simple-walk')}
             <button type="button" class="set-row" data-expand="set-p-checkout" aria-expanded="false" aria-controls="set-p-checkout"${rows.length ? '' : ' hidden'}><span class="set-ic">${ico('clock', '')}</span><span class="set-t">${_t('reminders.erinnerungenVorStationswechseln.checkOutZeitenProStation')}<small>${_t('reminders.erinnerungenVorStationswechseln.ohneAngabeGiltDefaultCheckout', { DEFAULT_CHECKOUT })}</small></span>${ico('caret-right', '').replace('class="ph ', 'class="set-chev ph ')}</button>
             <div class="set-panel rem-checkouts" id="set-p-checkout"${rows.length ? '' : ' hidden'}><div><div class="set-pin">
                 <p class="settings-hint">${_t('reminders.erinnerungenVorStationswechseln.abDemCheckOutZeigt')}</p>
@@ -542,6 +555,7 @@
         eveOn: box.querySelector('#rem-eve-on').checked,
         dayOn: box.querySelector('#rem-day-on').checked,
         todoOn: box.querySelector('#rem-todo-on').checked,
+        goOn: box.querySelector('#rem-go-on').checked,
         eve: validHHMM(eve) ? eve : cur.eve,
       };
       box.querySelector('.rem-time-row').hidden = !next.eveOn;
@@ -550,7 +564,7 @@
       updatePeriodicSync().then(syncPermUi);
       check();
     };
-    box.querySelectorAll('#rem-eve-on, #rem-day-on, #rem-todo-on').forEach((i) =>
+    box.querySelectorAll('#rem-eve-on, #rem-day-on, #rem-todo-on, #rem-go-on').forEach((i) =>
       i.addEventListener('change', () => {
         haptic();
         save();

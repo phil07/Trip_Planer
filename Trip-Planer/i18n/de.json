@@ -2134,5 +2134,27 @@
     "hinweis": "Zeiten in Ortszeit, ohne Gewähr. Vor der Fahrt beim Anbieter prüfen.",
     "quelle": "Daten: Transitous und OpenStreetMap",
     "sprachen": "de,en"
+  },
+  "leave": {
+    "unterkunft": "Unterkunft",
+    "verbindung": "Gewählte Verbindung",
+    "weg": "ca. {d} Weg",
+    "wegZuFuss": "ca. {d} zu Fuß",
+    "jetzt": "Jetzt losgehen",
+    "los": "Losgehen um {t}",
+    "losCa": "Losgehen ca. {t}",
+    "ab": "ab {name}",
+    "abHier": "ab deinem Standort",
+    "bis": "Ankunft bis {t}",
+    "ohneZeit": "ohne Uhrzeit",
+    "erinnerung": "Losgehen um {t}: {name} ({time}), {way}",
+    "erinnerungCa": "Losgehen ca. {t}: {name} ({time}), {way}",
+    "schaetzung": "Geschätzt: ca. {d} mit Bahn oder Bus, aus der Luftlinie berechnet.",
+    "schaetzungZuFuss": "Geschätzt: ca. {d} zu Fuß, aus der Luftlinie berechnet.",
+    "waehlen": "Um {t} losgehen",
+    "gewaehlt": "Gewählt: um {t} losgehen",
+    "schliessen": "Schließen",
+    "schalter": "Losgehen",
+    "schalterHinweis": "10 Minuten vor dem Aufbruch zu Punkten mit Uhrzeit"
   }
 }

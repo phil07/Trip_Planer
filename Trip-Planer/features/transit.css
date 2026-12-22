@@ -341,3 +341,69 @@ details.transit-day > summary:focus-visible {
 .tc .transit-link:disabled {
   opacity: 0.5;
 }
+
+/* Aufbruch zum nächsten Punkt (features/leave.js) */
+.lv-home,
+.lv-row {
+  border: 0;
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: 100%;
+}
+.lv-home {
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+.lv-home > i:first-child {
+  font-size: var(--fs-title3);
+}
+.lv-home > i:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.lv-home b,
+.lv-home small {
+  display: block;
+}
+.lv-home small {
+  font-size: var(--fs-footnote);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.lv-home.is-now b {
+  color: var(--primary);
+}
+.lv-row {
+  flex: 1 0 100%;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-footnote);
+}
+.lv-home:focus-visible,
+.lv-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lv-pick {
+  margin-top: 8px;
+}
+.lv-pick[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+#dayPlanList .dayplan-item:has(.lv-row) {
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-bottom: 4px;
+}
+#dayPlanList .dayplan-item:has(.lv-row) .dayplan-item-text {
+  flex: 1 1 0;
+}

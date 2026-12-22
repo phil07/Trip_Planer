@@ -2134,5 +2134,27 @@
     "hinweis": "Local times, no guarantee. Check with the operator before you travel.",
     "quelle": "Data: Transitous and OpenStreetMap",
     "sprachen": "en"
+  },
+  "leave": {
+    "unterkunft": "accommodation",
+    "verbindung": "Selected connection",
+    "weg": "approx. {d} journey",
+    "wegZuFuss": "approx. {d} on foot",
+    "jetzt": "Leave now",
+    "los": "Leave at {t}",
+    "losCa": "Leave around {t}",
+    "ab": "from {name}",
+    "abHier": "from your location",
+    "bis": "Arrive by {t}",
+    "ohneZeit": "no time set",
+    "erinnerung": "Leave at {t}: {name} ({time}), {way}",
+    "erinnerungCa": "Leave around {t}: {name} ({time}), {way}",
+    "schaetzung": "Estimate: approx. {d} by train or bus, based on straight-line distance.",
+    "schaetzungZuFuss": "Estimate: approx. {d} on foot, based on straight-line distance.",
+    "waehlen": "Leave at {t}",
+    "gewaehlt": "Selected: leave at {t}",
+    "schliessen": "Close",
+    "schalter": "Time to leave",
+    "schalterHinweis": "10 minutes before you need to set off for plans with a time"
   }
 }

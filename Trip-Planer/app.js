@@ -4528,6 +4528,7 @@ function renderHomeToday(during) {
             ${isHHMM(t) ? `<div class="home-today-time">${esc(t)}</div>` : ''}
             <div class="home-card-title">${escHtml(title)}</div>
             <div class="home-card-meta">${escHtml(meta)}</div>
+            ${window.leave?.homeHtml(next) || ''}
             <div class="home-next-btns">
                 <button type="button" class="home-route-btn primary" data-kind="${next.kind}" data-id="${esc(String(next.id))}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)">${ico('navigation-arrow')} ${_t('app.startWaehrendDer.los')}</button>
                 <button type="button" class="home-route-btn" data-click="switchView('view-dayplan','Tagesplan')">${ico('list-checks')} ${_t('app.startWaehrendDer.tagesplan')}</button>
@@ -11491,6 +11492,7 @@ function dayEntryHtml(e, inDay, entries, i) {
             ${menu}
             </div>
             ${a ? window.openingHours?.warnHtml(a) || '' : ''}
+            ${inDay ? window.leave?.rowHtml(e, e.ref.day) || '' : ''}
         </div>`;
 }
 // Navigation ab aktuellem Standort zu einem Tagesplan-Eintrag (Aktivität oder eigener Punkt)

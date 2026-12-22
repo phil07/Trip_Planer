@@ -543,6 +543,7 @@ test('loadSettings: Standard alles an um 19:00, alte Einstellung on:false schalt
     eveOn: true,
     dayOn: true,
     todoOn: true,
+    goOn: true,
     eve: '19:00',
     on: true,
   });
@@ -551,6 +552,7 @@ test('loadSettings: Standard alles an um 19:00, alte Einstellung on:false schalt
     eveOn: false,
     dayOn: false,
     todoOn: false,
+    goOn: false,
     eve: '19:00',
     on: false,
   });

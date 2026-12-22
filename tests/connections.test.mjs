@@ -39,3 +39,25 @@ test('Antwort lesen: Fußwege zählen nicht, Ausfälle fehlen, Verspätung nur m
   assert.deepEqual(c.lines.map((l) => l.name), ['Nozomi 1', '12']); // prettier-ignore
   assert.throws(() => t.parsePlan({ error: 'x' }));
 });
+
+const Z = loadFeature(
+  'connections',
+  ['wallToUtc'],
+  {},
+  appPrelude({ consts: ['clean'], funcs: [] }),
+).t;
+test('Uhrzeit am Ort → UTC, auch rund um die Zeitumstellung', () => {
+  const f = (...a) => new Date(Z.wallToUtc(...a)).toISOString();
+  assert.equal(f('2026-12-25', '14:00', 'Asia/Tokyo', 0), '2026-12-25T05:00:00.000Z');
+  assert.equal(f('2026-07-01', '14:00', 'Europe/Rome', 0), '2026-07-01T12:00:00.000Z');
+  assert.equal(f('2026-10-25', '09:00', 'Europe/Rome', 0), '2026-10-25T08:00:00.000Z');
+  assert.equal(f('2026-12-25', '14:00', '', 139.7), '2026-12-25T05:00:00.000Z');
+});
+const L = loadFeature('leave', ['estimate'], {}, 'var places = [], computedData = [];').t;
+test('Weg schätzen: kurz zu Fuß, sonst Bahn oder Bus, da oder zu weit = keine Angabe', () => {
+  assert.equal(L.estimate(0.1), null);
+  assert.deepEqual(J(L.estimate(1)), { min: 20, walk: true });
+  assert.deepEqual(J(L.estimate(5)), { min: 35, walk: false });
+  assert.equal(L.estimate(200), null);
+  assert.equal(L.estimate(NaN), null);
+});

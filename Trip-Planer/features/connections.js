@@ -45,9 +45,13 @@
           arr = Date.parse(b.endTime);
         if (!Number.isFinite(dep) || !Number.isFinite(arr) || arr < dep) return null;
         const late = (t, plan) => Math.round((Date.parse(t) - Date.parse(plan)) / 60000) || 0;
+        const out = Date.parse(it.startTime),
+          there = Date.parse(it.endTime);
         return {
           dep,
           arr,
+          leave: Number.isFinite(out) ? Math.min(out, dep) : dep, // mit Fußweg zur Haltestelle
+          there: Number.isFinite(there) ? Math.max(there, arr) : arr,
           depTz: known(a.from.tz) ? a.from.tz : '',
           arrTz: known(b.to.tz) ? b.to.tz : '',
           from: clean(String(a.from.name || '')),
@@ -90,6 +94,57 @@
     return r.json();
   }
 
+  async function ask(a, b, time, extra = {}) {
+    const q = new URLSearchParams({
+      fromPlace: at3(a),
+      toPlace: at3(b),
+      time,
+      numItineraries: '4',
+      maxPreTransitTime: '1800', // bis zu 30 Min. Fußweg zur Haltestelle
+      maxPostTransitTime: '1800',
+      language: _t('connections.sprachen'), // Namen möglichst lateinisch statt 東京
+      detailedLegs: 'false',
+      detailedTransfers: 'false',
+      ...extra,
+    });
+    return parsePlan(await getJson(`${API}?${q}`));
+  }
+
+  // Uhrzeit am Ort → UTC. Zeitzone des Orts, sobald eine Antwort sie genannt hat, sonst Sonnenzeit.
+  const zones = new Map(); // grobe Zelle (1°) → Zeitzone
+  const cell = (p) => `${Math.round(p.lat)},${Math.round(p.lng)}`;
+  function wallToUtc(day, hhmm, tz, lng) {
+    const wall = Date.parse(`${day}T${hhmm}:00Z`);
+    if (!tz) return wall - Math.round(lng / 15) * 36e5;
+    const shown = (t) =>
+      Date.parse(new Date(t).toLocaleString('sv-SE', { timeZone: tz }).replace(' ', 'T') + 'Z');
+    let t = wall;
+    for (let i = 0; i < 2; i++) t += wall - shown(t); // zweite Runde für die Zeitumstellung
+    return t;
+  }
+  const isoSec = (t) => new Date(t).toISOString().slice(0, 19) + 'Z';
+  // Verbindungen für einen Punkt im Tagesplan: rechtzeitig zur Uhrzeit, ohne Uhrzeit ab 9 Uhr bzw. ab jetzt.
+  async function find({ a, b, day, time, cursor }) {
+    const zone = () => zones.get(cell(b)) || '';
+    const when = () => {
+      const t = wallToUtc(day, time || '09:00', zone(), b.lng);
+      return time ? t : Math.max(t, Date.now());
+    };
+    const go = () =>
+      ask(a, b, isoSec(when()), {
+        ...(time && { arriveBy: 'true' }),
+        ...(cursor && { pageCursor: cursor }),
+      });
+    const known0 = zone(),
+      t0 = when();
+    let res = await go();
+    const tz = res.list[0]?.arrTz;
+    if (tz) zones.set(cell(b), tz);
+    // Erst die Antwort nennt die Zeitzone: lag die Schätzung daneben, einmal mit der richtigen Zeit fragen
+    if (tz && !known0 && !cursor && Math.abs(when() - t0) > 3e5) res = await go();
+    return { ...res, target: time ? when() : 0 };
+  }
+
   const sigOf = (info) => `${info.day}|${at3(info.a)}|${at3(info.b)}`;
   async function search(info, cursor = '') {
     const id = String(info.to.id),
@@ -100,19 +155,12 @@
     state.set(id, run);
     paint(id);
     try {
-      const q = new URLSearchParams({
-        fromPlace: at3(info.a),
-        toPlace: at3(info.b),
-        time: startTime(info.day, info.a.lng),
-        numItineraries: '4',
-        maxPreTransitTime: '1800', // bis zu 30 Min. Fußweg zur Haltestelle
-        maxPostTransitTime: '1800',
-        language: _t('connections.sprachen'), // Namen möglichst lateinisch statt 東京
-        detailedLegs: 'false',
-        detailedTransfers: 'false',
-      });
-      if (cursor) q.set('pageCursor', cursor);
-      const res = parsePlan(await getJson(`${API}?${q}`));
+      const res = await ask(
+        info.a,
+        info.b,
+        startTime(info.day, info.a.lng),
+        cursor ? { pageCursor: cursor } : {},
+      );
       if (state.get(id) !== run) return;
       state.set(id, { sig, status: 'ok', ...res, at: Date.now() });
     } catch (e) {
@@ -155,7 +203,7 @@
           ? icon('airplane-tilt', '✈️')
           : icon('train-simple', '🚆');
 
-  function rowHtml(c, day) {
+  function rowHtml(c, day, extra = '') {
     const dDay = isoIn(c.dep, c.depTz),
       aDay = isoIn(c.arr, c.arrTz);
     const plus = Math.round((Date.parse(aDay) - Date.parse(dDay)) / 864e5);
@@ -170,7 +218,7 @@
       <div class="tc-time"><b>${esc(clock(c.dep, c.depTz))} – ${esc(clock(c.arr, c.arrTz))}</b>${plus > 0 ? `<small>${esc(_t('connections.plusTage', { n: plus }))}</small>` : ''}${dDay === day ? '' : `<small>${esc(new Date(dDay + 'T12:00').toLocaleDateString(uiLocale(), { weekday: 'short', day: 'numeric', month: 'short' }))}</small>`}</div>
       <div class="tc-sub">${esc(sub.join(' · '))}</div>
       <div class="tc-lines">${c.lines.map((l) => `<span>${lineIcon(l.mode)}${esc(l.name)}</span>`).join('')}</div>
-      <div class="tc-sub">${esc(c.from)} → ${esc(c.to)}</div></li>`;
+      <div class="tc-sub">${esc(c.from)} → ${esc(c.to)}</div>${extra}</li>`;
   }
 
   // Suchbar: öffentliches Verkehrsmittel (oder noch keins gewählt), beide Orte bekannt, Tag nicht vorbei
@@ -221,5 +269,5 @@
     if (s?.status === 'ok' && Date.now() - s.at > KEEP) state.delete(String(info.to.id));
     return html(info, idx);
   }
-  window.connections = { html: connections };
+  window.connections = { html: connections, find, rowHtml, clock, SOURCES };
 })();
