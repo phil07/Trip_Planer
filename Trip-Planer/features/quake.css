@@ -1,0 +1,91 @@
+/* ── Erdbeben & Tsunami (features/quake.js) ── */
+#homeQuake {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: clamp(8px, 1.4dvh, 14px);
+}
+.qk-banner {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 8px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--label);
+  box-shadow: inset 0 0 0 1px var(--shell-ring);
+}
+.qk-banner.is-severe {
+  background: var(--primary-fill);
+  color: var(--on-primary);
+}
+.qk-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px 10px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.qk-ico {
+  flex-shrink: 0;
+  font-size: var(--fs-title3);
+  line-height: 1;
+}
+.qk-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-footnote);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.qk-close {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+.qk-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: var(--fs-subhead);
+  line-height: 1.4;
+}
+.qk-state > i {
+  font-size: var(--fs-title3);
+}
+.qk-state.is-on {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+.qk-state.is-on.is-severe {
+  background: var(--primary-fill);
+  color: var(--on-primary);
+}
+.qk-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.qk-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--fs-footnote);
+  font-weight: 600;
+  color: var(--primary-text);
+}

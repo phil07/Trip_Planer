@@ -972,6 +972,10 @@
     },
     "documents": {
       "dokumentHinzufugen": "Dokument hinzufügen"
+    },
+    "taxfree": {
+      "titel": "Steuererstattung bei der Ausreise",
+      "hinweis": "Ab 5.000 Yen ohne Steuer je Laden und Tag. Pass zeigen, Beleg aufheben."
     }
   },
   "sync": {
@@ -1271,7 +1275,8 @@
       "verschluesseltAufDiesemGeraet": "Verschlüsselt auf diesem Gerät.",
       "wiederherstellenFehlgeschlagenMessage": "⚠️ Wiederherstellen fehlgeschlagen: {message}",
       "wirdGeladen": "Wird geladen …",
-      "zBReisepassFlugFra": "z. B. Reisepass, Flug FRA–HND"
+      "zBReisepassFlugFra": "z. B. Reisepass, Flug FRA–HND",
+      "nurErsteDatei": "{n} Dateien geteilt – übernommen wird die erste. Teile die anderen einzeln."
     },
     "misc": {
       "nDokumenteSize": "{n} Dokument{p} · {size}",
@@ -2035,5 +2040,50 @@
     "allergen:Sesam": "Sesam",
     "Ich habe eine Allergie gegen Penicillin.": "Ich habe eine Allergie gegen Penicillin.",
     "allergen:Penicillin": "Penicillin"
+  },
+  "quake": {
+    "titel": "Erdbeben & Tsunami",
+    "aktualisieren": "Aktualisieren",
+    "laedt": "Lädt aktuelle Meldungen …",
+    "fehler": "Aktuelle Meldungen sind gerade nicht abrufbar. Das heißt nicht, dass keine Warnung gilt – achte auf Sirenen, Durchsagen und Hinweise vor Ort.",
+    "keinTsunami": "Keine Tsunami-Warnung in den JMA-Meldungen.",
+    "keineBeben": "Keine stärkeren Beben (ab Intensität 3) in den letzten 7 Tagen.",
+    "stand": "Abgerufen {ago} · Beben ab Intensität 3",
+    "standAlt": "Zuletzt abgerufen {ago}",
+    "hinweis": "Quelle: Japan Meteorological Agency (JMA). Nur zur Information und nur bei geöffneter App – kein Ersatz für eine Warn-App wie „Safety tips“.",
+    "linkTsunami": "Tsunami-Karte der JMA",
+    "linkBeben": "Alle Beben bei der JMA",
+    "tsunami1": "Tsunami-Hinweis",
+    "tsunami2": "Tsunami-Warnung",
+    "tsunami3": "Große Tsunami-Warnung",
+    "tsunamiTun": "Gilt für Teile der Küste Japans. Bist du an der Küste oder an einem Fluss: sofort auf höher gelegenes Gelände oder in ein hohes Gebäude.",
+    "tsunamiTunHinweis": "Gilt für Teile der Küste Japans. Raus aus dem Wasser und weg vom Strand.",
+    "bannerTitel": "{mag}, {ago}",
+    "bannerKmVon": "{km} km von {name}, stärkste Intensität {maxi}. Nachbeben sind möglich.",
+    "bannerKmVonDir": "{km} km von dir, stärkste Intensität {maxi}. Nachbeben sind möglich.",
+    "staerke": "Erdbeben der Stärke {mag}",
+    "beben": "Erdbeben",
+    "shindo": "stärkste Intensität {maxi}",
+    "kmVon": "{km} km von {name}",
+    "kmVonDir": "{km} km von dir",
+    "vorMin": "vor {m} Min.",
+    "vorStd": "vor {h} Std.",
+    "vorTagen": "vor {d} Tagen",
+    "komma": ",",
+    "ausblenden": "Meldung ausblenden"
+  },
+  "taxfree": {
+    "titel": "Steuererstattung",
+    "bisZu": "Bis zu {amount} zurück",
+    "einKauf": "1 Einkauf vorgemerkt",
+    "kaeufe": "{n} Einkäufe vorgemerkt",
+    "ausreise": "Ausreise {date}",
+    "klein": "{n}× unter 5.000 ¥ ohne Steuer: zählt nur zusammen mit weiteren Käufen am selben Tag im selben Laden.",
+    "zuSpaet": "{n}× mehr als 90 Tage vor der Ausreise gekauft: keine Erstattung.",
+    "ablauf": "Bei der Ausreise vor dem Check-in: am Zollterminal oder über Visit Japan Web melden. Pass und alle Waren eines Belegs dabeihaben, nichts davon vorher verbrauchen.",
+    "knopf": "Steuererstattung",
+    "erinnerungVortag": "Morgen Ausreise: {n} Einkäufe mit Steuererstattung und den Pass griffbereit packen – der Zoll kommt vor dem Check-in.",
+    "erinnerungVortagEiner": "Morgen Ausreise: Einkauf mit Steuererstattung und den Pass griffbereit packen – der Zoll kommt vor dem Check-in.",
+    "erinnerungTag": "Steuererstattung: vor dem Check-in zum Zollterminal oder Visit Japan Web öffnen."
   }
 }

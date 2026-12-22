@@ -183,6 +183,33 @@
         notifyTo: dayEnd,
       });
     });
+    // Ausreise aus Japan mit steuerfreien Einkäufen: Zoll kommt vor dem Check-in (features/taxfree.js)
+    const tf = window.taxfree?.reminder();
+    if (tf) {
+      const eve = shiftDay(tf.day, -1);
+      evs.push({
+        key: `taxeve|${tf.day}`,
+        kind: 'eve',
+        icon: 'receipt',
+        text: _t(tf.n === 1 ? 'taxfree.erinnerungVortagEiner' : 'taxfree.erinnerungVortag', {
+          n: tf.n,
+        }),
+        showFrom: at(eve, '00:00'),
+        showTo: endOfDay(eve),
+        notifyFrom: at(eve, settings.eve),
+        notifyTo: endOfDay(eve),
+      });
+      evs.push({
+        key: `taxday|${tf.day}`,
+        kind: 'day',
+        icon: 'receipt',
+        text: _t('taxfree.erinnerungTag'),
+        showFrom: at(tf.day, '00:00'),
+        showTo: endOfDay(tf.day),
+        notifyFrom: at(tf.day, DAY_FROM),
+        notifyTo: endOfDay(tf.day),
+      });
+    }
     return evs;
   }
 

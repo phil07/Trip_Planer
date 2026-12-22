@@ -972,6 +972,10 @@
     },
     "documents": {
       "dokumentHinzufugen": "Add document"
+    },
+    "taxfree": {
+      "titel": "Tax refund on departure",
+      "hinweis": "From 5,000 yen before tax per shop and day. Show your passport, keep the receipt."
     }
   },
   "sync": {
@@ -1271,7 +1275,8 @@
       "verschluesseltAufDiesemGeraet": "Encrypted on this device.",
       "wiederherstellenFehlgeschlagenMessage": "⚠️ Restore failed: {message}",
       "wirdGeladen": "Loading …",
-      "zBReisepassFlugFra": "e.g. passport, flight FRA–HND"
+      "zBReisepassFlugFra": "e.g. passport, flight FRA–HND",
+      "nurErsteDatei": "{n} files shared – the first one is used. Share the others one at a time."
     },
     "misc": {
       "nDokumenteSize": "{n} document{p} · {size}",
@@ -2035,5 +2040,50 @@
     "allergen:Sesam": "Sesame",
     "Ich habe eine Allergie gegen Penicillin.": "I am allergic to penicillin.",
     "allergen:Penicillin": "Penicillin"
+  },
+  "quake": {
+    "titel": "Earthquakes & tsunami",
+    "aktualisieren": "Refresh",
+    "laedt": "Loading current reports …",
+    "fehler": "Current reports are not available right now. This does not mean there is no warning – pay attention to sirens, announcements and local instructions.",
+    "keinTsunami": "No tsunami warning in the JMA reports.",
+    "keineBeben": "No stronger earthquakes (intensity 3 or higher) in the last 7 days.",
+    "stand": "Retrieved {ago} · earthquakes from intensity 3",
+    "standAlt": "Last retrieved {ago}",
+    "hinweis": "Source: Japan Meteorological Agency (JMA). For information only and only while the app is open – not a substitute for a warning app such as “Safety tips”.",
+    "linkTsunami": "JMA tsunami map",
+    "linkBeben": "All earthquakes at JMA",
+    "tsunami1": "Tsunami advisory",
+    "tsunami2": "Tsunami warning",
+    "tsunami3": "Major tsunami warning",
+    "tsunamiTun": "Applies to parts of the Japanese coast. If you are near the coast or a river: go to high ground or a tall building immediately.",
+    "tsunamiTunHinweis": "Applies to parts of the Japanese coast. Get out of the water and leave the beach.",
+    "bannerTitel": "{mag}, {ago}",
+    "bannerKmVon": "{km} km from {name}, maximum intensity {maxi}. Aftershocks are possible.",
+    "bannerKmVonDir": "{km} km from you, maximum intensity {maxi}. Aftershocks are possible.",
+    "staerke": "Magnitude {mag} earthquake",
+    "beben": "Earthquake",
+    "shindo": "maximum intensity {maxi}",
+    "kmVon": "{km} km from {name}",
+    "kmVonDir": "{km} km from you",
+    "vorMin": "{m} min ago",
+    "vorStd": "{h} h ago",
+    "vorTagen": "{d} days ago",
+    "komma": ".",
+    "ausblenden": "Hide report"
+  },
+  "taxfree": {
+    "titel": "Tax refund",
+    "bisZu": "Up to {amount} back",
+    "einKauf": "1 purchase marked",
+    "kaeufe": "{n} purchases marked",
+    "ausreise": "Departure {date}",
+    "klein": "{n}× under ¥5,000 before tax: only counts together with other purchases on the same day in the same shop.",
+    "zuSpaet": "{n}× bought more than 90 days before departure: no refund.",
+    "ablauf": "At departure, before check-in: register at the customs terminal or via Visit Japan Web. Have your passport and all items on a receipt with you, and do not use up any of them beforehand.",
+    "knopf": "Tax refund",
+    "erinnerungVortag": "Departure tomorrow: keep {n} tax-refund purchases and your passport at hand – customs comes before check-in.",
+    "erinnerungVortagEiner": "Departure tomorrow: keep your tax-refund purchase and your passport at hand – customs comes before check-in.",
+    "erinnerungTag": "Tax refund: go to the customs terminal or open Visit Japan Web before check-in."
   }
 }

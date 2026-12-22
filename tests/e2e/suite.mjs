@@ -9225,3 +9225,212 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+// ── Erdbeben & Tsunami, Steuererstattung, geteilte Dateien ──
+const jst = (ms) => new Date(ms + 9 * 36e5).toISOString().slice(0, 19) + '+09:00';
+const jma = (p, { tsunami = [], fail = () => false } = {}) =>
+  p.route(/www\.jma\.go\.jp\/bosai/, (r) => {
+    if (fail()) return r.abort();
+    const at = jst(Date.now() - 20 * 60000);
+    const quakes = [
+      {
+        ctt: '2',
+        eid: 'e1',
+        at,
+        ift: '発表',
+        cod: '+35.8+140.1-50000/',
+        mag: '5.6',
+        maxi: '4',
+        en_anm: 'Chiba Prefecture <b>',
+      },
+      {
+        ctt: '1',
+        eid: 'e2',
+        at,
+        ift: '発表',
+        cod: '+32.5+130.6-10000/',
+        mag: '3.2',
+        maxi: '2',
+        en_anm: 'Kumamoto',
+      },
+    ];
+    r.fulfill({
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify(/tsunami/.test(r.request().url()) ? tsunami : quakes),
+    });
+  });
+const TSUNAMI = () => [
+  {
+    ctt: '1',
+    eid: '20261222200000',
+    rdt: jst(Date.now() - 10 * 60000),
+    ift: '発表',
+    kind: [{ code: '100', kind: '津波警報' }],
+  },
+];
+
+t(
+  'Erdbeben: Hinweis auf Start und in den Notfall-Infos, ausblendbar, Warnung mit Verhalten',
+  async () => {
+    const seed = FIXTURE();
+    seed.tp_start = day(-1);
+    await open(seed, { beforeGoto: (p) => jma(p, { tsunami: TSUNAMI() }) });
+    await page.waitForSelector('#homeQuake .qk-banner');
+    const txt = await page.locator('#homeQuake').innerText();
+    assert.match(txt, /Tsunami-Warnung/);
+    assert.match(txt, /höher gelegenes Gelände/);
+    assert.match(txt, /Erdbeben der Stärke 5,6, vor 20 Min\./);
+    assert.match(txt, /km von Tokio, stärkste Intensität 4/);
+    await page.locator('[data-qk-hide^="q"]').click();
+    assert.equal(await page.locator('#homeQuake .qk-banner').count(), 1);
+    await page.locator('#homeQuake [data-qk-open]').click();
+    const card = page.locator('#emQuake');
+    await card.waitFor();
+    assert.match(await card.innerText(), /Chiba Prefecture <b>/);
+    assert.doesNotMatch(await card.innerText(), /Kumamoto/);
+    assert.match(await card.innerText(), /kein Ersatz für eine Warn-App/);
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Erdbeben: ohne Verbindung steht nie „keine Warnung“; vor der Reise wird nichts geladen',
+  async () => {
+    let asked = 0,
+      down = true;
+    await open(FIXTURE(), {
+      beforeGoto: (p) =>
+        jma(p, {
+          fail: () => {
+            asked++;
+            return down;
+          },
+        }),
+    });
+    await page.waitForTimeout(2000);
+    assert.equal(asked, 0);
+    await go('view-emergency', 'Notfall');
+    await page.waitForFunction(() =>
+      /nicht abrufbar/.test(document.getElementById('emQuake')?.innerText),
+    );
+    assert.doesNotMatch(await page.locator('#emQuake').innerText(), /Keine Tsunami-Warnung/);
+    down = false;
+    await page.locator('[data-qk-reload]').click();
+    await page.waitForFunction(() =>
+      /Keine Tsunami-Warnung/.test(document.getElementById('emQuake')?.innerText),
+    );
+    down = true;
+    await page.locator('[data-qk-reload]').click();
+    await page.waitForFunction(() =>
+      /nicht abrufbar/.test(document.getElementById('emQuake')?.innerText),
+    );
+    assert.doesNotMatch(await page.locator('#emQuake').innerText(), /Keine Tsunami-Warnung/);
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Steuererstattung: beim Erfassen ankreuzen, Summe sehen, umschalten, Erinnerung vor der Ausreise',
+  async () => {
+    const seed = FIXTURE();
+    seed.tp_start = day(-8); // letzte Nacht: morgen Ausreise
+    await open(seed);
+    await go('view-budget', 'Reisekosten');
+    await page.evaluate(() => openBudgetModal());
+    assert.equal(await page.locator('#b-taxfree-row').isVisible(), false);
+    await page.locator('#b-cat-chips [data-cat="Shopping"]').click();
+    await page.locator('#b-taxfree-row').click();
+    assert.equal(await page.locator('#b-taxfree').isChecked(), true);
+    await page.fill('#b-amount', '17600');
+    await page.locator('#modal-budget .btn', { hasText: 'Speichern' }).click();
+    const card = page.locator('#taxfreeCard');
+    await card.waitFor();
+    assert.match(await card.innerText(), /Bis zu 10,00\s*€ zurück/);
+    const stored = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('tp_budget')).entries.at(-1).taxFree);
+    assert.equal(await stored(), true);
+    await go('view-home', 'Start');
+    await page.waitForFunction(() =>
+      /Morgen Ausreise/.test(document.getElementById('homeReminder')?.innerText),
+    );
+    await go('view-budget', 'Reisekosten');
+    await page.locator('[data-taxfree]').click();
+    assert.equal(await card.count(), 0);
+    assert.equal(await stored(), undefined);
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Web Share Target: geteiltes Bild kommt über den Service Worker im Dokument-Dialog an',
+  async () => {
+    await open();
+    const seeded = await page.evaluate(() => JSON.stringify(localStorage));
+    await ctx.close();
+    ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+    page = await ctx.newPage();
+    errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(base + 'impressum.html');
+    await page.evaluate((s) => {
+      Object.entries(JSON.parse(s)).forEach(([k, v]) => localStorage.setItem(k, v));
+      sessionStorage.setItem('tp_crawled_session', '1');
+    }, seeded);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register('./sw.js');
+      const reg = await navigator.serviceWorker.ready;
+      if (reg.active.state !== 'activated')
+        await new Promise((r) =>
+          reg.active.addEventListener('statechange', (e) => e.target.state === 'activated' && r()),
+        );
+    });
+    await page.goto(base + 'impressum.html');
+    const share = (names) =>
+      page.evaluate((list) => {
+        const f = document.createElement('form');
+        f.method = 'POST';
+        f.enctype = 'multipart/form-data';
+        f.action = './?share-target';
+        const i = document.createElement('input');
+        i.type = 'file';
+        i.name = 'files';
+        i.multiple = true;
+        const dt = new DataTransfer();
+        list.forEach((n) =>
+          dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], n, { type: 'image/png' })),
+        );
+        i.files = dt.files;
+        f.append(i);
+        document.body.append(f);
+        f.submit();
+      }, names);
+    await share(['airbnb.png']);
+    await page.waitForFunction(
+      () =>
+        document.getElementById('modal-doc')?.open && !document.getElementById('docPicked').hidden,
+      null,
+      { timeout: 20000 },
+    );
+    assert.match(await page.locator('#docPicked').innerText(), /airbnb\.png/);
+    assert.doesNotMatch(page.url(), /share-target/);
+    // Nichts davon liegt unverschlüsselt im Cache, und ein zweites Abholen liefert nichts mehr
+    const left = await page.evaluate(async () => {
+      const urls = [];
+      for (const n of await caches.keys())
+        for (const r of await (await caches.open(n)).keys()) urls.push(r.url);
+      const again = await new Promise((res) => {
+        const ch = new MessageChannel();
+        ch.port1.onmessage = (e) => res(e.data);
+        navigator.serviceWorker.controller.postMessage({ type: 'share-take' }, [ch.port2]);
+      });
+      return {
+        shared: urls.filter((u) => /share|airbnb/.test(u) && !/features\/share/.test(u)),
+        again,
+      };
+    });
+    assert.deepEqual(left, { shared: [], again: null });
+    assert.deepEqual(errors, []);
+  },
+);

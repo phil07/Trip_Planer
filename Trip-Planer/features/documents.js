@@ -828,7 +828,7 @@
   // preset (optional): { ref, cat, title } – Anhang für eine Unterkunft oder Etappe.
   // Geteilt aus einer anderen App (Android: ShareIntent-Plugin, Web: Share Target): Dokument-Dialog vorbefüllt öffnen
   function openShared(d) {
-    if (!d || (!d.text && !d.data && !d.error)) return;
+    if (!d || (!d.text && !d.data && !d.file && !d.error)) return;
     if (d.error) {
       showToast(
         d.error === 'too-large'
@@ -848,6 +848,13 @@
         window.softErr?.(e);
       }
     }
+    if (d.file) {
+      openAdd({ title, cat: 'other' });
+      setPending(d.file);
+      if (d.count > 1)
+        showToast(_t('documents.reisedokumente.nurErsteDatei', { n: d.count }), 5000);
+      return;
+    }
     if (d.data) {
       let file;
       try {
@@ -864,6 +871,32 @@
       return;
     }
     openAdd({ text: d.text, title, cat: 'other' });
+  }
+  // Web Share Target: Der Service Worker hält die geteilte Datei im Arbeitsspeicher und gibt sie einmal heraus
+  async function takeShared() {
+    let item = null;
+    try {
+      const sw = (await navigator.serviceWorker.ready).active;
+      item = await new Promise((resolve) => {
+        const ch = new MessageChannel();
+        const timer = setTimeout(() => resolve(null), 5000);
+        ch.port1.onmessage = (ev) => {
+          clearTimeout(timer);
+          resolve(ev.data);
+        };
+        sw.postMessage({ type: 'share-take' }, [ch.port2]);
+      });
+    } catch (e) {
+      window.softErr?.(e, 'Teilen');
+    }
+    await whenLoaded();
+    if (!item) return openShared({ error: 'unreadable' });
+    const text = [item.text, item.url].filter(Boolean).join('\n').trim();
+    openShared(
+      item.file
+        ? { file: item.file, name: item.file.name, title: item.title, count: item.count }
+        : { text, title: item.title },
+    );
   }
   function initNativeShare() {
     const C = window.Capacitor;
@@ -1161,9 +1194,15 @@
     try {
       const q = new URLSearchParams(location.search);
       if (q.has('share-target')) {
-        const text = [q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
+        const kind = q.get('share-target');
         history.replaceState(null, '', location.pathname + location.hash);
-        if (text) setTimeout(() => openShared({ text, title: q.get('title') }), 600);
+        if (kind === 'item') takeShared();
+        else if (kind === 'error') setTimeout(() => openShared({ error: 'unreadable' }), 600);
+        else {
+          // Ältere Installationen teilen noch per Adresse (nur Text)
+          const text = [q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
+          if (text) setTimeout(() => openShared({ text, title: q.get('title') }), 600);
+        }
       }
     } catch (e) {
       window.softErr?.(e);

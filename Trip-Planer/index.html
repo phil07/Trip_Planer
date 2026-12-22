@@ -67,6 +67,8 @@
     <link rel="stylesheet" href="features/todos.css" />
     <link rel="stylesheet" href="features/poisheet.css" />
     <link rel="stylesheet" href="features/offline.css" />
+    <link rel="stylesheet" href="features/quake.css" />
+    <link rel="stylesheet" href="features/taxfree.css" />
     <link rel="stylesheet" href="redesign.css" />
   </head>
   <body>
@@ -1408,6 +1410,15 @@
             ></div>
             <select id="b-cat" hidden aria-hidden="true" tabindex="-1"></select>
           </div>
+          <label class="tf-check" id="b-taxfree-row" hidden>
+            <input type="checkbox" id="b-taxfree" />
+            <span
+              ><b>Steuererstattung bei der Ausreise</b
+              ><small
+                >Ab 5.000 Yen ohne Steuer je Laden und Tag. Pass zeigen, Beleg aufheben.</small
+              ></span
+            >
+          </label>
           <div id="b-split" hidden></div>
           <details class="b-more" id="b-more">
             <summary>Mehr Details <span class="b-more-sum" id="b-more-sum"></span></summary>
@@ -1508,6 +1519,8 @@
     <script src="features/offline.js" defer></script>
     <script src="features/vault.js" defer></script>
     <script src="features/documents.js" defer></script>
+    <script src="features/quake.js" defer></script>
+    <script src="features/taxfree.js" defer></script>
     <script src="features/reminders.js" defer></script>
     <script src="features/todos.js" defer></script>
     <script src="sync.js" defer></script>

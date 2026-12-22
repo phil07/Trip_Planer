@@ -74,6 +74,10 @@ const PRECACHE = [
   './features/poisheet.css',
   './features/offline.js',
   './features/offline.css',
+  './features/quake.js',
+  './features/quake.css',
+  './features/taxfree.js',
+  './features/taxfree.css',
   './redesign.css',
   './features/actsources.js',
   './datenschutz',
@@ -84,6 +88,53 @@ const PRECACHE = [
   './legal-notice',
 ];
 const TILE_CACHE = 'trip-planer-tiles';
+
+// ─── GETEILTE DATEI (Web Share Target) ────────────────────────────────────────
+// Die Datei bleibt nur im Arbeitsspeicher, bis die Seite sie abholt (höchstens 2 Minuten) – sie wird nie
+// unverschlüsselt auf dem Gerät abgelegt. Verschlüsselt gespeichert wird sie erst beim Sichern in „Dokumente“.
+const SHARE_KEEP_MS = 120000;
+let sharedItem = null; // { file, count, title, text, url }
+let sharedDone = null;
+function keepShared(item) {
+  sharedDone?.();
+  sharedItem = item;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => sharedDone?.(), SHARE_KEEP_MS);
+    sharedDone = () => {
+      clearTimeout(timer);
+      sharedItem = sharedDone = null;
+      resolve();
+    };
+  });
+}
+async function receiveShare(e) {
+  let query = 'share-target=error';
+  try {
+    const form = await e.request.formData();
+    const str = (k) => (typeof form.get(k) === 'string' ? form.get(k).slice(0, 100000) : '');
+    const files = form.getAll('files').filter((f) => typeof f === 'object' && f.size > 0);
+    const item = {
+      file: files[0] || null,
+      count: files.length,
+      title: str('title'),
+      text: str('text'),
+      url: str('url'),
+    };
+    if (item.file || item.text || item.url) {
+      // Hält den Service Worker wach, bis die Seite die Datei übernommen hat
+      e.waitUntil(keepShared(item));
+      query = 'share-target=item';
+    }
+  } catch (err) {
+    console.warn('Teilen:', err?.name);
+  }
+  return Response.redirect(new URL('./?' + query, self.registration.scope).href, 303);
+}
+self.addEventListener('message', (e) => {
+  if (e.data?.type !== 'share-take' || !e.ports?.[0]) return;
+  e.ports[0].postMessage(sharedItem);
+  sharedDone?.();
+});
 const TILE_CACHE_MAX = 2000; // ~40 KB je Kachel → höchstens rund 80 MB
 let tilePuts = 0;
 // Dieselbe Kachel kommt über a./b./c.-Subdomains: ein gemeinsamer Schlüssel, sonst liegt sie dreifach im Cache
@@ -353,6 +404,10 @@ self.addEventListener('fetch', (e) => {
     url.origin === self.location.origin &&
     url.searchParams.has('share-target')
   ) {
+    if (e.request.method === 'POST') {
+      e.respondWith(receiveShare(e));
+      return;
+    }
     e.respondWith(caches.match('./index.html').then((r) => r || fetch('./index.html')));
     return;
   }

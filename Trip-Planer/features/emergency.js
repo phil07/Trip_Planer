@@ -467,6 +467,7 @@
                   )
                   .join('')}
             </div>
+            ${c.country === 'Japan' ? '<div class="em-card" id="emQuake"></div>' : ''}
             <!-- Persönlicher Ausweis direkt nach den Notrufen (früher ganz unten, nach ~2000 px) -->
             <div class="em-card">
                 <div class="em-card-head">
@@ -540,6 +541,8 @@
     document.getElementById('emEditBtn')?.addEventListener('click', openEdit);
     document.getElementById('emEditBtn2')?.addEventListener('click', openEdit);
     document.getElementById('emShowCard')?.addEventListener('click', showCard);
+    window.quake?.renderCard();
+    window.quake?.refresh();
   }
 
   // ── Großanzeige (Vollbild-Dialog) ─────────────────────────────────────────

@@ -801,6 +801,7 @@ function normBudgetEntry(e, i) {
     cur: typeof e.cur === 'string' && /^[A-Z]{3}$/.test(e.cur) ? e.cur : 'EUR',
     origAmount: finiteOr(e.origAmount, finiteOr(e.amount, 0)),
   };
+  if (e.taxFree !== true) delete out.taxFree; // features/taxfree.js
   if (typeof paidBy === 'string' && TRAVELER_ID_RE.test(paidBy)) out.paidBy = paidBy;
   if (Array.isArray(splitAmong)) {
     const ids = [
@@ -5125,6 +5126,7 @@ function renderBudget() {
                     <div class="budget-e-desc">${esc(e.desc) || esc(dataText(e.cat))}</div>
                     <div class="budget-e-meta">${esc([placeLabelText(e.place), e.date && fmtDate(e.date)].filter(Boolean).join(' · '))}</div>
                     ${window.splitcosts?.entryMeta(e) || ''}
+                    ${window.taxfree?.entryHtml(e) || ''}
                 </div>
                 <div class="budget-e-amt">−${fmtEuro(e.amount)}${e.cur && e.cur !== 'EUR' && e.origAmount ? `<div style="font-size:.75em;opacity:.7">${esc(fmtMoney(e.origAmount, e.cur))}</div>` : ''}</div>
                 <button class="del-btn" data-id="${esc(e.id)}" data-click="delBudgetEntry(this.dataset.id)" aria-label="${_t('app.waehrungsrechner.ausgabeLoeschen')}">✕</button>
@@ -5135,6 +5137,7 @@ function renderBudget() {
         }
     `;
   window.splitcosts?.render(document.getElementById('budgetMore') || topCont);
+  topCont.insertAdjacentHTML('beforeend', window.taxfree?.cardHtml() || '');
 }
 let budgetAllCats = false;
 // Budget-Feld einer Kategorie erst nach Tipp zeigen; offene Felder überstehen das Neu-Rendern.
@@ -5282,6 +5285,7 @@ function openBudgetModal() {
     if (!b) return;
     sel.value = b.dataset.cat;
     markChips();
+    window.taxfree?.syncModal();
     haptic();
     const amt = document.getElementById('b-amount');
     if (!amt.value.trim()) amt.focus(); // weiter mit dem Betrag
@@ -5300,6 +5304,7 @@ function openBudgetModal() {
       .join('');
   document.getElementById('b-desc').value = '';
   document.getElementById('b-date').value = todayISO();
+  window.taxfree?.resetModal();
   const amt = document.getElementById('b-amount');
   amt.value = '';
   amt.onkeydown = (e) => {
@@ -5353,6 +5358,7 @@ function addBudgetEntry() {
       : todayISO(),
     amount,
     ...(cur !== 'EUR' ? { origAmount: orig, cur } : {}),
+    ...window.taxfree?.readModal(),
     ...split,
   });
   try {
@@ -5363,6 +5369,7 @@ function addBudgetEntry() {
   saveBudget();
   renderBudget();
   document.getElementById('modal-budget').close();
+  window.reminders?.render();
   showToast(
     _t('app.waehrungsrechner.pAmountErfasst', {
       p: cur !== 'EUR' ? fmtMoney(orig, cur) + ' = ' : '',
