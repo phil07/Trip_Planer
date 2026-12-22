@@ -189,9 +189,13 @@ in GitHub von Hand auf Commit `99a9da8` anlegen.
 - **Offen**: Test mit echtem Screenreader (NVDA, VoiceOver, TalkBack). Das ist hier nicht
   möglich.
 
-### Phase 4 – Lazy Loading: eskaliert, nicht begonnen
+### Phase 4 – Lazy Loading: umgesetzt (Stand v471, siehe Runde 3 und Nachtrag `core/lazy.js`)
 
-Wie vorgegeben nur ein Vorschlag:
+> Ursprünglich eskaliert. Umgesetzt durch Freigabe in Runde 3: `loadScriptOnce` in `core/lazy.js`,
+> pdf.js, Tesseract und ZXing laden erst bei Bedarf mit SRI. Die Vorschläge unten sind der Stand
+> der Eskalation und bleiben zur Nachvollziehbarkeit erhalten.
+
+Vorschlag aus der Eskalation:
 
 - (a) **Vorschlag**: Branch `perf/lazy-loading`.
 - (b) **Kandidaten**, die heute beim Start geladen werden, aber erst bei Bedarf nötig sind:
@@ -221,7 +225,7 @@ Auf Wunsch übersprungen.
 - i18n ist abgeschlossen: `app.js` seit v453, die übrigen Module seit v454, die Rechtstexte seit
   v455 (englische Fassungen als Übersetzung, verbindlich bleibt Deutsch). Siehe
   [i18n-inventory.md](i18n-inventory.md).
-- Phase 4 (Lazy Loading) auf eigenem Branch.
+- Phase 4 (Lazy Loading) auf eigenem Branch. _(Seit Runde 3 umgesetzt auf `main`, siehe oben.)_
 - Coverage für `app.js`: geht erst, wenn Teile in eigene Dateien wandern oder die Tests die ganze
   Datei laden.
 - Echter Screenreader-Test.
