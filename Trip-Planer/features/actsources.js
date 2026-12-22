@@ -263,7 +263,9 @@
   }
   function siteLang(e) {
     const country = claimVals(e, 'P17').map((v) => v.id)[0];
-    return COUNTRY_LANG[country] || '';
+    // Land nicht in der Liste: Sprache des Reiselands (genutzt wird nur ein dort verknüpfter Artikel)
+    const trip = typeof tripLangCode === 'string' ? tripLangCode.split('-')[0] : '';
+    return COUNTRY_LANG[country] || (country ? trip : '');
   }
 
   // Deutscher Name eines Orts: Titel des deutschen Wikipedia-Artikels, sonst deutsche Wikidata-

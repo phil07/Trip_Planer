@@ -183,7 +183,7 @@
         notifyTo: dayEnd,
       });
     });
-    // Ausreise aus Japan mit steuerfreien Einkäufen: Zoll kommt vor dem Check-in (features/taxfree.js)
+    // Ausreise mit Einkäufen zur Steuererstattung: Zoll kommt vor dem Check-in (features/taxfree.js)
     const tf = window.taxfree?.reminder();
     if (tf) {
       const eve = shiftDay(tf.day, -1);
@@ -203,7 +203,7 @@
         key: `taxday|${tf.day}`,
         kind: 'day',
         icon: 'receipt',
-        text: _t('taxfree.erinnerungTag'),
+        text: _t(tf.japan ? 'taxfree.erinnerungTag' : 'taxfree.erinnerungTagWelt'),
         showFrom: at(tf.day, '00:00'),
         showTo: endOfDay(tf.day),
         notifyFrom: at(tf.day, DAY_FROM),

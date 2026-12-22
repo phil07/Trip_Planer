@@ -255,7 +255,7 @@
     }
     function tzForTrip() {
       const c = typeof tripCountry === 'string' ? tripCountry : '';
-      return !c || c === 'Japan' ? 'Asia/Tokyo' : ''; // andere Länder: floating (Ortszeit)
+      return c === 'Japan' ? 'Asia/Tokyo' : ''; // andere Länder: floating (Ortszeit)
     }
     function ensureDialog() {
       let dlg = document.getElementById('modal-calendar');

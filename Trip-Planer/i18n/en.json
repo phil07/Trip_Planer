@@ -718,7 +718,7 @@
     "edit": "Edit task",
     "needText": "Please enter a text",
     "empty": "No tasks yet.",
-    "emptyHint": "For example: check visa, order JR Pass, take out travel insurance.",
+    "emptyHint": "For example: check visa, book train tickets, take out travel insurance.",
     "openCount": "Open · {n}",
     "openList": "Open tasks",
     "allDone": "All done.",
@@ -942,7 +942,7 @@
       "mehrDetails": "More details",
       "datum": "Date",
       "wahrung": "Currency",
-      "zBZugNagoya": "e.g. train Nagoya → Tokyo"
+      "zBZugNagoya": "e.g. train ticket, museum"
     },
     "modalplan": {
       "tagesplanPunkt": "Day plan item",
@@ -975,7 +975,8 @@
     },
     "taxfree": {
       "titel": "Tax refund on departure",
-      "hinweis": "From 5,000 yen before tax per shop and day. Show your passport, keep the receipt."
+      "wohnsitz": "Residence outside the EU",
+      "wohnsitzHinweis": "Also shows the tax refund for purchases in EU countries"
     }
   },
   "sync": {
@@ -1253,7 +1254,7 @@
       "nochKeineDokumente": "No documents yet.",
       "nurBilderPdfsOderMails": "⚠️ Only images, PDFs or emails (.eml, .html, text) are possible",
       "offlineVerfuegbarMitSyncPasswort": "Available offline. With a sync password (Settings → Cloud) also encrypted in Google Drive, and in the full backup too. Still keep the originals safe.",
-      "passTicketsHotelbuchungenOderJr": "Save your passport, tickets, hotel bookings or JR Pass as a photo or PDF.",
+      "passTicketsHotelbuchungenOderJr": "Save your passport, tickets, hotel bookings or rail pass as a photo or PDF.",
       "pdfIstZuGrossMax": "PDF is too large (max. 15 MB).",
       "pdfIstZuGrossMax2": "⚠️ PDF is too large (max. 15 MB)",
       "pdfWirdGeladen": "Loading PDF …",
@@ -1286,7 +1287,7 @@
       "passport": "Passport & ID",
       "ticket": "Tickets & flights",
       "hotel": "Hotel bookings",
-      "jrpass": "JR Pass & rail",
+      "jrpass": "Rail pass & trains",
       "insurance": "Insurance",
       "other": "Other",
       "transport": "Transport"
@@ -1538,8 +1539,8 @@
       "verbindungEntfernt": "Connection removed.",
       "verbindungInGoogleMapsOepnv": "Connection in Google Maps (public transport)",
       "weiterNachToname": "On to {toName}",
-      "zBJrPassNachtzug": "e.g. JR Pass, night train",
-      "zBJrPassSitz": "e.g. JR Pass, seat reserved, change in Nagoya",
+      "zBJrPassNachtzug": "e.g. rail pass, night train",
+      "zBJrPassSitz": "e.g. rail pass, seat reserved, change of trains",
       "zBNozomi215": "e.g. Nozomi 215",
       "zBTokyoStation": "e.g. Tokyo Station",
       "zug": "Train",
@@ -2042,7 +2043,7 @@
     "allergen:Penicillin": "Penicillin"
   },
   "quake": {
-    "titel": "Earthquakes & tsunami",
+    "titel": "Natural hazards",
     "aktualisieren": "Refresh",
     "laedt": "Loading current reports …",
     "fehler": "Current reports are not available right now. This does not mean there is no warning – pay attention to sirens, announcements and local instructions.",
@@ -2050,7 +2051,7 @@
     "keineBeben": "No stronger earthquakes (intensity 3 or higher) in the last 7 days.",
     "stand": "Retrieved {ago} · earthquakes from intensity 3",
     "standAlt": "Last retrieved {ago}",
-    "hinweis": "Source: Japan Meteorological Agency (JMA). For information only and only while the app is open – not a substitute for a warning app such as “Safety tips”.",
+    "hinweis": "Sources: Japan Meteorological Agency (JMA) and GDACS (United Nations, EU). For information only and only while the app is open – not a substitute for a warning app such as “Safety tips”.",
     "linkTsunami": "JMA tsunami map",
     "linkBeben": "All earthquakes at JMA",
     "tsunami1": "Tsunami advisory",
@@ -2059,8 +2060,6 @@
     "tsunamiTun": "Applies to parts of the Japanese coast. If you are near the coast or a river: go to high ground or a tall building immediately.",
     "tsunamiTunHinweis": "Applies to parts of the Japanese coast. Get out of the water and leave the beach.",
     "bannerTitel": "{mag}, {ago}",
-    "bannerKmVon": "{km} km from {name}, maximum intensity {maxi}. Aftershocks are possible.",
-    "bannerKmVonDir": "{km} km from you, maximum intensity {maxi}. Aftershocks are possible.",
     "staerke": "Magnitude {mag} earthquake",
     "beben": "Earthquake",
     "shindo": "maximum intensity {maxi}",
@@ -2070,7 +2069,28 @@
     "vorStd": "{h} h ago",
     "vorTagen": "{d} days ago",
     "komma": ".",
-    "ausblenden": "Hide report"
+    "ausblenden": "Hide report",
+    "kopfJapan": "Earthquakes & tsunami",
+    "kopfGefahren": "Storms, floods, volcanoes, fires",
+    "fehlerGefahren": "Reports on storms and other hazards are not available right now. This does not mean there is no danger.",
+    "standWelt": "Retrieved {ago} · magnitude 4.5 and up within 1,000 km",
+    "keineBebenWelt": "No earthquakes of magnitude 4.5 or more within 1,000 km in the last 7 days.",
+    "keineGefahren": "No current reports for your destination and its surroundings.",
+    "hinweisWelt": "Sources: U.S. Geological Survey (USGS) and GDACS (United Nations, EU). For information only and only while the app is open – not a substitute for warnings from local authorities. The app shows tsunami warnings for Japan only.",
+    "linkTsunamiWelt": "Tsunami warnings (tsunami.gov)",
+    "linkBebenWelt": "All earthquakes (USGS)",
+    "linkGefahren": "All reports (GDACS)",
+    "nachbeben": "Aftershocks are possible.",
+    "kuesteTun": "On the coast, move to high ground immediately: a tsunami is possible.",
+    "behoerden": "Follow the instructions of local authorities.",
+    "typTC": "Tropical cyclone",
+    "typFL": "Flood",
+    "typVO": "Volcano",
+    "typWF": "Wildfire",
+    "stufe0": "Green level",
+    "stufe1": "Orange level",
+    "stufe2": "Red level",
+    "kopfBeben": "Earthquakes"
   },
   "taxfree": {
     "titel": "Tax refund",
@@ -2078,12 +2098,23 @@
     "einKauf": "1 purchase marked",
     "kaeufe": "{n} purchases marked",
     "ausreise": "Departure {date}",
-    "klein": "{n}× under ¥5,000 before tax: only counts together with other purchases on the same day in the same shop.",
-    "zuSpaet": "{n}× bought more than 90 days before departure: no refund.",
+    "zuSpaet": "{n}× bought too long before departure: past the deadline, no refund.",
     "ablauf": "At departure, before check-in: register at the customs terminal or via Visit Japan Web. Have your passport and all items on a receipt with you, and do not use up any of them beforehand.",
     "knopf": "Tax refund",
     "erinnerungVortag": "Departure tomorrow: keep {n} tax-refund purchases and your passport at hand – customs comes before check-in.",
     "erinnerungVortagEiner": "Departure tomorrow: keep your tax-refund purchase and your passport at hand – customs comes before check-in.",
-    "erinnerungTag": "Tax refund: go to the customs terminal or open Visit Japan Web before check-in."
+    "erinnerungTag": "Tax refund: go to the customs terminal or open Visit Japan Web before check-in.",
+    "klein_d": "{n}× under {min}: only counts together with other purchases on the same day in the same shop.",
+    "klein_r": "{n}× under {min} per receipt: no refund.",
+    "klein_t": "Still under {min} in total: the minimum applies to the whole trip.",
+    "min_d": "From {min} per shop and day.",
+    "min_r": "From {min} per receipt.",
+    "min_t": "From {min} over the whole trip.",
+    "minKein": "No minimum purchase.",
+    "minOffen": "Ask the shop for the minimum amount.",
+    "ohneSteuer": "before tax",
+    "zeigen": "Ask for “Tax Free” when paying, show your passport, keep the receipt.",
+    "ablaufWelt": "At departure, before check-in: have the forms validated by customs (within the EU, in the last EU country). Bring your passport, receipts and unused goods. The refund company usually deducts a fee.",
+    "erinnerungTagWelt": "Tax refund: have the forms validated by customs before check-in."
   }
 }

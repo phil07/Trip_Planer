@@ -145,6 +145,11 @@
     Neuseeland: { e: '111' },
     Russland: { e: '112', p: '102', a: '103', f: '101' },
   };
+  // Übrige Länder: bestätigte Nummern aus core/countries.js („e112 p101“)
+  (window.tpCountries || []).forEach(([, name, , , , , nums]) => {
+    if (!nums || NUMBERS[name]) return;
+    NUMBERS[name] = Object.fromEntries(nums.split(' ').map((x) => [x[0], x.slice(1)]));
+  });
   const KINDS = {
     e: ['siren', '🆘', 'emergency.hotline.notruf'],
     p: ['police-car', '🚓', 'emergency.hotline.polizei'],
@@ -340,8 +345,8 @@
   // ── Reiseland + übersetzte Sätze ──────────────────────────────────────────
   function ctx() {
     const country = typeof tripCountry === 'string' ? tripCountry.trim() : '';
-    // Ohne Reiseland gilt – wie bei Taxi-Karte und Kalender – Japan (Standard der App).
-    if (!country) return { country: 'Japan', lang: 'ja', ja: true };
+    // Ohne Reiseland: allgemeine Hinweise fürs Ausland, Sätze auf Englisch
+    if (!country) return { country: '', lang: 'en', ja: false };
     const lang = typeof tripLangCode === 'string' && tripLangCode ? tripLangCode : 'en';
     return { country, lang, ja: lang === 'ja' };
   }
@@ -440,7 +445,8 @@
     if (!c.ja && !tr) translate(c.lang);
     const hotlines = c.ja ? HOTLINES : [...urgentFor(c.country), ...ABROAD];
     const known = c.ja || !!NUMBERS[c.country];
-    const where = c.country ? (c.ja ? 'Japan' : c.country) : 'im Ausland';
+    const where =
+      c.country && typeof countryText === 'function' ? countryText(c.country) : c.country;
     const firstNum = hotlines.find((h) => h.urgent)?.show || '112';
     const intro = c.ja
       ? `<strong>${_t('emergency.notfallInfos.imNotfallInJapan')}</strong><br>${_t('emergency.notfallInfos.notrufe110119SindKostenlos')}`
@@ -467,7 +473,7 @@
                   )
                   .join('')}
             </div>
-            ${c.country === 'Japan' ? '<div class="em-card" id="emQuake"></div>' : ''}
+            ${c.country || places.length ? '<div class="em-card" id="emQuake"></div>' : ''}
             <!-- Persönlicher Ausweis direkt nach den Notrufen (früher ganz unten, nach ~2000 px) -->
             <div class="em-card">
                 <div class="em-card-head">

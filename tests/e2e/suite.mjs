@@ -237,17 +237,18 @@ async function open(seed = FIXTURE(), { dark = false, beforeGoto = null, waitLaz
         headers: { 'access-control-allow-origin': '*' },
         body: JSON.stringify(body),
       });
-    if (/api\.frankfurter.*\.\./.test(u)) {
-      const rates = {};
-      for (let i = 30; i >= 0; i--) rates[day(-i)] = { JPY: 158 + (30 - i) * 0.1, USD: 1.1 };
-      return json({ base: 'EUR', start_date: day(-30), end_date: day(0), rates });
+    if (/api\.frankfurter/.test(u)) {
+      const row = (date, quote, rate) => ({ date, base: 'EUR', quote, rate });
+      if (/from=/.test(u))
+        return json(
+          Array.from({ length: 31 }, (_, i) => [
+            row(day(i - 30), 'JPY', 158 + i * 0.1),
+            row(day(i - 30), 'USD', 1.1),
+          ]).flat(),
+        );
+      const rates = { JPY: 160, USD: 1.1, GBP: 0.85, CHF: 0.95, KES: 150, BTC: 0.00001 };
+      return json(Object.entries(rates).map(([q, r]) => row(day(0), q, r)));
     }
-    if (/api\.frankfurter/.test(u))
-      return json({
-        base: 'EUR',
-        date: day(0),
-        rates: { JPY: 160, USD: 1.1, GBP: 0.85, CHF: 0.95 },
-      });
     if (/api\.open-meteo/.test(u))
       return json({
         daily: {
@@ -709,7 +710,7 @@ t(
     assert.deepEqual(await legal(), ['privacy.html', 'terms.html', 'legal-notice.html']);
     assert.equal(
       await page.getAttribute('#modal-budget #b-desc', 'placeholder'),
-      'e.g. train Nagoya → Tokyo',
+      'e.g. train ticket, museum',
     );
     assert.equal(await page.getAttribute('[data-lang="en"]', 'aria-pressed'), 'true');
     assert.equal(await page.evaluate(() => t('app.language.label')), 'Language');
@@ -738,7 +739,7 @@ t(
     assert.ok((await menuSettings()).includes('Einstellungen'));
     assert.equal(
       await page.getAttribute('#modal-budget #b-desc', 'placeholder'),
-      'z. B. Zug Nagoya → Tokio',
+      'z. B. Zugticket, Museum',
     );
     assert.equal(await page.evaluate(() => localStorage.getItem('tp_lang')), 'de');
     assert.deepEqual(await legal(), [
@@ -9290,6 +9291,7 @@ t(
     assert.match(await card.innerText(), /Chiba Prefecture <b>/);
     assert.doesNotMatch(await card.innerText(), /Kumamoto/);
     assert.match(await card.innerText(), /kein Ersatz für eine Warn-App/);
+    assert.match(await card.innerText(), /anderen Gefahren sind gerade nicht abrufbar/);
     assert.deepEqual(errors, []);
   },
 );
@@ -9434,3 +9436,126 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+// ── Weltweit: Länder ohne eigenen Eintrag im App-Code ──
+const TRIP = (country, name, lat, lng, start) => {
+  const seed = FIXTURE();
+  Object.assign(seed, {
+    tp_start: start,
+    tp_tripcountry: country,
+    tp_tripcountry_manual: '1',
+    tp_places: JSON.stringify([{ id: 1, name, lat, lng, nights: 4, hotel: 'Hotel' }]),
+    tp_acts: '[]',
+    tp_budget: JSON.stringify({ budget: {}, entries: [] }),
+  });
+  return seed;
+};
+const world = (p, { hazardsDown = false } = {}) =>
+  p.route(/earthquake\.usgs\.gov|www\.gdacs\.org/, (r) => {
+    const quakes = [
+      ['a', 6.8, 121.5, 14.2, '30 km S of Manila, Philippines', 40],
+      ['b', 7.5, -70, -30, 'Chile', 60],
+    ].map(([id, mag, lng, lat, place, min]) => ({
+      id,
+      properties: { mag, place, time: Date.now() - min * 60000, type: 'earthquake' },
+      geometry: { coordinates: [lng, lat, 10] },
+    }));
+    const haz = [
+      ['TC', 'Orange', 'NOKO-26', 124, 13, 'PH'],
+      ['FL', 'Green', '', 121, 14.5, 'PH'],
+      ['WF', 'Red', '', 133, -25, 'AU'],
+    ].map(([eventtype, alertlevel, eventname, lng, lat, iso2], i) => ({
+      geometry: { coordinates: [lng, lat] },
+      properties: {
+        eventtype,
+        alertlevel,
+        eventname,
+        eventid: i,
+        iscurrent: 'true',
+        country: iso2,
+        datemodified: new Date(Date.now() - 36e5).toISOString().slice(0, 19),
+        affectedcountries: [{ iso2 }],
+        url: { report: i ? 'javascript:alert(1)' : 'https://www.gdacs.org/report.aspx?eventid=1' },
+      },
+    }));
+    const gdacs = /gdacs/.test(r.request().url());
+    if (gdacs && hazardsDown) return r.abort();
+    r.fulfill({
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ features: gdacs ? haz : quakes }),
+    });
+  });
+
+t('Weltweit: Philippinen – Beben und Wirbelsturm auf Start und in den Notfall-Infos', async () => {
+  await open(TRIP('Philippinen', 'Manila', 14.6, 120.98, day(-1)), { beforeGoto: (p) => world(p) });
+  await page.waitForFunction(() => document.querySelectorAll('#homeQuake .qk-banner').length === 2);
+  const txt = await page.locator('#homeQuake').innerText();
+  assert.match(
+    txt,
+    /Erdbeben der Stärke 6,8, vor 40 Min\.[\s\S]*km von Manila\.[\s\S]*Tsunami ist möglich/,
+  );
+  assert.match(txt, /Wirbelsturm NOKO-26[\s\S]*Stufe Orange/);
+  await page.locator('#homeQuake [data-qk-open]').first().click();
+  const card = page.locator('#emQuake');
+  await card.waitFor();
+  const c = await card.innerText();
+  assert.match(c, /Manila, Philippines/);
+  assert.doesNotMatch(c, /Chile|Waldbrand AU|Keine Tsunami-Warnung/);
+  assert.match(c, /Tsunami-Warnungen zeigt die App nur für Japan/);
+  assert.equal(await card.locator('a[href^="javascript"]').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+t(
+  'Weltweit: Kenia – Notruf, Währung und Sprache; Ausfall von GDACS ist kein „keine Meldungen“',
+  async () => {
+    await open(TRIP('Kenia', 'Nairobi', -1.29, 36.82, day(-1)), {
+      beforeGoto: (p) => world(p, { hazardsDown: true }),
+    });
+    await go('view-emergency', 'Notfall');
+    await page.waitForFunction(() =>
+      /Keine Beben ab Stärke 4,5/.test(document.getElementById('emQuake')?.innerText),
+    );
+    const c = await page.locator('#emQuake').innerText();
+    assert.match(c, /gerade nicht abrufbar/);
+    assert.doesNotMatch(c, /Keine laufenden Meldungen/);
+    assert.match(await page.locator('.em-intro').innerText(), /Kenia/);
+    assert.equal(await page.locator('a.em-call[href="tel:112"]').count(), 1);
+    const st = await page.evaluate(async () => {
+      openBudgetModal();
+      const cur = document.getElementById('b-cur').value;
+      document.getElementById('modal-budget').close();
+      return {
+        cur,
+        lang: tripLangCode,
+        countries: Object.keys(COUNTRY_LANG).length,
+        kes: !!document.querySelector('#fxFromCcy option[value="KES"]'),
+        btc: 'BTC' in fxRates,
+        rate: fxRates.KES,
+      };
+    });
+    assert.ok(st.countries > 230, String(st.countries));
+    assert.deepEqual(st, { cur: 'KES', lang: 'sw', countries: st.countries, kes: true, btc: false, rate: 150 }); // prettier-ignore
+    assert.deepEqual(errors, []);
+  },
+);
+
+t('Weltweit: Italien – Steuererstattung nur bei Wohnsitz außerhalb der EU', async () => {
+  await open(TRIP('Italien', 'Rom', 41.9, 12.5, day(-1)), { beforeGoto: (p) => world(p) });
+  await go('view-budget', 'Reisekosten');
+  const shopping = async () => {
+    await page.evaluate(() => openBudgetModal());
+    await page.locator('#b-cat-chips [data-cat="Shopping"]').click();
+    const row = page.locator('#b-taxfree-row');
+    const out = (await row.isVisible()) ? await row.innerText() : null;
+    await page.evaluate(() => document.getElementById('modal-budget').close());
+    return out;
+  };
+  assert.equal(await shopping(), null);
+  await page.evaluate(() => document.getElementById('home-noneu').click());
+  assert.match(await shopping(), /Ab 70,01\s*€ je Beleg/);
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('home-noneu')?.checked);
+  assert.deepEqual(errors, []);
+});

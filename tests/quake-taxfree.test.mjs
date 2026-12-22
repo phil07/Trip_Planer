@@ -1,12 +1,22 @@
 // Erdbeben/Tsunami (features/quake.js) und Steuererstattung (features/taxfree.js)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadFeature, appPrelude, J } from './helpers.mjs';
+import { loadApp, loadFeature, appPrelude, makeStorage, read, J } from './helpers.mjs';
 
 const NOW = Date.parse('2026-12-22T21:00:00+09:00');
 const quake = loadFeature(
   'quake',
-  ['parseCod', 'parseQuakes', 'parseTsunami', 'tsunamiLevel', 'nearQuake'],
+  [
+    'parseCod',
+    'parseQuakes',
+    'parseTsunami',
+    'tsunamiLevel',
+    'nearQuake',
+    'parseUsgs',
+    'parseHazards',
+    'hazardsFor',
+    'hazardNear',
+  ],
   {},
   appPrelude({ funcs: ['distanceKm'] }),
 ).t;
@@ -91,12 +101,54 @@ test('Tsunami: die neueste Meldung je Ereignis gilt, Aufhebung beendet die Warnu
   assert.throws(() => quake.parseTsunami('x', NOW));
 });
 
-const tax = (country = 'Japan') =>
+test('Erdbeben weltweit (USGS): Reichweite nach Stärke, Unbrauchbares fehlt', () => {
+  const f = (id, mag, lng, lat, o = {}) => ({
+    id,
+    properties: { mag, place: id, time: NOW - 36e5, type: 'earthquake', ...o },
+    geometry: { coordinates: [lng, lat, 10] },
+  });
+  const list = quake.parseUsgs({
+    features: [f('nah', 5.2, 121, 15), f('fern', 5.2, 125, 15), f('sprengung', 5, 121, 15, { type: 'explosion' }), f('ohneOrt', 5), f('schwach', 4.4, 121, 15), null], // prettier-ignore
+  });
+  assert.deepEqual(J(list.map((q) => q.id)), ['nah', 'fern']);
+  const manila = { lat: 14.6, lng: 120.98 };
+  assert.equal(quake.nearQuake(list, manila, NOW).id, 'nah');
+  assert.equal(quake.nearQuake([list[1]], manila, NOW), null);
+  assert.throws(() => quake.parseUsgs({}));
+});
+test('GDACS: nur laufende Gefahren, passend zu Land oder Umgebung', () => {
+  const g = (eventtype, alertlevel, lng, lat, iso2, o = {}) => ({
+    geometry: { coordinates: [lng, lat] },
+    properties: { eventtype, alertlevel, eventid: 1, eventname: 'X-26', country: iso2, iscurrent: 'true', datemodified: '2026-12-22T10:00:00', affectedcountries: [{ iso2 }], ...o }, // prettier-ignore
+  });
+  const list = quake.parseHazards({
+    features: [
+      g('TC', 'Green', 124, 13, 'PH'),
+      g('FL', 'Green', 121, 14, 'PH'),
+      g('FL', 'Red', 122, 14, 'PH', { iscurrent: 'false' }),
+      g('DR', 'Red', 121, 14, 'PH'),
+      g('EQ', 'Red', 121, 14, 'PH'),
+      g('VO', 'Orange', 121, 14, 'PH'),
+      g('WF', 'Red', 133, -25, 'AU'),
+      null,
+    ],
+  });
+  assert.deepEqual(J(list.map((h) => h.type)), ['WF', 'VO', 'TC']);
+  const manila = { lat: 14.6, lng: 120.98 };
+  const ph = quake.hazardsFor(list, manila, 'ph');
+  assert.deepEqual(J(ph.map((h) => [h.type, quake.hazardNear(h)])), [['VO', true], ['TC', false]]); // prettier-ignore
+  assert.deepEqual(J(quake.hazardsFor(list, null, 'au').map((h) => h.type)), ['WF']);
+  assert.throws(() => quake.parseHazards([]));
+});
+
+const tax = (country = 'Japan', nonEu = false) =>
   loadFeature(
     'taxfree',
-    ['summary', 'possible'],
-    {},
-    `${appPrelude({ funcs: ['parseISODate'] })}
+    ['summary', 'possible', 'lastDay', 'rule', 'RULES'],
+    { localStorage: makeStorage(nonEu ? { tp_home_noneu: '1' } : {}) },
+    `${appPrelude({ funcs: ['parseISODate', 'langForCountry'] })}
+     var COUNTRY_LANG = { Japan: { cc: 'jp' }, Italien: { cc: 'it' }, Thailand: { cc: 'th' }, USA: { cc: 'us' }, Australien: { cc: 'au' } }, COUNTRY_LANG_LOWER = {}, COUNTRY_ALIASES = {};
+     for (const k of Object.keys(COUNTRY_LANG)) COUNTRY_LANG_LOWER[k.toLowerCase()] = k;
      var tripCountry = ${JSON.stringify(country)}, places = [], computedData = [], budget = { entries: [] };`,
   ).t;
 const buy = (o) => ({
@@ -122,7 +174,49 @@ test('Steuererstattung: Höchstbetrag, kleine Beträge und 90-Tage-Grenze', () =
   );
   assert.deepEqual(J(s), { n: 3, late: 1, small: 1, sum: 121, refund: 11 });
 });
-test('Steuererstattung: nur für das Reiseland Japan', () => {
-  assert.equal(tax('Italien').possible(buy()), false);
+test('Steuererstattung: Länder mit Regel; EU nur bei Wohnsitz außerhalb', () => {
   assert.equal(tax().possible(buy()), true);
+  assert.equal(tax('Thailand').possible(buy({ date: '2026-01-01' })), true);
+  assert.equal(tax('USA').possible(buy()), false);
+  assert.equal(tax('').possible(buy()), false);
+  assert.equal(tax('Italien').possible(buy()), false);
+  assert.equal(tax('Italien', true).possible(buy()), true);
+});
+test('Steuererstattung: Fristen und Mindestbetrag je Land', () => {
+  const t = tax('Italien', true);
+  assert.equal(t.lastDay('2026-11-30', 'eu'), '2027-02-28');
+  assert.equal(t.lastDay('2026-11-30', 'm3'), '2027-02-28');
+  assert.equal(t.lastDay('2026-12-20', 60), '2027-02-18');
+  assert.equal(t.lastDay('2026-12-20', ''), '');
+  const eur = (amount) => buy({ cur: undefined, origAmount: undefined, amount });
+  assert.deepEqual(J(t.summary([eur(122), eur(61)], '2026-12-30')), { n: 2, late: 0, small: 1, sum: 183, refund: 33 }); // prettier-ignore
+  const au = (o) => buy({ cur: 'AUD', origAmount: o, amount: o / 2 });
+  assert.equal(tax('Australien').summary([au(200), au(90)], '2026-12-30').small, 2);
+  assert.equal(tax('Australien').summary([au(200), au(110)], '2026-12-30').small, 0);
+});
+test('Länderdaten: vollständig, eindeutig und mit gültigen Notrufnummern', () => {
+  const list = new Function('window', read('core/countries.js') + ';return window.tpCountries')({});
+  assert.ok(list.length > 230);
+  for (const k of [0, 1, 2]) assert.equal(new Set(list.map((c) => c[k])).size, list.length);
+  for (const [cc, , , lang, name, cur, nums] of list) {
+    assert.match(cc, /^[a-z]{2}$/);
+    assert.match(lang, /^[a-z]{2,3}(-[A-Z]{2})?$/, cc);
+    assert.ok(name, cc);
+    assert.match(cur, /^[A-Z]{3}$/, cc);
+    assert.match(nums, /^([epaf]\d{2,5}( [epaf]\d{2,5})*)?$/, cc);
+  }
+  const ccs = new Set(list.map((c) => c[0]));
+  for (const cc of Object.keys(tax().RULES)) assert.ok(ccs.has(cc), cc);
+});
+test('Reiseland aus OpenStreetMap: Kürzel statt Name', () => {
+  const A = loadApp({
+    funcs: ['countryFromAddress'],
+    extra: `var COUNTRY_LANG = { USA: { cc: 'us' }, Hongkong: { cc: 'hk' }, China: { cc: 'cn' } };`,
+  });
+  const f = A.countryFromAddress;
+  assert.equal(f({ country: 'Vereinigte Staaten von Amerika', country_code: 'us' }), 'USA');
+  assert.equal(f({ country: 'China', country_code: 'cn', 'ISO3166-2-lvl3': 'CN-HK' }), 'Hongkong');
+  assert.equal(f({ country: 'China', country_code: 'cn' }), 'China');
+  assert.equal(f({ country: 'Irgendwo', country_code: 'zz' }), 'Irgendwo');
+  assert.equal(f(undefined), '');
 });

@@ -15,12 +15,13 @@ const el = (id) =>
     innerHTML: '',
     hidden: false,
     childElementCount: 1,
+    dataset: {},
   });
 const document = { getElementById: el, querySelector: () => null, querySelectorAll: () => [] };
 
 const A = loadApp({
   consts: ['clampNights', 'isObj', 'finiteOr', 'clean'],
-  funcs: ['localISO', 'parseISODate', 'todayISO', 'nightsWord', 'calculateDates'],
+  funcs: ['localISO', 'parseISODate', 'todayISO', 'nightsWord', 'countryText', 'calculateDates'],
   globals: { document },
   extra: `var places = [], acts = [], startDate = '', tripName = '', tripCountry = '', computedData = [];
         var COUNTRY_LANG = {}; function renderHome() {}

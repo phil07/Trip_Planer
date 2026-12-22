@@ -287,7 +287,7 @@
     info.japan =
       a && b
         ? isJapan(a) && isJapan(b)
-        : typeof tripCountry !== 'string' || !tripCountry || /japan/i.test(tripCountry);
+        : typeof tripCountry === 'string' && /japan/i.test(tripCountry);
     return info;
   }
 

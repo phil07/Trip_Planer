@@ -119,7 +119,10 @@ test('issues: Ruhetag, Zeitfenster, Museum am Montag', () => {
     /Außerhalb der Öffnungszeit \(09:00–17:00 Uhr\)/,
   );
   assert.deepEqual(J(OH.t.issues({ day: tue, time: '10:00', hours: h })), []);
+  vm.runInContext(`var tripCountry = 'Japan'`, OH.ctx);
   assert.equal(OH.t.issues({ day: mon, type: 'Museum', title: 'Kunstmuseum' })[0].level, 'info');
+  vm.runInContext(`tripCountry = ''`, OH.ctx);
+  assert.deepEqual(J(OH.t.issues({ day: mon, type: 'Museum', title: 'Kunstmuseum' })), []);
   assert.deepEqual(J(OH.t.issues({ day: tue, type: 'Museum', title: 'Kunstmuseum' })), []);
   assert.deepEqual(J(OH.t.issues({ title: 'ohne Tag', hours: h })), []);
   assert.deepEqual(J(OH.t.issues({ day: 'kaputt', hours: h })), []);

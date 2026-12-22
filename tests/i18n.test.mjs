@@ -174,7 +174,7 @@ const loadWithDom = (body, storage = {}) => {
 };
 
 test('i18n: Sprachwechsel übersetzt Markup-Texte und Attribute und stellt sie wieder her', async () => {
-  const input = el('input', { placeholder: 'z. B. Zug Nagoya → Tokio', 'aria-label': 'Betrag' });
+  const input = el('input', { placeholder: 'z. B. Zugticket, Museum', 'aria-label': 'Betrag' });
   const keep = el('span', { translate: 'no' }, 'Deutsch');
   const free = el('p', {}, 'Freitext bleibt');
   const label = el('label', {}, '\n   Speichern  ');
@@ -184,7 +184,7 @@ test('i18n: Sprachwechsel übersetzt Markup-Texte und Attribute und stellt sie w
   assert.equal(label.children[0].nodeValue, '\n   Speichern  ');
   await setLanguage('en');
   assert.equal(label.children[0].nodeValue, '\n   Save  '); // Leerraum ringsum bleibt
-  assert.equal(input.getAttribute('placeholder'), 'e.g. train Nagoya → Tokyo');
+  assert.equal(input.getAttribute('placeholder'), 'e.g. train ticket, museum');
   assert.equal(input.getAttribute('aria-label'), 'Amount');
   assert.equal(keep.children[0].nodeValue, 'Deutsch'); // translate="no"
   assert.equal(free.children[0].nodeValue, 'Freitext bleibt'); // nicht im Wörterbuch
@@ -194,7 +194,7 @@ test('i18n: Sprachwechsel übersetzt Markup-Texte und Attribute und stellt sie w
   assert.equal(document.events.at(-1).detail.lang, 'en');
   await setLanguage('de');
   assert.equal(label.children[0].nodeValue, '\n   Speichern  ');
-  assert.equal(input.getAttribute('placeholder'), 'z. B. Zug Nagoya → Tokio');
+  assert.equal(input.getAttribute('placeholder'), 'z. B. Zugticket, Museum');
 });
 
 test('i18n: von der App inzwischen neu gesetzte Texte werden beim Zurückschalten nicht überschrieben', async () => {

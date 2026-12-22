@@ -16,9 +16,8 @@
   let wakeLock = null,
     seq = 0;
 
-  // Zielsprache: Reiseland bestimmt die Sprache; ohne Reiseland Japanisch (Japan-Reise).
-  const targetLang = () =>
-    typeof tripCountry === 'string' && tripCountry && tripLangCode ? tripLangCode : 'ja';
+  // Zielsprache: Reiseland bestimmt die Sprache; ohne Reiseland Englisch.
+  const targetLang = () => (typeof tripLangCode === 'string' && tripLangCode) || 'en';
   const cacheKey = (lang, t) => 'tp_taxi_' + lang + '_' + hashText(t);
 
   function cachedTranslation(lang, text) {

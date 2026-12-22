@@ -89,3 +89,12 @@
   font-weight: 600;
   color: var(--primary-text);
 }
+.qk-sub {
+  margin: 12px 0 4px;
+  font-size: var(--fs-subhead);
+  font-weight: 600;
+}
+#emQuake a.em-row {
+  color: inherit;
+  text-decoration: none;
+}

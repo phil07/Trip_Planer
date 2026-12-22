@@ -718,7 +718,7 @@
     "edit": "Aufgabe bearbeiten",
     "needText": "Bitte einen Text eingeben",
     "empty": "Noch keine Aufgaben.",
-    "emptyHint": "Zum Beispiel: Visum prüfen, JR Pass bestellen, Reiseversicherung abschließen.",
+    "emptyHint": "Zum Beispiel: Visum prüfen, Bahntickets buchen, Reiseversicherung abschließen.",
     "openCount": "Offen · {n}",
     "openList": "Offene Aufgaben",
     "allDone": "Alles erledigt.",
@@ -942,7 +942,7 @@
       "mehrDetails": "Mehr Details",
       "datum": "Datum",
       "wahrung": "Währung",
-      "zBZugNagoya": "z. B. Zug Nagoya → Tokio"
+      "zBZugNagoya": "z. B. Zugticket, Museum"
     },
     "modalplan": {
       "tagesplanPunkt": "Tagesplan-Punkt",
@@ -975,7 +975,8 @@
     },
     "taxfree": {
       "titel": "Steuererstattung bei der Ausreise",
-      "hinweis": "Ab 5.000 Yen ohne Steuer je Laden und Tag. Pass zeigen, Beleg aufheben."
+      "wohnsitz": "Wohnsitz außerhalb der EU",
+      "wohnsitzHinweis": "Zeigt auch in EU-Ländern die Steuererstattung für Einkäufe"
     }
   },
   "sync": {
@@ -1253,7 +1254,7 @@
       "nochKeineDokumente": "Noch keine Dokumente.",
       "nurBilderPdfsOderMails": "⚠️ Nur Bilder, PDFs oder Mails (.eml, .html, Text) möglich",
       "offlineVerfuegbarMitSyncPasswort": "Offline verfügbar. Mit Sync-Passwort (Einstellungen → Cloud) auch verschlüsselt in Google Drive, im Vollständigen Backup ebenfalls. Originale trotzdem sicher aufbewahren.",
-      "passTicketsHotelbuchungenOderJr": "Pass, Tickets, Hotelbuchungen oder JR-Pass als Foto oder PDF speichern.",
+      "passTicketsHotelbuchungenOderJr": "Pass, Tickets, Hotelbuchungen oder Bahnpass als Foto oder PDF speichern.",
       "pdfIstZuGrossMax": "PDF ist zu groß (max. 15 MB).",
       "pdfIstZuGrossMax2": "⚠️ PDF ist zu groß (max. 15 MB)",
       "pdfWirdGeladen": "PDF wird geladen …",
@@ -1286,7 +1287,7 @@
       "passport": "Reisepass & Ausweis",
       "ticket": "Tickets & Flüge",
       "hotel": "Hotelbuchungen",
-      "jrpass": "JR-Pass & Bahn",
+      "jrpass": "Bahnpass & Bahn",
       "insurance": "Versicherung",
       "other": "Sonstiges",
       "transport": "Transport"
@@ -1538,8 +1539,8 @@
       "verbindungEntfernt": "Verbindung entfernt.",
       "verbindungInGoogleMapsOepnv": "Verbindung in Google Maps (ÖPNV)",
       "weiterNachToname": "Weiter nach {toName}",
-      "zBJrPassNachtzug": "z. B. JR Pass, Nachtzug",
-      "zBJrPassSitz": "z. B. JR Pass, Sitz reserviert, Umstieg in Nagoya",
+      "zBJrPassNachtzug": "z. B. Bahnpass, Nachtzug",
+      "zBJrPassSitz": "z. B. Bahnpass, Sitz reserviert, Umstieg",
       "zBNozomi215": "z. B. Nozomi 215",
       "zBTokyoStation": "z. B. Tokyo Station",
       "zug": "Zug",
@@ -2042,7 +2043,7 @@
     "allergen:Penicillin": "Penicillin"
   },
   "quake": {
-    "titel": "Erdbeben & Tsunami",
+    "titel": "Naturgefahren",
     "aktualisieren": "Aktualisieren",
     "laedt": "Lädt aktuelle Meldungen …",
     "fehler": "Aktuelle Meldungen sind gerade nicht abrufbar. Das heißt nicht, dass keine Warnung gilt – achte auf Sirenen, Durchsagen und Hinweise vor Ort.",
@@ -2050,7 +2051,7 @@
     "keineBeben": "Keine stärkeren Beben (ab Intensität 3) in den letzten 7 Tagen.",
     "stand": "Abgerufen {ago} · Beben ab Intensität 3",
     "standAlt": "Zuletzt abgerufen {ago}",
-    "hinweis": "Quelle: Japan Meteorological Agency (JMA). Nur zur Information und nur bei geöffneter App – kein Ersatz für eine Warn-App wie „Safety tips“.",
+    "hinweis": "Quellen: Japan Meteorological Agency (JMA) und GDACS (Vereinte Nationen, EU). Nur zur Information und nur bei geöffneter App – kein Ersatz für eine Warn-App wie „Safety tips“.",
     "linkTsunami": "Tsunami-Karte der JMA",
     "linkBeben": "Alle Beben bei der JMA",
     "tsunami1": "Tsunami-Hinweis",
@@ -2059,8 +2060,6 @@
     "tsunamiTun": "Gilt für Teile der Küste Japans. Bist du an der Küste oder an einem Fluss: sofort auf höher gelegenes Gelände oder in ein hohes Gebäude.",
     "tsunamiTunHinweis": "Gilt für Teile der Küste Japans. Raus aus dem Wasser und weg vom Strand.",
     "bannerTitel": "{mag}, {ago}",
-    "bannerKmVon": "{km} km von {name}, stärkste Intensität {maxi}. Nachbeben sind möglich.",
-    "bannerKmVonDir": "{km} km von dir, stärkste Intensität {maxi}. Nachbeben sind möglich.",
     "staerke": "Erdbeben der Stärke {mag}",
     "beben": "Erdbeben",
     "shindo": "stärkste Intensität {maxi}",
@@ -2070,7 +2069,28 @@
     "vorStd": "vor {h} Std.",
     "vorTagen": "vor {d} Tagen",
     "komma": ",",
-    "ausblenden": "Meldung ausblenden"
+    "ausblenden": "Meldung ausblenden",
+    "kopfJapan": "Erdbeben & Tsunami",
+    "kopfGefahren": "Stürme, Überschwemmungen, Vulkane, Brände",
+    "fehlerGefahren": "Meldungen zu Stürmen und anderen Gefahren sind gerade nicht abrufbar. Das heißt nicht, dass keine Gefahr besteht.",
+    "standWelt": "Abgerufen {ago} · ab Stärke 4,5 im Umkreis von 1.000 km",
+    "keineBebenWelt": "Keine Beben ab Stärke 4,5 im Umkreis von 1.000 km in den letzten 7 Tagen.",
+    "keineGefahren": "Keine laufenden Meldungen für dein Reiseland und die Umgebung.",
+    "hinweisWelt": "Quellen: U.S. Geological Survey (USGS) und GDACS (Vereinte Nationen, EU). Nur zur Information und nur bei geöffneter App – kein Ersatz für Warnungen der Behörden vor Ort. Tsunami-Warnungen zeigt die App nur für Japan.",
+    "linkTsunamiWelt": "Tsunami-Warnungen (tsunami.gov)",
+    "linkBebenWelt": "Alle Beben (USGS)",
+    "linkGefahren": "Alle Meldungen (GDACS)",
+    "nachbeben": "Nachbeben sind möglich.",
+    "kuesteTun": "An der Küste sofort auf höher gelegenes Gelände: Ein Tsunami ist möglich.",
+    "behoerden": "Folge den Hinweisen der Behörden vor Ort.",
+    "typTC": "Wirbelsturm",
+    "typFL": "Überschwemmung",
+    "typVO": "Vulkan",
+    "typWF": "Waldbrand",
+    "stufe0": "Stufe Grün",
+    "stufe1": "Stufe Orange",
+    "stufe2": "Stufe Rot",
+    "kopfBeben": "Erdbeben"
   },
   "taxfree": {
     "titel": "Steuererstattung",
@@ -2078,12 +2098,23 @@
     "einKauf": "1 Einkauf vorgemerkt",
     "kaeufe": "{n} Einkäufe vorgemerkt",
     "ausreise": "Ausreise {date}",
-    "klein": "{n}× unter 5.000 ¥ ohne Steuer: zählt nur zusammen mit weiteren Käufen am selben Tag im selben Laden.",
-    "zuSpaet": "{n}× mehr als 90 Tage vor der Ausreise gekauft: keine Erstattung.",
+    "zuSpaet": "{n}× zu früh vor der Ausreise gekauft: Frist überschritten, keine Erstattung.",
     "ablauf": "Bei der Ausreise vor dem Check-in: am Zollterminal oder über Visit Japan Web melden. Pass und alle Waren eines Belegs dabeihaben, nichts davon vorher verbrauchen.",
     "knopf": "Steuererstattung",
     "erinnerungVortag": "Morgen Ausreise: {n} Einkäufe mit Steuererstattung und den Pass griffbereit packen – der Zoll kommt vor dem Check-in.",
     "erinnerungVortagEiner": "Morgen Ausreise: Einkauf mit Steuererstattung und den Pass griffbereit packen – der Zoll kommt vor dem Check-in.",
-    "erinnerungTag": "Steuererstattung: vor dem Check-in zum Zollterminal oder Visit Japan Web öffnen."
+    "erinnerungTag": "Steuererstattung: vor dem Check-in zum Zollterminal oder Visit Japan Web öffnen.",
+    "klein_d": "{n}× unter {min}: zählt nur zusammen mit weiteren Käufen am selben Tag im selben Laden.",
+    "klein_r": "{n}× unter {min} je Beleg: keine Erstattung.",
+    "klein_t": "Zusammen noch unter {min}: Der Mindestbetrag gilt für die ganze Reise.",
+    "min_d": "Ab {min} je Laden und Tag.",
+    "min_r": "Ab {min} je Beleg.",
+    "min_t": "Ab {min} auf der ganzen Reise.",
+    "minKein": "Ohne Mindestbetrag.",
+    "minOffen": "Mindestbetrag im Laden erfragen.",
+    "ohneSteuer": "ohne Steuer",
+    "zeigen": "Beim Bezahlen nach „Tax Free“ fragen, Pass zeigen, Beleg aufheben.",
+    "ablaufWelt": "Bei der Ausreise vor dem Check-in: Formulare beim Zoll bestätigen lassen (in der EU im letzten EU-Land). Pass, Belege und unbenutzte Waren dabeihaben. Der Dienstleister zieht meist eine Gebühr ab.",
+    "erinnerungTagWelt": "Steuererstattung: vor dem Check-in die Formulare beim Zoll bestätigen lassen."
   }
 }

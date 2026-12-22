@@ -290,7 +290,32 @@ const COUNTRY_ALIASES = {
   'new zealand': 'Neuseeland',
   russia: 'Russland',
   japan: 'Japan',
+  // so nennt OpenStreetMap sie; bei älteren Reisen evtl. gespeichert
+  'vereinigte staaten von amerika': 'USA',
+  'vereinigte staaten': 'USA',
+  türkiye: 'Türkei',
 };
+// Alle übrigen Länder der Welt aus core/countries.js ergänzen; die Einträge oben behalten Vorrang.
+for (const [cc, de, en, lang, name, cur] of window.tpCountries || []) {
+  const known = COUNTRY_LANG[de];
+  if (known) known.cur = known.cur || cur;
+  else COUNTRY_LANG[de] = { cc, lang, name, cur };
+  COUNTRY_ALIASES[en.toLowerCase()] = COUNTRY_ALIASES[en.toLowerCase()] || de;
+}
+// Ländername in der App-Sprache; gespeichert bleibt immer der deutsche Name (Schlüssel in COUNTRY_LANG).
+function countryText(country) {
+  if (typeof getLanguage !== 'function' || getLanguage() === 'de') return country;
+  const cc = COUNTRY_LANG[country]?.cc;
+  return (cc && (window.tpCountries || []).find((c) => c[0] === cc)?.[2]) || country;
+}
+// Reiseland aus einer OpenStreetMap-Adresse: über das Länderkürzel, denn die Namen weichen ab
+// („Vereinigte Staaten von Amerika“). Hongkong und Macau führt OpenStreetMap als Teil Chinas.
+function countryFromAddress(a) {
+  const sar = /^CN-(HK|MO)$/.exec(a?.['ISO3166-2-lvl3'] || '');
+  const cc = (sar ? sar[1] : a?.country_code || '').toLowerCase();
+  const hit = cc && Object.entries(COUNTRY_LANG).find(([, v]) => v.cc === cc);
+  return hit ? hit[0] : a?.country || '';
+}
 // Case-/Whitespace-insensitive Lookup, damit "italien", " Italien ", "Italy" etc. alle
 // zuverlässig treffen statt stillschweigend auf Englisch zurückzufallen.
 const COUNTRY_LANG_LOWER = {};
@@ -4236,12 +4261,16 @@ function calculateDates() {
   });
   document.getElementById('s-startdate').value = startDate;
   document.getElementById('s-tripname').value = tripName;
-  document.getElementById('s-tripcountry').value = tripCountry;
+  document.getElementById('s-tripcountry').value = countryText(tripCountry);
   const dl = document.getElementById('s-tripcountry-list');
-  if (dl && !dl.childElementCount)
+  if (dl && dl.dataset.lang !== getLanguage()) {
+    dl.dataset.lang = getLanguage();
     dl.innerHTML = Object.keys(COUNTRY_LANG)
+      .map(countryText)
+      .sort((x, y) => x.localeCompare(y, getLanguage()))
       .map((c) => `<option value="${esc(c)}">`)
       .join('');
+  }
 
   const diffDays = Math.round((parseISODate(startDate) - parseISODate(todayISO())) / 864e5);
   const dCount = document.getElementById('drawer-countdown');
@@ -4368,7 +4397,7 @@ function renderHome() {
                   month: 'long',
                 }),
               })
-            : `${places.length} ${places.length === 1 ? _t('app.homeDashboard.station') : _t('app.homeDashboard.stationen')}${tripCountry ? _t('app.homeDashboard.inCountry', { tripCountry }) : ''}`;
+            : `${places.length} ${places.length === 1 ? _t('app.homeDashboard.station') : _t('app.homeDashboard.stationen')}${tripCountry ? _t('app.homeDashboard.inCountry', { tripCountry: countryText(tripCountry) }) : ''}`;
   }
   const next = document.getElementById('homeNext');
   if (next) {
@@ -4634,7 +4663,7 @@ const fmtDate = (iso) =>
     : '';
 
 // ─── WÄHRUNGSRECHNER (frei wählbare Quell-/Zielwährung) ────────────────────
-// Kurse kommen von der Frankfurter API (EZB-Referenzkurse, kostenlos, kein
+// Kurse kommen von der Frankfurter API v2 (Zentralbank-Kurse weltweit, kostenlos, kein
 // Key nötig) – ein Abruf liefert alle Kurse relativ zu EUR, daraus lässt sich
 // jedes Paar berechnen. Wird im LocalStorage gecacht, beim App-Start im
 // Hintergrund geladen (blockiert die UI nicht) und danach alle 6h sowie
@@ -4673,9 +4702,18 @@ const FX_CURRENCIES = [
   ['MYR', 'Malaysischer Ringgit'],
   ['PHP', 'Philippinischer Peso'],
   ['RON', 'Rumänischer Leu'],
-  ['BGN', 'Bulgarischer Lew'],
   ['ISK', 'Isländische Krone'],
 ];
+// Währungen aller übrigen Länder (core/countries.js), alphabetisch hinter den häufigen
+{
+  const have = new Set(FX_CURRENCIES.map(([c]) => c));
+  const names = new Intl.DisplayNames(['de'], { type: 'currency' });
+  [...new Set((window.tpCountries || []).map((c) => c[5]))]
+    .filter((c) => c && !have.has(c))
+    .sort()
+    .forEach((c) => FX_CURRENCIES.push([c, names.of(c) || c]));
+}
+const fxKnown = (c) => FX_CURRENCIES.some(([k]) => k === c);
 let fxRates = null; // { EUR: 1, JPY: 163.2, USD: 1.08, ... } – Einheiten pro 1 EUR
 let fxFrom = 'EUR',
   fxTo = 'USD';
@@ -4683,7 +4721,7 @@ let fxFrom = 'EUR',
 function loadFxCcyPrefs() {
   try {
     const c = JSON.parse(localStorage.getItem(FX_CCY_KEY));
-    if (c && c.from && c.to) {
+    if (c && fxKnown(c.from) && fxKnown(c.to)) {
       fxFrom = c.from;
       fxTo = c.to;
     }
@@ -4807,8 +4845,8 @@ function renderFxRateCard(rate) {
   const sym = (c) => (c === 'EUR' ? '€' : c);
   const num = (v, d) =>
     v.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) });
-  const prec = (v) => (v < 0.01 ? 5 : v < 1 ? 4 : v < 100 ? 2 : 1);
-  const amt = (FX_CHIP_AMOUNTS[fxFrom] || FX_DEFAULT_AMOUNTS)[2];
+  const prec = (v) => (v < 0.0001 ? 8 : v < 0.01 ? 5 : v < 1 ? 4 : v < 100 ? 2 : 1);
+  const amt = fxAmounts(fxFrom)[2];
   box.innerHTML = `<div class="home-card-title">${_t('app.waehrungsrechner.kurs')}</div>
         <div class="fx-rate-big">1 ${fxFrom} = ${num(rate, prec(rate))} ${sym(fxTo)}</div>
         <div class="fx-rate-sub">${amt.toLocaleString('de-DE')} ${fxFrom} ≈ ${num(amt * rate, 2)} ${sym(fxTo)} · 1 ${fxTo} ≈ ${num(1 / rate, prec(1 / rate))} ${fxFrom}</div>`;
@@ -4827,13 +4865,16 @@ function fxConvert(from) {
   if (from === 'from') toEl.value = out(parseDeNumber(fromEl.value) * rate);
   else fromEl.value = out(parseDeNumber(toEl.value) / rate);
 }
-// Schnellbeträge: für Yen größere Stufen, sonst kleinere
-const FX_CHIP_AMOUNTS = { JPY: [1000, 5000, 10000, 50000] };
-const FX_DEFAULT_AMOUNTS = [10, 50, 100, 500];
+// Schnellbeträge passend zur Größenordnung der Währung: 10–500 €, 1.000–50.000 ¥, 100.000–5.000.000 ₫
+function fxAmounts(cur) {
+  const r = Number((fxRates || loadFxCache()?.rates)?.[cur]) || (cur === 'JPY' ? 100 : 1);
+  const unit = Math.max(1, 10 ** Math.floor(Math.log10(r)));
+  return [10, 50, 100, 500].map((n) => n * unit);
+}
 function renderFxChips() {
   const el = document.getElementById('fxChips');
   if (!el) return;
-  const amounts = FX_CHIP_AMOUNTS[fxFrom] || FX_DEFAULT_AMOUNTS;
+  const amounts = fxAmounts(fxFrom);
   el.innerHTML = amounts
     .map(
       (a) =>
@@ -4960,15 +5001,16 @@ async function refreshFxHistory() {
   try {
     const syms = [fxFrom, fxTo].filter((c) => c !== 'EUR').join(',');
     const res = await fetch(
-      `https://api.frankfurter.dev/v1/${iso(start)}..${iso(end)}?base=EUR${syms ? '&symbols=' + syms : ''}`,
+      `https://api.frankfurter.dev/v2/rates?base=EUR&quotes=${syms}&from=${iso(start)}&to=${iso(end)}`,
       { signal: AbortSignal.timeout(8000) },
     );
     if (!res.ok) throw new Error('fx history http ' + res.status);
-    const data = await res.json();
+    const days = {};
+    for (const x of await res.json()) (days[x.date] = days[x.date] || {})[x.quote] = x.rate;
     const unit = (day, c) => (c === 'EUR' ? 1 : day[c]);
-    const points = Object.keys(data.rates || {})
+    const points = Object.keys(days)
       .sort()
-      .map((d) => [d, unit(data.rates[d], fxTo) / unit(data.rates[d], fxFrom)])
+      .map((d) => [d, unit(days[d], fxTo) / unit(days[d], fxFrom)])
       .filter((p) => Number.isFinite(p[1]));
     if (points.length < 2) throw new Error('fx history leer');
     try {
@@ -5018,15 +5060,18 @@ async function refreshFxRate(force) {
   }
   if (!force && cache && Date.now() - cache.ts < FX_MAX_AGE_MS) return;
   try {
-    const res = await fetch('https://api.frankfurter.dev/v1/latest?base=EUR', {
+    const res = await fetch('https://api.frankfurter.dev/v2/rates?base=EUR', {
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) throw new Error('fx http ' + res.status);
     const data = await res.json();
-    if (data?.rates && typeof data.rates === 'object') {
-      fxRates = Object.assign({ EUR: 1 }, data.rates);
+    // Die Liste enthält auch Kryptowährungen und Edelmetalle – nur die Währungen aus der Auswahl zählen
+    const list = Array.isArray(data) ? data.filter((x) => fxKnown(x?.quote) && x.rate > 0) : [];
+    if (list.length) {
+      fxRates = Object.assign({ EUR: 1 }, ...list.map((x) => ({ [x.quote]: x.rate })));
       saveFxCache(fxRates);
       renderFxMeta();
+      renderFxChips();
       fxConvert(document.activeElement?.id === 'fxToAmt' ? 'to' : 'from');
     }
   } catch (e) {
@@ -5862,7 +5907,7 @@ const ttNative = () => {
 };
 let ttRecOn = null;
 function ttDictLang() {
-  const base = (tripLangCode || 'ja').split('-')[0];
+  const base = (tripLangCode || 'en').split('-')[0];
   return ttRev ? TTS_LOCALES[base] || tripLangCode : 'de-DE';
 }
 function ttSetText(t) {
@@ -6843,10 +6888,10 @@ async function deriveTripCountryFromPlaces() {
   if (typeof p.lat !== 'number' || typeof p.lng !== 'number') return;
   try {
     const res = await nominatimFetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${p.lat}&lon=${p.lng}&zoom=3&accept-language=de`,
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${p.lat}&lon=${p.lng}&zoom=5&accept-language=de`,
     );
     const d = await res.json();
-    const country = d?.address?.country;
+    const country = countryFromAddress(d?.address);
     if (country && country !== tripCountry) {
       applyTripCountry(country);
       persist();
@@ -8124,7 +8169,7 @@ function openSettings() {
   const sName = document.getElementById('s-tripname');
   if (sName) sName.value = tripName;
   const sCountry = document.getElementById('s-tripcountry');
-  if (sCountry) sCountry.value = tripCountry;
+  if (sCountry) sCountry.value = countryText(tripCountry);
   // Erste Einrichtung: kein zweiter „Neue Reise“-Knopf (führte zu zwei Reisen), klarer Hauptknopf,
   // und ein Satz, wo die Daten liegen.
   const first = !tripName && !tripCountry && !places.length;
@@ -8160,7 +8205,7 @@ function clearTripForCountryChange(newCountry) {
   if (
     !confirm(
       _t('app.exportImport.reiselandVonTripcountryAufNext', {
-        tripCountry,
+        tripCountry: countryText(tripCountry),
         next,
         n: places.length,
         n2: acts.length,
@@ -8260,7 +8305,12 @@ function saveSettings() {
     if (saved) document.getElementById('modal-settings')?.close();
   }
   if (cleared) {
-    showToast(_t('app.exportImport.stationenUndAktivitaetenGeloeschtPlane', { tripCountry }), 5000);
+    showToast(
+      _t('app.exportImport.stationenUndAktivitaetenGeloeschtPlane', {
+        tripCountry: countryText(tripCountry),
+      }),
+      5000,
+    );
     setTimeout(openRouteWizard, 350);
   }
 }
@@ -13981,7 +14031,7 @@ function openRouteWizard() {
     ? _t('app.routenVorschlag.dieKiPasstDeineBestehende', {
         join: places.map((p) => p.name).join(' → '),
       })
-    : _t('app.routenVorschlag.dieKiPlantDarausEine', { tripCountry });
+    : _t('app.routenVorschlag.dieKiPlantDarausEine', { tripCountry: countryText(tripCountry) });
   document.getElementById('modal-routewizard').showModal();
 }
 
@@ -14658,7 +14708,10 @@ async function submitRouteWizard() {
   await ensurePuterAuthDecision(); // wartet ggf. auf Login-Entscheidung, bevor die eigentliche KI-Abfrage losläuft
   if (stale()) return;
 
-  setRouteWizardLoading(true, _t('app.multiProviderKi.frageKiNachEinerRoute', { tripCountry }));
+  setRouteWizardLoading(
+    true,
+    _t('app.multiProviderKi.frageKiNachEinerRoute', { tripCountry: countryText(tripCountry) }),
+  );
 
   let finalStops = null; // [{name, lat, lng, nights, stay?}]
   let usedAi = false;
@@ -14752,7 +14805,12 @@ async function submitRouteWizard() {
   setRouteWizardLoading(false);
 
   if (!finalStops || !finalStops.length) {
-    showToast(_t('app.multiProviderKi.fuerTripcountryKonnteKeineRoute', { tripCountry }), 5000);
+    showToast(
+      _t('app.multiProviderKi.fuerTripcountryKonnteKeineRoute', {
+        tripCountry: countryText(tripCountry),
+      }),
+      5000,
+    );
     document.getElementById('modal-routewizard').close();
     document.getElementById('modal-place').showModal();
     return;
@@ -14817,8 +14875,13 @@ async function submitRouteWizard() {
   }
   showToast(
     usedAi
-      ? _t('app.multiProviderKi.kiRoutenvorschlagFuerTripcountryUebernommen', { tripCountry })
-      : _t('app.multiProviderKi.failtextStandardRouteFuerTripcountry', { failText, tripCountry }),
+      ? _t('app.multiProviderKi.kiRoutenvorschlagFuerTripcountryUebernommen', {
+          tripCountry: countryText(tripCountry),
+        })
+      : _t('app.multiProviderKi.failtextStandardRouteFuerTripcountry', {
+          failText,
+          tripCountry: countryText(tripCountry),
+        }),
     6000,
   );
 }

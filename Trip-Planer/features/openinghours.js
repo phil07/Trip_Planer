@@ -158,7 +158,7 @@
             to: h.to,
           }),
         });
-    } else if (wd === 1 && isMuseum(a) && (!tripCountry || tripCountry === 'Japan')) {
+    } else if (wd === 1 && isMuseum(a) && tripCountry === 'Japan') {
       out.push({
         level: 'info',
         text: _t('openinghours.oeffnungszeitenRuhetage.vieleMuseenInJapanHaben'),
