@@ -2309,3 +2309,24 @@ body .fab svg {
 #dayPlanList > :not(.dp-days) {
   touch-action: pan-y;
 }
+
+/* Tagesplan: Knopf, um von eigener Reihenfolge zur optimierten Route zurückzukehren */
+#dayPlanList .dp-reopt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 10px;
+  min-height: 32px;
+  border: 1px solid var(--border, #e5e5e5);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg, inherit);
+  font: inherit;
+  font-size: var(--fs-footnote);
+  cursor: pointer;
+}
+#dayPlanList .dp-reopt:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
+}

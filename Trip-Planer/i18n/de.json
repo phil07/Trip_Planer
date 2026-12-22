@@ -86,6 +86,7 @@
       "tage": "Tage"
     },
     "dayPlan": {
+      "optimierteReihenfolge": "Optimierte Reihenfolge",
       "aAmDayPEingeplant": "🗓️ {a} am {day}{p} eingeplant",
       "aAusDemPlanGenommen": "{a} aus dem Plan genommen",
       "abbrechen": "Abbrechen",

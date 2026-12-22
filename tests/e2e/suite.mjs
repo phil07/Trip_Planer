@@ -2933,6 +2933,14 @@ t(
       ['Mitte', 'Nah', 'Fern'],
       'Handsortierung bleibt beim Neuzeichnen',
     );
+    // Knopf „Optimierte Reihenfolge“ holt die kürzeste Route zurück
+    await card().locator('.dp-reopt').click();
+    assert.deepEqual(
+      await card().locator('.dayplan-item-title').allInnerTexts(),
+      ['Nah', 'Mitte', 'Fern'],
+      'optimierte Reihenfolge nach Knopf',
+    );
+    assert.equal(await card().locator('.dp-reopt').count(), 0);
     // Neuer Punkt am Tag: wieder automatisch (der Punkt ohne Standort kommt ans Ende)
     await page.click('#view-dayplan .fab-add-act');
     await page.fill('#pl-text', 'Neu');

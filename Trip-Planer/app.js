@@ -11666,6 +11666,7 @@ function renderDayPlanNow() {
             <div class="dayplan-header">
                 <h3 aria-level="2">${escHtml(title)}</h3>
                 <span class="dayplan-count">${escHtml(sub)}</span>
+                ${isDay && dayOrderManual()[isDay] ? `<button type="button" class="dp-reopt" data-click="reoptimizeDay('${isDay}')">${ico('arrows-clockwise', '↻')}<span>${escHtml(_t('app.dayPlan.optimierteReihenfolge'))}</span></button>` : ''}
             </div>
             <div class="dayplan-items">
                 ${entries.length ? entries.map((e, i) => dayEntryHtml(e, !!isDay, entries, i)).join('') : `<p class="dayplan-empty">${_t('app.dayPlan.nochKeinePunkteAnDiesem')}</p>`}
@@ -11959,6 +11960,16 @@ function toggleDayDone(kind, id, done) {
   );
   cb?.focus({ preventScroll: true });
   if (done) uiPulse(cb);
+}
+// Eigene Reihenfolge (↑/↓) verwerfen und wieder die kürzeste Route zeigen
+function reoptimizeDay(day) {
+  if (!day) return;
+  haptic();
+  setDayOrderManual(day, false);
+  dayAutoSig.delete(day);
+  autoOrderDay(day);
+  persist();
+  renderDayPlan();
 }
 function moveDayEntry(kind, id, d) {
   const item = findDayEntry(kind, id);
