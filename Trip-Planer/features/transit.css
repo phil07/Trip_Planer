@@ -277,3 +277,67 @@ details.transit-day > summary:focus-visible {
 #modal-transit .tr-modes {
   margin-bottom: 12px;
 }
+
+/* Echte Verbindungen (features/connections.js) */
+.tc {
+  margin-top: 6px;
+}
+.tc-head {
+  margin-top: 12px;
+  font-size: var(--fs-subhead);
+  font-weight: 600;
+}
+.tc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tc-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.tc-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.tc-time small,
+.tc-sub {
+  font-size: var(--fs-footnote);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.tc-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0;
+  font-size: var(--fs-footnote);
+  font-weight: 600;
+}
+.tc-lines span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tc a {
+  color: inherit;
+}
+.tc > .transit-basis + .transit-link {
+  margin-top: 10px;
+}
+.tc-page {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.tc-page .transit-link {
+  justify-content: center;
+}
+.tc .transit-link:disabled {
+  opacity: 0.5;
+}

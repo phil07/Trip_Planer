@@ -465,6 +465,7 @@
             <div class="transit-actions">
                 <button type="button" class="transit-link transit-edit" data-i="${idx}">${ico(t ? 'pencil-simple' : 'plus', t ? '✏️' : '+')}<span>${t ? _t('transit.zugverbindungenZwischenStationen.transportUndBuchungAendern') : _t('transit.zugverbindungenZwischenStationen.transportUndBuchungEintragen')}</span></button>
             </div>
+            ${window.connections?.html(info, idx) || ''}
             ${attSharedHtml}
             ${typeof attachHtml === 'function' && !attSrc ? attachHtml('leg:' + info.to.id, 'transport', `${info.fromName} → ${info.toName}`) : ''}
             <details class="transit-routes">

@@ -2116,5 +2116,23 @@
     "zeigen": "Ask for “Tax Free” when paying, show your passport, keep the receipt.",
     "ablaufWelt": "At departure, before check-in: have the forms validated by customs (within the EU, in the last EU country). Bring your passport, receipts and unused goods. The refund company usually deducts a fee.",
     "erinnerungTagWelt": "Tax refund: have the forms validated by customs before check-in."
+  },
+  "connections": {
+    "suchen": "Find connections",
+    "titel": "Connections",
+    "laedt": "Searching …",
+    "fehler": "The timetable service cannot be reached right now.",
+    "keine": "No connection found. Timetables are missing for some regions and are often published only a few weeks ahead. Check Google Maps.",
+    "nochmal": "Search again",
+    "frueher": "Earlier",
+    "spaeter": "Later",
+    "direkt": "direct",
+    "umstieg": "{n} change",
+    "umstiege": "{n} changes",
+    "verspaetet": "{n} min late",
+    "plusTage": "+{n} day(s)",
+    "hinweis": "Local times, no guarantee. Check with the operator before you travel.",
+    "quelle": "Data: Transitous and OpenStreetMap",
+    "sprachen": "en"
   }
 }

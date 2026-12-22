@@ -152,18 +152,19 @@ The browser tests start a local server, stub the network, and cover menu, stops,
 
 The app needs no data server of its own: trip data stays on the device. Its own Cloudflare Worker serves the app, stores encrypted share short links, and forwards requests to Cloudflare Workers AI. For current content the app calls public services on demand; some only with your own API key from the settings:
 
-| Purpose                 | Service                                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Places and maps         | OpenStreetMap/Nominatim, Overpass, Esri (satellite map), OpenTripMap, Mapbox, Geoapify, Yelp Fusion, Tripadvisor, Google Places |
-| Routes and travel times | OSRM (car), routing.openstreetmap.de (walking)                                                                                  |
-| Photos and short info   | Wikimedia Commons, Wikipedia/Wikidata, Openverse, Mapillary (street view)                                                       |
-| Weather                 | Open-Meteo                                                                                                                      |
-| Exchange rates          | Frankfurter                                                                                                                     |
-| Translation             | Google Translate, Cloudflare Workers AI (own worker), MyMemory                                                                  |
-| AI                      | Pollinations, Puter (via its own bridge, see `puter_bridge/`), Cloudflare Workers AI (short info, reading bookings)             |
-| Libraries on demand     | pdf.js, Tesseract.js, and ZXing (cdnjs, jsDelivr), Google Fonts                                                                 |
-| Android updates         | GitHub Releases                                                                                                                 |
-| Optional sync           | Google Drive (only with your sign-in)                                                                                           |
+| Purpose                   | Service                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Places and maps           | OpenStreetMap/Nominatim, Overpass, Esri (satellite map), OpenTripMap, Mapbox, Geoapify, Yelp Fusion, Tripadvisor, Google Places |
+| Routes and travel times   | OSRM (car), routing.openstreetmap.de (walking)                                                                                  |
+| Train and bus connections | [Transitous](https://transitous.org/sources/) (only on tap)                                                                     |
+| Photos and short info     | Wikimedia Commons, Wikipedia/Wikidata, Openverse, Mapillary (street view)                                                       |
+| Weather                   | Open-Meteo                                                                                                                      |
+| Exchange rates            | Frankfurter                                                                                                                     |
+| Translation               | Google Translate, Cloudflare Workers AI (own worker), MyMemory                                                                  |
+| AI                        | Pollinations, Puter (via its own bridge, see `puter_bridge/`), Cloudflare Workers AI (short info, reading bookings)             |
+| Libraries on demand       | pdf.js, Tesseract.js, and ZXing (cdnjs, jsDelivr), Google Fonts                                                                 |
+| Android updates           | GitHub Releases                                                                                                                 |
+| Optional sync             | Google Drive (only with your sign-in)                                                                                           |
 
 Each service's own privacy terms apply. Without a connection, stored data and already loaded content remain usable.
 

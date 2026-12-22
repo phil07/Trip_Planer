@@ -2116,5 +2116,23 @@
     "zeigen": "Beim Bezahlen nach „Tax Free“ fragen, Pass zeigen, Beleg aufheben.",
     "ablaufWelt": "Bei der Ausreise vor dem Check-in: Formulare beim Zoll bestätigen lassen (in der EU im letzten EU-Land). Pass, Belege und unbenutzte Waren dabeihaben. Der Dienstleister zieht meist eine Gebühr ab.",
     "erinnerungTagWelt": "Steuererstattung: vor dem Check-in die Formulare beim Zoll bestätigen lassen."
+  },
+  "connections": {
+    "suchen": "Verbindungen suchen",
+    "titel": "Verbindungen",
+    "laedt": "Suche läuft …",
+    "fehler": "Die Fahrplanauskunft ist gerade nicht erreichbar.",
+    "keine": "Keine Verbindung gefunden. Für manche Regionen fehlen Fahrpläne, und oft gibt es sie erst einige Wochen vorher. Schau in Google Maps nach.",
+    "nochmal": "Nochmal suchen",
+    "frueher": "Früher",
+    "spaeter": "Später",
+    "direkt": "direkt",
+    "umstieg": "{n} Umstieg",
+    "umstiege": "{n} Umstiege",
+    "verspaetet": "+{n} Min. verspätet",
+    "plusTage": "+{n} Tag(e)",
+    "hinweis": "Zeiten in Ortszeit, ohne Gewähr. Vor der Fahrt beim Anbieter prüfen.",
+    "quelle": "Daten: Transitous und OpenStreetMap",
+    "sprachen": "de,en"
   }
 }

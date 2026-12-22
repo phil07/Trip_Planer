@@ -9563,3 +9563,70 @@ t('Weltweit: Italien – Steuererstattung nur bei Wohnsitz außerhalb der EU', a
   await page.waitForFunction(() => document.getElementById('home-noneu')?.checked);
   assert.deepEqual(errors, []);
 });
+
+t('Verbindungen: nur auf Tippen, Ortszeit, Später blättert, Ausfall mit Hinweis', async () => {
+  const asked = [];
+  let down = false;
+  await open(FIXTURE(), {
+    beforeGoto: (p) =>
+      p.route(/api\.transitous\.org/, (r) => {
+        const u = new URL(r.request().url());
+        asked.push(u);
+        if (down) return r.abort();
+        const later = u.searchParams.get('pageCursor') === 'N';
+        const d = u.searchParams.get('time').slice(0, 10);
+        const at = (h) => new Date(Date.parse(`${d}T23:00:00Z`) + (h + (later ? 5 : 0)) * 36e5);
+        const stop = (name) => ({ name, tz: 'Asia/Tokyo' });
+        r.fulfill({
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: JSON.stringify({
+            previousPageCursor: 'P',
+            nextPageCursor: 'N',
+            itineraries: [
+              {
+                legs: [
+                  {
+                    mode: 'HIGHSPEED_RAIL',
+                    displayName: '<b>Nozomi 7',
+                    from: stop('Tokyo'),
+                    to: stop('Kyoto'),
+                    startTime: at(1),
+                    endTime: at(3.25),
+                  },
+                ],
+              },
+            ],
+          }),
+        });
+      }),
+  });
+  await go('view-places', 'Stationen');
+  await page
+    .locator('.transit-leg', { has: page.locator('.tc') })
+    .first()
+    .locator('summary')
+    .first()
+    .click();
+  const box = page.locator('.tc').first();
+  await box.waitFor();
+  assert.equal(asked.length, 0);
+  await box.locator('[data-tc-act="go"]').click();
+  await box.locator('.tc-row').waitFor();
+  const txt = await box.innerText();
+  assert.match(
+    txt,
+    /09:00 – 11:15[\s\S]*2 Std\. 15 Min\. · direkt[\s\S]*<b>Nozomi 7[\s\S]*Tokyo → Kyoto/,
+  );
+  assert.equal(await box.locator('a[href="https://transitous.org/sources/"]').count(), 1);
+  assert.match(asked[0].searchParams.get('fromPlace'), /^-?\d+\.\d{3},-?\d+\.\d{3}$/);
+  await box.locator('[data-tc-act="next"]').click();
+  await page.waitForFunction(() => /14:00 – 16:15/.test(document.querySelector('.tc').innerText));
+  down = true;
+  await box.locator('[data-tc-act="next"]').click();
+  await page.waitForFunction(() =>
+    /nicht erreichbar/.test(document.querySelector('.tc').innerText),
+  );
+  assert.equal(asked.length, 3);
+  assert.deepEqual(errors, []);
+});
