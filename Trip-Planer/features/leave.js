@@ -83,7 +83,8 @@
     const due = time ? atTime(day, time) : 0;
     if (due && due < Date.now()) return null;
     const pick = chosen()[keyOf(e, day)];
-    const exact = !!pick && Number.isFinite(pick.t);
+    // Ohne Uhrzeit verfällt die Wahl, wenn die Verbindung längst weg ist
+    const exact = Number.isFinite(pick?.t) && (!!due || pick.t > Date.now() - 30 * 60000);
     return {
       from,
       to,

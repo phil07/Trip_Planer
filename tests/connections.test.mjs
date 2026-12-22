@@ -61,3 +61,165 @@ test('Weg schätzen: kurz zu Fuß, sonst Bahn oder Bus, da oder zu weit = keine 
   assert.equal(L.estimate(200), null);
   assert.equal(L.estimate(NaN), null);
 });
+
+// ── Ablauf ohne Browser: Suche im Tagesplan und Aufbruchszeit ──
+const stop = (name) => ({ name, tz: 'Asia/Tokyo' });
+const trip = (from, to) => ({
+  startTime: from,
+  endTime: to,
+  legs: [{ mode: 'BUS', displayName: '205', from: stop('A'), to: stop('B'), startTime: from, endTime: to }], // prettier-ignore
+});
+const fromTo = { a: { lat: 35.01, lng: 135.76 }, b: { lat: 35.04, lng: 135.73 } };
+function withApi(answer) {
+  const asked = [];
+  const f = loadFeature(
+    'connections',
+    ['find', 'rowHtml', 'inner', 'usable', 'state', 'sigOf'],
+    {
+      URLSearchParams,
+      fetchWithTimeout: async (url) => {
+        const q = new URL(url).searchParams;
+        asked.push(q);
+        return answer(q);
+      },
+    },
+    `${appPrelude({ consts: ['clean'], funcs: ['esc'] })}
+     var TRANSPORT = 'Zug';
+     function transportMode() { return { label: TRANSPORT }; }
+     function todayISO() { return '2026-12-22'; }`,
+  );
+  return { ...f, asked };
+}
+const okJson = (d) => ({ ok: true, json: async () => d });
+
+test('Tagesplan-Suche: falsch geschätzte Zeitzone wird genau einmal korrigiert', async () => {
+  const c = withApi(() =>
+    okJson({ itineraries: [trip('2099-12-25T03:00:00Z', '2099-12-25T03:30:00Z')] }),
+  );
+  // Länge 100° → Schätzung UTC+7, wirklich UTC+9
+  const q = { a: { lat: 35, lng: 100 }, b: { lat: 35.1, lng: 100 }, day: '2099-12-25', time: '14:00' }; // prettier-ignore
+  const r = await c.t.find(q);
+  assert.deepEqual(c.asked.map((x) => x.get('time')), ['2099-12-25T07:00:00Z', '2099-12-25T05:00:00Z']); // prettier-ignore
+  assert.equal(r.target, Date.parse('2099-12-25T05:00:00Z'));
+  assert.equal(c.asked[0].get('arriveBy'), 'true');
+  await c.t.find({ ...q, cursor: 'P' });
+  assert.equal(c.asked.length, 3); // Zone gemerkt, keine zweite Runde
+  assert.equal(c.asked[2].get('pageCursor'), 'P');
+});
+test('Tagesplan-Suche: ohne Uhrzeit wird nach Abfahrten gefragt, ein Fehler kommt an', async () => {
+  const c = withApi(() => okJson({ itineraries: [] }));
+  const r = await c.t.find({ ...fromTo, day: '2099-12-25' });
+  assert.equal(c.asked[0].get('arriveBy'), null);
+  assert.equal(r.target, 0);
+  const bad = withApi(() => ({ ok: false, status: 503 }));
+  await assert.rejects(bad.t.find({ ...fromTo, day: '2099-12-25' }), /503/);
+});
+test('Etappe: Knopf nur für öffentliche Verkehrsmittel, Reisetage und bekannte Orte', () => {
+  const c = withApi(() => okJson({ itineraries: [] }));
+  const info = { ...fromTo, day: '2026-12-24', km: 50, to: { id: 7, transport: '' } };
+  assert.equal(c.t.usable(info), true);
+  assert.equal(c.t.usable({ ...info, day: '2026-12-21' }), false);
+  assert.equal(c.t.usable({ ...info, a: null }), false);
+  assert.equal(c.t.usable({ ...info, km: 1 }), false);
+  assert.match(c.t.inner(info), /data-tc-act="go"/);
+  c.t.state.set('7', { sig: c.t.sigOf(info), status: 'fail' });
+  assert.match(c.t.inner(info), /nicht erreichbar/);
+});
+
+function leaveOn(entries, extra = '') {
+  return loadFeature(
+    'leave',
+    ['plan', 'origin', 'events', 'homeHtml', 'rowHtml', 'choose', 'keyOf'],
+    { __entries: entries },
+    `${appPrelude({ consts: ['isObj', 'clean', 'isHHMM'], funcs: ['readJsonKey', 'writeJson', 'esc', 'distanceKm', 'atTime', 'localISO', 'parseISODate'] })}
+     var places = [], computedData = [{ isoStart: '2099-01-01', isoEnd: '2099-01-05' }], userLocation = null;
+     places.push({ name: 'Kyoto', lat: 35.0, lng: 135.76, hotelLat: 34.99, hotelLng: 135.75 });
+     function renderDayPlan() {} function renderHome() {}
+     function safeSetItem(k, v) { localStorage.setItem(k, v); return true; }
+     function todayISO() { return '2099-01-02'; }
+     function dayEntries(d) { return __entries.filter((e) => e.ref.day === d); }
+     function entryTime(e) { return e.ref.time; }
+     function actTitle(a) { return a.title; }
+     function homeNextEntry() { return __entries[0]; }
+     ${extra}`,
+  );
+}
+const point = (id, time, lat, o = {}) => ({ kind: 'act', id, done: false, order: id, ref: { title: 'P' + id, day: '2099-01-02', time, lat, lng: 135.76, ...o } }); // prettier-ignore
+
+test('Losgehen: Start ist Unterkunft, voriger Termin oder der eigene Standort', () => {
+  const list = [point(1, '10:00', 35.04), point(2, '14:00', 35.06), point(3, '', 35.02)];
+  const L1 = leaveOn(list).t;
+  assert.equal(L1.plan(list[0], '2099-01-02').from.name, 'Unterkunft');
+  const p2 = L1.plan(list[1], '2099-01-02');
+  assert.equal(p2.from.name, 'P1');
+  assert.equal(new Date(p2.leave + (p2.min + 5) * 60000).getHours(), 14);
+  const p3 = L1.plan(list[2], '2099-01-02');
+  assert.deepEqual([p3.from.name, p3.leave], ['P2', 0]); // ohne Uhrzeit kein Aufbruch
+  const here = leaveOn(list, 'userLocation = { lat: 35.03, lng: 135.76 };').t;
+  assert.equal(here.plan(list[0], '2099-01-02').from.name, '');
+  assert.match(here.homeHtml(list[0]), /ab deinem Standort/);
+});
+test('Losgehen: nichts bei erledigt, ohne Ort, vergangen, schon da oder viel zu weit', () => {
+  const list = [point(1, '10:00', 35.04)];
+  const { plan, rowHtml } = leaveOn(list).t;
+  assert.equal(plan({ ...list[0], done: true }, '2099-01-02'), null);
+  assert.equal(plan(point(1, '10:00', undefined), '2099-01-02'), null);
+  assert.equal(plan(list[0], '2099-01-01'), null);
+  assert.equal(plan(point(1, '10:00', 34.99, { lng: 135.75 }), '2099-01-02'), null);
+  assert.equal(plan(point(1, '10:00', 40), '2099-01-02'), null);
+  assert.equal(rowHtml({ ...list[0], done: true }, '2099-01-02'), '');
+});
+test('Losgehen: gewählte Verbindung ersetzt die Schätzung und lässt sich zurücknehmen', () => {
+  const list = [point(1, '10:00', 35.04)];
+  const { plan, choose, keyOf, rowHtml } = leaveOn(list).t;
+  const key = keyOf(list[0], '2099-01-02'),
+    t = Date.parse('2099-01-02T00:30:00Z');
+  assert.match(rowHtml(list[0], '2099-01-02'), /Losgehen ca\./);
+  choose(key, { t, tz: '', line: 'Bus 205' });
+  assert.deepEqual([plan(list[0], '2099-01-02').leave, plan(list[0], '2099-01-02').exact], [t, true]); // prettier-ignore
+  assert.match(rowHtml(list[0], '2099-01-02'), /Bus 205 · Losgehen um/);
+  choose(key, null);
+  assert.equal(plan(list[0], '2099-01-02').exact, false);
+});
+
+test('Verbindungsliste: Ortszeit, Umstiege, Folgetag, fremde Namen ohne HTML', () => {
+  const c = withApi(() => okJson({ itineraries: [] }));
+  const html = c.t.rowHtml(
+    {
+      dep: Date.parse('2026-12-24T13:00:00Z'),
+      arr: Date.parse('2026-12-24T16:30:00Z'),
+      depTz: 'Asia/Tokyo',
+      arrTz: 'Asia/Tokyo',
+      from: '<i>A',
+      to: 'B',
+      delay: 4,
+      changes: 2,
+      lines: [
+        { mode: 'BUS', name: '205' },
+        { mode: 'FERRY', name: 'Boot' },
+        { mode: 'AIRPLANE', name: 'NH 1' },
+      ],
+    },
+    '2026-12-23',
+  );
+  assert.match(html, /22:00 – 01:30/);
+  assert.match(html, /2 Umstiege/);
+  assert.match(html, /\+1 Tag/);
+  assert.match(html, /\+4 Min\. verspätet/);
+  assert.doesNotMatch(html, /<i>A/);
+});
+test('Losgehen: Benachrichtigung 10 Min. vor dem Aufbruch, nur mit Uhrzeit', () => {
+  const now = new Date();
+  now.setDate(now.getDate() + 1);
+  const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; // prettier-ignore
+  const list = [point(1, '10:00', 35.04, { day: iso }), point(2, '', 35.05, { day: iso })];
+  const f = leaveOn(
+    list,
+    `todayISO = () => '${iso}'; computedData[0] = { isoStart: '2000-01-01', isoEnd: '2099-01-05' };`,
+  ).t;
+  const ev = J(f.events());
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].kind, 'go');
+  assert.equal(ev[0].notifyFrom, f.plan(list[0], iso).leave - 6e5);
+  assert.match(ev[0].text, /Losgehen ca\. \d\d:\d\d: P1 \(10:00\)/);
+});

@@ -8557,13 +8557,14 @@ t('Tagesplan-Zeile: Haken, Uhrzeit, Titel, Navigation und „⋯“ – Rest im 
   const row = page.locator('#dayPlanList .dayplan-item', { hasText: 'Senso-ji' }).first();
   assert.equal((await row.locator('.dayplan-time').innerText()).trim(), '09:00');
   const visible = await row
-    .locator('button, select, summary')
+    .locator('button:not(.lv-row), select, summary')
     .evaluateAll(
       (els) =>
         els.filter((e) => e.offsetParent && !e.closest('details:not([open]) .att-menu-list'))
           .length,
     );
   assert.equal(visible, 2, 'nur Navigation und ⋯');
+  assert.equal(await row.locator('.lv-row').count(), 1, 'eine Zeile für den Weg');
   assert.equal(await row.locator('.dayplan-day-select').count(), 0);
   await row.locator('.dayplan-more > summary').click();
   await row.locator('.dp-down').click();
