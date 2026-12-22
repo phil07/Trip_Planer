@@ -172,3 +172,7 @@ Each service's own privacy terms apply. Without a connection, stored data and al
 Trip data stays in the browser's local storage. Documents are encrypted on the device and not part of the JSON backup. If you turn on Google Drive sync, one file per trip is additionally stored in the hidden app folder of your Google account; no server of the developer has access to it. With a sync password, trip data and documents are encrypted (AES-256) before upload – without the password the cloud copy cannot be opened, there is no back door. Clearing browser data or resetting the device removes the local data. The installed app and a browser tab may use separate storage. **Export your trip regularly** (menu → settings → backup; the full backup also contains the documents) and treat export files like personal travel documents.
 
 > Emergency numbers and phrases are provided without warranty; when in doubt, use the local emergency number.
+
+## Licence
+
+The source code is available under the [MIT licence](LICENSE). Third-party components keep their own licences: the libraries in `Trip-Planer/vendor/`, the skills in `.claude/skills/`, the music in the video (see above) and the data and photos of the connected services.

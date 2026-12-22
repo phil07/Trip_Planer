@@ -172,3 +172,7 @@ Es gelten die jeweiligen Datenschutzregeln der Dienste. Ohne Verbindung bleiben 
 Reisedaten verbleiben im lokalen Speicher des Browsers. Dokumente sind auf dem Gerät verschlüsselt und nicht Teil des JSON-Backups. Wenn du den Google-Drive-Abgleich einschaltest, wird zusätzlich eine Datei je Reise im versteckten App-Ordner deines Google-Kontos gespeichert; es gibt keinen Server des Entwicklers mit Zugriff darauf. Mit einem Sync-Passwort werden Reisedaten und Dokumente vor dem Hochladen verschlüsselt (AES-256) – ohne Passwort lässt sich die Cloud-Kopie nicht öffnen, es gibt keine Hintertür. Das Löschen von Browserdaten oder das Zurücksetzen des Geräts entfernt die lokalen Daten. Installierte App und Browser-Tab können getrennte Speicher haben. **Exportiere die Reise deshalb regelmäßig** (Menü → Einstellungen → Backup; das vollständige Backup enthält auch die Dokumente) und behandle Exportdateien wie persönliche Reisedokumente.
 
 > Notrufnummern und Notfall-Sätze sind ohne Gewähr; im Zweifel gilt der lokale Notruf.
+
+## Lizenz
+
+Der Quellcode steht unter der [MIT-Lizenz](LICENSE). Nicht darunter fallen Bestandteile Dritter mit eigener Lizenz: die Bibliotheken in `Trip-Planer/vendor/`, die Skills in `.claude/skills/`, die Musik im Video (siehe oben) sowie die Daten und Fotos der angebundenen Dienste.
