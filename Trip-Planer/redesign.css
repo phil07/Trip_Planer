@@ -2330,3 +2330,11 @@ body .fab svg {
   outline: 2px solid var(--accent, currentColor);
   outline-offset: 2px;
 }
+
+/* Unterkunft: Adresse unter dem Namen */
+.hotel-addr {
+  display: block;
+  font-size: var(--fs-footnote);
+  color: var(--muted);
+  font-weight: 400;
+}

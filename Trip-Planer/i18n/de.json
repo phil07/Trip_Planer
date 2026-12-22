@@ -1180,6 +1180,7 @@
       "verbindungUebernehmen": "Verbindung übernehmen?"
     },
     "misc": {
+      "unterkunftIn": "Unterkunft in {city}",
       "bitteKurzPruefen": "Bitte kurz prüfen.",
       "eingetragen": "Eingetragen: {found}",
       "auchInEine": " · auch in 1 weitere Etappe bis {until}.",
@@ -1193,6 +1194,7 @@
       "bildKi": "Bild-KI"
     },
     "field": {
+      "adresse": "Adresse",
       "unterkunft": "Unterkunft",
       "checkOutBis": "Check-out bis",
       "fahrzeug": "Fahrzeug",

@@ -9090,3 +9090,138 @@ test('Sehenswürdigkeiten: Geschäfte (Fahrradladen, Verleih) werden nicht vorge
   assert.deepEqual(r.title, [true, true, false, false]);
   assert.deepEqual(r.desc, [true, false, true, true]);
 });
+
+t(
+  'Airbnb-Screenshot ohne Hotelnamen: Adresse wird gelesen, verortet, angezeigt und für die Route genutzt',
+  async () => {
+    await open();
+    await page.route(/photon\.komoot\.io/, (r) =>
+      r.fulfill({
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({
+          features: [{ properties: { name: 'x' }, geometry: { coordinates: [139.71, 35.69] } }],
+        }),
+      }),
+    );
+    const res = page.evaluate(async () => {
+      places[0].hotel = '';
+      places[0].hotelLat = places[0].hotelLng = null;
+      window.Tesseract = {
+        recognize: async () => ({
+          data: {
+            text: 'Unterkunft in Asahikawa\nGastgeber:in ist BreakOut\nCheck-in Check-out\n15:00 10:00\n© Anreise\n4-chome-1-18 Nagayama 4 Jo\nHausregeln',
+          },
+        }),
+      };
+    });
+    await res;
+    await go('view-places', 'Stationen');
+    const card = page.locator('#placesList .place-card.station >> nth=0');
+    await card.locator('.station-head').click();
+    await card.locator('.att-add').click();
+    await page.waitForFunction(() => document.getElementById('modal-doc').open);
+    await page.setInputFiles('#docFileInput', {
+      name: 'airbnb.png',
+      mimeType: 'image/png',
+      buffer: PNG,
+    });
+    await page.fill('#doc-title', 'Airbnb');
+    await page.click('#docSaveBtn');
+    const review = page.locator('#modal-booking-review');
+    await review.locator('[data-br="ok"]').waitFor({ timeout: 20000 });
+    assert.equal(await review.locator('#br-hotel').inputValue(), 'Unterkunft in Asahikawa');
+    assert.equal(await review.locator('#br-address').inputValue(), '4-chome-1-18 Nagayama 4 Jo');
+    await review.locator('[data-br="ok"]').click();
+    await page.waitForFunction(() => places[0].hotelLat === 35.69, null, { timeout: 15000 });
+    assert.equal(
+      await page.locator('#placesList .hotel-addr').first().innerText(),
+      '4-chome-1-18 Nagayama 4 Jo',
+    );
+    assert.match(
+      decodeURIComponent(await page.evaluate(() => hotelNavUrl(places[0]))),
+      /destination=4-chome-1-18 Nagayama 4 Jo, /,
+    );
+    // Gleichen Namen bestätigen behält die Adresse, ein neuer Name verwirft sie
+    const keep = await page.evaluate(async () => {
+      const id = places[0].id;
+      document.getElementById(`hi-${id}`).value = places[0].hotel;
+      await saveHotelFromInput(id);
+      const a = places[0].hotelAddress;
+      await saveHotel(id, 'Anderes Hotel');
+      return [a, places[0].hotelAddress];
+    });
+    assert.deepEqual(keep, ['4-chome-1-18 Nagayama 4 Jo', '']);
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Mein Standort abseits der Stationen (Otaru bei Sapporo): sucht rund um den Standort',
+  async () => {
+    await open();
+    await go('view-activities', 'Aktivitäten');
+    const r = await page.evaluate(async () => {
+      places[0].name = 'Sapporo';
+      places[0].lat = 43.0618;
+      places[0].lng = 141.3545;
+      places[0].hotelLat = places[0].hotelLng = null;
+      acts = [
+        normAct(
+          {
+            id: 1,
+            topPlace: 'Sapporo',
+            type: '🏯 Sehenswürdigkeit',
+            title: 'Sapporo Clock Tower',
+            lat: 43.0626,
+            lng: 141.3536,
+            desc: 'x',
+          },
+          0,
+        ),
+      ];
+      cityBooted.Sapporo = true;
+      window.__q = [];
+      nominatimFetch = async () => ({ json: async () => ({ address: { city: 'Otaru' } }) });
+      wikiCatQuery = async (l, lat, lng, cat) => {
+        window.__q.push([+lat.toFixed(2), +lng.toFixed(2)]);
+        return l === 'en' && cat.t === '🏯 Sehenswürdigkeit'
+          ? [
+              { title: 'Otaru Canal', lat: 43.1987, lng: 141.0029 },
+              { title: 'Odori Park', lat: 43.0605, lng: 141.3469 },
+            ]
+          : [];
+      };
+      fetchPOIDetails = async (p, city) => ({ desc: `${p.title} in ${city}`, imgUrl: null });
+      userLocation = { lat: 43.1907, lng: 140.9947 };
+      useType('🏯 Sehenswürdigkeit');
+      setFilter('__here__');
+      return document.getElementById('activitiesList').innerText;
+    });
+    assert.doesNotMatch(r, /Keine Aktivitäten/); // während der Suche: „wird geladen“
+    await page.waitForFunction(
+      () => /Otaru Canal|Otaru-Kanal/.test(document.getElementById('activitiesList').innerText),
+      null,
+      { timeout: 15000 },
+    );
+    const s = await page.evaluate(() => ({
+      q: window.__q,
+      canal: acts.find((a) => a.title === 'Otaru Canal'),
+      odori: acts.some((a) => a.title === 'Odori Park'),
+      far: actTooFar(acts.find((a) => a.title === 'Otaru Canal')),
+    }));
+    assert.ok(
+      s.q.some(([a, b]) => a === 43.19 && b === 140.99),
+      JSON.stringify(s.q),
+    );
+    assert.equal(s.canal.topPlace, 'Sapporo');
+    assert.equal(s.canal.desc, 'Otaru Canal in Otaru');
+    assert.equal(s.far, false); // bleibt beim nächsten Start erhalten
+    assert.equal(s.odori, false); // liegt in Sapporo, nicht im Umkreis
+    // Aktualisieren unterwegs lässt die Liste der Station in Ruhe
+    await page.evaluate(() => refreshActivities());
+    assert.ok(await page.evaluate(() => acts.some((a) => a.title === 'Sapporo Clock Tower')));
+    assert.ok(await page.evaluate(() => acts.some((a) => a.title === 'Otaru Canal')));
+    assert.deepEqual(errors, []);
+  },
+);

@@ -216,10 +216,13 @@
               USA).
             </li>
             <li>
-              <strong>Prüfung von KI-Vorschlägen:</strong> Photon (photon.komoot.io, Komoot GmbH,
-              Deutschland) sucht zu einem von der KI genannten Namen den Ort. Die App fragt Photon
-              direkt, nicht über den eigenen Worker: Photon erhält deine IP-Adresse, den Namen des
-              Ortes und die ungefähren Koordinaten der Station.
+              <strong>Prüfung von KI-Vorschlägen und Adresse der Unterkunft:</strong> Photon
+              (photon.komoot.io, Komoot GmbH, Deutschland) sucht zu einem von der KI genannten Namen
+              den Ort. Die App fragt Photon direkt, nicht über den eigenen Worker: Photon erhält
+              deine IP-Adresse, den Namen des Ortes und die ungefähren Koordinaten der Station.
+              Liest die App aus einer Buchung die Adresse der Unterkunft, sucht sie deren Position
+              bei Nominatim und, wenn dort nichts gefunden wird, bei Photon; übertragen wird dann
+              die Adresse.
             </li>
             <li>
               <strong>Wege und Fahrzeiten:</strong> OSRM (router.project-osrm.org, Auto) und

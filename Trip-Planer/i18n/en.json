@@ -1180,6 +1180,7 @@
       "verbindungUebernehmen": "Apply connection?"
     },
     "misc": {
+      "unterkunftIn": "Accommodation in {city}",
       "bitteKurzPruefen": "Please check briefly.",
       "eingetragen": "Added: {found}",
       "auchInEine": " · also in 1 more leg until {until}.",
@@ -1193,6 +1194,7 @@
       "bildKi": "Image AI"
     },
     "field": {
+      "adresse": "Address",
       "unterkunft": "Accommodation",
       "checkOutBis": "Check-out by",
       "fahrzeug": "Vehicle",

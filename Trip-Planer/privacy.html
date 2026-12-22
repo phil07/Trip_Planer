@@ -208,10 +208,13 @@
               overpass-api.de or overpass.kumi.systems), Esri/ArcGIS satellite tiles (Esri, USA).
             </li>
             <li>
-              <strong>Checking AI suggestions:</strong> Photon (photon.komoot.io, Komoot GmbH,
-              Germany) looks up the place for a name given by the AI. The app queries Photon
-              directly, not via the operator’s own Worker: Photon receives your IP address, the name
-              of the place and the approximate coordinates of the station.
+              <strong>Checking AI suggestions and accommodation address:</strong> Photon
+              (photon.komoot.io, Komoot GmbH, Germany) looks up the place for a name given by the
+              AI. The app queries Photon directly, not via the operator’s own Worker: Photon
+              receives your IP address, the name of the place and the approximate coordinates of the
+              station. If the app reads the address of your accommodation from a booking, it looks
+              up its position with Nominatim and, if nothing is found there, with Photon; the
+              address is transmitted in that case.
             </li>
             <li>
               <strong>Routes and travel times:</strong> OSRM (router.project-osrm.org, car) and

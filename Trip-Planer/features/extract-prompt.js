@@ -62,6 +62,7 @@
       hotel: 'Name der Unterkunft (Hotel, Ryokan, Apartment …)',
       checkin_date: 'Anreisedatum YYYY-MM-DD',
       checkin_time: 'Check-in ab HH:MM',
+      address: 'Adresse der Unterkunft (Straße, Hausnummer, Ort), genau wie im Dokument',
       checkout_time: 'Check-out bis HH:MM (spätester Auszug)',
     },
   };

@@ -574,6 +574,7 @@ function normPlace(p, i) {
     lng: finiteOr(p.lng, 0),
     hotelLat: finiteOr(p.hotelLat, null),
     hotelLng: finiteOr(p.hotelLng, null),
+    hotelAddress: typeof p.hotelAddress === 'string' ? p.hotelAddress.slice(0, 160) : '',
     transport: normTransport(p.transport) || 'Ausstehend',
     taxiAddr: taxiStr(p.taxiAddr),
     taxiFor: taxiStr(p.taxiFor),
@@ -3446,11 +3447,22 @@ async function pruneObscureSights() {
 const WIDE_BATCH = 10,
   WIDE_RADIUS_M = 30000,
   WIDE_RING_KM = 18;
-async function loadCategory(cityKey, cat, silent = false, limit = null, wide = false) {
+// center {lat, lng, name, cell}: rund um diesen Punkt statt um die Station suchen („Mein Standort“ unterwegs, z. B. in
+// Otaru bei Station Sapporo). Die Treffer gehören zur nächsten Station und sind als „wide“ vor dem Aufräumen geschützt.
+async function loadCategory(
+  cityKey,
+  cat,
+  silent = false,
+  limit = null,
+  wide = false,
+  center = null,
+) {
   const root = places.find((p) => clean(p.name) === cityKey);
   if (!root) return 0;
-  const fid = cityKey + '|' + cat.t,
-    runKey = fid + (wide ? '|wide' : '');
+  const fid = (center ? '__here__' : cityKey) + '|' + cat.t,
+    runKey = fid + (wide ? '|wide' : '') + (center ? '|' + center.cell : '');
+  const area = center || root, // Mittelpunkt und Ortsname für die Quellen
+    areaName = center?.name || cityKey;
   if (actsFill[runKey]) return actsFill[runKey];
   const gen = actsGen;
   const stale = () => gen !== actsGen || !places.some((p) => clean(p.name) === cityKey);
@@ -3464,8 +3476,14 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
     // App-Start + erneutes Öffnen desselben Ortes) je bis zu `cap` NEUE Treffer
     // hinzufügen, weil jeder Aufruf sein eigenes lokales `picks` bei 0 startet – das
     // 5er-Limit galt dann pro Aufruf statt insgesamt pro Ort+Kategorie.
-    const existingCount = acts.filter((a) => a.topPlace === cityKey && a.type === cat.t).length;
-    const cap = wide ? existingCount + WIDE_BATCH : cap0;
+    const existingCount = acts.filter(
+      (a) =>
+        a.type === cat.t &&
+        (center
+          ? a.lat != null && distanceKm(center.lat, center.lng, a.lat, a.lng) <= HERE_RADIUS_KM
+          : a.topPlace === cityKey),
+    ).length;
+    const cap = wide || (center && limit == null) ? existingCount + WIDE_BATCH : cap0;
     const seen = new Set(); // in diesem Lauf bereits versuchte Titel (normalisiert)
     // Google-Tageskontingent schonen: pro Kategorie-Ladevorgang nur für die ersten paar
     // neuen Restaurants eine Google-Bewertung nachfragen, nicht für alle gleichzeitig.
@@ -3507,7 +3525,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
       return a.includes(b) || b.includes(a);
     };
     // Bezugspunkt wie bei der Anzeige-Sortierung: eigener Standort vor Ort, sonst Hotel, sonst Stationsmitte.
-    const origin = actOrigin(cityKey) || root;
+    const origin = center || actOrigin(cityKey) || root;
     const distO = (p) => distanceKm(origin.lat, origin.lng, p.lat, p.lng);
     const poolKey = runKey;
     const pool =
@@ -3533,8 +3551,10 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
       for (const p of list) {
         if (!p.title || p.lat == null) continue;
         // Der Artikel über die Stadt selbst („Miyazaki (city)“) ist keine Sehenswürdigkeit
-        if (dupNorm(p.title.replace(/\s*\(.*\)\s*$/, '')) === dupNorm(cityKey)) continue;
-        if (root.lat != null) {
+        if (dupNorm(p.title.replace(/\s*\(.*\)\s*$/, '')) === dupNorm(areaName)) continue;
+        if (center) {
+          if (distanceKm(center.lat, center.lng, p.lat, p.lng) > HERE_RADIUS_KM) continue;
+        } else if (root.lat != null) {
           const km = stationKm(root, p.lat, p.lng);
           if ((!wide && km > actMaxKm(cat.t)) || (cat.t === TRIP_TYPE && km < TRIP_MIN_KM))
             continue;
@@ -3585,7 +3605,7 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
         NOT_SIGHT_TITLE_RE.test(p.title)
       )
         return false;
-      const det = await fetchPOIDetails(p, cityKey, cat);
+      const det = await fetchPOIDetails(p, areaName, cat);
       if (det.skip) {
         console.log(`  · übersprungen (kein Ausflugsziel): ${p.title}`);
         return false;
@@ -3624,7 +3644,8 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
           : {}),
         hours: window.openingHours?.fromOsm(p.openingHours) || null,
         ...(festW ? { festWhen: festW } : {}),
-        ...(wide && actTooFar({ topPlace: cityKey, type: cat.t, lat: p.lat, lng: p.lng })
+        ...((wide || center) &&
+        actTooFar({ topPlace: cityKey, type: cat.t, lat: p.lat, lng: p.lng })
           ? { wide: true }
           : {}),
       };
@@ -3730,12 +3751,14 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
                     [
                       'Wikivoyage',
                       window.actSources.citySights(
-                        cityKey,
-                        root.lat,
-                        root.lng,
-                        wide
-                          ? WIDE_RADIUS_M / 1000 + 20
-                          : ACT_MAX_KM +
+                        areaName,
+                        area.lat,
+                        area.lng,
+                        center
+                          ? HERE_RADIUS_KM
+                          : wide
+                            ? WIDE_RADIUS_M / 1000 + 20
+                            : ACT_MAX_KM +
                               (root.hotelLat != null
                                 ? distanceKm(root.lat, root.lng, root.hotelLat, root.hotelLng)
                                 : 0),
@@ -3748,9 +3771,9 @@ async function loadCategory(cityKey, cat, silent = false, limit = null, wide = f
                     [
                       'KI-Tipp',
                       window.actSources.aiTips(
-                        cityKey,
-                        root.lat,
-                        root.lng,
+                        areaName,
+                        area.lat,
+                        area.lng,
                         tripCountry,
                         AI_TIP_KIND[cat.t],
                       ),
@@ -3872,6 +3895,8 @@ function openMapsLink(url) {
 }
 function hotelNavUrl(p) {
   if (!p || !p.hotel) return '';
+  // Die Adresse findet Google Maps hausgenau; unsere Koordinaten dazu gelten oft nur für den Häuserblock
+  if (p.hotelAddress) return navUrl(null, null, `${p.hotelAddress}, ${clean(p.name || '')}`);
   return navUrl(p.hotelLat, p.hotelLng, `${p.hotel}, ${clean(p.name || '')}`);
 }
 // Aktivität: Originalname (findet Maps im Reiseland am sichersten) plus Ort.
@@ -8236,7 +8261,7 @@ function saveSettings() {
 // ─── HOTEL GEO LOOKUP ────────────────────────────────────────────────────
 // Erst mit Stationsname suchen; liegt das Hotel in einem anderen Ort (Station „Nyuto Onsen“,
 // Hotel in Semboku), findet die Suche ohne Ort es trotzdem – aber nur in der Nähe der Station.
-async function lookupHotelGeo(hotelName, cityName, near) {
+async function lookupHotelGeo(hotelName, cityName, near, address = '') {
   const one = async (q) => {
     try {
       const r = await nominatimFetch(
@@ -8253,7 +8278,33 @@ async function lookupHotelGeo(hotelName, cityName, near) {
       return []; /* Netzwerkfehler loggt der Fetch-Helper */
     }
   };
+  // Photon versteht auch lateinisch geschriebene japanische Adressen („4-chome-1-18 Nagayama 4 Jo“)
+  const viaPhoton = async (q) => {
+    if (near?.lat == null) return null;
+    try {
+      const plain = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const r = await fetchWithTimeout(
+        `https://photon.komoot.io/api/?limit=3&lat=${near.lat}&lon=${near.lng}&q=${encodeURIComponent(plain)}`,
+      );
+      return (
+        ((await r.json())?.features || [])
+          .map((f) => ({ lat: f.geometry?.coordinates?.[1], lng: f.geometry?.coordinates?.[0] }))
+          .find(
+            (x) =>
+              Number.isFinite(x.lat) &&
+              Number.isFinite(x.lng) &&
+              distanceKm(near.lat, near.lng, x.lat, x.lng) <= 30,
+          ) || null
+      );
+    } catch (e) {
+      return null; /* Netzwerkfehler loggt der Fetch-Helper */
+    }
+  };
+  // Mit Adresse zuerst die Adresse suchen: genauer als der Name, der oft mehrere Häuser trifft
   const hit =
+    (address
+      ? (await one(`${address} ${cityName} ${tripCountry}`))[0] || (await viaPhoton(address))
+      : null) ||
     (await one(`${hotelName} ${cityName} ${tripCountry}`))[0] ||
     (await one(`${hotelName} ${tripCountry}`))[0];
   return hit || null;
@@ -8378,10 +8429,11 @@ function sameTown(a, b) {
   return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x));
 }
 
-async function saveHotel(placeId, newHotel) {
+async function saveHotel(placeId, newHotel, address = '') {
   const p0 = places.find((p) => p.id === placeId);
   if (!p0) return;
   p0.hotel = newHotel;
+  p0.hotelAddress = newHotel ? String(address || '').slice(0, 160) : '';
   p0.hotelByUser = !!newHotel; // selbst eingetragen bzw. aus einer Buchung übernommen
   if (!newHotel) {
     p0.hotelLat = null;
@@ -8395,6 +8447,7 @@ async function saveHotel(placeId, newHotel) {
     newHotel,
     clean(p0.name),
     p0.lat != null ? { lat: p0.lat, lng: p0.lng } : null,
+    p0.hotelAddress,
   );
   // Nach dem await per id neu suchen: Liste kann inzwischen umsortiert/gelöscht sein.
   const p = places.find((x) => x.id === placeId);
@@ -9494,7 +9547,7 @@ function renderPlaces() {
                     <section class="st-group" aria-label="${_t('app.places.unterkunft')}">
                         <h4 class="st-title" aria-level="3">${_t('app.places.unterkunft')}</h4>
                         <button type="button" class="hotel-row hotel-row-btn" data-click="toggleHotelEdit(${pid})" aria-label="${_t('app.places.unterkunft')} ${p.hotel ? _t('app.places.aendern') : 'eintragen'}">
-                            <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel) || _t('app.places.unterkunftEintragen')}</span>${markerHint}</span></span>${ico('pencil-simple', '✏️')}
+                            <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel) || _t('app.places.unterkunftEintragen')}</span>${p.hotelAddress ? `<span class="hotel-addr">${escHtml(p.hotelAddress)}</span>` : ''}${markerHint}</span></span>${ico('pencil-simple', '✏️')}
                         </button>
                         <div class="hotel-input-wrap${hotelOpen ? ' open' : ''}" id="${editId}">
                             <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="${escHtml(p.stayHint ? _t('app.extra.zB', { x: p.stayHint }) : _t('app.extra.unterkunftEingeben'))}" aria-label="${_t('app.places.unterkunft')}">
@@ -9886,7 +9939,9 @@ function toggleHotelEdit(placeId) {
 async function saveHotelFromInput(placeId) {
   const val = document.getElementById(`hi-${placeId}`).value.trim();
   document.getElementById(`hotel-edit-${placeId}`).classList.remove('open');
-  await saveHotel(placeId, val);
+  // Gleicher Name bestätigt: Adresse behalten; neuer Name: die alte Adresse gilt nicht mehr
+  const p = places.find((x) => x.id === placeId);
+  await saveHotel(placeId, val, p && p.hotel === val ? p.hotelAddress : '');
 }
 
 function editNights(i, btn) {
@@ -10546,6 +10601,7 @@ function renderActsNow() {
           : acts.filter((a) => a.topPlace === currentFilter);
 
   const catBase = isCityFilter(currentFilter) ? currentFilter : null;
+  if (hereIsAway()) loadHereActs();
 
   // Kategorien sind immer sichtbar & klickbar (auch bei 0 Einträgen) –
   // Zähler füllen sich live, sobald loadCategory() den Ort+Kategorie füllt.
@@ -10555,7 +10611,9 @@ function renderActsNow() {
     let catBusyAny = false;
     let tBarHtml = `<button class="chip chip-sm ${currentTypeFilter === 'Alle' ? 'active' : ''}" aria-pressed="${currentTypeFilter === 'Alle'}" data-click="setTypeFilter('Alle')">${_t('app.aktivitaetskartenNurNeu.alleArten')}</button>`;
     for (const cat of CATS) {
-      const busy = !!catBase && catsLoading.has(catBase + '|' + cat.t);
+      const busy =
+        (!!catBase || currentFilter === '__here__') &&
+        catsLoading.has((catBase || '__here__') + '|' + cat.t);
       if (busy) catBusyAny = true;
       const cnt = catBase
         ? acts.filter((a) => a.topPlace === catBase && a.type === cat.t).length
@@ -10636,9 +10694,17 @@ function renderActsNow() {
         ? _t('app.aktivitaetskartenNurNeu.nochKeineFavoritenMarkiert')
         : currentFilter === '__here__'
           ? userLocation
-            ? currentTypeFilter === TRIP_TYPE
-              ? _t('app.aktivitaetskartenNurNeu.keineAusfluegeBisTripMax', { TRIP_MAX_KM })
-              : _t('app.aktivitaetskartenNurNeu.keineAktivitaetenImUmkreisVon', { HERE_RADIUS_KM })
+            ? CATS.some(
+                (c) =>
+                  (currentTypeFilter === 'Alle' || currentTypeFilter === c.t) &&
+                  catsLoading.has('__here__|' + c.t),
+              )
+              ? _t('app.extra.wirdGeladen')
+              : currentTypeFilter === TRIP_TYPE
+                ? _t('app.aktivitaetskartenNurNeu.keineAusfluegeBisTripMax', { TRIP_MAX_KM })
+                : _t('app.aktivitaetskartenNurNeu.keineAktivitaetenImUmkreisVon', {
+                    HERE_RADIUS_KM,
+                  })
             : hereFailed
               ? _t('app.aktivitaetskartenNurNeu.standortNichtVerfuegbarBitteDie')
               : _t('app.aktivitaetskartenNurNeu.standortWirdErmittelt')
@@ -12617,9 +12683,11 @@ async function loadMoreActs(city, silent = false, typeFilter = 'Alle', userAsked
     const cats = typeFilter === 'Alle' ? CATS : CATS.filter((c) => c.t === typeFilter);
     // Füllt pro Kategorie nach: jeweils min. 10 aus allen Quellen (Overpass/OTM/Wikipedia).
     let widened = false;
+    const center = city === filterCity() ? await hereCenter() : null;
     for (const cat of cats) {
-      let n = await loadCategory(city, cat, silent);
-      if (!n && userAsked) {
+      const at = cat.t === TRIP_TYPE ? null : center;
+      let n = await loadCategory(city, cat, silent, null, false, at);
+      if (!n && userAsked && !at) {
         if (!widened && !silent)
           showToast(_t('app.echteFahrstreckeFuer.imUmkreisNichtsNeuesSuche'), 4500);
         widened = true;
@@ -12658,16 +12726,23 @@ async function refreshActivities() {
   // eingeplante Aktivitäten bleiben unangetastet.
   const typeOk = (a) => currentTypeFilter === 'Alle' || a.type === currentTypeFilter;
   const cset = new Set(cities);
+  // Unterwegs unter „Mein Standort“ nur das rund um den Standort erneuern, nicht die Liste der Station
+  const away = hereIsAway(),
+    here = userLocation;
+  const inScope = (a) =>
+    away
+      ? a.lat != null && distanceKm(here.lat, here.lng, a.lat, a.lng) <= HERE_RADIUS_KM
+      : cset.has(a.topPlace);
+  if (away) hereBooted.push({ ...here }); // geladen wird gleich hier, nicht doppelt beim Zeichnen
   actsGen++;
   catsLoading.clear();
   Object.keys(actsPool).forEach((k) => delete actsPool[k]);
   Object.keys(actsFill).forEach((k) => delete actsFill[k]);
-  cities.forEach((c) => {
-    delete cityBooted[c];
-  });
-  acts = acts.filter(
-    (a) => !(cset.has(a.topPlace) && typeOk(a) && !a.manual && !a.favorite && !a.day),
-  );
+  if (!away)
+    cities.forEach((c) => {
+      delete cityBooted[c];
+    });
+  acts = acts.filter((a) => !(inScope(a) && typeOk(a) && !a.manual && !a.favorite && !a.day));
   persist();
   renderActs();
   showToast(_t('app.echteFahrstreckeFuer.aktivitaetenWerdenNeuGeladen'), 4000);
@@ -13228,7 +13303,7 @@ function filterCity() {
   if (isCityFilter(currentFilter)) return currentFilter;
   if (currentFilter !== '__here__' || !userLocation) return null;
   let best = null,
-    bd = 60;
+    bd = TRIP_MAX_KM;
   places.forEach((p) => {
     if (p.lat == null) return;
     const d = distanceKm(userLocation.lat, userLocation.lng, p.lat, p.lng);
@@ -13238,6 +13313,53 @@ function filterCity() {
     }
   });
   return best;
+}
+// „Mein Standort“ deutlich weg von allen Stationen (Tagesausflug, unterwegs): Der 15-km-Umkreis ragt dann über das
+// für die Stationen Geladene hinaus, es muss rund um den eigenen Standort gesucht werden.
+const hereIsAway = () =>
+  currentFilter === '__here__' &&
+  !!userLocation &&
+  !!filterCity() &&
+  places.every(
+    (p) => p.lat == null || stationKm(p, userLocation.lat, userLocation.lng) > ACT_MAX_KM / 2,
+  );
+const hereNames = {}; // Zelle → Ortsname (einmal pro Sitzung nachschlagen)
+// Punkte, um die schon geladen wurde: erst nach mehr als 8 km neu suchen (nicht laufend während der Fahrt)
+const hereBooted = [];
+const hereIsBooted = () =>
+  hereBooted.some((b) => distanceKm(b.lat, b.lng, userLocation.lat, userLocation.lng) <= 8);
+async function hereCenter() {
+  if (!hereIsAway()) return null;
+  const { lat, lng } = userLocation,
+    cell = hereCell();
+  if (!hereNames[cell])
+    try {
+      const r = await nominatimFetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toFixed(3)}&lon=${lng.toFixed(3)}&zoom=10&addressdetails=1&accept-language=en`,
+      );
+      hereNames[cell] = townFromAddress((await r.json())?.address) || '';
+    } catch (e) {
+      softErr(e, 'Ort am Standort');
+    }
+  return { lat, lng, cell, name: hereNames[cell] || '' };
+}
+// Erstes Laden rund um den Standort: einmal je Gegend, Ausflüge liefert die nächste Station
+async function loadHereActs() {
+  const city = filterCity();
+  if (!city || hereIsBooted() || navigator.onLine === false) return;
+  hereBooted.push({ ...userLocation });
+  const cats = CATS.filter((c) => c.t !== TRIP_TYPE);
+  cats.forEach((c) => catsLoading.add('__here__|' + c.t));
+  try {
+    const center = await hereCenter();
+    if (center)
+      await Promise.all(
+        cats.map((c) => loadCategory(city, c, true, 10, false, center).catch((e) => softErr(e))),
+      );
+  } finally {
+    cats.forEach((c) => catsLoading.delete('__here__|' + c.t));
+    renderActs();
+  }
 }
 // Beim Öffnen der Aktivitäten: zuletzt gewählter Standort-Filter, sonst die Station, an der man gerade ist
 // (unterwegs die nächste). Vor und nach der Reise bleibt die bisherige Auswahl.

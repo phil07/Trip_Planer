@@ -6,6 +6,8 @@
 // Automatische Übersetzung (translate.googleapis) nur als Vorschlag, im AI-Cache gecacht.
 (function () {
   'use strict';
+  // Mit bekannter Adresse zeigt die Karte die Adresse (ein Name wie „Unterkunft in …“ hilft niemandem beim Fahren)
+  const hotelSrc = (p) => `${p.hotelAddress || p.hotel}, ${clean(p.name)}`;
   const MAX_LEN = 300; // muss zu TAXI_MAX in app.js (normPlace/normAct) passen
   const PHRASE_DE = 'Bitte bringen Sie mich zu dieser Adresse.';
   const PHRASE_JA = 'この住所までお願いします。';
@@ -71,7 +73,7 @@
         id,
         obj: p,
         title: String(p.hotel),
-        src: `${p.hotel}, ${clean(p.name)}`,
+        src: hotelSrc(p),
         lat: p.hotelLat,
         lng: p.hotelLng,
         sub: _t('taxicard.misc.unterkunftName', { name: clean(p.name) }),
@@ -336,7 +338,7 @@
     if (lang !== 'ja') await translateTo(lang, PHRASE_DE);
     for (const p of places) {
       if (!p || !p.hotel || p.taxiAddr) continue;
-      const src = `${p.hotel}, ${clean(p.name)}`;
+      const src = hotelSrc(p);
       if (cachedTranslation(lang, src)) continue;
       await translateTo(lang, src);
       await new Promise((r) => setTimeout(r, 300)); // freundlich zum Übersetzungsdienst
@@ -359,12 +361,7 @@
       lastPrefetch = 0;
       return prefetch();
     },
-    ready: (p) =>
-      !!(
-        p &&
-        p.hotel &&
-        (p.taxiAddr || cachedTranslation(targetLang(), `${p.hotel}, ${clean(p.name)}`))
-      ),
+    ready: (p) => !!(p && p.hotel && (p.taxiAddr || cachedTranslation(targetLang(), hotelSrc(p)))),
   };
   // app.js rendert die Startseite schon vor dem Laden dieses Skripts – einmal nachziehen.
   homeHook(document.getElementById('homeNext'));

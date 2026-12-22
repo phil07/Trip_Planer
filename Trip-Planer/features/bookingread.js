@@ -55,6 +55,52 @@
     const name = findName(text);
     return name ? normCase(name) : '';
   }
+  // Adresse der Unterkunft: beschriftete Zeile ("Anreise", "Adresse", "Address", "Anschrift", "住所")
+  // mit dem Wert in derselben oder der nächsten Zeile (Airbnb zeigt die Adresse unter "Anreise").
+  // Ohne Beschriftung nur eindeutige Formen: Chōme/丁目, japanische Postleitzahl, Straße mit Hausnummer.
+  // Vor der Beschriftung kann ein von der Texterkennung falsch gelesenes Symbol stehen ("© Anreise").
+  const ADDR_LABEL =
+    /^[^\p{L}\p{N}]{0,4}(anreise|adresse|anschrift|unterkunftsadresse|hotel ?adresse|address|property address|hotel address|location|住所|所在地)\s*[:：]?\s*(.*)$/iu;
+  const ADDR_AREA =
+    /\bj[oō]\b|\b[a-z]+-(?:ku|shi|cho|machi)\b|[区市町郡県都道]|hokkaid[oō]|tokyo|kyoto|osaka|japan/i;
+  const ADDR_STREET =
+    /stra(?:ß|ss)e\b|str\.|\b(?:street|road|avenue|ave\.|lane|weg|gasse|allee|rue|calle|via)\b/i;
+  const ADDR_CLEAR = /ch[oō]me|丁目|番地|〒|\b\d{3}-\d{4}\b/i;
+  const NOT_ADDR =
+    /check[- ]?in|check[- ]?out|\buhr\b|\b\d{1,2}:\d{2}\b|€|\$|¥|https?:|@|\btel|phone|telefon|fax|buchung|booking|reserv|bestätigung|confirmation/i;
+  function looksLikeAddress(v, labelled = true) {
+    const t = String(v || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (t.length < 6 || t.length > 160 || NOT_ADDR.test(t)) return false;
+    const rest = stripDates(t);
+    if (!/\d/.test(rest) || !/\p{L}{2}/u.test(rest)) return false;
+    if (ADDR_CLEAR.test(rest))
+      return /ch[oō]me|丁目|番地|〒/i.test(rest) || ADDR_AREA.test(rest) || labelled;
+    if (ADDR_STREET.test(rest)) return true;
+    return labelled && (ADDR_AREA.test(rest) || /\d+\s*-\s*\d+/.test(rest));
+  }
+  function extractHotelAddress(text) {
+    const lines = String(text || '')
+      .split(/\r?\n/)
+      .map((l) => l.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    for (let i = 0; i < lines.length; i++) {
+      const m = ADDR_LABEL.exec(lines[i]);
+      if (!m) continue;
+      const v = m[2].trim() || lines[i + 1] || '';
+      if (looksLikeAddress(v)) return v;
+    }
+    return lines.find((l) => looksLikeAddress(l, false)) || '';
+  }
+  // Airbnb & Co. nennen oft keinen Namen, nur "Unterkunft in Asahikawa" – besser als nichts, wenn die Adresse da ist
+  function extractStayTitle(text) {
+    const m =
+      /^[ \t]*((?:unterkunft|wohnung|apartment|haus|zimmer|place|home|room|stay|rental unit|entire home) in \p{L}[^\n]{1,40})$/imu.exec(
+        String(text || ''),
+      );
+    return m ? m[1].trim() : '';
+  }
   // Check-out-Uhrzeit: "Check-out: bis 11:00", "Check-out until 10:00 AM", "Abreise bis 11.00 Uhr", "Auschecken bis 10:30"
   // Datumsangaben entfernen, damit "04.12.2026" oder "Dec 4, 2026" nicht als Uhrzeit gelesen wird
   const stripDates = (l) =>
@@ -1501,7 +1547,9 @@
     if (!d || typeof d !== 'object') return null;
     const k = /^(flight|train|bus|ferry|rental|hotel|other)$/.test(d.kind) ? d.kind : 'other';
     if (k === 'hotel')
-      return s60(d.hotel, 80) ? { hotel: s60(d.hotel, 80), checkout: hhmm(d.checkout_time) } : null;
+      return s60(d.hotel, 80)
+        ? { hotel: s60(d.hotel, 80), checkout: hhmm(d.checkout_time), address: s60(d.address, 160) }
+        : null;
     const o = {
       number: s60(d.number, 60),
       dep: hhmm(d.departure_time),
@@ -1622,6 +1670,12 @@
                             _t('bookingread.field.checkOutBis'),
                             value.checkout,
                             'type="time"',
+                          ) +
+                          field(
+                            'br-address',
+                            _t('bookingread.field.adresse'),
+                            value.address || '',
+                            'maxlength="160"',
                           )
                         : value.kind === 'rental'
                           ? `
@@ -1662,7 +1716,7 @@
         const v = (id) => (dlg.querySelector('#' + id)?.value || '').trim();
         result =
           kind === 'hotel'
-            ? { hotel: v('br-hotel'), checkout: v('br-checkout') }
+            ? { hotel: v('br-hotel'), checkout: v('br-checkout'), address: v('br-address') }
             : Object.assign(
                 {},
                 value,
@@ -1724,9 +1778,14 @@
   async function applyHotel(pid, text, toast, quiet, canvas, ld, preAi) {
     const sl = ld && ld.kind === 'hotel' ? ld : null;
     let name = sl?.hotel || extractHotelName(text),
-      checkout = sl?.checkout || extractCheckout(text);
+      checkout = sl?.checkout || extractCheckout(text),
+      address = sl?.address || extractHotelAddress(text);
     const sources = new Set(
-      sl ? [_t('bookingread.src.mailDaten')] : name || checkout ? [_t('bookingread.src.text')] : [],
+      sl
+        ? [_t('bookingread.src.mailDaten')]
+        : name || checkout || address
+          ? [_t('bookingread.src.text')]
+          : [],
     );
     // KI liest bei jeder angehängten Bestätigung mit (nicht beim stillen Nachlesen, wenn schon alles da ist)
     if (!sl && (!name || !checkout || !quiet)) {
@@ -1740,6 +1799,10 @@
         checkout = ai.checkout;
         sources.add('KI');
       }
+      if (!address && looksLikeAddress(ai?.address)) {
+        address = String(ai.address).replace(/\s+/g, ' ').trim().slice(0, 160);
+        sources.add('KI');
+      }
     }
     if (!name && canvas && visionEnabled()) {
       if (!quiet) toast(_t('bookingread.buchungenAusBestaetigungen.lasseDieBildKiDie'));
@@ -1749,15 +1812,24 @@
         sources.add(v.via || _t('bookingread.src.bildKi'));
       }
       if (!checkout && v?.checkout) checkout = v.checkout;
+      if (!address && v?.address) address = v.address;
     }
     const p = places.find((x) => Number(x.id) === pid);
     if (!p) return true;
+    // Kein Name, aber eine Adresse: eingetragenen Namen behalten, sonst den Titel nehmen. Beim stillen Nachlesen
+    // zählt nur der Titel im Beleg – sonst bekäme ein inzwischen geändertes Hotel die alte Adresse.
+    if (!name && address)
+      name =
+        (!quiet && p.hotel) ||
+        extractStayTitle(text) ||
+        _t('bookingread.misc.unterkunftIn', { city: clean(p.name) });
     if (!name) {
       toast(_t('bookingread.buchungenAusBestaetigungen.keinenHotelnamenGefundenBitteSelbst'));
       return true;
     }
     const newCheckout = checkout && checkout !== p.checkout;
-    if (p.hotel === name && !newCheckout) {
+    const newAddress = !!address && address !== (p.hotelAddress || '');
+    if (p.hotel === name && !newCheckout && !newAddress) {
       toast(_t('bookingread.buchungenAusBestaetigungen.hotelNameIstSchonEingetragen', { name }));
       return true;
     }
@@ -1766,14 +1838,15 @@
         p.checkout = checkout;
         saveData();
       }
-      if (!p.hotel) await saveHotel(pid, name);
+      if (!p.hotel || (p.hotel === name && address && !p.hotelAddress))
+        await saveHotel(pid, name, address);
       return true;
     }
     const ok = await reviewDialog(
       'hotel',
-      { hotel: name, checkout },
+      { hotel: name, checkout, address },
       [...sources],
-      p.hotel ? { hotel: p.hotel, checkout: p.checkout } : null,
+      p.hotel ? { hotel: p.hotel, checkout: p.checkout, address: p.hotelAddress || '' } : null,
     );
     const chosen = ok && ok.hotel.replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!chosen) return true;
@@ -1782,13 +1855,17 @@
       p.checkout = co;
       if (p.hotel === chosen) saveData();
     }
+    const addr = String(ok.address || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 160);
     toast(
       _t('bookingread.buchungenAusBestaetigungen.hotelChosenEingetragenP', {
         chosen,
         p: co ? _t('bookingread.buchungenAusBestaetigungen.checkOutBisCo', { co }) : '',
       }),
     );
-    if (p.hotel !== chosen) await saveHotel(pid, chosen);
+    if (p.hotel !== chosen || addr !== (p.hotelAddress || '')) await saveHotel(pid, chosen, addr);
     return true;
   }
   // Zielfeld der Verbindung: Anreise = Station 1, Rückreise = reiseweit, Etappe = Zielstation.
@@ -2231,6 +2308,7 @@
     structuredBooking,
     mailRead,
     extractHotelName,
+    extractHotelAddress,
     joinTextItems,
     extractStayDates,
     stationForStay,

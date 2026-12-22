@@ -474,3 +474,29 @@ test('Verkehrsmittel aus dem Beleg: Art aus der Quelle, sonst aus der Nummer', (
   assert.equal(mode({ train: 'AB 12' }), '', 'ohne Hinweis auf Flug: nichts raten');
   assert.equal(mode({}), '');
 });
+
+test('Unterkunft: Adresse aus Airbnb-Screenshot, mit Beschriftung und in japanischer Form', () => {
+  const addr = ctx.window.bookingRead.extractHotelAddress;
+  // So liefert die Texterkennung den Screenshot wirklich (Symbol vor „Anreise“, ohne Längenstriche)
+  const airbnb =
+    'Unterkunft in Asahikawa\nGastgeber:in ist BreakOut\nCheck-in Check-out\nMi., 23. Dez. Sa., 26. Dez.\n15:00 10:00\n© Anreise\n4-chome-1-18 Nagayama 4 Jo\nC) So gelangst du in die Unterkunft';
+  assert.equal(addr(airbnb), '4-chome-1-18 Nagayama 4 Jo');
+  assert.equal(addr('Anreise\n4-chōme-1-18 Nagayama 4 Jō'), '4-chōme-1-18 Nagayama 4 Jō');
+  assert.equal(addr('Adresse: Musterstraße 12, 80331 München'), 'Musterstraße 12, 80331 München');
+  assert.equal(addr('住所 東京都新宿区歌舞伎町1-19-1'), '東京都新宿区歌舞伎町1-19-1');
+});
+
+test('Unterkunft: Datum, Telefon und Buchungsnummer sind keine Adresse', () => {
+  const addr = ctx.window.bookingRead.extractHotelAddress;
+  for (const x of [
+    'Anreise   Samstag, 12. Dezember 2026\nCheck-in 15:00',
+    'Anreise\nMi., 23. Dez. 2026',
+    'Anreise: 2026-12-23',
+    'Tel. +81 3-1234-5678',
+    '03-1234-5678',
+    'Buchungsnummer 123-4567 Japan',
+    'Unterkunft in Tokyo, 2 Gäste',
+    'Kein Hinweis',
+  ])
+    assert.equal(addr(x), '', x);
+});
