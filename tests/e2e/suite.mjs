@@ -4676,26 +4676,31 @@ t(
 t(
   'Früher gespeicherte Schlüssel (OpenTripMap, Tripadvisor …) werden weiter direkt genutzt; blockt der Dienst, hilft der Worker',
   async () => {
-    await open({ ...FIXTURE(), tp_otm_key_user: 'MEIN-OTM', tp_ta_key: 'MEIN-TA' });
     const cors = { 'access-control-allow-origin': '*' };
     const direct = [],
       proxied = [];
-    await page.route(/api\.opentripmap\.com/, (r) => {
-      direct.push(r.request().url());
-      r.fulfill({
-        contentType: 'application/json',
-        headers: cors,
-        body: JSON.stringify([
-          {
-            name: 'Nijo Castle',
-            kinds: 'historic,castles',
-            rate: 7,
-            xid: 'N1',
-            point: { lat: 35.0142, lon: 135.7481 },
-          },
-        ]),
+    // Schon ab dem Start beantwortet: Eine spät scheiternde Startabfrage würde den Dienst sonst wieder abschalten
+    const otmRoute = (p) =>
+      p.route(/api\.opentripmap\.com/, (r) => {
+        direct.push(r.request().url());
+        r.fulfill({
+          contentType: 'application/json',
+          headers: cors,
+          body: JSON.stringify([
+            {
+              name: 'Nijo Castle',
+              kinds: 'historic,castles',
+              rate: 7,
+              xid: 'N1',
+              point: { lat: 35.0142, lon: 135.7481 },
+            },
+          ]),
+        });
       });
-    });
+    await open(
+      { ...FIXTURE(), tp_otm_key_user: 'MEIN-OTM', tp_ta_key: 'MEIN-TA' },
+      { beforeGoto: otmRoute },
+    );
     // Tripadvisor lässt Abfragen aus dem Browser nicht zu (kein CORS-Header) → Worker
     await page.route(/api\.content\.tripadvisor\.com/, (r) => {
       direct.push(r.request().url());
