@@ -1,11 +1,10 @@
 // ─── ÖFFNUNGSZEITEN & RUHETAGE ────────────────────────────────────────────
 // Aktivitäten haben optional `hours` ({ closed: [0–6], from: 'HH:MM', to: 'HH:MM', src })
-// und eine geplante Uhrzeit `time` (HH:MM) – beides wird in app.js (normAct/normHours)
-// streng normalisiert. Diese Datei liefert:
+// – in app.js (normHours) streng normalisiert. Diese Datei liefert:
 //   • fromOsm(str)   – OSM-opening_hours-Tag (kommt kostenlos mit der Geoapify-Antwort)
 //                      vorsichtig in unser einfaches Modell übersetzen, sonst null
 //   • fillDialog(a) / readDialog() – Felder im Aktivitäts-Dialog
-//   • warnHtml(a)    – Warnhinweis für den Tagesplan (Ruhetag / außerhalb der Öffnungszeit)
+//   • warnHtml(a)    – Warnhinweis für den Tagesplan (Ruhetag)
 // Bewusst KEINE Google-Abfrage: das Feld regularOpeningHours fällt bei der neuen Places-API
 // in eine teurere Abrechnungsstufe – Google-Daten werden daher nicht vorbelegt.
 (function () {
@@ -129,12 +128,6 @@
   }
 
   // ── Prüfung ──
-  function inWindow(time, h) {
-    const t = toMin(time),
-      f = toMin(h.from),
-      e = toMin(h.to);
-    return f < e ? t >= f && t <= e : t >= f || t <= e; // e < f: über Mitternacht
-  }
   const isMuseum = (a) =>
     /museum|museo|musée|galerie|gallery|美術館|博物館|資料館/i.test(`${a.type} ${a.title}`);
   // Liefert eine Liste von { level: 'warn'|'info', text } für eine eingeplante Aktivität.
@@ -150,14 +143,6 @@
           level: 'warn',
           text: _t('openinghours.misc.ruhetagAm', { day: _t(DAY_LONG[wd]) }),
         });
-      else if (a.time && h.from && h.to && !inWindow(a.time, h))
-        out.push({
-          level: 'warn',
-          text: _t('openinghours.oeffnungszeitenRuhetage.ausserhalbDerOeffnungszeitFromTo', {
-            from: h.from,
-            to: h.to,
-          }),
-        });
     } else if (wd === 1 && isMuseum(a) && tripCountry === 'Japan') {
       out.push({
         level: 'info',
@@ -168,7 +153,6 @@
   }
   function warnHtml(a) {
     const list = issues(a);
-    // Die Uhrzeit steht jetzt vorne in der Tagesplan-Zeile – hier nur noch Hinweise (Ruhetag, Öffnungszeit)
     if (!list.length) return '';
     return `<div class="oh-line">${list
       .map(
@@ -183,10 +167,6 @@
   // ── Dialog ──
   function boxHtml() {
     return `
-            <div class="form-group oh-group">
-                <label for="a-time">${_t('openinghours.oeffnungszeitenRuhetage.geplanteUhrzeitOptional')}</label>
-                <input type="time" id="a-time" class="oh-time-input" step="300">
-            </div>
             <fieldset class="form-group oh-group">
                 <legend>${_t('openinghours.oeffnungszeitenRuhetage.oeffnungszeitenOptional')}</legend>
                 <div class="oh-sub">${_t('openinghours.oeffnungszeitenRuhetage.ruhetage')}</div>
@@ -236,7 +216,6 @@
     });
     b.querySelector('#a-open-from').value = h ? h.from : '';
     b.querySelector('#a-open-to').value = h ? h.to : '';
-    b.querySelector('#a-time').value = a && a.time ? a.time : '';
     dlgSrc = h ? h.src : 'manual';
     dlgInitial = snapshot();
     updateHint();
@@ -266,8 +245,7 @@
     // Unverändert aus OSM übernommene Werte behalten ihre Quelle, alles andere ist manuell.
     const src =
       dlgSrc === 'OpenStreetMap' && snapshot() === dlgInitial ? 'OpenStreetMap' : 'manual';
-    const t = b.querySelector('#a-time').value;
-    return { hours: normHours({ ...r, src }), time: isHHMM(t) ? t : '' };
+    return { hours: normHours({ ...r, src }) };
   }
 
   window.openingHours = { fromOsm, issues, warnHtml, fillDialog, readDialog };

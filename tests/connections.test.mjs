@@ -138,7 +138,6 @@ function leaveOn(entries, extra = '') {
      function safeSetItem(k, v) { localStorage.setItem(k, v); return true; }
      function todayISO() { return '2099-01-02'; }
      function dayEntries(d) { return __entries.filter((e) => e.ref.day === d); }
-     function entryTime(e) { return e.ref.time; }
      function actTitle(a) { return a.title; }
      function homeNextEntry() { return __entries[0]; }
      ${extra}`,
@@ -146,15 +145,14 @@ function leaveOn(entries, extra = '') {
 }
 const point = (id, time, lat, o = {}) => ({ kind: 'act', id, done: false, order: id, ref: { title: 'P' + id, day: '2099-01-02', time, lat, lng: 135.76, ...o } }); // prettier-ignore
 
-test('Losgehen: Start ist Unterkunft, voriger Termin oder der eigene Standort', () => {
+test('Losgehen: Start ist Unterkunft, voriges Ziel oder der eigene Standort', () => {
   const list = [point(1, '10:00', 35.04), point(2, '14:00', 35.06), point(3, '', 35.02)];
   const L1 = leaveOn(list).t;
   assert.equal(L1.plan(list[0], '2099-01-02').from.name, 'Unterkunft');
   const p2 = L1.plan(list[1], '2099-01-02');
   assert.equal(p2.from.name, 'P1');
-  assert.equal(new Date(p2.leave + (p2.min + 5) * 60000).getHours(), 14);
   const p3 = L1.plan(list[2], '2099-01-02');
-  assert.deepEqual([p3.from.name, p3.leave], ['P2', 0]); // ohne Uhrzeit kein Aufbruch
+  assert.deepEqual([p3.from.name, p3.leave], ['P2', 0]); // ohne gewählte Verbindung kein Aufbruch
   const here = leaveOn(list, 'userLocation = { lat: 35.03, lng: 135.76 };').t;
   assert.equal(here.plan(list[0], '2099-01-02').from.name, '');
   assert.match(here.homeHtml(list[0]), /ab deinem Standort/);
@@ -181,7 +179,7 @@ test('Losgehen: mit Mietwagen Fahrzeit über Straßen, kurze Wege zu Fuß, keine
   car.ctx.window.transit.roadByCar = () => ({ km: 30, min: 41 });
   const p = plan(list[0], '2099-01-02');
   assert.deepEqual([p.min, p.road, p.exact], [50, true, false]);
-  assert.match(rowHtml(list[0], '2099-01-02'), /ca\. 50 Min\. mit dem Auto · Losgehen ca\. 09:05/);
+  assert.match(rowHtml(list[0], '2099-01-02'), /<span>ca\. 50 Min\. mit dem Auto<\/span>/);
   assert.equal(plan(point(1, '10:00', 34.995, { lng: 135.755 }), '2099-01-02').walk, true);
 });
 test('Losgehen: der eigene Standort geht nur gerundet an den Routendienst', () => {
@@ -194,13 +192,14 @@ test('Losgehen: der eigene Standort geht nur gerundet an den Routendienst', () =
 });
 test('Losgehen: gewählte Verbindung ersetzt die Schätzung und lässt sich zurücknehmen', () => {
   const list = [point(1, '10:00', 35.04)];
-  const { plan, choose, keyOf, rowHtml } = leaveOn(list).t;
+  const { plan, choose, keyOf, rowHtml, homeHtml } = leaveOn(list).t;
   const key = keyOf(list[0], '2099-01-02'),
     t = Date.parse('2099-01-02T00:30:00Z');
-  assert.match(rowHtml(list[0], '2099-01-02'), /Losgehen ca\./);
+  assert.match(rowHtml(list[0], '2099-01-02'), /<span>ca\. \d+ Min\. Weg<\/span>/);
   choose(key, { t, tz: '', line: 'Bus 205' });
   assert.deepEqual([plan(list[0], '2099-01-02').leave, plan(list[0], '2099-01-02').exact], [t, true]); // prettier-ignore
-  assert.match(rowHtml(list[0], '2099-01-02'), /Bus 205 · Losgehen um/);
+  assert.match(rowHtml(list[0], '2099-01-02'), /<span>Bus 205<\/span>/); // keine Uhrzeit im Tagesplan
+  assert.match(homeHtml(list[0]), /Losgehen um \d\d:\d\d/);
   choose(key, null);
   assert.equal(plan(list[0], '2099-01-02').exact, false);
 });
@@ -231,7 +230,7 @@ test('Verbindungsliste: Ortszeit, Umstiege, Folgetag, fremde Namen ohne HTML', (
   assert.match(html, /\+4 Min\. verspätet/);
   assert.doesNotMatch(html, /<i>A/);
 });
-test('Losgehen: Benachrichtigung 10 Min. vor dem Aufbruch, nur mit Uhrzeit', () => {
+test('Losgehen: Benachrichtigung 10 Min. vor der gewählten Verbindung, sonst keine', () => {
   const now = new Date();
   now.setDate(now.getDate() + 1);
   const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; // prettier-ignore
@@ -240,9 +239,12 @@ test('Losgehen: Benachrichtigung 10 Min. vor dem Aufbruch, nur mit Uhrzeit', () 
     list,
     `todayISO = () => '${iso}'; computedData[0] = { isoStart: '2000-01-01', isoEnd: '2099-01-05' };`,
   ).t;
+  assert.equal(f.events().length, 0); // auch nicht mit einer früher gespeicherten Uhrzeit
+  const t = now.getTime();
+  f.choose(f.keyOf(list[1], iso), { t, tz: '', line: 'Bus 205' });
   const ev = J(f.events());
   assert.equal(ev.length, 1);
   assert.equal(ev[0].kind, 'go');
-  assert.equal(ev[0].notifyFrom, f.plan(list[0], iso).leave - 6e5);
-  assert.match(ev[0].text, /Losgehen ca\. \d\d:\d\d: P1 \(10:00\)/);
+  assert.equal(ev[0].notifyFrom, t - 6e5);
+  assert.match(ev[0].text, /Losgehen um \d\d:\d\d: P2, Bus 205/);
 });

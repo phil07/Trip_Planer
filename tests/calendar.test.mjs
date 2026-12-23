@@ -11,12 +11,7 @@ globalThis._t = (key, params = {}) =>
   String(key.split('.').reduce((o, k) => o?.[k], de) ?? key).replace(/\{(\w+)\}/g, (m, n) =>
     n in params ? String(params[n]) : m,
   );
-const {
-  buildIcs,
-  escapeText,
-  foldLine,
-  parseTime,
-} = require('../Trip-Planer/features/calendar.js');
+const { buildIcs, escapeText, foldLine } = require('../Trip-Planer/features/calendar.js');
 
 const NOW = new Date(Date.UTC(2026, 9, 18, 7, 5, 9));
 const bytes = (s) => Buffer.byteLength(s, 'utf8');
@@ -151,30 +146,22 @@ test('buildIcs: Stationen ganztägig über Startdatum + kumulierte Nächte, Hote
   );
 });
 
-test('buildIcs: Aktivitäten mit Uhrzeit (TZID Asia/Tokyo + VTIMEZONE) und ganztägig', () => {
+test('buildIcs: Aktivitäten ganztägig, auch mit einer früher gespeicherten Uhrzeit', () => {
   const { ics } = buildIcs(DATA, { now: NOW });
-  assert.ok(ics.includes('BEGIN:VTIMEZONE\r\nTZID:Asia/Tokyo\r\n'));
-  assert.ok(ics.indexOf('END:VTIMEZONE') < ics.indexOf('BEGIN:VEVENT'));
+  assert.ok(!ics.includes('VTIMEZONE'));
   const ev = events(ics).slice(3);
   assert.deepEqual(
     ev.map((e) => field(e, 'SUMMARY')),
     ['SUMMARY:Senso-ji', 'SUMMARY:Ramen\\, scharf', 'SUMMARY:Spät'],
   );
-  assert.equal(field(ev[0], 'DTSTART'), 'DTSTART;TZID=Asia/Tokyo:20261102T093000');
-  assert.equal(field(ev[0], 'DTEND'), 'DTEND;TZID=Asia/Tokyo:20261102T103000');
+  assert.equal(field(ev[0], 'DTSTART'), 'DTSTART;VALUE=DATE:20261102');
+  assert.equal(field(ev[0], 'DTEND'), 'DTEND;VALUE=DATE:20261103');
   assert.equal(field(ev[0], 'GEO'), 'GEO:35.7148;139.7967');
-  assert.equal(field(ev[1], 'DTSTART'), 'DTSTART;VALUE=DATE:20261102');
-  assert.equal(field(ev[1], 'DTEND'), 'DTEND;VALUE=DATE:20261103');
   assert.match(field(ev[1], 'DESCRIPTION'), /Zeile 1\\nZeile 2/);
-  // über Mitternacht
-  assert.equal(field(ev[2], 'DTSTART'), 'DTSTART;TZID=Asia/Tokyo:20261105T233000');
-  assert.equal(field(ev[2], 'DTEND'), 'DTEND;TZID=Asia/Tokyo:20261106T010000');
 });
 
-test('buildIcs: floating Zeit ohne TZID, stabile UIDs, Robustheit', () => {
+test('buildIcs: stabile UIDs, Robustheit', () => {
   const a = buildIcs(DATA, { now: NOW, tzid: '' }).ics;
-  assert.ok(!a.includes('VTIMEZONE') && !a.includes('TZID'));
-  assert.ok(unfold(a).includes('DTSTART:20261102T093000\r\n'));
   const uids = (s) => events(s).map((e) => field(e, 'UID'));
   const b = buildIcs(DATA, { now: new Date(Date.UTC(2027, 0, 1)) }).ics;
   assert.deepEqual(uids(a), uids(b), 'UIDs unabhängig vom Exportzeitpunkt');
@@ -210,12 +197,4 @@ test('buildIcs: lange Beschreibung mit Umlauten/Emojis bleibt nach Entfalten ide
   });
   const d = field(events(ics)[1], 'DESCRIPTION');
   assert.ok(d.includes(escapeText(desc.trim())));
-});
-
-test('parseTime', () => {
-  assert.deepEqual(parseTime('9:05'), { h: 9, m: 5 });
-  assert.deepEqual(parseTime('0905'), { h: 9, m: 5 });
-  assert.equal(parseTime('24:00'), null);
-  assert.equal(parseTime(''), null);
-  assert.equal(parseTime(undefined), null);
 });

@@ -90,7 +90,7 @@
     },
     "dayPlan": {
       "optimierteReihenfolge": "Optimised order",
-      "aAmDayPEingeplant": "🗓️ {a} planned for {day}{p}",
+      "aAmDayPEingeplant": "🗓️ {a} planned for {day}",
       "aAusDemPlanGenommen": "{a} removed from the plan",
       "abbrechen": "Cancel",
       "aktivitaetenEntdecken": "Discover activities",
@@ -115,23 +115,21 @@
       "speichern": "Save",
       "strasse": " (road)",
       "tag": "Day",
-      "tagOderUhrzeitAendern": "Change day or time",
       "tagesplanPunkt": "Day plan item",
       "tagesplanPunktBearbeiten": "Edit day plan item",
       "textEntfernt": "“{text}” removed",
       "tippeBeiEinerAktivitaetAuf": "Tap “Plan” on an activity to assign it to a travel day.",
-      "uhrzeitOptional": "Time (optional)",
       "vorschlagInDerNaehe": "Suggestion nearby",
       "weitereAktionenFuerSafetitle": "More actions for {safeTitle}",
       "wiederOeffnen": "reopen",
-      "atTime": " at {time}",
       "verschieben": "Move {t}: drag or use the arrow keys",
       "abhaken": "mark as done",
       "bearbeiten": "Edit",
       "entfernen": "Remove",
       "tEinplanen": "Plan {t}",
       "gleichMitEinplanen": "Right next door, add these too?",
-      "mehrereEingeplant": "🗓️ {n} stops planned for {day}"
+      "mehrereEingeplant": "🗓️ {n} stops planned for {day}",
+      "tagAendern": "Change day"
     },
     "echteFahrstreckeFuer": {
       "addedNeueAktivitaetenFuerCity": "✅ {added} new activities for {city}",
@@ -517,8 +515,6 @@
       "aktivitaetenInDerNaeheFindest": "You'll find activities nearby under “My location”.",
       "allesErledigtFuerHeute": "All done for today",
       "alsNaechstes": "Up next",
-      "alsNaechstesInDMin": "Up next · in {d} min",
-      "alsNaechstesInFloorStd": "Up next · in {floor} h{p}",
       "amVorabendEinesOrtswechselsBei": "On the evening before a change of place, for due to-dos and when there is a new app version. You can change this in the settings at any time.",
       "doneVonNErledigt": "{done} of {n} done",
       "einschalten": "Turn on",
@@ -528,7 +524,6 @@
       "inDerNaehe": "Nearby",
       "los": "Go",
       "neinDanke": "No, thanks",
-      "pMin": " {p} min",
       "pWeitere": "+ {p} more",
       "tagesplan": "Day plan",
       "tagesplanOeffnen": "Open day plan"
@@ -1003,9 +998,6 @@
       "titel": "Tax refund on departure",
       "wohnsitz": "Residence outside the EU",
       "wohnsitzHinweis": "Also shows the tax refund for purchases in EU countries"
-    },
-    "daycheck": {
-      "aufenthalt": "Time there"
     },
     "modalBudget": {
       "loeschen": "Delete"
@@ -1822,20 +1814,18 @@
   },
   "openinghours": {
     "oeffnungszeitenRuhetage": {
-      "ausserhalbDerOeffnungszeitFromTo": "Outside opening hours ({from}–{to})",
       "automatischAusOpenstreetmapUebernommenBitte": "Taken automatically from OpenStreetMap – please check on site.",
       "bitteVonUndBisAngeben": "Please enter “from” and “to” (different times).",
       "geoeffnet": "Open",
       "geoeffnetBis": "Open until",
       "geoeffnetVon": "Open from",
-      "geplanteUhrzeitOptional": "Planned time (optional)",
       "leeren": "Clear",
       "nichtAlleTageKoennenRuhetag": "Not every day can be a closing day.",
       "oeffnungszeitenOptional": "Opening hours (optional)",
       "ruhetage": "Closing days",
       "textAktivitaetBearbeiten": "{text} – edit activity",
       "vieleMuseenInJapanHaben": "Many museums in Japan are closed on Mondays – check opening hours",
-      "wirdImTagesplanGeprueftRuhetag": "Checked in the day plan (closing day / time outside opening hours)."
+      "wirdImTagesplanGeprueftRuhetag": "Closing days are checked in the day plan."
     },
     "day": {
       "so": "Sunday",
@@ -2193,20 +2183,16 @@
     "wegZuFuss": "approx. {d} on foot",
     "jetzt": "Leave now",
     "los": "Leave at {t}",
-    "losCa": "Leave around {t}",
     "ab": "from {name}",
     "abHier": "from your location",
-    "bis": "Arrive by {t}",
-    "ohneZeit": "no time set",
-    "erinnerung": "Leave at {t}: {name} ({time}), {way}",
-    "erinnerungCa": "Leave around {t}: {name} ({time}), {way}",
+    "erinnerung": "Leave at {t}: {name}, {way}",
     "schaetzung": "Estimate: approx. {d} by train or bus, based on straight-line distance.",
     "schaetzungZuFuss": "Estimate: approx. {d} on foot, based on straight-line distance.",
     "waehlen": "Leave at {t}",
     "gewaehlt": "Selected: leave at {t}",
     "schliessen": "Close",
     "schalter": "Time to leave",
-    "schalterHinweis": "10 minutes before you need to set off for plans with a time",
+    "schalterHinweis": "10 minutes before a connection you selected departs",
     "wegAuto": "approx. {d} by car",
     "fahrzeitAuto": "Driving time: approx. {d} by road, plus a little time to park. Snow and traffic are not included.",
     "schaetzungAuto": "Estimate: approx. {d} by car, based on straight-line distance."
@@ -2230,20 +2216,9 @@
     "kurz": "Ratings"
   },
   "daycheck": {
-    "aufenthalt": "Time there",
-    "automatisch": "Automatic ({d})",
-    "passt": "Works: approx. {from} to {to}",
-    "passtWechsel": "Works: leave approx. {from}, reach your next accommodation approx. {to}",
-    "zuVoll": "Too full: you would only be back around {at}. Move a stop or shorten your visits",
-    "zuVollWechsel": "Too full: you would only reach your next accommodation around {at}. Move a stop or shorten your visits",
-    "zuSpaet": "Tight: you would only reach “{name}” ({time}) around {at}",
-    "mitternacht": "midnight",
-    "unterwegs": "{d} travelling",
-    "wegUnbekannt": "not all travel times known",
-    "sonne": "Sunset {t}",
-    "bis": "until approx. {t}",
-    "zeitraum": "approx. {from} – {to}",
-    "dunkel": "It will already be dark here (sunset {t})"
+    "zuVoll": "A lot for one day: with all the travel it gets late. Better move a stop.",
+    "zuVollWechsel": "A lot for one day: you would reach your next accommodation late. Better move a stop.",
+    "dunkel": "It will already be dark here"
   },
   "imagepick": {
     "falsch": "Wrong picture",

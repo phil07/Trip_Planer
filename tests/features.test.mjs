@@ -37,12 +37,7 @@ const prelude =
   '\nvar places = [], computedData = [], tripCountry = "", arrivalTransport = "";\nconst DEFAULT_CHECKOUT = "11:00";\nfunction safeSetItem(k, v) { localStorage.setItem(k, v); return true; }\n';
 
 // ───────────────────────── Öffnungszeiten ─────────────────────────
-const OH = loadFeature(
-  'openinghours',
-  ['fromOsm', 'issues', 'inWindow', 'parseDaySel'],
-  {},
-  prelude,
-);
+const OH = loadFeature('openinghours', ['fromOsm', 'issues', 'parseDaySel'], {}, prelude);
 const osm = (s) => {
   const r = OH.t.fromOsm(s);
   return r && J(r);
@@ -104,22 +99,12 @@ test('fromOsm: Unverständliches oder Mehrdeutiges ergibt null', () => {
     assert.equal(OH.t.fromOsm(s), null, `sollte null sein: ${s}`);
   }
 });
-test('inWindow: normal und über Mitternacht', () => {
-  assert.equal(OH.t.inWindow('12:00', { from: '09:00', to: '17:00' }), true);
-  assert.equal(OH.t.inWindow('18:00', { from: '09:00', to: '17:00' }), false);
-  assert.equal(OH.t.inWindow('01:00', { from: '18:00', to: '02:00' }), true);
-  assert.equal(OH.t.inWindow('12:00', { from: '18:00', to: '02:00' }), false);
-});
 test('issues: Ruhetag, Zeitfenster, Museum am Montag', () => {
   const mon = '2026-10-26',
     tue = '2026-10-27'; // 26.10.2026 = Montag
   const h = { closed: [1], from: '09:00', to: '17:00', src: 'manual' };
   assert.equal(OH.t.issues({ day: mon, hours: h })[0].text, 'Ruhetag am Montag');
-  assert.match(
-    OH.t.issues({ day: tue, time: '20:00', hours: h })[0].text,
-    /Außerhalb der Öffnungszeit \(09:00–17:00 Uhr\)/,
-  );
-  assert.deepEqual(J(OH.t.issues({ day: tue, time: '10:00', hours: h })), []);
+  assert.deepEqual(J(OH.t.issues({ day: tue, time: '20:00', hours: h })), []); // alte Uhrzeit zählt nicht
   vm.runInContext(`var tripCountry = 'Japan'`, OH.ctx);
   assert.equal(OH.t.issues({ day: mon, type: 'Museum', title: 'Kunstmuseum' })[0].level, 'info');
   vm.runInContext(`tripCountry = ''`, OH.ctx);
@@ -138,10 +123,6 @@ test('issues: Texte folgen der Sprache, auch Wochentage (ohne Neuladen)', () => 
   setLang(OH.ctx, 'en');
   try {
     assert.equal(OH.t.issues({ day: mon, hours: h })[0].text, 'Closed on Monday');
-    assert.equal(
-      OH.t.issues({ day: '2026-10-27', time: '20:00', hours: h })[0].text,
-      'Outside opening hours (09:00–17:00)',
-    );
   } finally {
     setLang(OH.ctx, 'de');
   }

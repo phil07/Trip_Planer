@@ -4544,37 +4544,13 @@ function renderHome() {
 // ─── Start während der Reise: „Heute“ ─────────────────────────────────────
 // Unterwegs zählt, was jetzt ansteht: der nächste Punkt im Tagesplan (Uhrzeit groß, ein Knopf startet die Route),
 // Wetter, die Unterkunft für heute Nacht, Schnellzugriffe und der Tag im Überblick. Statistik (Orte/Nächte) fällt weg.
-const minOf = (t) => (isHHMM(t) ? +t.slice(0, 2) * 60 + +t.slice(3) : null);
-const entryTime = (e) => e.ref.time; // Uhrzeit haben nur Aktivitäten, eigene Punkte nicht
+// Der Tagesplan kennt nur die Reihenfolge, keine Uhrzeiten. Früher gespeicherte Uhrzeiten und Aufenthalte
+// (a.time, stayMin) bleiben in den Daten, werden aber nirgends mehr angezeigt oder ausgewertet.
 function homeNextEntry() {
-  const open = dayEntries(todayISO()).filter((e) => !e.done);
-  const now = new Date(),
-    nowMin = now.getHours() * 60 + now.getMinutes();
-  // Nächster Termin mit Uhrzeit (bis 30 Min. nach Beginn noch „jetzt“), sonst der erste offene ohne Uhrzeit
-  return (
-    open
-      .filter((e) => minOf(entryTime(e)) != null)
-      .sort((x, y) => minOf(entryTime(x)) - minOf(entryTime(y)))
-      .find((e) => minOf(entryTime(e)) >= nowMin - 30) ||
-    open.find((e) => minOf(entryTime(e)) == null) ||
-    null
-  );
+  return dayEntries(todayISO()).find((e) => !e.done) || null;
 }
 function homeHasNext() {
   return document.getElementById('view-home')?.classList.contains('is-trip') && !!homeNextEntry();
-}
-function homeInLabel(t) {
-  const m = minOf(t);
-  if (m == null) return _t('app.startWaehrendDer.alsNaechstes');
-  const now = new Date(),
-    d = m - (now.getHours() * 60 + now.getMinutes());
-  if (d <= 0) return 'Jetzt';
-  return d < 60
-    ? _t('app.startWaehrendDer.alsNaechstesInDMin', { d })
-    : _t('app.startWaehrendDer.alsNaechstesInFloorStd', {
-        floor: Math.floor(d / 60),
-        p: d % 60 ? _t('app.startWaehrendDer.pMin', { p: d % 60 }) : '',
-      });
 }
 function renderHomeToday(during) {
   const home = document.getElementById('view-home'),
@@ -4593,8 +4569,7 @@ function renderHomeToday(during) {
   // 1. Als Nächstes
   box.hidden = false;
   if (next) {
-    const a = next.kind === 'act' ? next.ref : null,
-      t = entryTime(next);
+    const a = next.kind === 'act' ? next.ref : null;
     const title = a ? actTitle(a) : next.ref.text;
     const km =
       a && a.lat != null && userLocation
@@ -4611,8 +4586,7 @@ function renderHomeToday(during) {
     ]
       .filter(Boolean)
       .join(' · ');
-    box.innerHTML = `<div class="dates-badge is-now">${esc(homeInLabel(t))}</div>
-            ${isHHMM(t) ? `<div class="home-today-time">${esc(t)}</div>` : ''}
+    box.innerHTML = `<div class="dates-badge is-now">${_t('app.startWaehrendDer.alsNaechstes')}</div>
             <div class="home-card-title">${escHtml(title)}</div>
             <div class="home-card-meta">${escHtml(meta)}</div>
             ${window.leave?.homeHtml(next) || ''}
@@ -4632,22 +4606,19 @@ function renderHomeToday(during) {
   // 2. Der Tag im Überblick (erledigt durchgestrichen), Tipp öffnet den Tagesplan
   day.hidden = !entries.length;
   if (entries.length) {
-    const byTime = [...entries].sort(
-      (x, y) => (minOf(entryTime(x)) ?? 1e4) - (minOf(entryTime(y)) ?? 1e4) || x.order - y.order,
-    );
     const done = entries.filter((e) => e.done).length;
     day.innerHTML = `<button type="button" class="home-day-card" data-click="switchView('view-dayplan','Tagesplan')" aria-label="${_t('app.startWaehrendDer.tagesplanOeffnen')}">
             <span class="home-day-head"><span class="home-card-title">${_t('app.startWaehrendDer.heute')}</span><span class="home-day-count">${_t('app.startWaehrendDer.doneVonNErledigt', { done, n: entries.length })}</span></span>
-            <span class="home-day-list">${byTime
+            <span class="home-day-list">${entries
               .slice(0, 6)
               .map(
                 (
                   e,
                 ) => `<span class="home-day-row${e.done ? ' is-done' : ''}${next && e.kind === next.kind && e.id === next.id ? ' is-next' : ''}">
-                <span class="home-day-t">${isHHMM(entryTime(e)) ? esc(entryTime(e)) : '–'}</span><span class="home-day-x">${escHtml(e.kind === 'act' ? actTitle(e.ref) : e.ref.text)}</span></span>`,
+                <span class="home-day-t">${ico(e.done ? 'check-circle' : 'circle', e.done ? '✓' : '○')}</span><span class="home-day-x">${escHtml(e.kind === 'act' ? actTitle(e.ref) : e.ref.text)}</span></span>`,
               )
               .join('')}
-            ${byTime.length > 6 ? `<span class="home-day-more">${_t('app.startWaehrendDer.pWeitere', { p: byTime.length - 6 })}</span>` : ''}</span>
+            ${entries.length > 6 ? `<span class="home-day-more">${_t('app.startWaehrendDer.pWeitere', { p: entries.length - 6 })}</span>` : ''}</span>
         </button>`;
   }
 }
@@ -10774,7 +10745,6 @@ function actCardSig(a, meta, typeLabel) {
     ratingHtmlFor(a),
     window.ratings?.key(a),
     a.day,
-    a.time,
     a.lat,
     a.lng,
     a.manual,
@@ -11100,7 +11070,7 @@ function renderActsNow() {
                 <!-- Sichtbar nur das Wichtigste: Route, Einplanen, „⋯“ für den Rest -->
                 <div class="act-btns">
                     <button class="btn-icon btn-nav-act" title="${_t('app.aktivitaetskartenNurNeu.navigationAbAktuellemStandortGoogle')}">${ico('navigation-arrow')}<span>${_t('app.aktivitaetskartenNurNeu.route')}</span></button>
-                    <button class="btn-icon btn-plan-act${a.day ? ' is-planned' : ''}" aria-label="${a.day ? _t('app.aktivitaetskartenNurNeu.eingeplantTagAendern') : _t('app.aktivitaetskartenNurNeu.einemTagZuordnen')}">${ico(a.day ? 'check-circle' : 'plus', '🗓️')}<span>${a.day ? escHtml(parseISODate(a.day).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric' })) + (a.time ? ' · ' + escHtml(a.time) : '') : _t('app.aktivitaetskartenNurNeu.einplanen')}</span></button>
+                    <button class="btn-icon btn-plan-act${a.day ? ' is-planned' : ''}" aria-label="${a.day ? _t('app.aktivitaetskartenNurNeu.eingeplantTagAendern') : _t('app.aktivitaetskartenNurNeu.einemTagZuordnen')}">${ico(a.day ? 'check-circle' : 'plus', '🗓️')}<span>${a.day ? escHtml(parseISODate(a.day).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric' })) : _t('app.aktivitaetskartenNurNeu.einplanen')}</span></button>
                     <details class="act-more place-more">
                         <summary class="btn-icon act-btn-round" aria-label="${_t('app.aktivitaetskartenNurNeu.weitereAktionenFuer')} ${escHtml(actTitle(a))}">${ico('dots-three', '⋯')}</summary>
                         <div class="att-menu-list">
@@ -11753,12 +11723,7 @@ function dayEntryHtml(e, inDay, entries, i) {
       ? `<img src="${escHtml(wmThumb(a.imgUrl, 44))}" loading="lazy" decoding="async" class="dayplan-thumb" alt="" data-error="removeEl(this)">`
       : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico(typeIcon(a.type))}</div>`
     : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
-  const when = inDay ? window.dayCheck?.rowText(e) : '';
-  const sub =
-    (a ? escHtml(typeText(a.type)) : _t('app.extra.eigenerPunkt')) +
-    (when ? `<span class="dc-when">${escHtml(when)}</span>` : '');
-  // Uhrzeit vorne und groß – sie ist unterwegs die wichtigste Angabe
-  const time = a && isHHMM(a.time) ? `<span class="dayplan-time">${escHtml(a.time)}</span>` : '';
+  const sub = a ? escHtml(typeText(a.type)) : _t('app.extra.eigenerPunkt');
   const item = (cls, attrs, icon, fb, label) =>
     `<button type="button" class="${cls}" ${attrs}>${ico(icon, fb)}<span>${label}</span></button>`;
   // Selteneres (Tag ändern, Reihenfolge, Bearbeiten, Entfernen) liegt im „⋯“-Menü statt als 4–6 Knöpfe in jeder Zeile
@@ -11766,7 +11731,7 @@ function dayEntryHtml(e, inDay, entries, i) {
     ? `<details class="act-more place-more dayplan-more">
             <summary class="dayplan-more-btn" aria-label="${_t('app.dayPlan.weitereAktionenFuerSafetitle', { safeTitle })}">${ico('dots-three', '⋯')}</summary>
             <div class="att-menu-list">
-                ${a ? item('dp-day', `data-id="${id}" data-click="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', _t('app.dayPlan.tagOderUhrzeitAendern')) : ''}
+                ${a ? item('dp-day', `data-id="${id}" data-click="openActDayPicker(+this.dataset.id)"`, 'calendar-plus', '🗓️', _t('app.dayPlan.tagAendern')) : ''}
                 ${canUp ? item('reorder-btn dp-up', `data-kind="${e.kind}" data-id="${id}" data-d="-1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${_t('app.extra.tNachOben', { t: safeTitle })}"`, 'arrow-up', '↑', _t('app.extra.nachOben')) : ''}
                 ${canDown ? item('reorder-btn dp-down', `data-kind="${e.kind}" data-id="${id}" data-d="1" data-click="moveDayEntry(this.dataset.kind, +this.dataset.id, +this.dataset.d)" aria-label="${_t('app.extra.tNachUnten', { t: safeTitle })}"`, 'arrow-down', '↓', _t('app.extra.nachUnten')) : ''}
                 ${
@@ -11799,7 +11764,7 @@ function dayEntryHtml(e, inDay, entries, i) {
   return `
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
             ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} data-change="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? _t('app.dayPlan.wiederOeffnen') : _t('app.dayPlan.abhaken')}"></label>` : ''}
-            ${time || thumb}
+            ${thumb}
             <div class="dayplan-item-text"${a ? ` role="button" tabindex="0" data-id="${id}" data-click="poiSheet.openAct(+this.dataset.id)" data-enter-space="poiSheet.openAct(+this.dataset.id)" aria-label="${safeTitle} – Details"` : ''}>
                 <div class="dayplan-item-title">${safeTitle}</div>
                 <div class="dayplan-item-type">${sub}${a ? window.ratings?.html(a, 'row') || '' : ''}</div>
@@ -12137,7 +12102,6 @@ function renderDayPlanNow() {
       onRoute();
       if (r && r.undo) {
         renderDayPlan();
-        if (r.timed) return;
         showUndoToast(
           _t('app.dayPlan.fuerDieRouteNachKuerzestem', {
             saved: fmtKm(r.saved),
@@ -12324,8 +12288,6 @@ function openActDayPicker(id) {
             <div class="dialog-body">
                 <p class="settings-hint" id="actday-what"></p>
                 <div class="chip-group actday-days" id="actday-days" role="radiogroup" aria-label="${_t('app.dayPlan.tag')}"></div>
-                <div class="form-group" style="margin-top:14px"><label for="actday-time">${_t('app.dayPlan.uhrzeitOptional')}</label><input type="time" id="actday-time"></div>
-                <div class="form-group"><label for="actday-stay">${_t('daycheck.aufenthalt')}</label><select id="actday-stay"></select></div>
                 <fieldset class="actday-near" id="actday-near" hidden><legend>${_t('app.dayPlan.gleichMitEinplanen')}</legend><div id="actday-near-list"></div></fieldset>
             </div>
             <div class="dialog-actions">
@@ -12356,12 +12318,6 @@ function openActDayPicker(id) {
         )
         .join('')
     : `<p class="settings-hint">${_t('app.dayPlan.fuerDieseStationGibtEs')}</p>`;
-  dlg.querySelector('#actday-time').value = a.time || '';
-  dlg.querySelector('#actday-stay').innerHTML =
-    window.dayCheck?.stayOptions(
-      a.stayMin,
-      window.dayCheck.autoStay({ kind: 'act', id: a.id, ref: a }),
-    ) || '';
   const near = days.length ? nearbyUnplanned(a) : [];
   dlg.querySelector('#actday-near').hidden = !near.length;
   dlg.querySelector('#actday-near-list').innerHTML = near
@@ -12388,10 +12344,7 @@ function openActDayPicker(id) {
       '#actday-days [data-day].active, #actday-days [data-day][aria-checked="true"]',
     );
     const day = sel ? sel.dataset.day : '';
-    const t = dlg.querySelector('#actday-time').value;
     a.favorite = !!day; // „Favorit“ heißt intern nur noch: steht im Tagesplan
-    a.time = day && isHHMM(t) ? t : '';
-    a.stayMin = normStay(+dlg.querySelector('#actday-stay').value);
     setActDay(a.id, day);
     const extra = day
       ? [...dlg.querySelectorAll('#actday-near-list input:checked')]
@@ -12400,7 +12353,6 @@ function openActDayPicker(id) {
       : [];
     extra.forEach((x) => {
       x.favorite = true;
-      x.time = '';
       setActDay(x.id, day);
     });
     renderActs();
@@ -12413,7 +12365,6 @@ function openActDayPicker(id) {
           ? _t('app.dayPlan.aAmDayPEingeplant', {
               a: actTitle(a),
               day: fmtDayShort(day),
-              p: a.time ? _t('app.dayPlan.atTime', { time: a.time }) : '',
             })
           : _t('app.dayPlan.aAusDemPlanGenommen', { a: actTitle(a) }),
     );
@@ -12445,7 +12396,6 @@ function unplanAct(id) {
   const a = acts.find((x) => x.id === id);
   if (!a) return;
   a.favorite = false;
-  a.time = '';
   a.dayDone = false;
   setActDay(id, '');
   renderActs();
@@ -12565,8 +12515,6 @@ function openPlanModal(editId = null, preset = null) {
   if (city && cities.some((c) => c.city === city)) document.getElementById('pl-city').value = city;
   fillPlanDays(edit ? edit.day : preset?.day);
   document.getElementById('pl-text').value = edit ? edit.text : '';
-  document.getElementById('pl-stay').innerHTML =
-    window.dayCheck?.stayOptions(edit?.stayMin, 30) || '';
   document.getElementById('modal-plan').showModal();
   document.getElementById('pl-text').focus();
 }
@@ -12585,8 +12533,7 @@ function fillPlanDays(selected) {
 function savePlanPoint() {
   const text = document.getElementById('pl-text').value.trim();
   const city = document.getElementById('pl-city').value,
-    day = document.getElementById('pl-day').value,
-    stayMin = normStay(+document.getElementById('pl-stay').value);
+    day = document.getElementById('pl-day').value;
   if (!text) {
     showToast(_t('app.dayPlan.bitteEinenPunktEintragen'));
     return;
@@ -12604,7 +12551,7 @@ function savePlanPoint() {
       edit.lat = null;
       edit.lng = null;
     }
-    Object.assign(edit, { city, day, text: text.slice(0, 300), stayMin });
+    Object.assign(edit, { city, day, text: text.slice(0, 300) });
     // Beim Umlegen auf einen anderen Tag ans Ende dieses Tages sortieren.
     if (moved)
       edit.dayOrder =
@@ -12623,7 +12570,6 @@ function savePlanPoint() {
       text: text.slice(0, 300),
       done: false,
       dayOrder: order,
-      stayMin,
       lat: null,
       lng: null,
     });
@@ -12727,70 +12673,6 @@ function shortestOrder(start, end, pts, dist) {
           improved = true;
         }
       }
-  }
-  return ord;
-}
-// Reihenfolge für einen Tag mit festen Uhrzeiten: Termine bleiben in ihrer zeitlichen Folge, Punkte ohne Uhrzeit
-// kommen dorthin, wo sie zwischen die Termine passen – bei gleicher Eignung auf dem kürzesten Weg.
-// items: [{ at: Minuten|null, stay: Minuten, node: Index|null }]; km/min(a, b) mit Index, -1 = Start, -2 = Ziel (oder null)
-function timedOrder(items, begin, km, min, hasEnd) {
-  const n = items.length;
-  const cost = (ord) => {
-    let c = 0,
-      t = begin,
-      pos = -1;
-    for (const i of ord) {
-      const x = items[i];
-      if (x.node != null) {
-        c += km(pos, x.node);
-        t += min(pos, x.node);
-        pos = x.node;
-      }
-      if (x.at != null) {
-        c += 3 * Math.max(0, t - x.at - 5); // zu spät zum Termin wiegt schwerer als ein Umweg
-        t = Math.max(t, x.at);
-      }
-      t += x.stay;
-    }
-    // Früher fertig ist besser: so füllen freie Punkte die Lücken, statt nach dem letzten Termin zu liegen
-    return c + (hasEnd ? km(pos, -2) : 0) + 0.3 * t;
-  };
-  const timed = items
-    .map((x, i) => i)
-    .filter((i) => items[i].at != null)
-    .sort((a, b) => items[a].at - items[b].at || a - b);
-  const free = items.map((x, i) => i).filter((i) => items[i].at == null);
-  if (n <= 8) {
-    let best = null,
-      bestC = Infinity;
-    const next = (ord, k, rest) => {
-      if (ord.length === n) {
-        const c = cost(ord);
-        if (c < bestC - 1e-9) [best, bestC] = [ord, c];
-        return;
-      }
-      if (k < timed.length) next([...ord, timed[k]], k + 1, rest);
-      rest.forEach((i, j) => next([...ord, i], k, [...rest.slice(0, j), ...rest.slice(j + 1)]));
-    };
-    next([], 0, free);
-    return best;
-  }
-  // Viele Punkte: freie einzeln an die günstigste Stelle setzen, danach nachbessern
-  const place = (ord, i) => {
-    let best = null,
-      bestC = Infinity;
-    for (let k = 0; k <= ord.length; k++) {
-      const o = [...ord.slice(0, k), i, ...ord.slice(k)],
-        c = cost(o);
-      if (c < bestC - 1e-9) [best, bestC] = [o, c];
-    }
-    return best;
-  };
-  let ord = free.reduce(place, timed);
-  for (let round = 0; round < 4; round++) {
-    const before = cost(ord);
-    for (const i of free) ord = place(ord.filter((x) => x !== i), i); // prettier-ignore
-    if (cost(ord) >= before - 1e-9) break;
   }
   return ord;
 }
@@ -13002,9 +12884,6 @@ function applyShortestDayOrder(day) {
   const open = entries.filter((e) => !e.done);
   if (open.length < 2) return { tooFew: true };
   const { start, end, leg } = dayRouteEnds(day, open);
-  const at = (e) => (isHHMM(entryTime(e)) ? minutesOf(entryTime(e)) : null);
-  if (open.some((e) => at(e) != null))
-    return applyTimedDayOrder(day, entries, open, at, start, end);
   if (!start || (leg >= 0 && !end)) return { noStart: true };
   // Nur Punkte mit Standort werden umsortiert; die übrigen behalten ihren Platz.
   const slots = open
@@ -13046,49 +12925,6 @@ function applyShortestDayOrder(day) {
     },
   };
 }
-const minutesOf = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
-function applyTimedDayOrder(day, entries, open, at, start, end) {
-  const geo = open.map((e) => e.ref.lat != null && e.ref.lng != null);
-  const pts = open.map((e, i) => (geo[i] ? { lat: Number(e.ref.lat), lng: Number(e.ref.lng) } : null)); // prettier-ignore
-  const road = start && roadTable([start, ...pts.filter(Boolean), ...(end ? [end] : [])]);
-  const node = (i) => (i === -1 ? start : i === -2 ? end : pts[i]);
-  const memo = (fn) => {
-    const m = new Map();
-    return (a, b) => {
-      const k = a + '|' + b;
-      if (!m.has(k)) m.set(k, node(a) && node(b) ? fn(node(a), node(b)) : 0);
-      return m.get(k);
-    };
-  };
-  const km = memo((a, b) => (road ? road(a, b) : distanceKm(a.lat, a.lng, b.lat, b.lng)));
-  const min = memo((a, b) => window.leave?.travel(a, b, day)?.min ?? distanceKm(a.lat, a.lng, b.lat, b.lng) * 2); // prettier-ignore
-  const now = new Date();
-  const begin = Math.max(9 * 60, isTodayDay(day) ? now.getHours() * 60 + now.getMinutes() : 0);
-  const items = open.map((e, i) => ({
-    at: at(e),
-    stay: e.ref.stayMin || window.dayCheck?.autoStay(e) || 60,
-    node: geo[i] ? i : null,
-  }));
-  const ord = timedOrder(items, begin, km, min, !!end);
-  const unplaced = geo.filter((x) => !x).length;
-  if (ord.every((v, k) => v === k)) return { same: true, unplaced };
-  const prev = entries.map((e) => [e.ref, e.ref.dayOrder]);
-  [...ord.map((i) => open[i]), ...entries.filter((e) => e.done)].forEach((e, k) => {
-    e.ref.dayOrder = k;
-  });
-  persist();
-  return {
-    timed: true,
-    unplaced,
-    undo: () => {
-      prev.forEach(([ref, o]) => {
-        ref.dayOrder = o;
-      });
-      persist();
-      renderDayPlan();
-    },
-  };
-}
 const fmtKm = (km) => (km >= 10 ? String(Math.round(km)) : km.toFixed(1).replace('.', ','));
 // Reihenfolge immer automatisch: Beim Zeichnen eines Tages die offenen Punkte nach dem kürzesten
 // Weg sortieren – aber nur, wenn sich die offenen Punkte geändert haben (neu, entfernt, abgehakt,
@@ -13101,10 +12937,7 @@ function autoOrderDay(day) {
   const nodes = dayRouteNodes(day);
   const sig =
     open
-      .map(
-        (e) =>
-          `${e.kind}${e.id}${e.ref.lat != null ? '+' : ''}${entryTime(e) || ''}/${e.ref.stayMin || ''}`,
-      )
+      .map((e) => `${e.kind}${e.id}${e.ref.lat != null ? '+' : ''}`)
       .sort()
       .join(',') +
     (nodes && roadTableReady(nodes) ? '|road' : '') +
@@ -14186,7 +14019,7 @@ function saveActivityManual() {
     lng: actLoc ? actLoc.lng : null,
     locLabel: actLoc ? actLoc.label : '',
   };
-  // Öffnungszeiten + geplante Uhrzeit (nur wenn das Feature geladen ist, sonst unverändert lassen)
+  // Öffnungszeiten (nur wenn das Feature geladen ist, sonst unverändert lassen)
   const oh = window.openingHours?.readDialog();
   if (oh) Object.assign(fields, oh);
   const existing = actEditId != null ? acts.find((a) => a.id === actEditId) : null;

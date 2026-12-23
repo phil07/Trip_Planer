@@ -7212,7 +7212,7 @@ t(
 );
 
 t(
-  'Start unterwegs: „Als Nächstes“ mit Uhrzeit, keine Schnellzugriffe, Tag im Überblick, keine Statistik',
+  'Start unterwegs: „Als Nächstes“ ohne Uhrzeit, keine Schnellzugriffe, Tag im Überblick, keine Statistik',
   async () => {
     const seed = FIXTURE();
     seed.tp_start = day(-1); // Reise läuft: heute in Tokio
@@ -7246,7 +7246,10 @@ t(
     await open(seed);
     await page.waitForFunction(() => !document.getElementById('homeToday').hidden);
     assert.ok(await page.locator('#view-home.is-trip').count());
-    assert.equal(await page.locator('#homeToday .home-today-time').innerText(), '23:59');
+    assert.doesNotMatch(
+      await page.locator('#homeToday, #homeDay').allInnerTexts().then(String),
+      /\d\d:\d\d/,
+    );
     assert.match(await page.locator('#homeToday').innerText(), /Senso-ji/);
     assert.equal(
       await page.locator('#homeToday .home-route-btn.primary').count(),
@@ -8648,19 +8651,22 @@ t('Aktivitätskarte: Route, Einplanen und „⋯“ – Einplanen setzt Tag und 
   assert.equal(await card.locator('.act-menu-del').count(), 0);
   await page.mouse.click(5, 300); // außerhalb schließt das Menü
   assert.equal(await card.locator('.act-more').evaluate((d) => d.open), false);
-  // Einplanen: Kyoto-Tag wählen, Uhrzeit setzen
+  // Einplanen: Kyoto-Tag wählen; keine Uhrzeit, kein Aufenthalt
   await card.locator('.btn-plan-act').click();
   await page.locator('#modal-actday[open]').waitFor();
   await page.locator('#actday-days [data-day]').nth(1).click();
-  await page.fill('#actday-time', '14:30');
+  assert.equal(
+    await page.locator('#modal-actday input[type=time], #modal-actday select').count(),
+    0,
+  );
+  assert.doesNotMatch(await page.locator('#modal-actday').innerText(), /Uhrzeit|Aufenthalt/);
   await page.click('#actday-save');
   const a = await page.evaluate(() => acts.find((x) => x.id === 13));
   assert.equal(a.favorite, true);
-  assert.equal(a.time, '14:30');
   assert.ok(a.day);
   assert.match(
     await page.locator('#activitiesList [data-act-id="13"] .btn-plan-act').innerText(),
-    /14:30/,
+    /^\s*\d+\.\d+\.\s*$/,
   );
   // Aus dem Plan nehmen: weder Tag noch Merken bleibt
   await page.locator('#activitiesList [data-act-id="13"] .btn-plan-act').click();
@@ -8676,7 +8682,7 @@ t('Aktivitätskarte: Route, Einplanen und „⋯“ – Einplanen setzt Tag und 
   assert.deepEqual(errors, []);
 });
 
-t('Tagesplan-Zeile: Haken, Uhrzeit, Titel, Navigation und „⋯“ – Rest im Menü', async () => {
+t('Tagesplan-Zeile: Haken, Bild, Titel, Navigation und „⋯“ – Rest im Menü', async () => {
   const seed = FIXTURE();
   seed.tp_plan = JSON.stringify([
     { id: 501, day: day(3), city: 'Tokio', text: 'Tokyo Tower', dayOrder: 5, done: false },
@@ -8685,7 +8691,8 @@ t('Tagesplan-Zeile: Haken, Uhrzeit, Titel, Navigation und „⋯“ – Rest im 
   await go('view-dayplan', 'Tagesplan');
   await pickDay(day(3));
   const row = page.locator('#dayPlanList .dayplan-item', { hasText: 'Senso-ji' }).first();
-  assert.equal((await row.locator('.dayplan-time').innerText()).trim(), '09:00');
+  assert.equal(await row.locator('.dayplan-thumb').count(), 1);
+  assert.doesNotMatch(await row.innerText(), /\d\d:\d\d/); // Uhrzeit aus dem alten Datensatz bleibt verborgen
   const visible = await row
     .locator('button:not(.lv-row), select, summary')
     .evaluateAll(
@@ -9767,74 +9774,63 @@ t('Verbindungen: nur auf Tippen, Ortszeit, Später blättert, Ausfall mit Hinwei
   assert.deepEqual(errors, []);
 });
 
-t(
-  'Losgehen: Schätzung auf Start und im Tagesplan, Verbindung wählen, Erinnerung folgt',
-  async () => {
-    const seed = FIXTURE();
-    seed.tp_start = day(-1);
-    const act = (id, title, time, lat, lng) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: '', lat, lng, favorite: true, day: day(1), dayOrder: id, time }); // prettier-ignore
-    seed.tp_acts = JSON.stringify([
-      act(1, 'Senso-ji', '10:00', 35.7148, 139.7967),
-      act(2, 'Shibuya Sky', '14:00', 35.6585, 139.7022),
-    ]);
-    const asked = [];
-    await open(seed, {
-      beforeGoto: (p) =>
-        p.route(/api\.transitous\.org/, (r) => {
-          const q = new URL(r.request().url()).searchParams;
-          asked.push(q);
-          const end = Date.parse(q.get('time'));
-          const it = (before) => ({
-            startTime: new Date(end - before * 6e4),
-            endTime: new Date(end - (before - 40) * 6e4),
-            legs: [
-              {
-                mode: 'SUBWAY',
-                displayName: 'Ginza',
-                from: { name: 'Asakusa', tz: 'Asia/Tokyo' },
-                to: { name: 'Shibuya', tz: 'Asia/Tokyo' },
-                startTime: new Date(end - (before - 5) * 6e4),
-                endTime: new Date(end - (before - 38) * 6e4),
-              },
-            ],
-          });
-          r.fulfill({
-            contentType: 'application/json',
-            headers: { 'access-control-allow-origin': '*' },
-            body: JSON.stringify({ itineraries: [it(50), it(30)] }), // die zweite käme zu spät an
-          });
-        }),
-    });
-    await go('view-dayplan', 'Tagesplan');
-    await page.locator(`.dp-days [data-day="${day(1)}"]`).click();
-    const row = page.locator('.lv-row[data-id="2"]');
-    await row.waitFor();
-    assert.match(await row.innerText(), /ca\. 55 Min\. Weg · Losgehen ca\. 13:00/);
-    assert.equal(asked.length, 0);
-    const ev = () =>
-      page.evaluate(() => reminders.buildEvents().find((e) => /Shibuya/.test(e.text)));
-    const before = await ev();
-    await row.click();
-    const dlg = page.locator('#modal-leave');
-    await dlg.locator('.tc-row').first().waitFor();
-    assert.equal(await dlg.locator('.tc-row').count(), 1);
-    assert.match(
-      await dlg.innerText(),
-      /ab Senso-ji · Ankunft bis 14:00[\s\S]*13:15 – 13:48[\s\S]*Ginza/,
-    );
-    assert.equal(asked[0].get('arriveBy'), 'true');
-    assert.equal(asked[0].get('time'), `${day(1)}T05:00:00Z`);
-    await dlg.locator('.lv-pick').click();
-    assert.match(await dlg.locator('.lv-pick').innerText(), /Gewählt: um 13:10 losgehen/);
-    const after = await ev();
-    assert.notEqual(after.notifyFrom, before.notifyFrom);
-    assert.equal(after.notifyFrom, Date.parse(`${day(1)}T04:10:00Z`) - 6e5);
-    assert.match(after.text, /Losgehen um 13:10: Shibuya Sky \(14:00\), Ginza/);
-    await page.keyboard.press('Escape');
-    assert.match(await row.innerText(), /^Ginza · Losgehen um 13:10/);
-    assert.deepEqual(errors, []);
-  },
-);
+t('Weg im Tagesplan: Schätzung ohne Uhrzeit, Verbindung wählen, Erinnerung folgt', async () => {
+  const seed = FIXTURE();
+  seed.tp_start = day(-1);
+  const act = (id, title, time, lat, lng) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: '', lat, lng, favorite: true, day: day(1), dayOrder: id, time }); // prettier-ignore
+  seed.tp_acts = JSON.stringify([
+    act(1, 'Senso-ji', '10:00', 35.7148, 139.7967),
+    act(2, 'Shibuya Sky', '14:00', 35.6585, 139.7022),
+  ]);
+  const asked = [];
+  await open(seed, {
+    beforeGoto: (p) =>
+      p.route(/api\.transitous\.org/, (r) => {
+        const q = new URL(r.request().url()).searchParams;
+        asked.push(q);
+        const end = Date.parse(q.get('time'));
+        const it = (before) => ({
+          startTime: new Date(end - before * 6e4),
+          endTime: new Date(end - (before - 40) * 6e4),
+          legs: [
+            {
+              mode: 'SUBWAY',
+              displayName: 'Ginza',
+              from: { name: 'Asakusa', tz: 'Asia/Tokyo' },
+              to: { name: 'Shibuya', tz: 'Asia/Tokyo' },
+              startTime: new Date(end - (before - 5) * 6e4),
+              endTime: new Date(end - (before - 38) * 6e4),
+            },
+          ],
+        });
+        r.fulfill({
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: JSON.stringify({ itineraries: [it(50), it(30)] }), // die zweite käme zu spät an
+        });
+      }),
+  });
+  await go('view-dayplan', 'Tagesplan');
+  await page.locator(`.dp-days [data-day="${day(1)}"]`).click();
+  const row = page.locator('.lv-row[data-id="2"]');
+  await row.waitFor();
+  assert.match(await row.innerText(), /^\s*ca\. \d+ Min\. Weg\s*$/);
+  assert.equal(asked.length, 0);
+  const ev = () => page.evaluate(() => reminders.buildEvents().find((e) => /Shibuya/.test(e.text)));
+  assert.equal(await ev(), undefined); // ohne gewählte Verbindung keine Erinnerung
+  await row.click();
+  const dlg = page.locator('#modal-leave');
+  await dlg.locator('.tc-row').first().waitFor();
+  assert.match(await dlg.innerText(), /ab Unterkunft[\s\S]*Ginza/);
+  assert.notEqual(asked[0].get('arriveBy'), 'true');
+  await dlg.locator('.lv-pick').first().click();
+  assert.match(await dlg.locator('.lv-pick').first().innerText(), /Gewählt: um \d\d:\d\d losgehen/);
+  const after = await ev();
+  assert.match(after.text, /Losgehen um \d\d:\d\d: Shibuya Sky, Ginza/);
+  await page.keyboard.press('Escape');
+  assert.match(await row.innerText(), /^\s*Ginza\s*$/);
+  assert.deepEqual(errors, []);
+});
 
 t('Losgehen: Etappe mit Mietwagen zeigt Fahrzeit über Straßen statt Bahn', async () => {
   const seed = FIXTURE();
@@ -9860,7 +9856,7 @@ t('Losgehen: Etappe mit Mietwagen zeigt Fahrzeit über Straßen statt Bahn', asy
   await page.waitForFunction(() =>
     /1 Std\. 30 Min\. mit dem Auto/.test(document.querySelector('.lv-row')?.innerText || ''),
   );
-  assert.match(await row.innerText(), /Losgehen ca\. 10:25/);
+  assert.doesNotMatch(await row.innerText(), /\d\d:\d\d/);
   await row.click();
   const txt = await page.locator('#modal-leave').innerText();
   assert.match(txt, /Fahrzeit mit dem Auto/);
@@ -9903,45 +9899,63 @@ t('Start und Listen: Packliste und Plus-Knopf verdecken nichts', async () => {
   assert.deepEqual(errors, []);
 });
 
-t(
-  'Tagesplan: Passt der Tag? Zeiten, Aufenthalt, Sonnenuntergang, Hinweis bei zu viel',
-  async () => {
-    const seed = FIXTURE();
-    const act = (id, title, time, o = {}) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: '', lat: 35.6955 + id * 0.004, lng: 139.7006, favorite: true, day: day(3), dayOrder: id, time, ...o }); // prettier-ignore
-    seed.tp_acts = JSON.stringify([
-      act(1, 'Nationalgarten', ''),
-      act(2, 'Metropolitan Museum', ''),
-      act(3, 'Aussichtspunkt am Fluss', '22:00'),
-    ]);
-    await open(seed);
-    await go('view-dayplan', 'Tagesplan');
-    await page.locator(`.dp-days [data-day="${day(3)}"]`).click();
-    const line = page.locator('.dc-line');
-    assert.match(
-      await line.innerText(),
-      /Passt: ca\. 09:00 bis 22:\d\d · .*Sonnenuntergang 1[6-9]:\d\d/,
-    );
-    const row = (id) => page.locator('.dayplan-item', { has: page.locator(`[data-id="${id}"]`) });
-    assert.match(await row(1).innerText(), /ca\. 09:\d\d – 10:\d\d/);
-    assert.match(await row(3).innerText(), /schon dunkel \(Sonnenuntergang/);
-    assert.doesNotMatch(await row(1).innerText(), /schon dunkel/);
-    // Aufenthalt ändern: Der Tag wird zu voll für den festen Termin
-    await row(2).locator('summary').click();
-    await row(2).locator('.dp-day').click();
-    assert.match(
-      await page.locator('#actday-stay option').first().innerText(),
-      /Automatisch \(2 Std\.\)/,
-    );
-    await page.selectOption('#actday-stay', '360');
-    await page.click('#actday-save');
-    assert.match(await row(2).innerText(), /ca\. 1\d:\d\d – 1\d:\d\d/);
-    assert.equal(
-      await page.evaluate(() => JSON.parse(localStorage.tp_acts).find((a) => a.id === 2).stayMin),
-      360,
-    );
-    assert.deepEqual(errors, []);
-  },
-);
+t('Tagesplan: keine Uhrzeiten, Hinweis nur bei zu vielen Zielen und im Dunkeln', async () => {
+  const seed = FIXTURE();
+  const act = (id, title, time = '') => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: '', lat: 35.6955 + id * 0.004, lng: 139.7006, favorite: true, day: day(3), dayOrder: id, time, stayMin: 30 }); // prettier-ignore
+  seed.tp_plan = '[]';
+  seed.tp_acts = JSON.stringify([act(1, 'Museum A', '18:30'), act(2, 'Museum B', '10:00')]);
+  await open(seed);
+  await go('view-dayplan', 'Tagesplan');
+  await pickDay(day(3));
+  const card = dayCard(day(3));
+  assert.equal(await card.locator('.dc-line').count(), 0);
+  assert.doesNotMatch(await card.innerText(), /\d\d:\d\d/);
+  // Früher gespeicherte Uhrzeiten zählen nicht mehr für die Reihenfolge, bleiben aber in den Daten
+  assert.deepEqual(await card.locator('.dayplan-item-title').allInnerTexts(), [
+    'Museum A',
+    'Museum B',
+  ]);
+  await page.evaluate((d) => {
+    for (let i = 3; i < 8; i++)
+      acts.push({
+        ...acts[0],
+        id: i,
+        title: 'Museum ' + i,
+        lat: 35.6955 + i * 0.004,
+        dayOrder: i,
+        day: d,
+      });
+    acts.push({ ...acts[0], id: 9, title: 'Aussichtspunkt', lat: 35.74, dayOrder: 9, day: d });
+    saveData();
+    renderDayPlan();
+  }, day(3));
+  assert.match(await card.locator('.dc-line').innerText(), /Viel für einen Tag/);
+  assert.match(
+    await card.locator('.dayplan-item', { hasText: 'Aussichtspunkt' }).innerText(),
+    /schon dunkel/,
+  );
+  assert.doesNotMatch(await card.innerText(), /\d\d:\d\d/);
+  assert.deepEqual(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.tp_acts)
+        .slice(0, 2)
+        .map((a) => [a.time, a.stayMin]),
+    ),
+    [
+      ['18:30', 30],
+      ['10:00', 30],
+    ],
+  );
+  // Eigener Punkt und Aktivität bearbeiten: ohne Uhrzeit und Aufenthalt
+  await page.evaluate(() => openPlanModal());
+  assert.doesNotMatch(await page.locator('#modal-plan').innerText(), /Aufenthalt|Uhrzeit/);
+  await page.evaluate(() => document.getElementById('modal-plan').close());
+  await page.evaluate(() => openEditActivity(1));
+  assert.doesNotMatch(await page.locator('#modal-activity').innerText(), /Uhrzeit/);
+  await page.click('#a-save');
+  assert.equal(await page.evaluate(() => acts.find((a) => a.id === 1).time), '18:30');
+  assert.deepEqual(errors, []);
+});
 
 t('Einplanen: Ziele gleich nebenan lassen sich mit einplanen', async () => {
   const seed = FIXTURE();
@@ -10064,36 +10078,6 @@ t(
     assert.doesNotMatch(await page.locator('#view-budget').innerText(), /0,00/);
     await page.locator('.budget-blank button').click();
     assert.equal(await page.locator('.budget-cats .budget-cat').count(), 5);
-    assert.deepEqual(errors, []);
-  },
-);
-
-t(
-  'Tagesplan: feste Uhrzeiten bestimmen die Reihenfolge, auch nach dem Ändern der Uhrzeit',
-  async () => {
-    const seed = FIXTURE();
-    const A = (id, title, time, lat, lng) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: 'Text.', descDe: true, manual: true, favorite: true, day: day(3), dayOrder: id, time, lat, lng, imgTried: Date.now() }); // prettier-ignore
-    seed.tp_plan = '[]';
-    seed.tp_acts = JSON.stringify([
-      A(1, 'Abendessen', '18:30', 35.6952, 139.701),
-      A(2, 'Museum', '10:00', 35.72, 139.76),
-      A(3, 'Aussicht', '', 35.66, 139.73),
-    ]);
-    await open(seed);
-    await go('view-dayplan', 'Tagesplan');
-    await pickDay(day(3));
-    const titles = () => dayCard(day(3)).locator('.dayplan-item-title').allInnerTexts();
-    assert.deepEqual(await titles(), ['Museum', 'Aussicht', 'Abendessen']);
-    assert.match(await dayCard(day(3)).locator('.dc-line').innerText(), /Passt/);
-    await page.evaluate(() => {
-      acts.find((a) => a.id === 1).time = '09:30';
-      renderDayPlan();
-    });
-    assert.equal((await titles())[0], 'Abendessen');
-    // Von Hand gesetzte Folge bleibt, der Hinweis nennt den Konflikt
-    await page.evaluate(() => moveDayEntry('act', 1, 1));
-    assert.equal((await titles())[0], 'Museum');
-    assert.match(await dayCard(day(3)).locator('.dc-line').innerText(), /Wird knapp: „Abendessen“/);
     assert.deepEqual(errors, []);
   },
 );
@@ -10335,7 +10319,7 @@ t('Falsches Bild: anderes Foto aussuchen, Wahl bleibt, ohne Bild und rückgängi
   assert.deepEqual(errors, []);
 });
 
-t('Losgehen: Startseite zeigt den Aufbruch zum nächsten Punkt', async () => {
+t('Startseite: zeigt den Weg zum nächsten Punkt, keine Uhrzeit', async () => {
   const seed = FIXTURE();
   seed.tp_start = day(-1);
   seed.tp_acts = JSON.stringify([
@@ -10344,7 +10328,7 @@ t('Losgehen: Startseite zeigt den Aufbruch zum nächsten Punkt', async () => {
   await open(seed);
   const b = page.locator('#homeToday .lv-home');
   await b.waitFor();
-  assert.match(await b.innerText(), /Losgehen ca\. 2\d:\d\d|Jetzt losgehen/);
+  assert.match(await b.innerText(), /ca\. .+ (Weg|zu Fuß)/);
   assert.deepEqual(errors, []);
 });
 

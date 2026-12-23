@@ -6934,15 +6934,6 @@ dialog::backdrop {
 }
 
 /* Tagesplan-Zeile: Haken · Uhrzeit · Titel · Navigation · ⋯ */
-.dayplan-time {
-  flex: 0 0 auto;
-  min-width: 52px;
-  font-size: var(--fs-headline);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--label);
-  letter-spacing: -0.01em;
-}
 .dayplan-item {
   flex-wrap: nowrap;
 }

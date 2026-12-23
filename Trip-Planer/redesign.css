@@ -706,14 +706,6 @@ body .set-page .theme-btn::after {
 .home-day[hidden] {
   display: none !important;
 }
-.home-today-time {
-  margin-top: 8px;
-  font-size: 40px;
-  line-height: 1;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
 #view-home .home-today .home-card-title {
   margin-top: 4px;
   font-size: 20px;
@@ -756,7 +748,7 @@ body .set-page .theme-btn::after {
 }
 .home-day-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 22px minmax(0, 1fr);
   gap: 10px;
   padding: 9px 0;
   font-size: var(--fs-callout, 15px);
@@ -1046,13 +1038,6 @@ body .view.active[id='view-home'] ~ .pack-handle {
   right: 0;
   height: 1px;
   background: var(--border);
-}
-#dayPlanList .dayplan-time {
-  flex: none;
-  min-width: 52px;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--label);
 }
 #dayPlanList .dayplan-item-title {
   font-size: var(--fs-callout, 16px);
@@ -2092,7 +2077,6 @@ body .fab svg {
   opacity: 1;
 }
 #dayPlanList .dayplan-item.is-done > .dayplan-thumb,
-#dayPlanList .dayplan-item.is-done > .dayplan-time,
 #dayPlanList .dayplan-item.is-done .dayplan-item-text {
   opacity: 0.55;
 }

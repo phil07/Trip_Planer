@@ -90,7 +90,7 @@
     },
     "dayPlan": {
       "optimierteReihenfolge": "Optimierte Reihenfolge",
-      "aAmDayPEingeplant": "🗓️ {a} am {day}{p} eingeplant",
+      "aAmDayPEingeplant": "🗓️ {a} am {day} eingeplant",
       "aAusDemPlanGenommen": "{a} aus dem Plan genommen",
       "abbrechen": "Abbrechen",
       "aktivitaetenEntdecken": "Aktivitäten entdecken",
@@ -115,23 +115,21 @@
       "speichern": "Speichern",
       "strasse": " (Straße)",
       "tag": "Tag",
-      "tagOderUhrzeitAendern": "Tag oder Uhrzeit ändern",
       "tagesplanPunkt": "Tagesplan-Punkt",
       "tagesplanPunktBearbeiten": "Tagesplan-Punkt bearbeiten",
       "textEntfernt": "„{text}“ entfernt",
       "tippeBeiEinerAktivitaetAuf": "Tippe bei einer Aktivität auf „Einplanen“, um sie einem Reisetag zuzuordnen.",
-      "uhrzeitOptional": "Uhrzeit (optional)",
       "vorschlagInDerNaehe": "Vorschlag in der Nähe",
       "weitereAktionenFuerSafetitle": "Weitere Aktionen für {safeTitle}",
       "wiederOeffnen": "wieder öffnen",
-      "atTime": " um {time}",
       "verschieben": "{t} verschieben: ziehen oder Pfeiltasten",
       "abhaken": "abhaken",
       "bearbeiten": "Bearbeiten",
       "entfernen": "Entfernen",
       "tEinplanen": "{t} einplanen",
       "gleichMitEinplanen": "Gleich nebenan, mit einplanen?",
-      "mehrereEingeplant": "🗓️ {n} Ziele am {day} eingeplant"
+      "mehrereEingeplant": "🗓️ {n} Ziele am {day} eingeplant",
+      "tagAendern": "Tag ändern"
     },
     "echteFahrstreckeFuer": {
       "addedNeueAktivitaetenFuerCity": "✅ {added} neue Aktivitäten für {city}",
@@ -517,8 +515,6 @@
       "aktivitaetenInDerNaeheFindest": "Aktivitäten in der Nähe findest du unter „Mein Standort“.",
       "allesErledigtFuerHeute": "Alles erledigt für heute",
       "alsNaechstes": "Als Nächstes",
-      "alsNaechstesInDMin": "Als Nächstes · in {d} Min.",
-      "alsNaechstesInFloorStd": "Als Nächstes · in {floor} Std.{p}",
       "amVorabendEinesOrtswechselsBei": "Am Vorabend eines Ortswechsels, bei fälligen ToDos und wenn es eine neue App-Version gibt. Du kannst das jederzeit in den Einstellungen ändern.",
       "doneVonNErledigt": "{done} von {n} erledigt",
       "einschalten": "Einschalten",
@@ -528,7 +524,6 @@
       "inDerNaehe": "In der Nähe",
       "los": "Los",
       "neinDanke": "Nein, danke",
-      "pMin": " {p} Min.",
       "pWeitere": "+ {p} weitere",
       "tagesplan": "Tagesplan",
       "tagesplanOeffnen": "Tagesplan öffnen"
@@ -1003,9 +998,6 @@
       "titel": "Steuererstattung bei der Ausreise",
       "wohnsitz": "Wohnsitz außerhalb der EU",
       "wohnsitzHinweis": "Zeigt auch in EU-Ländern die Steuererstattung für Einkäufe"
-    },
-    "daycheck": {
-      "aufenthalt": "Aufenthalt"
     },
     "modalBudget": {
       "loeschen": "Löschen"
@@ -1822,20 +1814,18 @@
   },
   "openinghours": {
     "oeffnungszeitenRuhetage": {
-      "ausserhalbDerOeffnungszeitFromTo": "Außerhalb der Öffnungszeit ({from}–{to} Uhr)",
       "automatischAusOpenstreetmapUebernommenBitte": "Automatisch aus OpenStreetMap übernommen – bitte vor Ort prüfen.",
       "bitteVonUndBisAngeben": "Bitte „von“ und „bis“ angeben (unterschiedliche Zeiten).",
       "geoeffnet": "Geöffnet",
       "geoeffnetBis": "Geöffnet bis",
       "geoeffnetVon": "Geöffnet von",
-      "geplanteUhrzeitOptional": "Geplante Uhrzeit (optional)",
       "leeren": "Leeren",
       "nichtAlleTageKoennenRuhetag": "Nicht alle Tage können Ruhetag sein.",
       "oeffnungszeitenOptional": "Öffnungszeiten (optional)",
       "ruhetage": "Ruhetage",
       "textAktivitaetBearbeiten": "{text} – Aktivität bearbeiten",
       "vieleMuseenInJapanHaben": "Viele Museen in Japan haben montags Ruhetag – Öffnungszeiten prüfen",
-      "wirdImTagesplanGeprueftRuhetag": "Wird im Tagesplan geprüft (Ruhetag / Uhrzeit außerhalb der Öffnungszeit)."
+      "wirdImTagesplanGeprueftRuhetag": "Ruhetage werden im Tagesplan geprüft."
     },
     "day": {
       "so": "Sonntag",
@@ -2193,20 +2183,16 @@
     "wegZuFuss": "ca. {d} zu Fuß",
     "jetzt": "Jetzt losgehen",
     "los": "Losgehen um {t}",
-    "losCa": "Losgehen ca. {t}",
     "ab": "ab {name}",
     "abHier": "ab deinem Standort",
-    "bis": "Ankunft bis {t}",
-    "ohneZeit": "ohne Uhrzeit",
-    "erinnerung": "Losgehen um {t}: {name} ({time}), {way}",
-    "erinnerungCa": "Losgehen ca. {t}: {name} ({time}), {way}",
+    "erinnerung": "Losgehen um {t}: {name}, {way}",
     "schaetzung": "Geschätzt: ca. {d} mit Bahn oder Bus, aus der Luftlinie berechnet.",
     "schaetzungZuFuss": "Geschätzt: ca. {d} zu Fuß, aus der Luftlinie berechnet.",
     "waehlen": "Um {t} losgehen",
     "gewaehlt": "Gewählt: um {t} losgehen",
     "schliessen": "Schließen",
     "schalter": "Losgehen",
-    "schalterHinweis": "10 Minuten vor dem Aufbruch zu Punkten mit Uhrzeit",
+    "schalterHinweis": "10 Minuten vor Abfahrt einer Verbindung, die du ausgewählt hast",
     "wegAuto": "ca. {d} mit dem Auto",
     "fahrzeitAuto": "Fahrzeit mit dem Auto: ca. {d} über Straßen, plus etwas Zeit zum Parken. Schnee und Verkehr sind nicht eingerechnet.",
     "schaetzungAuto": "Geschätzt: ca. {d} mit dem Auto, aus der Luftlinie berechnet."
@@ -2230,20 +2216,9 @@
     "kurz": "Bewertungen"
   },
   "daycheck": {
-    "aufenthalt": "Aufenthalt",
-    "automatisch": "Automatisch ({d})",
-    "passt": "Passt: ca. {from} bis {to}",
-    "passtWechsel": "Passt: ca. {from} los, ca. {to} an der nächsten Unterkunft",
-    "zuVoll": "Zu voll: Du wärst erst gegen {at} zurück. Verschiebe ein Ziel oder kürze Aufenthalte",
-    "zuVollWechsel": "Zu voll: Du wärst erst gegen {at} an der nächsten Unterkunft. Verschiebe ein Ziel oder kürze Aufenthalte",
-    "zuSpaet": "Wird knapp: „{name}“ ({time}) erreichst du erst gegen {at}",
-    "mitternacht": "Mitternacht",
-    "unterwegs": "{d} unterwegs",
-    "wegUnbekannt": "nicht alle Wege bekannt",
-    "sonne": "Sonnenuntergang {t}",
-    "bis": "bis ca. {t}",
-    "zeitraum": "ca. {from} – {to}",
-    "dunkel": "Dann ist es hier schon dunkel (Sonnenuntergang {t})"
+    "zuVoll": "Viel für einen Tag: Mit allen Wegen wird es spät. Verschiebe besser ein Ziel.",
+    "zuVollWechsel": "Viel für einen Tag: Du kommst erst spät an der nächsten Unterkunft an. Verschiebe besser ein Ziel.",
+    "dunkel": "Hier ist es dann schon dunkel"
   },
   "imagepick": {
     "falsch": "Falsches Bild",

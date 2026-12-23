@@ -1,13 +1,10 @@
 // ─── PASST DER TAG? ─────────────────────────────────────────────────────────
-// Rechnet den gewählten Tag im Tagesplan durch: Start an der Unterkunft (ab 9 Uhr, heute ab jetzt), Wege aus
-// features/leave.js (mit Mietwagen über Straßen), Aufenthalt je Ziel. Daraus entstehen ungefähre Ankunftszeiten
-// und Hinweise: feste Uhrzeit nicht zu schaffen, Tag zu voll, Ziel im Freien erst nach Sonnenuntergang.
-// Alles sind Schätzungen („ca.“); am Plan selbst ändert die App hier nichts.
+// Rechnet mit geschätzten Aufenthalten und Wegen im Hintergrund mit und meldet sich nur, wenn etwas nicht aufgeht:
+// der Tag ist zu voll, oder ein Ziel im Freien läge erst nach Sonnenuntergang. Uhrzeiten zeigt der Tagesplan nicht.
 (function () {
   'use strict';
   const DAY_START = 9 * 60; // Min. seit Mitternacht
-  const DAY_END = 21 * 60; // später zurück gilt als zu voll (außer der letzte Termin hat eine feste Uhrzeit)
-  const LATE_OK = 10; // so viele Minuten Verspätung sind bei einer Schätzung noch kein Hinweis
+  const DAY_END = 21 * 60; // später zurück gilt als zu voll
   const icon = (n, fb) => (typeof ico === 'function' ? ico(n, fb) : fb);
   const geo = (r) => Number.isFinite(r?.lat) && Number.isFinite(r?.lng);
 
@@ -22,16 +19,6 @@
     if (e.ref.type === '🛍️ Shopping') return 45;
     const n = textOf(e);
     return LONG.test(n) ? 120 : SHORT.test(n) ? 30 : 60;
-  }
-  const stayOf = (e) => e.ref.stayMin || autoStay(e);
-  function stayOptions(cur, auto) {
-    const opt = (v, t) =>
-      `<option value="${v}"${(cur || 0) === v ? ' selected' : ''}>${esc(t)}</option>`;
-    const list = cur && !STAYS.includes(cur) ? [...STAYS, cur].sort((x, y) => x - y) : STAYS;
-    return (
-      opt(0, _t('daycheck.automatisch', { d: durText(auto) })) +
-      list.map((m) => opt(m, durText(m))).join('')
-    );
   }
   const durText = (m) =>
     m < 60
@@ -98,7 +85,6 @@
   }
 
   // ── Tag durchrechnen ──
-  const minutes = (t) => (isHHMM(t) ? +t.slice(0, 2) * 60 + +t.slice(3) : null);
   const keyOf = (e) => `${e.kind}|${e.id}`;
   function compute(day) {
     const open = dayEntries(day).filter((e) => !e.done);
@@ -107,35 +93,14 @@
     const today = day === todayISO();
     let t = today ? Math.max(DAY_START, now.getHours() * 60 + now.getMinutes()) : DAY_START;
     const home = window.leave?.stay(day) || null;
-    let pos = (today && window.leave?.here()) || home,
-      travel = 0,
-      gaps = 0;
-    const way = (from, to) => {
-      if (!geo(from) || !geo(to)) return null;
-      return window.leave?.travel(from, to, day)?.min ?? null;
-    };
-    // In der angezeigten Reihenfolge rechnen (app.js sortiert Termine zeitlich und füllt die Lücken). Passt eine von
-    // Hand gesetzte Folge nicht zu den Uhrzeiten, fällt das hier als Verspätung auf.
-    const rows = new Map(),
-      late = [];
-    let first = null,
-      lastFixed = false;
+    let pos = (today && window.leave?.here()) || home;
+    const way = (from, to) =>
+      geo(from) && geo(to) ? (window.leave?.travel(from, to, day)?.min ?? 0) : 0;
+    const rows = new Map();
     for (const e of open) {
-      const fix = minutes(entryTime(e)),
-        w = geo(e.ref) ? way(pos, e.ref) : 0;
-      if (w == null) gaps++;
-      travel += w || 0;
-      const arrive = t + (w || 0);
-      let start = arrive;
-      if (first == null) {
-        // Vor dem ersten festen Termin geht man passend los; nur heute kann es dafür schon zu spät sein
-        first = fix != null ? Math.max(today ? t : 0, fix - (w || 0)) : t;
-        if (fix != null) start = first + (w || 0);
-      } else if (fix != null) start = Math.max(fix, arrive);
-      if (fix != null && start > fix + LATE_OK) late.push({ e, arrive: start });
-      t = start + stayOf(e);
-      rows.set(keyOf(e), { at: start, end: t, fix });
-      lastFixed = fix != null;
+      const at = t + way(pos, e.ref);
+      t = at + autoStay(e);
+      rows.set(keyOf(e), { at, end: t });
       if (geo(e.ref)) pos = e.ref;
     }
     // Zurück zur Unterkunft, am Wechseltag weiter zur nächsten
@@ -146,39 +111,19 @@
         ? { lat: next.hotelLat, lng: next.hotelLng }
         : next
       : home;
-    let backWay = way(pos, goal);
-    if (backWay == null && next) backWay = window.transit?.legInfo?.(leg)?.est?.min ?? null;
-    if (geo(goal) && geo(pos) && backWay == null && distanceKm(pos.lat, pos.lng, goal.lat, goal.lng) > 0.2) gaps++; // prettier-ignore
-    travel += backWay || 0;
-    const back = t + (backWay || 0);
-    const spot = open.find((e) => geo(e.ref)).ref;
-    const sun = sunsetMin(day, spot);
+    const back = t + (way(pos, goal) || (next && window.transit?.legInfo?.(leg)?.est?.min) || 0);
+    const sun = sunsetMin(day, open.find((e) => geo(e.ref)).ref);
     if (sun != null)
       open.forEach((e) => {
         const r = rows.get(keyOf(e));
         if (openAir(e) && r.at > sun - 10) r.dark = true;
       });
-    return {
-      rows,
-      late,
-      first,
-      back,
-      travel,
-      gaps,
-      sun,
-      leg: !!next,
-      full: back > DAY_END && !lastFixed,
-    };
+    // Ein einzelnes Ziel ist nie „zu voll“ – auch nicht, wenn man abends auf den Plan schaut
+    return { rows, back, leg: !!next, full: back > DAY_END && open.length > 1 };
   }
 
   // ── Anzeige ──
   let cur = null; // zuletzt gerechneter Tag: cardHtml rechnet, die Zeilen danach lesen nur
-  const clock = (m) => {
-    const r = ((Math.round(m / 5) * 5) % 1440 + 1440) % 1440; // prettier-ignore
-    return `${String(Math.floor(r / 60)).padStart(2, '0')}:${String(r % 60).padStart(2, '0')}`;
-  };
-  const exact = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; // prettier-ignore
-  const nameOf = (e) => (e.kind === 'act' ? actTitle(e.ref) : e.ref.text);
   function cardHtml(day) {
     let r = null;
     try {
@@ -187,37 +132,15 @@
       softErr(e, 'Tag durchrechnen');
     }
     cur = r && { day, ...r };
-    if (!r) return '';
-    const bad = r.late.length > 0 || r.full;
-    const bits = [];
-    if (r.late.length) {
-      const { e, arrive } = r.late[0];
-      bits.push(_t('daycheck.zuSpaet', { name: nameOf(e), time: entryTime(e), at: clock(arrive) }));
-    } else if (r.full)
-      bits.push(_t(r.leg ? 'daycheck.zuVollWechsel' : 'daycheck.zuVoll', { at: r.back >= 1440 ? _t('daycheck.mitternacht') : clock(r.back) })); // prettier-ignore
-    else
-      bits.push(_t(r.leg ? 'daycheck.passtWechsel' : 'daycheck.passt', { from: clock(r.first), to: clock(r.back) })); // prettier-ignore
-    if (!bad && r.travel) bits.push(_t('daycheck.unterwegs', { d: durText(Math.round(r.travel / 5) * 5) })); // prettier-ignore
-    if (r.gaps) bits.push(_t('daycheck.wegUnbekannt'));
-    if (r.sun != null) bits.push(_t('daycheck.sonne', { t: exact(r.sun) }));
-    return `<div class="dc-line${bad ? ' is-bad' : ''}" role="note">${icon(bad ? 'warning' : 'clock', '🕒')}<span>${esc(bits.join(' · '))}</span></div>`;
-  }
-  const rowOf = (e) => (cur && cur.day === e.ref.day && cur.rows.get(keyOf(e))) || null;
-  // „ca. 10:40 – 11:40“ hinter der Art des Ziels
-  function rowText(e) {
-    const r = rowOf(e);
-    if (!r) return '';
-    return r.fix != null
-      ? _t('daycheck.bis', { t: clock(r.end) })
-      : _t('daycheck.zeitraum', { from: clock(r.at), to: clock(r.end) });
+    if (!r?.full) return '';
+    return `<div class="dc-line is-bad" role="note">${icon('warning', '⚠️')}<span>${esc(_t(r.leg ? 'daycheck.zuVollWechsel' : 'daycheck.zuVoll'))}</span></div>`;
   }
   function rowWarn(e) {
-    const r = rowOf(e);
-    if (!r?.dark) return '';
-    const text = _t('daycheck.dunkel', { t: exact(cur.sun) });
+    if (!cur || cur.day !== e.ref.day || !cur.rows.get(keyOf(e))?.dark) return '';
+    const text = _t('daycheck.dunkel');
     return `<div class="oh-line"><button type="button" class="oh-warn oh-lvl-warn" data-id="${esc(String(e.id))}" data-click="openActDayPicker(+this.dataset.id)" aria-label="${esc(text)}"><i class="ph ph-moon" aria-hidden="true"></i><span>${esc(text)}</span></button></div>`;
   }
 
-  window.dayCheck = { cardHtml, rowText, rowWarn, stayOptions, autoStay, compute };
+  window.dayCheck = { cardHtml, rowWarn, compute };
   if (places.length) renderDayPlan(); // Skript lädt nach app.js
 })();

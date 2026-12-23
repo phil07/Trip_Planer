@@ -1,12 +1,11 @@
-// ─── JETZT LOSGEHEN ─────────────────────────────────────────────────────────
-// Wann muss ich aufbrechen, um rechtzeitig da zu sein? Für jeden Punkt mit Ort im Tagesplan: Weg vom vorherigen
-// Termin, vom eigenen Standort oder von der Unterkunft. Ohne Abfrage ist das eine Schätzung aus der Luftlinie
-// (immer mit „ca.“). Tippt man auf die Zeile, sucht die App echte Verbindungen (features/connections.js); wählt
-// man eine, gilt deren Zeit – auf der Startseite, im Tagesplan und für die Benachrichtigung (reminders.js).
+// ─── WEGE IM TAGESPLAN ──────────────────────────────────────────────────────
+// Wie lange dauert es zum nächsten Punkt? Weg vom vorherigen Ziel, vom eigenen Standort oder von der Unterkunft.
+// Ohne Abfrage ist das eine Schätzung aus der Luftlinie (immer mit „ca.“). Tippt man auf die Zeile, sucht die App
+// echte Verbindungen (features/connections.js); wählt man eine, zeigt die Startseite deren Abfahrt und eine
+// Benachrichtigung erinnert daran (reminders.js). Der Tagesplan selbst zeigt keine Uhrzeiten.
 (function () {
   'use strict';
-  const KEY = 'tp_leave'; // gewählte Verbindungen: { "act|12|2026-12-22|14:00": { t, tz, line } }
-  const BUFFER = 5; // Min. Puffer der Schätzung
+  const KEY = 'tp_leave'; // gewählte Verbindungen: { "act|12|2026-12-22|": { t, tz, line } }
   const THERE_KM = 0.15; // so nah gilt man als angekommen
   const FAR_KM = 150; // weiter weg ist jede Schätzung geraten
   const icon = (n, fb) => (typeof ico === 'function' ? ico(n, fb) : fb);
@@ -64,30 +63,20 @@
     const r = e.ref;
     return geo(r) ? { lat: r.lat, lng: r.lng, name: nameOf(e) } : null;
   };
-  // Startpunkt: für den nächsten Punkt von heute der eigene Standort, sonst der Termin davor, sonst die Unterkunft
+  // Startpunkt: für den nächsten Punkt von heute der eigene Standort, sonst das Ziel davor, sonst die Unterkunft
   function origin(e, day, list) {
     const next = day === todayISO() ? homeNextEntry() : null;
     if (next && same(next, e) && geo(userLocation))
       return { lat: userLocation.lat, lng: userLocation.lng, name: '' };
-    const time = entryTime(e);
-    const before = isHHMM(time)
-      ? list
-          .filter((x) => isHHMM(entryTime(x)) && entryTime(x) < time && geo(x.ref))
-          .sort((x, y) => (entryTime(x) < entryTime(y) ? 1 : -1))
-      : list
-          .slice(
-            0,
-            Math.max(
-              0,
-              list.findIndex((x) => same(x, e)),
-            ),
-          )
-          .filter((x) => geo(x.ref))
-          .reverse();
+    const i = list.findIndex((x) => same(x, e));
+    const before = list
+      .slice(0, Math.max(0, i))
+      .filter((x) => geo(x.ref))
+      .reverse();
     return before.length ? at(before[0]) : stay(day);
   }
 
-  const keyOf = (e, day) => `${e.kind}|${e.id}|${day}|${entryTime(e) || ''}`;
+  const keyOf = (e, day) => `${e.kind}|${e.id}|${day}|`;
   const chosen = () => readJsonKey(KEY, isObj, {});
   function choose(key, val) {
     const all = chosen(),
@@ -109,23 +98,19 @@
     const km = distanceKm(from.lat, from.lng, to.lat, to.lng);
     const est = carDay(day) ? byCar(from, to, km) : estimate(km);
     if (!est) return null;
-    const time = isHHMM(entryTime(e)) ? entryTime(e) : '';
-    const due = time ? atTime(day, time) : 0;
-    if (due && due < Date.now()) return null;
     // Mit dem Auto gibt es keine Zugverbindung zu wählen
     const pick = est.car ? null : chosen()[keyOf(e, day)];
-    // Ohne Uhrzeit verfällt die Wahl, wenn die Verbindung längst weg ist
-    const exact = Number.isFinite(pick?.t) && (!!due || pick.t > Date.now() - 30 * 60000);
+    // Die Wahl verfällt, wenn die Verbindung längst weg ist
+    const exact = Number.isFinite(pick?.t) && pick.t > Date.now() - 30 * 60000;
     return {
       from,
       to,
       day,
-      time,
       ...est,
       exact,
       tz: exact && typeof pick.tz === 'string' ? pick.tz : '',
       line: exact ? clean(String(pick.line || '')) : '',
-      leave: exact ? pick.t : due ? due - (est.min + BUFFER) * 60000 : 0,
+      leave: exact ? pick.t : 0,
     };
   }
   const hhmm = (t) => {
@@ -150,9 +135,7 @@
       ? icon('car', '🚗')
       : icon(p.walk && !p.exact ? 'person-simple-walk' : 'train-simple', '🚆');
   const goText = (p) =>
-    p.leave <= Date.now()
-      ? _t('leave.jetzt')
-      : _t(p.exact ? 'leave.los' : 'leave.losCa', { t: clockOf(p) });
+    p.leave <= Date.now() ? _t('leave.jetzt') : _t('leave.los', { t: clockOf(p) });
   const attrs = (e, day) =>
     `data-leave data-kind="${esc(e.kind)}" data-id="${esc(String(e.id))}" data-day="${esc(day)}"`;
 
@@ -176,9 +159,9 @@
   function rowHtml(e, day) {
     const p = plan(e, day);
     if (!p) return '';
-    return `<button type="button" class="lv-row" ${attrs(e, day)}>${wayIcon(p)}<span>${esc([wayText(p), p.leave ? goText(p) : ''].filter(Boolean).join(' · '))}</span></button>`;
+    return `<button type="button" class="lv-row" ${attrs(e, day)}>${wayIcon(p)}<span>${esc(wayText(p))}</span></button>`;
   }
-  // Benachrichtigungen für heute und die nächsten zwei Tage
+  // Benachrichtigungen zu gewählten Verbindungen, heute und die nächsten zwei Tage
   function events() {
     const out = [];
     for (let i = 0; i < 3; i++) {
@@ -192,10 +175,9 @@
           key: `go|${keyOf(e, day)}`,
           kind: 'go',
           icon: p.car ? 'car' : 'person-simple-walk',
-          text: _t(p.exact ? 'leave.erinnerung' : 'leave.erinnerungCa', {
+          text: _t('leave.erinnerung', {
             t: clockOf(p),
             name: nameOf(e),
-            time: p.time || _t('leave.ohneZeit'),
             way: wayText(p),
           }),
           showFrom: 0, // kein Banner: Die Startseite zeigt den Aufbruch schon beim nächsten Punkt
@@ -236,13 +218,11 @@
         a: c.plan.from,
         b: c.plan.to,
         day: c.day,
-        time: c.plan.time,
+        time: '',
         cursor,
       });
       if (me !== run) return;
       Object.assign(c, res, { status: 'ok' });
-      // Beim Blättern können spätere Fahrten dabei sein, die zu spät ankommen
-      if (res.target) c.list = res.list.filter((x) => x.there <= res.target);
     } catch (err) {
       if (me !== run) return;
       softErr(err, 'Verbindungen (Tagesplan)');
@@ -259,10 +239,7 @@
     const btn = (act, ic, label, cls = 'transit-link') =>
       `<button type="button" class="${cls}" data-lv="${act}"${status === 'load' ? ' disabled' : ''}>${ic}<span>${esc(label)}</span></button>`;
     d.querySelector('#leave-title').textContent = nameOf(e);
-    const intro = [
-      p.from.name ? _t('leave.ab', { name: p.from.name }) : _t('leave.abHier'),
-      p.time ? _t('leave.bis', { t: p.time }) : '',
-    ];
+    const intro = p.from.name ? _t('leave.ab', { name: p.from.name }) : _t('leave.abHier');
     const msg = p.car
       ? ''
       : status === 'load'
@@ -282,13 +259,12 @@
         );
       })
       .join('');
-    d.querySelector('#leave-body').innerHTML =
-      `<p class="transit-basis">${esc(intro.filter(Boolean).join(' · '))}</p>
+    d.querySelector('#leave-body').innerHTML = `<p class="transit-basis">${esc(intro)}</p>
       <p class="transit-basis">${esc(_t(p.car ? (p.road ? 'leave.fahrzeitAuto' : 'leave.schaetzungAuto') : p.walk ? 'leave.schaetzungZuFuss' : 'leave.schaetzung', { d: durText(p.min) }))}</p>
       ${rows ? `<ul class="tc-list">${rows}</ul>` : ''}
       ${msg ? `<p class="transit-basis" role="status">${_t('connections.' + msg)}</p>` : ''}
       ${status === 'fail' ? btn('again', icon('arrow-clockwise', '↻'), _t('connections.nochmal')) : ''}
-      ${list.length ? `<div class="tc-page">${cur.prev ? btn('prev', icon('caret-left', '‹'), _t('connections.frueher')) : ''}${cur.next && !p.time ? btn('next', icon('caret-right', '›'), _t('connections.spaeter')) : ''}</div>` : ''}
+      ${list.length ? `<div class="tc-page">${cur.prev ? btn('prev', icon('caret-left', '‹'), _t('connections.frueher')) : ''}${cur.next ? btn('next', icon('caret-right', '›'), _t('connections.spaeter')) : ''}</div>` : ''}
       ${p.car ? '' : `<p class="transit-basis">${_t('connections.hinweis')} <a href="${C.SOURCES}" target="_blank" rel="noopener">${_t('connections.quelle')}</a></p>`}`;
     d.querySelector('#leave-actions').innerHTML =
       `<button type="button" class="btn" data-kind="${esc(e.kind)}" data-id="${esc(String(e.id))}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)">${icon('navigation-arrow', '➤')} Google Maps</button>

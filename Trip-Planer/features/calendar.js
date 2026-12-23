@@ -9,20 +9,6 @@
   const CRLF = '\r\n';
   const PRODID = '-//Trip-Planer//Kalender-Export//DE';
   const UID_DOMAIN = 'trip-planer.app';
-  // Für Japan bekannt und ohne Sommerzeit → fester VTIMEZONE-Block genügt.
-  const TIMEZONES = {
-    'Asia/Tokyo': [
-      'BEGIN:VTIMEZONE',
-      'TZID:Asia/Tokyo',
-      'BEGIN:STANDARD',
-      'DTSTART:19700101T000000',
-      'TZOFFSETFROM:+0900',
-      'TZOFFSETTO:+0900',
-      'TZNAME:JST',
-      'END:STANDARD',
-      'END:VTIMEZONE',
-    ],
-  };
 
   // TEXT-Escaping nach RFC 5545 §3.3.11: \ ; , und Zeilenumbrüche.
   function escapeText(s) {
@@ -82,10 +68,6 @@
     return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
   }
   // "9:05" / "09:05" / "0905" → {h, m} oder null.
-  function parseTime(t) {
-    const m = /^\s*([01]?\d|2[0-3]):?([0-5]\d)\s*$/.exec(String(t ?? ''));
-    return m ? { h: +m[1], m: +m[2] } : null;
-  }
   // Nur sichere Zeichen in UIDs – IDs stammen aus (evtl. manipulierten) Nutzerdaten.
   const uidPart = (s) =>
     String(s ?? '')
@@ -97,23 +79,14 @@
   }
 
   // Ein VEVENT. ev = { uid, summary, description, location, start (ISO-Datum), end (ISO, exklusiv),
-  //   time:{h,m} optional, durationMin, geo:{lat,lng}, categories }
+  //   geo:{lat,lng}, categories } – immer ganztägig, der Tagesplan kennt keine Uhrzeiten
   function eventLines(ev, opts) {
     const L = ['BEGIN:VEVENT', prop('UID', ev.uid), prop('DTSTAMP', opts.dtstamp)];
-    if (ev.time) {
-      const startLocal = `${icsDate(ev.start)}T${pad(ev.time.h)}${pad(ev.time.m)}00`;
-      const startMin = ev.time.h * 60 + ev.time.m + Math.max(1, Math.round(ev.durationMin || 60));
-      const endDay = isoAddDays(ev.start, Math.floor(startMin / 1440));
-      const endLocal = `${icsDate(endDay)}T${pad(Math.floor((startMin % 1440) / 60))}${pad(startMin % 60)}00`;
-      const tz = opts.tzid ? `;TZID=${opts.tzid}` : '';
-      L.push(prop(`DTSTART${tz}`, startLocal), prop(`DTEND${tz}`, endLocal));
-    } else {
-      L.push(
-        prop('DTSTART;VALUE=DATE', icsDate(ev.start)),
-        prop('DTEND;VALUE=DATE', icsDate(ev.end)),
-      );
-      L.push('TRANSP:TRANSPARENT'); // ganztägig blockiert nicht den Tag
-    }
+    L.push(
+      prop('DTSTART;VALUE=DATE', icsDate(ev.start)),
+      prop('DTEND;VALUE=DATE', icsDate(ev.end)),
+    );
+    L.push('TRANSP:TRANSPARENT'); // ganztägig blockiert nicht den Tag
     L.push(prop('SUMMARY', escapeText(ev.summary)));
     if (ev.location) L.push(prop('LOCATION', escapeText(ev.location)));
     if (ev.description) L.push(prop('DESCRIPTION', escapeText(ev.description)));
@@ -141,15 +114,14 @@
       { includeActivities: true, tzid: 'Asia/Tokyo', now: new Date() },
       opts || {},
     );
-    const tzid = opts.tzid && TIMEZONES[opts.tzid] ? opts.tzid : '';
-    const o = { dtstamp: icsUtc(opts.now), tzid };
+    const tzid = opts.tzid || '';
+    const o = { dtstamp: icsUtc(opts.now) };
     const places = Array.isArray(data?.places) ? data.places : [];
     const acts = Array.isArray(data?.acts) ? data.acts : [];
     const start = isIsoDate(data?.startDate) ? data.startDate : null;
     const tripName = String(data?.tripName || '').trim() || 'Reise';
     const events = [];
     const cityRanges = {}; // Stadtname → Liste gültiger Tage (für die Aktivitäten-Prüfung)
-    let usesTime = false;
 
     if (start) {
       let cur = start;
@@ -197,8 +169,6 @@
               : (Number(x.dayOrder) || 0) - (Number(y.dayOrder) || 0),
         )
         .forEach((a) => {
-          const time = parseTime(a.time);
-          if (time) usesTime = true;
           const desc = [a.type, a.desc, a.notes].map((s) => String(s ?? '').trim()).filter(Boolean);
           const lat = Number(a.lat),
             lng = Number(a.lng);
@@ -215,8 +185,6 @@
             description: desc.join('\n'),
             start: a.day,
             end: isoAddDays(a.day, 1),
-            time,
-            durationMin: Number(a.duration) > 0 ? Math.min(1440, Number(a.duration)) : 60,
             geo: hasGeo ? { lat, lng } : null,
             categories: _t('calendar.kalenderExport.aktivitaet'),
           });
@@ -232,13 +200,12 @@
       prop('X-WR-CALNAME', escapeText(tripName)),
     ];
     if (tzid) lines.push(prop('X-WR-TIMEZONE', tzid));
-    if (tzid && usesTime) lines.push(...TIMEZONES[tzid]);
     events.forEach((ev) => lines.push(...eventLines(ev, o)));
     lines.push('END:VCALENDAR');
     return { ics: lines.join(CRLF) + CRLF, count: events.length };
   }
 
-  const api = { buildIcs, escapeText, foldLine, parseTime };
+  const api = { buildIcs, escapeText, foldLine };
 
   // ─── UI (nur im Browser) ───────────────────────────────────────────────
   if (typeof document !== 'undefined') {

@@ -89,9 +89,6 @@ fieldset.oh-group legend {
 .oh-range span {
   color: var(--muted);
 }
-.form-group .oh-time-input {
-  max-width: 180px;
-}
 .form-hint.oh-hint-err {
   color: var(--primary-text);
 }
@@ -175,11 +172,6 @@ fieldset.oh-group legend {
 .dc-line.is-bad {
   background: var(--oh-warn-bg);
   color: var(--oh-warn-text);
-}
-.dc-when {
-  display: block;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .actday-near {
   border: 0;

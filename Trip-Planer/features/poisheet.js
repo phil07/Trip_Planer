@@ -105,7 +105,7 @@
       .filter(Boolean)
       .join(' · ');
     const planned = a?.day
-      ? `${parseISODate(a.day).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric' })}${a.time ? ' · ' + a.time : ''}`
+      ? `${parseISODate(a.day).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric' })}`
       : '';
     const sug = !a?.day ? suggest(d.city) : null;
     const lang = typeof langForCountry === 'function' ? langForCountry(tripCountry).lang || '' : '';
