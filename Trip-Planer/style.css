@@ -7749,3 +7749,30 @@ body .menu-icon i[data-fb] {
   outline-offset: 2px;
   border-radius: 12px;
 }
+
+/* Passwortstärke beim Festlegen (features/vault.js) */
+.pw-meter {
+  margin: -6px 0 14px;
+}
+.pw-meter-bar {
+  display: flex;
+  gap: 4px;
+}
+.pw-meter-bar i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+.pw-meter[data-level='1'] i:nth-child(1) {
+  background: var(--danger);
+}
+.pw-meter[data-level='2'] i:nth-child(-n + 2) {
+  background: var(--text);
+}
+.pw-meter[data-level='3'] i {
+  background: var(--ok-fill);
+}
+.pw-meter-text {
+  margin: 6px 0 0;
+}

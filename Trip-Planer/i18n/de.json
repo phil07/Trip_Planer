@@ -1393,6 +1393,11 @@
       "tresorDateiInGoogleDrive": "Tresor-Datei in Google Drive ist ungültig.",
       "verschluesselungGesperrtZumAbgleichenMit": "Verschlüsselung gesperrt – zum Abgleichen mit dem Fingerabdruck entsperren.",
       "zumVerUndEntschluesselnDeiner": "Zum Ver- und Entschlüsseln deiner Cloud-Daten."
+    },
+    "staerke": {
+      "schwach": "Schwach, leicht zu erraten. Besser: vier zufällige Wörter oder 12 gemischte Zeichen.",
+      "mittel": "Geht. Länger ist sicherer.",
+      "stark": "Stark."
     }
   },
   "journalplus": {

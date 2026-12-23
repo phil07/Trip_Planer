@@ -9950,6 +9950,32 @@ t('Einplanen: Ziele gleich nebenan lassen sich mit einplanen', async () => {
   assert.deepEqual(errors, []);
 });
 
+t('Passwort festlegen: Stärke wird angezeigt, schwache Passwörter bleiben möglich', async () => {
+  await open(FIXTURE());
+  await page.evaluate(() => {
+    window.__pw = tripVault.askPassword({ title: 'Test', confirm: true });
+  });
+  const meter = page.locator('#vault-pw-meter');
+  assert.equal(await meter.isVisible(), false);
+  await page.fill('#vault-pw-1', 'Sommer2026!');
+  assert.match(await meter.innerText(), /Schwach/);
+  await page.fill('#vault-pw-1', 'korrekt pferd batterie heftklammer');
+  assert.match(await meter.innerText(), /Stark/);
+  await page.fill('#vault-pw-1', 'Sommer2026!');
+  await page.fill('#vault-pw-2', 'Sommer2026!');
+  await page.click('#vault-pw-ok');
+  assert.equal(await page.evaluate(() => window.__pw), 'Sommer2026!');
+  // Beim Eingeben eines bestehenden Passworts erscheint kein Hinweis
+  await page.evaluate(() => {
+    window.__pw = tripVault.askPassword({ title: 'Test' });
+  });
+  await page.fill('#vault-pw-1', 'alt');
+  assert.equal(await meter.isVisible(), false);
+  await page.click('#vault-pw-ok');
+  assert.equal(await page.evaluate(() => window.__pw), 'alt');
+  assert.deepEqual(errors, []);
+});
+
 t('Aktivitäten: lange Liste baut Karten erst beim Scrollen, beim Start gar keine', async () => {
   const seed = FIXTURE();
   seed.tp_imgfix_v1 = '1';

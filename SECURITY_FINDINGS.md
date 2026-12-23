@@ -14,7 +14,7 @@ Priorität: **Hoch** = zeitnah beheben, **Mittel** = einplanen, **Niedrig** = be
 | F1 CDN-Skripte ohne SRI         | Mittel    | behoben (teilweise, v469)           | SRI für pdf.js, Tesseract, ZXing und den pdf.js-Worker; CSP auf exakte Pfade; Rest siehe F1 |
 | F2 API-Schlüssel im Klartext    | Mittel    | behoben (mit Einschränkungen, v468) | verschlüsselt mit nicht auslesbarem Schlüssel in IndexedDB; siehe F2                        |
 | F3 OAuth-Token in localStorage  | Niedrig   | offen                               |                                                                                             |
-| F4 Passwort-Mindestlänge 8      | Niedrig   | offen                               | berührt Verschlüsselung                                                                     |
+| F4 Passwort-Mindestlänge 8      | Niedrig   | behoben (v490)                      | Stärkeanzeige beim Festlegen, keine Pflicht                                                 |
 | F5 Iterationszahl nicht gelesen | Niedrig   | offen                               | berührt Verschlüsselung                                                                     |
 | F6 weite img-src/connect-src    | Info      | unverändert                         | bewusste Entscheidung                                                                       |
 
@@ -136,6 +136,10 @@ angreifbar.
 
 Vorschlag: Hinweis bzw. Stärkeanzeige beim Festlegen (z. B. ab 12 Zeichen oder Passphrase
 empfehlen); keine Pflicht, um bestehende Passwörter nicht zu brechen.
+
+**Umgesetzt (v490):** Beim Festlegen eines Passworts (Sync und vollständiges Backup) zeigt der Dialog die
+geschätzte Stärke (`strength()` in `vault.js`, ohne Bibliothek, rein auf dem Gerät). Schwache Passwörter
+werden nur angemahnt, nicht abgelehnt; bestehende gelten unverändert weiter.
 
 ## F5 – Iterationszahl nicht aus der Tresor-Datei gelesen · Niedrig
 

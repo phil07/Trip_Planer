@@ -6380,12 +6380,14 @@ function renderPackLists(store) {
   // solange das Sheet unterhalb des Bildschirms liegt (Kopfzeile/Menü rutschen sonst aus dem Bild).
   const tabs = box.querySelector('.pack-list-tabs'),
     act = tabs?.querySelector('.pack-list-chip.active');
-  if (act) {
-    const l = act.offsetLeft - tabs.offsetLeft,
-      r = l + act.offsetWidth;
-    if (l < tabs.scrollLeft) tabs.scrollLeft = l;
-    else if (r > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = r - tabs.clientWidth;
-  }
+  // Erst im nächsten Bild messen – mitten im Zeichnen erzwänge das jedes Mal ein eigenes Seitenlayout
+  if (act)
+    requestAnimationFrame(() => {
+      const l = act.offsetLeft - tabs.offsetLeft,
+        r = l + act.offsetWidth;
+      if (l < tabs.scrollLeft) tabs.scrollLeft = l;
+      else if (r > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = r - tabs.clientWidth;
+    });
 }
 // Während eines Zieh-Vorgangs nicht neu zeichnen (z. B. durch den Hintergrund-Crawler),
 // sonst verliert der gezogene Eintrag seinen Platz; end() zeichnet danach neu.

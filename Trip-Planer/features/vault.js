@@ -781,6 +781,68 @@
     return { payload, docs, photos };
   }
 
+  // ─── Passwortstärke (nur Hinweis beim Festlegen) ──────────────────────
+  // Geschätzte Bits: Wörter zählen je Buchstabe wenig, Zufallszeichen viel; Jahreszahlen, Reihen
+  // (1234, qwertz), Wiederholungen und Allerwelts-Passwörter fast nichts. Bleibt auf dem Gerät, wird
+  // weder gespeichert noch protokolliert. Es gibt keine Pflicht: bestehende Passwörter gelten weiter.
+  const ROWS =
+    'abcdefghijklmnopqrstuvwxyz 01234567890 qwertzuiopü qwertyuiop asdfghjklöä yxcvbnm zxcvbnm';
+  const COMMON =
+    /passwor[td]|kennwort|geheim|secret|hallo|hello|welcome|willkommen|admin|login|schatz|iloveyou|letmein|monkey|dragon|urlaub|reise|travel|trip|planer|planner|backup|sync|japan/g;
+  function strengthBits(pw) {
+    let bits = 0;
+    let s = String(pw || '');
+    const cut = (re, value) => (s = s.replace(re, () => ((bits += value), '\u0000')));
+    s = s.replace(/(.+?)\1{2,}/gu, '$1'); // aaaaaa, abababab
+    // Reihen auf der Tastatur, im Alphabet und bei Zahlen, vorwärts und rückwärts
+    const rows = ROWS + ' ' + [...ROWS].reverse().join('');
+    for (let i = 0; i < s.length; i++) {
+      let n = 0;
+      while (i + n < s.length && rows.includes(s.slice(i, i + n + 1).toLowerCase())) n++;
+      if (n >= 4) {
+        s = s.slice(0, i) + '\u0000' + s.slice(i + n);
+        bits += 5;
+      }
+    }
+    const low = s.toLowerCase();
+    if (low.length === s.length)
+      for (const m of [...low.matchAll(COMMON)].reverse()) {
+        s = s.slice(0, m.index) + '\u0000' + s.slice(m.index + m[0].length);
+        bits += 6;
+      }
+    cut(/(19|20)\d\d/g, 6);
+    // Wörter: Kleinbuchstaben, vorn auch groß
+    s = s.replace(/\p{L}\p{Ll}{3,}/gu, (w) => ((bits += w.length * 2.5), '\u0000'));
+    const rest = s.replaceAll('\u0000', '');
+    const pool =
+      (/\p{Ll}/u.test(rest) ? 26 : 0) +
+      (/\p{Lu}/u.test(rest) ? 26 : 0) +
+      (/\d/.test(rest) ? 10 : 0) +
+      (/[^\p{L}\d]/u.test(rest) ? 20 : 0);
+    return bits + (pool ? rest.length * Math.log2(pool) : 0);
+  }
+  // 0 = leer, 1 = schwach, 2 = geht, 3 = stark
+  function strength(pw) {
+    if (!pw) return 0;
+    const b = strengthBits(pw);
+    return b < 45 || pw.length < 8 ? 1 : b < 65 ? 2 : 3;
+  }
+  function showStrength(box, pw) {
+    const n = strength(pw);
+    box.hidden = !n;
+    box.dataset.level = n;
+    const text = box.querySelector('.pw-meter-text'),
+      msg = !n
+        ? ''
+        : n === 1
+          ? _t('vault.staerke.schwach')
+          : n === 2
+            ? _t('vault.staerke.mittel')
+            : _t('vault.staerke.stark');
+    // Nur bei neuer Stufe ändern, sonst liest der Screenreader nach jedem Zeichen vor
+    if (text.textContent !== msg) text.textContent = msg;
+  }
+
   // ─── Passwort-Dialog ──────────────────────────────────────────────────
   // opts: { title, hint, confirm (zweites Feld), action }. Liefert das Passwort oder null.
   function askPassword(opts) {
@@ -794,7 +856,8 @@
                 <h3 id="vault-pw-title"></h3>
                 <form method="dialog" class="dialog-body" id="vault-pw-form">
                     <p class="form-hint" id="vault-pw-hint"></p>
-                    <div class="form-group"><label for="vault-pw-1">${_t('vault.tresorVerschluesselungFuer.passwort')}</label><input type="password" id="vault-pw-1" autocomplete="off" maxlength="200"></div>
+                    <div class="form-group"><label for="vault-pw-1">${_t('vault.tresorVerschluesselungFuer.passwort')}</label><input type="password" id="vault-pw-1" autocomplete="off" maxlength="200" aria-describedby="vault-pw-meter"></div>
+                    <div class="pw-meter" id="vault-pw-meter" hidden><div class="pw-meter-bar" aria-hidden="true"><i></i><i></i><i></i></div><p class="form-hint pw-meter-text" role="status"></p></div>
                     <div class="form-group" id="vault-pw-2-wrap"><label for="vault-pw-2">${_t('vault.tresorVerschluesselungFuer.passwortWiederholen')}</label><input type="password" id="vault-pw-2" autocomplete="off" maxlength="200"></div>
                     <p class="form-hint" id="vault-pw-err" role="alert"></p>
                 </form>
@@ -813,6 +876,9 @@
     q('#vault-pw-1').value = '';
     q('#vault-pw-2').value = '';
     q('#vault-pw-err').textContent = '';
+    const meter = q('#vault-pw-meter');
+    showStrength(meter, '');
+    q('#vault-pw-1').oninput = o.confirm ? (e) => showStrength(meter, e.target.value) : null;
     return new Promise((resolve) => {
       let result = null;
       const submit = () => {
@@ -887,6 +953,7 @@
     buildBackup,
     openBackup,
     isBackup,
+    strength,
     askPassword,
     sha256,
     bioAvailable,
