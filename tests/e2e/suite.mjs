@@ -1326,6 +1326,36 @@ const enterPw = async (pw, twice) => {
   await page.click('#vault-pw-ok');
 };
 
+// Vollständiges Backup erstellen und die Datei lesen. Kommt kein Download, nennt der Fehler, was die App zeigt.
+const saveFullBackup = async (pw) => {
+  const seen = [];
+  const note = (d) => {
+    seen.push(d.message());
+    d.dismiss().catch(() => {}); // wie ohne Zuhörer
+  };
+  page.on('dialog', note);
+  const dl = page.waitForEvent('download').catch(() => null);
+  await page.click('[data-expand="set-p-full"]'); // Abschnitt „Alles sichern, verschlüsselt“ aufklappen
+  await page.click('#btnFullBackup');
+  await enterPw(pw, true).catch(() => {});
+  const file = await dl;
+  if (!file) {
+    const ui = await page.evaluate(() => ({
+      dialog: [...document.querySelectorAll('dialog[open]')].map((d) => d.innerText.slice(0, 200)),
+      toasts: [...document.querySelectorAll('.sys-toast')].map((t) => t.textContent),
+      panel: document.getElementById('set-p-full')?.className,
+    }));
+    assert.fail(`kein Download: ${JSON.stringify({ ...ui, seen, errors })}`);
+  }
+  page.off('dialog', note);
+  return fs.readFileSync(await file.path());
+};
+// Wiederherstellen lädt die Seite neu: aufs neue Dokument warten, nicht nur auf die schon geschriebenen Daten
+const markPage = () => page.evaluate(() => (window.__altesDokument = true));
+const pageReloaded = async () => {
+  await page.waitForFunction(() => !window.__altesDokument && window.lazyLoaded === true);
+};
+
 t(
   'Cloud: Sync-Passwort verschlüsselt Reisedaten und Dokumente, zweites Gerät entsperrt sie',
   async () => {
@@ -1413,12 +1443,7 @@ t(
     await page.click('#docSaveBtn');
     await page.locator('.doc-item').waitFor();
     await go('view-settings', 'Einstellungen');
-    const dl = page.waitForEvent('download');
-    await page.click('[data-expand="set-p-full"]'); // Abschnitt „Alles sichern, verschlüsselt“ aufklappen
-    await page.click('#btnFullBackup');
-    await enterPw('backup-passwort', true);
-    const file = await (await dl).path();
-    const bytes = fs.readFileSync(file);
+    const bytes = await saveFullBackup('backup-passwort');
     assert.equal(bytes.subarray(0, 5).toString(), 'TPBK2');
     assert.equal(bytes.includes(Buffer.from('Tokio')), false);
     assert.equal(bytes.includes(Buffer.from('Ticket Geheim')), false);
@@ -1432,10 +1457,10 @@ t(
       mimeType: 'application/octet-stream',
       buffer: bytes,
     });
+    await markPage();
     await enterPw('backup-passwort', false);
     await page.waitForFunction(() => /Tokio/.test(localStorage.getItem('tp_places') || ''));
-    await page.waitForLoadState('load');
-    await page.waitForFunction(() => typeof switchView === 'function' && window.documentsFeature);
+    await pageReloaded();
     await page.evaluate(() => switchView('view-documents', 'Dokumente'));
     await page.locator('.doc-item').waitFor();
     assert.match(await page.locator('.doc-item').innerText(), /Ticket Geheim/);
@@ -4694,12 +4719,12 @@ t(
 t(
   'Eigener Google-/Mapbox-Schlüssel: direkt beim Dienst; abgelehnt → Worker; übrige Dienste nie direkt',
   async () => {
-    await open({ ...FIXTURE(), tp_google_key_user: 'MEIN-G', tp_mapbox_key_user: 'pk.mein' });
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     const direct = [],
       proxied = [];
     let googleOk = true;
-    await page.route(/places\.googleapis\.com|api\.mapbox\.com/, (r) => {
+    // Schon ab dem Start beantwortet: Eine spät scheiternde Startabfrage würde den eigenen Schlüssel sonst abschalten
+    const own = (r) => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
       const u = r.request().url();
       direct.push(
@@ -4736,7 +4761,11 @@ t(
           ],
         }),
       });
-    });
+    };
+    await open(
+      { ...FIXTURE(), tp_google_key_user: 'MEIN-G', tp_mapbox_key_user: 'pk.mein' },
+      { beforeGoto: (p) => p.route(/places\.googleapis\.com|api\.mapbox\.com/, own) },
+    );
     await fakeWorker({
       'google.text': () => {
         proxied.push('google.text');
@@ -7505,11 +7534,7 @@ t(
       );
     }, png);
     await go('view-settings', 'Einstellungen');
-    const dl = page.waitForEvent('download');
-    await page.click('[data-expand="set-p-full"]');
-    await page.click('#btnFullBackup');
-    await enterPw('backup-passwort', true);
-    const bytes = fs.readFileSync(await (await dl).path());
+    const bytes = await saveFullBackup('backup-passwort');
     assert.equal(bytes.subarray(0, 5).toString(), 'TPBK2');
     for (const secret of ['Tokio', 'Seoul', 'Pass Japan Geheim', 'Visum Korea Geheim'])
       assert.equal(bytes.includes(Buffer.from(secret)), false, secret);
@@ -7550,14 +7575,14 @@ t(
       mimeType: 'application/octet-stream',
       buffer: bytes,
     });
+    await markPage();
     await enterPw('backup-passwort', false);
     await page.waitForFunction(
       () =>
         JSON.parse(localStorage.getItem('tp_trips') || '[]').length === 2 &&
         /Tokio/.test(localStorage.getItem('tp_places') || ''),
     );
-    await page.waitForLoadState('load');
-    await page.waitForFunction(() => typeof switchView === 'function' && window.documentsFeature);
+    await pageReloaded();
     assert.match(dialogs[0], /2 Reisen, 2 Dokumenten und 0 Tagebuchfotos/);
     const st = await page.evaluate(async () => ({
       trips: tripsLoad()
@@ -7851,11 +7876,7 @@ t(
       { id: 'pkorea002', data: 'FOTOKOREA-ZWEI', w: 30, h: 40, created: 444 },
     ]);
     await go('view-settings', 'Einstellungen');
-    const dl = page.waitForEvent('download');
-    await page.click('[data-expand="set-p-full"]');
-    await page.click('#btnFullBackup');
-    await enterPw('backup-passwort', true);
-    const bytes = fs.readFileSync(await (await dl).path());
+    const bytes = await saveFullBackup('backup-passwort');
     for (const secret of ['FOTOJAPAN', 'FOTOKOREA', 'Shibuya'])
       assert.equal(bytes.includes(Buffer.from(secret)), false, secret); // nichts im Klartext
     await page.waitForFunction(() =>

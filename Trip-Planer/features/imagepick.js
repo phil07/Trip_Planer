@@ -12,7 +12,7 @@
     d = document.createElement('dialog');
     d.id = 'modal-imgpick';
     d.setAttribute('aria-labelledby', 'imgpick-title');
-    d.innerHTML = `<h3 id="imgpick-title"></h3>
+    d.innerHTML = `<h3 id="imgpick-title" tabindex="-1" autofocus></h3>
       <div class="dialog-body"><p class="settings-hint" id="imgpick-what"></p><div id="imgpick-body"></div></div>
       <div class="dialog-actions" id="imgpick-actions"></div>`;
     d.addEventListener('close', () => {

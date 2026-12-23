@@ -263,3 +263,41 @@ test('KI-Tipps (Lokale): Photon bestätigt in der Nähe, fremde Treffer und erfu
   await S.aiTips('Sapporo', 43.06, 141.35, 'Japan', 'food');
   assert.equal(calls.length, n);
 });
+
+test('Falsches Bild: Auswahl sucht zuerst mit der echten Gemeinde, Allerweltsnamen zuletzt', async () => {
+  const asked = [];
+  const c = { window: {}, AbortSignal, console, setTimeout, clearTimeout, _t: (k) => k, distanceKm: () => 0 }; // prettier-ignore
+  let busy = false;
+  c.nominatimFetch = async () => ({ json: async () => ({ address: { town: 'Biei' } }) });
+  c.townFromAddress = (x) => x.town;
+  c.proxyFetch = c.fetch = async () => {
+    throw new Error('offline');
+  };
+  c.fetchWikiJson = async (url) => {
+    const q = new URL(url).searchParams;
+    const what = q.get('gsrsearch') || q.get('generator');
+    asked.push(what);
+    if (busy) return { error: { code: 'cirrussearch-too-busy-error' } };
+    const page = (t, mime = 'image/jpeg') => ({ title: `File:${t}`, index: 1, imageinfo: [{ mime, thumburl: `https://upload.wikimedia.org/${t}` }] }); // prettier-ignore
+    if (/^Christmas tree Biei/.test(what)) return { query: { pages: [page('Biei.jpg'), page('Karte.svg', 'image/svg+xml'), page('Flag_of_Japan.jpg')] } }; // prettier-ignore
+    if (/クリスマス/.test(what)) return { query: { pages: [page('Wohnzimmer.jpg')] } };
+    return { query: {} };
+  };
+  vm.createContext(c);
+  vm.runInContext(
+    fs.readFileSync(new URL('../Trip-Planer/features/actsources.js', import.meta.url), 'utf8'),
+    c,
+  );
+  const act = { title: 'Christmas tree', orig: 'クリスマスツリーの木', topPlace: 'Asahikawa', lat: 43.55, lng: 142.46 }; // prettier-ignore
+  const got = [];
+  assert.equal(await c.window.actSources.imageChoices(act, (l) => got.push(...l)), true);
+  assert.deepEqual(
+    got.map((x) => x.title),
+    ['Biei', 'Wohnzimmer'],
+  );
+  assert.match(asked[0], /^Christmas tree Biei/);
+  assert.match(asked.at(-1), /クリスマス/);
+  // Überlastete Suche zählt als „nicht erreichbar“, nicht als „nichts gefunden“
+  busy = true;
+  assert.equal(await c.window.actSources.imageChoices(act, () => {}), false);
+});

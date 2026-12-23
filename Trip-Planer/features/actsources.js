@@ -547,29 +547,51 @@
     const COMMONS = 'commons.wikimedia.org';
     const query = (o) => wiki(COMMONS, { action: 'query', prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 960, ...o }, true); // prettier-ignore
     const search = (q, n) => query({ generator: 'search', gsrsearch: `${q} filetype:bitmap`, gsrnamespace: 6, gsrlimit: n }); // prettier-ignore
-    const names = [...new Set([a.orig, a.title, a.titleDe].filter(Boolean))];
+    const own = [...new Set([a.title, a.titleDe].filter(Boolean))];
+    const word = (n) => n.replace(/["():]/g, ' ').trim();
     let ok = 0;
-    const take = async (p, src, fits = () => true) => {
+    const take = async (p, src) => {
       const d = await p.catch(() => null);
-      if (!d) return;
+      if (!d || d.error) return; // „Suche überlastet“ kommt mit Status 200
       ok++;
-      add(byIndex(d).filter(isPhoto).filter(fits).map((x) => choice(x, src))); // prettier-ignore
+      add(
+        byIndex(d)
+          .filter(isPhoto)
+          .map((x) => choice(x, src)),
+      );
     };
     if (a.wikidata) {
-      const own = await soft(wikidataImage(a.wikidata), 5000, '');
-      if (own) add([{ url: own, title: actName(a), src: 'Wikidata' }]);
+      const img = await soft(wikidataImage(a.wikidata), 5000, '');
+      if (img) add([{ url: img, title: actName(a), src: 'Wikidata' }]);
       await take(search(`haswbstatement:P180=${a.wikidata}`, 12), 'Wikimedia Commons');
     }
-    for (const n of names)
-      await take(search(`${n.replace(/["():]/g, ' ')} ${n === a.orig ? '' : a.topPlace || ''}`.trim(), 12), 'Wikimedia Commons'); // prettier-ignore
+    // Mit der Gemeinde, in der das Ziel wirklich liegt: Ausflüge hängen an der Station („Asahikawa“), Fotos nennen
+    // aber den Ort („The Christmas-tree called in Biei“)
+    const town = await townAt(a);
+    const near = [...new Set([town, a.topPlace].filter(Boolean))];
+    for (const place of near)
+      for (const n of own) await take(search(`${word(n)} ${place}`, 8), 'Wikimedia Commons');
     if (a.lat != null)
-      await take(query({ generator: 'geosearch', ggscoord: `${a.lat}|${a.lng}`, ggsradius: 400, ggsnamespace: 6, ggslimit: 12 }), _t('imagepick.inDerNaehe')); // prettier-ignore
+      await take(query({ generator: 'geosearch', ggscoord: `${a.lat}|${a.lng}`, ggsradius: 1000, ggsnamespace: 6, ggslimit: 12 }), _t('imagepick.inDerNaehe')); // prettier-ignore
+    // Der Originalname allein zuletzt: Allerweltsnamen („Weihnachtsbaum“) treffen Fotos aus aller Welt
+    if (a.orig) await take(search(word(a.orig), 8), 'Wikimedia Commons');
     const [ov, sv] = await Promise.all([soft(openverse(a), 9000, ''), soft(streetView(a), 6000, null)]); // prettier-ignore
     if (ov) add([{ url: ov, title: actName(a), src: 'Openverse' }]);
     if (sv?.url) add([{ url: sv.url, title: actName(a), src: sv.src }]);
     return ok > 0 || !!ov || !!sv?.url;
   }
   const actName = (a) => a.titleDe || a.title || '';
+  async function townAt(a) {
+    if (a.lat == null || typeof nominatimFetch !== 'function') return '';
+    try {
+      const r = await nominatimFetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${a.lat.toFixed(3)}&lon=${a.lng.toFixed(3)}&zoom=10&addressdetails=1&accept-language=en`,
+      );
+      return townFromAddress((await r.json())?.address) || '';
+    } catch (e) {
+      return ''; // ohne Gemeinde geht es mit der Station weiter
+    }
+  }
   async function commonsNear(lat, lng, names = [], hi = false) {
     try {
       const d = await wiki(
