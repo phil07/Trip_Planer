@@ -15,7 +15,7 @@ Priorität: **Hoch** = zeitnah beheben, **Mittel** = einplanen, **Niedrig** = be
 | F2 API-Schlüssel im Klartext    | Mittel    | behoben (mit Einschränkungen, v468) | verschlüsselt mit nicht auslesbarem Schlüssel in IndexedDB; siehe F2                        |
 | F3 OAuth-Token in localStorage  | Niedrig   | offen                               |                                                                                             |
 | F4 Passwort-Mindestlänge 8      | Niedrig   | behoben (v490)                      | Stärkeanzeige beim Festlegen, keine Pflicht                                                 |
-| F5 Iterationszahl nicht gelesen | Niedrig   | offen                               | berührt Verschlüsselung                                                                     |
+| F5 Iterationszahl nicht gelesen | Niedrig   | behoben (v491)                      | Rundenzahl steht in jeder Datei, alte Dateien bleiben lesbar                                |
 | F6 weite img-src/connect-src    | Info      | unverändert                         | bewusste Entscheidung                                                                       |
 
 Runde 2 hat keine neuen Findings ergeben. Die Sprachdateien (`i18n/*.json`) kommen vom eigenen
@@ -149,6 +149,12 @@ speichert die Iterationszahl gar nicht.
 
 Vorschlag: beim Öffnen `meta.iter` verwenden (Untergrenze 600.000); für Backups ein Format
 `TPBK2` mit gespeicherter Iterationszahl, `TPBK1` weiter lesen.
+
+**Umgesetzt (v491):** `unlock()` rechnet mit `meta.iter` (fehlt die Angabe: 600.000). Neue Backups haben das
+Format `TPBK2` mit der Rundenzahl im Kopf; Kennung, Rundenzahl und Salt sind über `additionalData` von AES-GCM
+mit abgesichert. `TPBK1` bleibt lesbar. Werte unter 600.000 oder über 20 Mio. werden abgelehnt. Die Rundenzahl
+selbst ist unverändert, bestehende Tresore und Backups werden nicht umgeschrieben. Echte Dateien der alten
+Version liegen als Testdaten in `tests/fixtures/vault/`.
 
 ## F6 – Weite Quellen in img-src/connect-src · Info
 

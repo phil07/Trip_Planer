@@ -22,7 +22,7 @@ Server, der Reisedaten speichert. Daten verlassen das Gerät nur
 | Punkt       | Umsetzung                                                                                                                                    |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Verfahren   | PBKDF2 mit HMAC-SHA-256 (WebCrypto `deriveKey`)                                                                                              |
-| Iterationen | 600.000 (`ITER` in `vault.js`) – entspricht der OWASP-Empfehlung 2023 für PBKDF2-SHA-256                                                     |
+| Iterationen | 600.000 (`ITER` in `vault.js`, wird in jeder Datei gespeichert) – entspricht der OWASP-Empfehlung 2023 für PBKDF2-SHA-256                    |
 | Salt        | 16 Byte aus `crypto.getRandomValues`, je Tresor neu; liegt in `tp-vault.json` in Drive                                                       |
 | Ergebnis    | AES-256-GCM-Schlüssel, **nicht exportierbar** (`extractable: false`)                                                                         |
 | Passwort    | wird nirgends gespeichert; Mindestlänge 8 Zeichen                                                                                            |
@@ -33,13 +33,13 @@ Fremdcode im sicherheitskritischen Pfad. PBKDF2 mit hoher Iterationszahl ist hie
 
 ## Verschlüsselung
 
-| Daten                                      | Verfahren                                                                                                                                                                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Reisedaten in Drive (`trip-planer-*.json`) | Hybrid: je Datei ein zufälliger AES-256-GCM-Schlüssel, eingewickelt mit RSA-OAEP (3072 Bit, SHA-256). Ältere Dateien ohne Schlüsselpaar: AES-256-GCM direkt mit dem Passwort-Schlüssel (wird weiter gelesen) |
-| Dokumente in Drive (`tp-doc-*.bin`)        | dasselbe Hybrid-Verfahren, binär                                                                                                                                                                             |
-| Geheimer RSA-Schlüssel                     | in `tp-vault.json` mit dem Passwort-Schlüssel (AES-GCM) verschlüsselt; auf dem Gerät nicht exportierbar in IndexedDB                                                                                         |
-| Vollständiges Backup (`.tpbackup`)         | Container `TPBK1` + Salt (16 Byte) + IV (12 Byte) + AES-256-GCM-Chiffrat; Schlüssel per PBKDF2 (600.000) aus dem Backup-Passwort. Fotos und Dokumente zusätzlich mit SHA-256 geprüft                         |
-| Dokumente lokal (IndexedDB)                | AES-256-GCM mit einem zufälligen, nicht exportierbaren Schlüssel je Reise                                                                                                                                    |
+| Daten                                      | Verfahren                                                                                                                                                                                                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reisedaten in Drive (`trip-planer-*.json`) | Hybrid: je Datei ein zufälliger AES-256-GCM-Schlüssel, eingewickelt mit RSA-OAEP (3072 Bit, SHA-256). Ältere Dateien ohne Schlüsselpaar: AES-256-GCM direkt mit dem Passwort-Schlüssel (wird weiter gelesen)                                                 |
+| Dokumente in Drive (`tp-doc-*.bin`)        | dasselbe Hybrid-Verfahren, binär                                                                                                                                                                                                                             |
+| Geheimer RSA-Schlüssel                     | in `tp-vault.json` mit dem Passwort-Schlüssel (AES-GCM) verschlüsselt; auf dem Gerät nicht exportierbar in IndexedDB                                                                                                                                         |
+| Vollständiges Backup (`.tpbackup`)         | Container `TPBK2` + Rundenzahl (4 Byte) + Salt (16 Byte) + IV (12 Byte) + AES-256-GCM-Chiffrat (bis v490 `TPBK1` ohne Rundenzahl, weiter lesbar); Schlüssel per PBKDF2 (600.000) aus dem Backup-Passwort. Fotos und Dokumente zusätzlich mit SHA-256 geprüft |
+| Dokumente lokal (IndexedDB)                | AES-256-GCM mit einem zufälligen, nicht exportierbaren Schlüssel je Reise                                                                                                                                                                                    |
 
 **IV-Erzeugung:** Jede Verschlüsselung erzeugt einen neuen 96-Bit-IV mit
 `crypto.getRandomValues` (`encWith` in `vault.js`). Ein IV wird nie wiederverwendet; bei

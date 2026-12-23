@@ -1392,7 +1392,8 @@
       "syncPasswortFehltAufDiesem": "Sync-Passwort fehlt auf diesem Gerät.",
       "tresorDateiInGoogleDrive": "Tresor-Datei in Google Drive ist ungültig.",
       "verschluesselungGesperrtZumAbgleichenMit": "Verschlüsselung gesperrt – zum Abgleichen mit dem Fingerabdruck entsperren.",
-      "zumVerUndEntschluesselnDeiner": "Zum Ver- und Entschlüsseln deiner Cloud-Daten."
+      "zumVerUndEntschluesselnDeiner": "Zum Ver- und Entschlüsseln deiner Cloud-Daten.",
+      "rundenUngueltig": "Die Datei ist beschädigt: ungültige Angaben zur Verschlüsselung."
     },
     "staerke": {
       "schwach": "Schwach, leicht zu erraten. Besser: vier zufällige Wörter oder 12 gemischte Zeichen.",

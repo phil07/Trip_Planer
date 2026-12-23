@@ -8,7 +8,9 @@
   'use strict';
   const DB_NAME = 'tp_vault',
     STORE = 'kv',
-    ITER = 600000,
+    ITER = 600000, // Runden für NEUE Tresore und Backups; steht in jeder Datei, darf also erhöht werden
+    ITER_MIN = 600000, // so rechneten alle Dateien ohne eigene Angabe; darunter wird nichts angenommen
+    ITER_MAX = 20000000, // Schutz vor einer manipulierten Datei, die das Gerät minutenlang rechnen ließe
     CHECK = 'trip-planer-vault';
   const te = new TextEncoder(),
     td = new TextDecoder();
@@ -58,28 +60,38 @@
     }
   }
 
-  async function derive(password, salt) {
+  // Rundenzahl aus einer Datei: ohne Angabe die bisherige, außerhalb der Grenzen ein Fehler (nie still schwächer)
+  function iterOf(v) {
+    if (v == null) return ITER_MIN;
+    if (Number.isInteger(v) && v >= ITER_MIN && v <= ITER_MAX) return v;
+    const e = new Error(_t('vault.tresorVerschluesselungFuer.rundenUngueltig'));
+    e.code = 'corrupt';
+    throw e;
+  }
+  async function derive(password, salt, iterations) {
     const base = await crypto.subtle.importKey('raw', te.encode(password), 'PBKDF2', false, [
       'deriveKey',
     ]);
     return crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' },
+      { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
       base,
       { name: 'AES-GCM', length: 256 },
       false,
       ['encrypt', 'decrypt'],
     );
   }
-  async function encWith(key, bytes) {
+  // aad: Klartext-Kopf, den AES-GCM mit absichert (verändert → lässt sich nicht öffnen)
+  const gcm = (iv, aad) => (aad ? { name: 'AES-GCM', iv, additionalData: aad } : { name: 'AES-GCM', iv }); // prettier-ignore
+  async function encWith(key, bytes, aad) {
     const iv = rand(12);
     return {
       iv,
-      ct: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes)),
+      ct: new Uint8Array(await crypto.subtle.encrypt(gcm(iv, aad), key, bytes)),
     };
   }
-  async function decWith(key, iv, ct) {
+  async function decWith(key, iv, ct, aad) {
     try {
-      return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct));
+      return new Uint8Array(await crypto.subtle.decrypt(gcm(iv, aad), key, ct));
     } catch (e) {
       const err = new Error(
         _t('vault.tresorVerschluesselungFuer.entschluesselnFehlgeschlagenFalschesPasswortOder'),
@@ -204,7 +216,7 @@
   }
   const bioEnabled = async () => !!(await getBio());
   async function checkKey(password, meta) {
-    const key = await derive(password, unb64(meta.salt));
+    const key = await derive(password, unb64(meta.salt), iterOf(meta.iter));
     let ok = false;
     try {
       ok = td.decode(await decWith(key, unb64(meta.iv), unb64(meta.check))) === CHECK;
@@ -304,7 +316,7 @@
       secret: password,
       title: _t('vault.tresorVerschluesselungFuer.fingerabdruckFuerDieVerschluesselung'),
     });
-    const rec = { id: 'bio', salt: meta.salt, iv: meta.iv, check: meta.check };
+    const rec = { id: 'bio', iter: meta.iter, salt: meta.salt, iv: meta.iv, check: meta.check };
     if (meta.privCt)
       Object.assign(rec, { pub: meta.pub, privIv: meta.privIv, privCt: meta.privCt });
     await kv('readwrite', (st) => st.put(rec));
@@ -429,7 +441,7 @@
   // Neues Passwort: liefert die Tresor-Datei (Salt + Prüfwert) für Google Drive.
   async function create(password) {
     const salt = rand(16),
-      key = await derive(password, salt);
+      key = await derive(password, salt, ITER);
     const c = await encWith(key, te.encode(CHECK));
     await storeKey(key);
     const kp = await newKeypair(key);
@@ -675,9 +687,12 @@
   }
 
   // ─── Vollständiges Backup (eine Datei, eigenes Salt, Passwort beim Öffnen) ─
-  // Aufbau: "TPBK1" + Salt(16) + IV(12) + Geheimtext von [4 Byte Länge][JSON-Nutzdaten][Dokument-Pakete …][Foto-Pakete …]
+  // Aufbau: "TPBK2" + Runden (4, Big Endian) + Salt(16) + IV(12) + Geheimtext; Kennung, Runden und Salt sind
+  // mit abgesichert (additionalData). Bis v490: "TPBK1" + Salt + IV + Geheimtext, immer 600.000 Runden – bleibt lesbar.
+  // Geheimtext von [4 Byte Länge][JSON-Nutzdaten][Dokument-Pakete …][Foto-Pakete …]
   // Foto-Pakete gibt es ab Backup-Format 3 (photoCount im Kopf); ältere Dateien enden nach den Dokumenten.
-  const MAGIC = te.encode('TPBK1');
+  const MAGIC_V1 = te.encode('TPBK1'),
+    MAGIC = te.encode('TPBK2');
   async function buildBackup(password, payload, docs, photos) {
     photos = photos || [];
     const head = te.encode(
@@ -702,22 +717,29 @@
       p += x.length;
     });
     const salt = rand(16),
-      c = await encWith(await derive(password, salt), plain);
-    return new Blob([MAGIC, salt, c.iv, c.ct], { type: 'application/octet-stream' });
+      header = new Uint8Array(25);
+    header.set(MAGIC);
+    new DataView(header.buffer).setUint32(5, ITER);
+    header.set(salt, 9);
+    const c = await encWith(await derive(password, salt, ITER), plain, header);
+    return new Blob([header, c.iv, c.ct], { type: 'application/octet-stream' });
   }
   function isBackup(u) {
-    return u.length > 33 && MAGIC.every((b, i) => u[i] === b);
+    const is = (m) => m.every((b, i) => u[i] === b);
+    return (u.length > 33 && is(MAGIC_V1)) || (u.length > 37 && is(MAGIC));
+  }
+  async function openContainer(password, u) {
+    if (u[4] === MAGIC_V1[4])
+      return decWith(await derive(password, u.subarray(5, 21), ITER_MIN), u.subarray(21, 33), u.subarray(33)); // prettier-ignore
+    const iter = iterOf(new DataView(u.buffer, u.byteOffset, u.byteLength).getUint32(5));
+    return decWith(await derive(password, u.subarray(9, 25), iter), u.subarray(25, 37), u.subarray(37), u.subarray(0, 25)); // prettier-ignore
   }
   async function openBackup(password, bytes) {
     const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     if (!isBackup(u))
       throw new Error(_t('vault.tresorVerschluesselungFuer.keineVollstaendigeBackupDatei'));
     // AES-GCM prüft die Unversehrtheit: falsches Passwort und veränderte Bytes fallen hier auf (bad-key).
-    const plain = await decWith(
-      await derive(password, u.subarray(5, 21)),
-      u.subarray(21, 33),
-      u.subarray(33),
-    );
+    const plain = await openContainer(password, u);
     const corrupt = (msg) => {
       const e = new Error(msg);
       e.code = 'corrupt';

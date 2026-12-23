@@ -1392,7 +1392,8 @@
       "syncPasswortFehltAufDiesem": "Sync password missing on this device.",
       "tresorDateiInGoogleDrive": "Vault file in Google Drive is invalid.",
       "verschluesselungGesperrtZumAbgleichenMit": "Encryption locked – unlock with your fingerprint to sync.",
-      "zumVerUndEntschluesselnDeiner": "To encrypt and decrypt your cloud data."
+      "zumVerUndEntschluesselnDeiner": "To encrypt and decrypt your cloud data.",
+      "rundenUngueltig": "The file is damaged: invalid encryption details."
     },
     "staerke": {
       "schwach": "Weak, easy to guess. Better: four random words or 12 mixed characters.",

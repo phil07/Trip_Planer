@@ -23,6 +23,10 @@ exportiert – ohne Dokumente, unverschlüsselt“) und der Offline-Check rechne
   Die Fotos liegen im selben verschlüsselten Geheimtext – es entstehen keine Bilddateien neben dem Backup.
   Hinweis: Die App speichert Tagebuchfotos schon beim Hinzufügen verkleinert (max. 1600 px, JPEG); gesichert
   wird genau dieser gespeicherte Stand.
+- Verschlüsselter Behälter seit v491: `TPBK2` + Rundenzahl (4 Byte) + Salt (16 Byte) + IV (12 Byte) + Geheimtext.
+  Rundenzahl und Salt sind gegen Veränderung gesichert. Der Inhalt ist derselbe wie in Format 2 und 3. Dateien mit
+  `TPBK1` (bis v490) lassen sich weiter öffnen. App-Versionen vor v491 kennen `TPBK2` noch nicht und müssen zum
+  Wiederherstellen erst aktualisiert werden.
 - Format 2 (seit v426): `TPBK1` + Salt (16 Byte) + IV (12 Byte) + AES-GCM-Geheimtext von
   `[Kopflänge][JSON-Kopf][Dokument-Pakete …]`. Der Kopf enthält `trips` (jede Reise mit ihren Daten),
   `docTrips` (Reise je Dokument), `activeTrip` und für ältere App-Versionen weiterhin `data` (aktive Reise).

@@ -1419,7 +1419,7 @@ t(
     await enterPw('backup-passwort', true);
     const file = await (await dl).path();
     const bytes = fs.readFileSync(file);
-    assert.equal(bytes.subarray(0, 5).toString(), 'TPBK1');
+    assert.equal(bytes.subarray(0, 5).toString(), 'TPBK2');
     assert.equal(bytes.includes(Buffer.from('Tokio')), false);
     assert.equal(bytes.includes(Buffer.from('Ticket Geheim')), false);
     await ctx.close();
@@ -7510,7 +7510,7 @@ t(
     await page.click('#btnFullBackup');
     await enterPw('backup-passwort', true);
     const bytes = fs.readFileSync(await (await dl).path());
-    assert.equal(bytes.subarray(0, 5).toString(), 'TPBK1');
+    assert.equal(bytes.subarray(0, 5).toString(), 'TPBK2');
     for (const secret of ['Tokio', 'Seoul', 'Pass Japan Geheim', 'Visum Korea Geheim'])
       assert.equal(bytes.includes(Buffer.from(secret)), false, secret);
     await page.waitForFunction(() =>
