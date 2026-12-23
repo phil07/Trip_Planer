@@ -69,11 +69,11 @@ test('Tag: Termin nicht zu schaffen und Tag zu voll geben einen Hinweis', () => 
   const evening = load({ entries: [e(1, 'Lichterfest', '21:00')] }).t;
   assert.match(evening.cardHtml(D), /Passt/); // bewusst abends geplant
 });
-test('Tag: Ohne Uhrzeit kommt ein Ziel erst nach dem Termin, wenn es davor nicht passt', () => {
-  const { t } = load({ entries: [e(1, 'Museum'), e(2, 'Treffpunkt', '09:30')] });
-  const r = t.compute(D);
-  assert.equal(r.late.length, 0);
-  assert.ok(r.rows.get('act|1').at >= r.rows.get('act|2').end);
+test('Tag: rechnet in der gezeigten Reihenfolge; 18:30 vor 10:00 fällt als Verspätung auf', () => {
+  const { t } = load({ entries: [e(1, 'Ramen', '18:30'), e(2, 'Museum', '10:00')] });
+  assert.match(t.cardHtml(D), /is-bad[\s\S]*„Museum“ \(10:00\) erreichst du erst gegen 19/);
+  const ok = load({ entries: [e(2, 'Museum', '10:00'), e(3, 'Teich'), e(1, 'Ramen', '18:30')] }).t;
+  assert.match(ok.cardHtml(D), /Passt/);
 });
 test('Dunkel: nur Ziele im Freien, keine Abendziele, Museen oder Restaurants', () => {
   const list = [e(1, 'Blauer Teich', '16:30'), e(2, 'Blauer Teich bei Nacht', '18:00'), e(3, 'Ramen', '19:30', { type: '🍣 Restaurant' })]; // prettier-ignore
@@ -89,4 +89,53 @@ test('Vergangene Tage und Tage ohne Orte: keine Rechnung; Namen kommen ohne HTML
   assert.equal(load({ entries: [e(1, 'X', '', { lat: null })] }).t.cardHtml(D), '');
   const { t } = load({ entries: [e(1, 'A', '10:00'), e(2, '<img src=x>', '10:05')] });
   assert.doesNotMatch(t.cardHtml(D), /<img/);
+});
+
+// ── Reihenfolge mit festen Uhrzeiten (app.js) ──
+const TO = (() => {
+  const { ctx } = loadFeature('daycheck', [], { __e: [] }, `${appPrelude({ consts: ['clean', 'isHHMM'], funcs: ['esc', 'distanceKm', 'parseISODate', 'timedOrder'] })}
+    var places = [], computedData = [], tripCountry = '', COUNTRY_LANG = {}; function todayISO() { return ''; } function dayEntries() { return []; }`); // prettier-ignore
+  return ctx.timedOrder;
+})();
+// Orte auf einer Linie: Position in km, Start bei 0; 1 km = 2 Minuten
+const order = (list, begin = 540) => {
+  const x = (i) => (i < 0 ? 0 : list[i].km);
+  const km = (a, b) => Math.abs(x(a) - x(b));
+  const items = list.map((l, i) => ({ at: l.at ?? null, stay: l.stay ?? 60, node: l.km == null ? null : i })); // prettier-ignore
+  return TO(items, begin, km, (a, b) => km(a, b) * 2, false).map((i) => list[i].n).join(''); // prettier-ignore
+};
+test('Reihenfolge: Termine zeitlich, auch wenn der Weg länger ist', () => {
+  assert.equal(
+    order([
+      { n: 'R', at: 1110, km: 1 },
+      { n: 'M', at: 600, km: 4 },
+    ]),
+    'MR',
+  );
+  // Freies Ziel kommt in die Lücke dazwischen, nicht hinter das Abendessen
+  assert.equal(order([{ n: 'R', at: 1110, km: 1 }, { n: 'M', at: 600, km: 4 }, { n: 'B', km: 25 }]), 'MBR'); // prettier-ignore
+  // Vor dem ersten Termin ist Zeit: das nahe Ziel zuerst
+  assert.equal(
+    order([
+      { n: 'T', at: 780, km: 5 },
+      { n: 'A', km: 2 },
+    ]),
+    'AT',
+  );
+  // Passt nichts vor den Termin, kommt es danach
+  assert.equal(
+    order([
+      { n: 'A', km: 2, stay: 120 },
+      { n: 'T', at: 570, km: 5 },
+    ]),
+    'TA',
+  );
+});
+test('Reihenfolge: viele Punkte und Punkte ohne Standort, Termine bleiben in Folge', () => {
+  const many = Array.from({ length: 9 }, (_, i) => ({ n: String(i), km: i + 1, stay: 20 }));
+  const out = order([{ n: 'Z', at: 1200, km: 3 }, ...many, { n: 'Y', at: 600, km: 2 }, { n: '-', stay: 30 }]); // prettier-ignore
+  assert.equal(out.length, 12);
+  assert.equal(new Set(out).size, 12);
+  assert.ok(out.indexOf('Y') < out.indexOf('Z'));
+  assert.equal(out.at(-1), 'Z', out);
 });

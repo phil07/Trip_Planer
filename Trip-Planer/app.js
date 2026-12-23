@@ -12065,6 +12065,7 @@ function renderDayPlanNow() {
       onRoute();
       if (r && r.undo) {
         renderDayPlan();
+        if (r.timed) return;
         showUndoToast(
           _t('app.dayPlan.fuerDieRouteNachKuerzestem', {
             saved: fmtKm(r.saved),
@@ -12657,6 +12658,70 @@ function shortestOrder(start, end, pts, dist) {
   }
   return ord;
 }
+// Reihenfolge für einen Tag mit festen Uhrzeiten: Termine bleiben in ihrer zeitlichen Folge, Punkte ohne Uhrzeit
+// kommen dorthin, wo sie zwischen die Termine passen – bei gleicher Eignung auf dem kürzesten Weg.
+// items: [{ at: Minuten|null, stay: Minuten, node: Index|null }]; km/min(a, b) mit Index, -1 = Start, -2 = Ziel (oder null)
+function timedOrder(items, begin, km, min, hasEnd) {
+  const n = items.length;
+  const cost = (ord) => {
+    let c = 0,
+      t = begin,
+      pos = -1;
+    for (const i of ord) {
+      const x = items[i];
+      if (x.node != null) {
+        c += km(pos, x.node);
+        t += min(pos, x.node);
+        pos = x.node;
+      }
+      if (x.at != null) {
+        c += 3 * Math.max(0, t - x.at - 5); // zu spät zum Termin wiegt schwerer als ein Umweg
+        t = Math.max(t, x.at);
+      }
+      t += x.stay;
+    }
+    // Früher fertig ist besser: so füllen freie Punkte die Lücken, statt nach dem letzten Termin zu liegen
+    return c + (hasEnd ? km(pos, -2) : 0) + 0.3 * t;
+  };
+  const timed = items
+    .map((x, i) => i)
+    .filter((i) => items[i].at != null)
+    .sort((a, b) => items[a].at - items[b].at || a - b);
+  const free = items.map((x, i) => i).filter((i) => items[i].at == null);
+  if (n <= 8) {
+    let best = null,
+      bestC = Infinity;
+    const next = (ord, k, rest) => {
+      if (ord.length === n) {
+        const c = cost(ord);
+        if (c < bestC - 1e-9) [best, bestC] = [ord, c];
+        return;
+      }
+      if (k < timed.length) next([...ord, timed[k]], k + 1, rest);
+      rest.forEach((i, j) => next([...ord, i], k, [...rest.slice(0, j), ...rest.slice(j + 1)]));
+    };
+    next([], 0, free);
+    return best;
+  }
+  // Viele Punkte: freie einzeln an die günstigste Stelle setzen, danach nachbessern
+  const place = (ord, i) => {
+    let best = null,
+      bestC = Infinity;
+    for (let k = 0; k <= ord.length; k++) {
+      const o = [...ord.slice(0, k), i, ...ord.slice(k)],
+        c = cost(o);
+      if (c < bestC - 1e-9) [best, bestC] = [o, c];
+    }
+    return best;
+  };
+  let ord = free.reduce(place, timed);
+  for (let round = 0; round < 4; round++) {
+    const before = cost(ord);
+    for (const i of free) ord = place(ord.filter((x) => x !== i), i); // prettier-ignore
+    if (cost(ord) >= before - 1e-9) break;
+  }
+  return ord;
+}
 // Eigenen Punkt über die Ortssuche verorten (einmal, Ergebnis wird gespeichert). Nur plausible
 // Treffer zählen – sonst landet „Castle“ in einem anderen Land: nahe der Station, am Wechseltag
 // irgendwo entlang der Strecke zwischen alter und neuer Station (Ellipse um beide).
@@ -12865,6 +12930,9 @@ function applyShortestDayOrder(day) {
   const open = entries.filter((e) => !e.done);
   if (open.length < 2) return { tooFew: true };
   const { start, end, leg } = dayRouteEnds(day, open);
+  const at = (e) => (isHHMM(entryTime(e)) ? minutesOf(entryTime(e)) : null);
+  if (open.some((e) => at(e) != null))
+    return applyTimedDayOrder(day, entries, open, at, start, end);
   if (!start || (leg >= 0 && !end)) return { noStart: true };
   // Nur Punkte mit Standort werden umsortiert; die übrigen behalten ihren Platz.
   const slots = open
@@ -12906,6 +12974,49 @@ function applyShortestDayOrder(day) {
     },
   };
 }
+const minutesOf = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+function applyTimedDayOrder(day, entries, open, at, start, end) {
+  const geo = open.map((e) => e.ref.lat != null && e.ref.lng != null);
+  const pts = open.map((e, i) => (geo[i] ? { lat: Number(e.ref.lat), lng: Number(e.ref.lng) } : null)); // prettier-ignore
+  const road = start && roadTable([start, ...pts.filter(Boolean), ...(end ? [end] : [])]);
+  const node = (i) => (i === -1 ? start : i === -2 ? end : pts[i]);
+  const memo = (fn) => {
+    const m = new Map();
+    return (a, b) => {
+      const k = a + '|' + b;
+      if (!m.has(k)) m.set(k, node(a) && node(b) ? fn(node(a), node(b)) : 0);
+      return m.get(k);
+    };
+  };
+  const km = memo((a, b) => (road ? road(a, b) : distanceKm(a.lat, a.lng, b.lat, b.lng)));
+  const min = memo((a, b) => window.leave?.travel(a, b, day)?.min ?? distanceKm(a.lat, a.lng, b.lat, b.lng) * 2); // prettier-ignore
+  const now = new Date();
+  const begin = Math.max(9 * 60, isTodayDay(day) ? now.getHours() * 60 + now.getMinutes() : 0);
+  const items = open.map((e, i) => ({
+    at: at(e),
+    stay: e.ref.stayMin || window.dayCheck?.autoStay(e) || 60,
+    node: geo[i] ? i : null,
+  }));
+  const ord = timedOrder(items, begin, km, min, !!end);
+  const unplaced = geo.filter((x) => !x).length;
+  if (ord.every((v, k) => v === k)) return { same: true, unplaced };
+  const prev = entries.map((e) => [e.ref, e.ref.dayOrder]);
+  [...ord.map((i) => open[i]), ...entries.filter((e) => e.done)].forEach((e, k) => {
+    e.ref.dayOrder = k;
+  });
+  persist();
+  return {
+    timed: true,
+    unplaced,
+    undo: () => {
+      prev.forEach(([ref, o]) => {
+        ref.dayOrder = o;
+      });
+      persist();
+      renderDayPlan();
+    },
+  };
+}
 const fmtKm = (km) => (km >= 10 ? String(Math.round(km)) : km.toFixed(1).replace('.', ','));
 // Reihenfolge immer automatisch: Beim Zeichnen eines Tages die offenen Punkte nach dem kürzesten
 // Weg sortieren – aber nur, wenn sich die offenen Punkte geändert haben (neu, entfernt, abgehakt,
@@ -12918,7 +13029,10 @@ function autoOrderDay(day) {
   const nodes = dayRouteNodes(day);
   const sig =
     open
-      .map((e) => `${e.kind}${e.id}${e.ref.lat != null ? '+' : ''}`)
+      .map(
+        (e) =>
+          `${e.kind}${e.id}${e.ref.lat != null ? '+' : ''}${entryTime(e) || ''}/${e.ref.stayMin || ''}`,
+      )
       .sort()
       .join(',') +
     (nodes && roadTableReady(nodes) ? '|road' : '') +

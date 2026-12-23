@@ -114,26 +114,13 @@
       if (!geo(from) || !geo(to)) return null;
       return window.leave?.travel(from, to, day)?.min ?? null;
     };
-    // Feste Uhrzeiten gelten; Punkte ohne Uhrzeit kommen davor, solange die Zeit reicht
-    const timed = open
-      .filter((e) => minutes(entryTime(e)) != null)
-      .sort((x, y) => minutes(entryTime(x)) - minutes(entryTime(y)));
-    const free = open.filter((e) => minutes(entryTime(e)) == null);
+    // In der angezeigten Reihenfolge rechnen (app.js sortiert Termine zeitlich und füllt die Lücken). Passt eine von
+    // Hand gesetzte Folge nicht zu den Uhrzeiten, fällt das hier als Verspätung auf.
     const rows = new Map(),
       late = [];
     let first = null,
       lastFixed = false;
-    while (timed.length || free.length) {
-      let e = free[0];
-      if (timed.length) {
-        const T = timed[0],
-          fits =
-            e &&
-            t + (way(pos, e.ref) || 0) + stayOf(e) + (way(geo(e.ref) ? e.ref : pos, T.ref) || 0) <=
-              minutes(entryTime(T)) + LATE_OK;
-        if (!fits) e = T;
-      }
-      (e === timed[0] ? timed : free).shift();
+    for (const e of open) {
       const fix = minutes(entryTime(e)),
         w = geo(e.ref) ? way(pos, e.ref) : 0;
       if (w == null) gaps++;

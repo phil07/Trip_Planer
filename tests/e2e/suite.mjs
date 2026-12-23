@@ -10070,6 +10070,36 @@ t(
   },
 );
 
+t(
+  'Tagesplan: feste Uhrzeiten bestimmen die Reihenfolge, auch nach dem Ändern der Uhrzeit',
+  async () => {
+    const seed = FIXTURE();
+    const A = (id, title, time, lat, lng) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: 'Text.', descDe: true, manual: true, favorite: true, day: day(3), dayOrder: id, time, lat, lng, imgTried: Date.now() }); // prettier-ignore
+    seed.tp_plan = '[]';
+    seed.tp_acts = JSON.stringify([
+      A(1, 'Abendessen', '18:30', 35.6952, 139.701),
+      A(2, 'Museum', '10:00', 35.72, 139.76),
+      A(3, 'Aussicht', '', 35.66, 139.73),
+    ]);
+    await open(seed);
+    await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(3));
+    const titles = () => dayCard(day(3)).locator('.dayplan-item-title').allInnerTexts();
+    assert.deepEqual(await titles(), ['Museum', 'Aussicht', 'Abendessen']);
+    assert.match(await dayCard(day(3)).locator('.dc-line').innerText(), /Passt/);
+    await page.evaluate(() => {
+      acts.find((a) => a.id === 1).time = '09:30';
+      renderDayPlan();
+    });
+    assert.equal((await titles())[0], 'Abendessen');
+    // Von Hand gesetzte Folge bleibt, der Hinweis nennt den Konflikt
+    await page.evaluate(() => moveDayEntry('act', 1, 1));
+    assert.equal((await titles())[0], 'Museum');
+    assert.match(await dayCard(day(3)).locator('.dc-line').innerText(), /Wird knapp: „Abendessen“/);
+    assert.deepEqual(errors, []);
+  },
+);
+
 t('Falsches Bild: anderes Foto aussuchen, Wahl bleibt, ohne Bild und rückgängig', async () => {
   const seed = FIXTURE();
   const old = 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/11/Weihnachtsbaum.jpg/960px-Weihnachtsbaum.jpg'; // prettier-ignore
