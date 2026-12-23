@@ -3946,6 +3946,7 @@ async function loadCategory(
 // (siehe setupActivityInfiniteScroll) oder "Weitere Aktivitäten laden" antippt.
 function useType(t) {
   currentTypeFilter = t;
+  rememberActsFilter();
   renderActs();
 }
 
@@ -4563,6 +4564,8 @@ function renderHomeToday(during) {
     box.innerHTML = day.innerHTML = '';
     return;
   }
+  // Gleiche Reihenfolge wie im Tagesplan, auch wenn der noch nicht offen war
+  autoOrderDay(todayISO());
   const T = todayISO(),
     entries = dayEntries(T),
     next = homeNextEntry();
@@ -5486,6 +5489,16 @@ function openBudgetModal(id) {
     .join('');
   if (old) curSel.value = old.cur;
   window.splitcosts?.fillModal(document.getElementById('b-split'), old);
+  window.drafts?.open('modal-budget', budgetEditId, {
+    typed: ['b-amount', 'b-desc'],
+    fields: ['b-cur', 'b-cat', 'b-place', 'b-date', 'b-taxfree'],
+    after: () => {
+      const tax = document.getElementById('b-taxfree').checked;
+      markChips();
+      window.taxfree?.resetModal(tax);
+      if (document.getElementById('b-desc').value) document.getElementById('b-more').open = true;
+    },
+  });
   document.getElementById('modal-budget').showModal();
   if (old) return; // Bearbeiten: keine ungefragte Tastatur
   // Betrag zuerst: Ziffernblock gleich offen
@@ -5546,6 +5559,7 @@ function addBudgetEntry() {
   }
   saveBudget();
   renderBudget();
+  window.drafts?.done('modal-budget');
   document.getElementById('modal-budget').close();
   window.reminders?.render();
   if (old) {
@@ -5561,6 +5575,7 @@ function addBudgetEntry() {
 }
 function deleteEditedBudgetEntry() {
   const id = budgetEditId;
+  window.drafts?.done('modal-budget');
   document.getElementById('modal-budget').close();
   if (id) delBudgetEntry(id);
 }
@@ -6191,6 +6206,14 @@ function fillJournalPlaces() {
       .map((n) => `<option value="${esc(n)}">`)
       .join('');
 }
+function openJournalDraft() {
+  const plus = window.journalPlus;
+  window.drafts?.open('modal-journal', journalEditId, {
+    typed: ['j-text'],
+    fields: ['j-place', 'j-date'],
+    extra: plus?.getDraft && { get: plus.getDraft, set: plus.setDraft, drop: plus.dropDraft },
+  });
+}
 function openJournalModal() {
   journalEditId = null;
   document.getElementById('modal-journal').querySelector('h3').textContent = _t(
@@ -6201,6 +6224,7 @@ function openJournalModal() {
   document.getElementById('j-date').value = todayISO();
   document.getElementById('j-text').value = '';
   window.journalPlus?.openModal(null);
+  openJournalDraft();
   document.getElementById('modal-journal').showModal();
 }
 function openJournalEdit(id) {
@@ -6215,6 +6239,7 @@ function openJournalEdit(id) {
   document.getElementById('j-text').value = e.text || '';
   document.getElementById('j-place').value = e.place || '';
   window.journalPlus?.openModal(e);
+  openJournalDraft();
   document.getElementById('modal-journal').showModal();
 }
 function saveJournalEntry() {
@@ -6251,6 +6276,7 @@ function saveJournalEntry() {
   journalEditId = null;
   if (saveJournal()) {
     window.journalPlus?.commit();
+    window.drafts?.done('modal-journal');
     renderJournal();
     document.getElementById('modal-journal').close();
     showToast(_t('app.reisetagebuch.eintragGespeichert'));
@@ -6843,6 +6869,7 @@ document.getElementById('packAddForm')?.addEventListener('submit', (e) => {
   window.isPackSheetOpen = () => isOpen;
   function toggle(open) {
     isOpen = open;
+    window.backNav?.sync();
     const sheet = document.getElementById('packSheet');
     const handle = document.getElementById('packHandle');
     document.documentElement.classList.toggle('pack-sheet-open', open);
@@ -8699,6 +8726,7 @@ function setMenuOpen(open) {
     btn = document.getElementById('menuBtn');
   const wasOpen = app.classList.contains('menu-open');
   app.classList.toggle('menu-open', open);
+  window.backNav?.sync();
   if (!open && wasOpen) setTimeout(() => app.classList.add('menu-seen'), 400);
   if (!drawer) return;
   drawer.inert = !open;
@@ -8937,13 +8965,18 @@ document.addEventListener?.(
 function switchView(id, title, fromPop) {
   if (VIEW_TITLE_KEYS[id]) title = _t(VIEW_TITLE_KEYS[id]);
   const cur = document.querySelector('.view.active');
+  const from = cur && {
+    id: cur.id,
+    title: cur.id === 'view-places' ? '' : document.getElementById('pageTitle').innerText,
+  };
   const prevIdx = cur ? VIEW_ORDER.indexOf(cur.id) : -1;
   const nextIdx = VIEW_ORDER.indexOf(id);
   haptic();
   if (id === 'view-places' && !fromPop && cur?.id !== id) scrollToCurrentStation();
   if (id === 'view-activities') {
     window.showActsTop?.();
-    if (!fromPop && cur?.id !== id) {
+    // Selbst gewählte Filter bleiben, bis man sie ändert oder an der nächsten Station ist
+    if (!fromPop && cur?.id !== id && !actsFilterValid()) {
       applyDefaultActsFilter();
       renderActs();
     }
@@ -8977,7 +9010,7 @@ function switchView(id, title, fromPop) {
   bottomSheet.classList.remove('open');
   setMenuOpen(false);
   window.closePackSheet?.();
-  if (!fromPop) syncHistory(id);
+  if (!fromPop) window.backNav?.visit(from, id);
   if (id === 'view-map') ensureMap().then((ok) => ok && setTimeout(() => map.invalidateSize(), 60));
   if (id === 'view-map' || id === 'view-activities' || id === 'view-dayplan') requestUserLocation();
   if (id === 'view-dayplan') {
@@ -9025,42 +9058,6 @@ function switchView(id, title, fromPop) {
   }
 }
 
-// Verlauf: Zurück (Android-Geste, Browser) führt von einer Unterseite zur Startseite;
-// auf der Startseite verlässt Zurück die App. Es gibt höchstens einen zusätzlichen Eintrag.
-let popGuard = false;
-function syncHistory(id) {
-  try {
-    if (id === 'view-home') {
-      if (history.state && history.state.tpview) {
-        popGuard = true;
-        history.back();
-      }
-      return;
-    }
-    if (history.state && history.state.tpview)
-      history.replaceState({ tpview: id }, '', location.href);
-    else history.pushState({ tpview: id }, '', location.href);
-  } catch (e) {
-    softErr(e);
-  }
-}
-window.addEventListener('popstate', () => {
-  if (popGuard) {
-    popGuard = false;
-    return;
-  }
-  const cur = document.querySelector('.view.active');
-  if (app.classList.contains('menu-open')) {
-    setMenuOpen(false);
-    try {
-      history.pushState({ tpview: cur?.id || 'view-home' }, '', location.href);
-    } catch (e) {
-      softErr(e);
-    }
-    return;
-  }
-  if (cur && cur.id !== 'view-home') switchView('view-home', 'Start', true);
-});
 // Beim Neuladen (z. B. Pull-to-Refresh) auf der zuletzt geöffneten Seite
 // bleiben, statt immer wieder auf "Start" zu springen.
 const URL_VIEWS = {
@@ -9075,6 +9072,44 @@ const URL_VIEWS = {
   journal: ['view-journal', 'Tagebuch'],
   emergency: ['view-emergency', 'Notfall'],
 };
+// Langes Drücken auf das App-Symbol: Web-App über ?action=…/?view=…, Android über das LaunchAction-Plugin
+const LAUNCH_ACTIONS = {
+  expense: ['budget', () => openBudgetModal()],
+  journal: ['journal', () => openJournalModal()],
+};
+function launchAction(name) {
+  const act = Object.hasOwn(LAUNCH_ACTIONS, name) && LAUNCH_ACTIONS[name],
+    view = act ? act[0] : name;
+  if (!Object.hasOwn(URL_VIEWS, view)) return false;
+  const v = URL_VIEWS[view];
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  switchView(v[0], v[1] ?? document.getElementById('menu-phrases-label')?.textContent);
+  // Das Fenster braucht die nachgeladenen Module (Fotos, Kosten aufteilen)
+  if (act)
+    window.lazyFeatures
+      .load()
+      .catch(softErr)
+      .then(() => {
+        if (!document.querySelector('dialog[open]')) act[1]();
+      });
+  return true;
+}
+function initNativeLaunch() {
+  const C = window.Capacitor;
+  if (!C?.isNativePlatform?.()) return;
+  let P = null;
+  try {
+    P = C.registerPlugin ? C.registerPlugin('LaunchAction') : C.Plugins?.LaunchAction;
+    const pull = () =>
+      P.take()
+        .then((d) => d?.target && launchAction(d.target))
+        .catch(softErr);
+    P.addListener?.('launch', pull);
+    pull();
+  } catch (e) {
+    softErr(e);
+  }
+}
 // Manifest-Shortcuts (?view=…) und Benachrichtigungen (?action=update) auswerten; true = Ansicht gesetzt.
 function handleLaunchParams() {
   const params = new URLSearchParams(location.search);
@@ -9082,15 +9117,12 @@ function handleLaunchParams() {
     action = params.get('action');
   if (!view && !action) return false;
   try {
-    history.replaceState(null, '', location.pathname + location.hash);
+    history.replaceState(history.state, '', location.pathname + location.hash);
   } catch (e) {
     softErr(e);
   }
   if (action === 'update') setTimeout(() => window.checkForUpdate?.(), 1500);
-  const v = URL_VIEWS[view];
-  if (!v) return false;
-  switchView(v[0], v[1] ?? document.getElementById('menu-phrases-label')?.textContent);
-  return true;
+  return launchAction(Object.hasOwn(LAUNCH_ACTIONS, action) ? action : view);
 }
 function restoreLastView() {
   if (handleLaunchParams()) return;
@@ -9177,7 +9209,7 @@ function jumpToActivities() {
   const raw = document.getElementById('bs-title').innerText;
   switchView('view-activities', 'Aktivitäten');
   currentFilter = clean(raw.split('. ').slice(1).join('. ') || raw);
-  actsFilterTouched = true;
+  rememberActsFilter();
   renderActs();
 }
 
@@ -12944,6 +12976,7 @@ function autoOrderDay(day) {
     (isTodayDay(day) ? `|@${hereCell()}` : '');
   if (dayAutoSig.get(day) === sig) return;
   const r = applyShortestDayOrder(day);
+  if (r.undo) homeStale = true;
   if (!r.noStart) dayAutoSig.set(day, sig); // ohne Startpunkt (Unterkunft noch nicht verortet) später erneut
   locateDayPointsSoon(day);
 }
@@ -13716,7 +13749,7 @@ function setActSearch(v) {
 }
 function setFilter(c, remember = true) {
   currentFilter = c;
-  if (remember) actsFilterTouched = true;
+  if (remember) rememberActsFilter();
   window.showActsTop?.();
   renderActs();
 }
@@ -13796,7 +13829,39 @@ async function loadHereActs() {
 // Vorauswahl: Ist man an einer Station (Standort im Umkreis), diese Station; sonst „Mein Standort“.
 // Ohne bekannten Standort zählt der Reiseplan; der Standort wird still nachgeholt und korrigiert die Wahl.
 const STATION_RADIUS_KM = 20;
-let actsFilterTouched = false;
+let actsFilterTouched = false,
+  actsFilterStation = '';
+const ACTS_FILTER_KEY = 'tp_acts_filter'; // { trip, day, station, f, type, cuisine } – nur auf diesem Gerät
+function rememberActsFilter() {
+  actsFilterTouched = true;
+  actsFilterStation = currentStationCity() || '';
+  safeSetItem(
+    ACTS_FILTER_KEY,
+    JSON.stringify({
+      trip: tripActiveId(),
+      day: todayISO(),
+      station: actsFilterStation,
+      f: currentFilter,
+      type: currentTypeFilter,
+      cuisine: currentCuisine,
+    }),
+  );
+}
+const actsFilterValid = () =>
+  actsFilterTouched && actsFilterStation === (currentStationCity() || '');
+// Nach einem Neustart am selben Tag geht es mit der gleichen Auswahl weiter
+function restoreActsFilter() {
+  const v = readJsonKey(ACTS_FILTER_KEY, isObj, {});
+  if (v.trip !== tripActiveId() || v.day !== todayISO()) return;
+  if (v.station !== (currentStationCity() || '')) return;
+  const city = typeof v.f === 'string' && places.some((p) => clean(p.name) === v.f);
+  if (!city && v.f !== '__here__') return;
+  currentFilter = v.f;
+  currentTypeFilter = typeof v.type === 'string' && v.type ? v.type : 'Alle';
+  currentCuisine = typeof v.cuisine === 'string' ? v.cuisine : '';
+  actsFilterTouched = true;
+  actsFilterStation = v.station;
+}
 function defaultActsFilter() {
   if (userLocation) {
     let best = null,
@@ -13852,6 +13917,7 @@ function currentStationCity() {
 }
 function setTypeFilter(t) {
   currentTypeFilter = t;
+  rememberActsFilter();
   window.showActsTop?.();
   renderActs();
 }
@@ -13888,6 +13954,7 @@ function renderCuisineFilter(list) {
 }
 function setCuisine(c) {
   currentCuisine = c || '';
+  rememberActsFilter();
   window.showActsTop?.();
   renderActs();
 }
@@ -15417,7 +15484,9 @@ document.addEventListener('DOMContentLoaded', () => {
   requestUserLocationIfGranted();
   updateUndoImportBtn();
   deriveTripCountryFromPlaces();
+  restoreActsFilter();
   restoreLastView();
+  initNativeLaunch();
   window.__appReveal?.(); // erster Stand gezeichnet → einblenden (siehe index.html)
   if (window.__todosRescued)
     setTimeout(

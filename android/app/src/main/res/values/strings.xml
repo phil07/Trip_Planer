@@ -4,4 +4,12 @@
     <string name="title_activity_main">Trip Planer</string>
     <string name="package_name">de.phil07.tripplaner</string>
     <string name="custom_url_scheme">de.phil07.tripplaner</string>
+    <string name="shortcut_dayplan_short">Tagesplan</string>
+    <string name="shortcut_dayplan_long">Tagesplan</string>
+    <string name="shortcut_expense_short">Ausgabe</string>
+    <string name="shortcut_expense_long">Neue Ausgabe</string>
+    <string name="shortcut_journal_short">Tagebuch</string>
+    <string name="shortcut_journal_long">Tagebuch-Eintrag</string>
+    <string name="shortcut_phrases_short">Sprache</string>
+    <string name="shortcut_phrases_long">Sprachführer</string>
 </resources>

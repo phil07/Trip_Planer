@@ -2237,5 +2237,9 @@
     "gemerkt": "Picture changed",
     "entfernt": "Picture removed",
     "wiederAuto": "The picture will be found automatically again"
+  },
+  "drafts": {
+    "hinweis": "Unsaved draft",
+    "verwerfen": "Discard"
   }
 }

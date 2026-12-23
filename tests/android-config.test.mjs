@@ -70,3 +70,45 @@ test('Zwischendateien (Kamerafotos, Updates) werden beim Start aufgeräumt', () 
   assert.match(main, /getExternalFilesDir\(Environment\.DIRECTORY_PICTURES\)/);
   assert.match(main, /new File\(getCacheDir\(\), "update"\)/);
 });
+
+test('App-Symbol lange drücken: jedes Ziel gibt es in der App, Texte auf Deutsch und Englisch', () => {
+  assert.match(
+    manifest,
+    /android:name="android\.app\.shortcuts"\s+android:resource="@xml\/shortcuts"/,
+  );
+  const xml = read('res/xml/shortcuts.xml');
+  const js = readFileSync('Trip-Planer/app.js', 'utf8');
+  const known = (from) => js.slice(js.indexOf(from), js.indexOf('};', js.indexOf(from)));
+  const targets = [...xml.matchAll(/android:name="target" android:value="(\w+)"/g)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual(targets, ['dayplan', 'expense', 'journal', 'phrases']);
+  for (const t of targets)
+    assert.ok(
+      new RegExp(`\\b${t}: \\[`).test(
+        known('const URL_VIEWS = {') + known('const LAUNCH_ACTIONS = {'),
+      ),
+      t,
+    );
+  const plugin = readFileSync(A + 'java/de/phil07/tripplaner/LaunchActionPlugin.java', 'utf8');
+  const action = /ACTION = "([^"]+)"/.exec(plugin)[1];
+  assert.equal(xml.split(`android:action="${action}"`).length - 1, targets.length);
+  const de = read('res/values/strings.xml'),
+    en = read('res/values-en/strings.xml');
+  for (const [, name] of xml.matchAll(/@string\/(\w+)/g))
+    for (const x of [de, en]) assert.ok(x.includes(`name="${name}"`), name);
+  for (const [, name] of xml.matchAll(/@drawable\/(\w+)/g))
+    assert.ok(existsSync(`${A}res/drawable/${name}.xml`), name);
+  // Web-App: gleiche vier Ziele
+  const web = JSON.parse(readFileSync('Trip-Planer/manifest.json', 'utf8')).shortcuts;
+  assert.deepEqual(
+    web.map((x) => x.url.split('=')[1]),
+    targets,
+  );
+});
+
+test('Zurück fragt zuerst die Web-Oberfläche', () => {
+  const main = readFileSync(A + 'java/de/phil07/tripplaner/MainActivity.java', 'utf8');
+  assert.match(main, /window\.appBack\(\)/);
+  assert.match(main, /registerPlugin\(LaunchActionPlugin\.class\)/);
+});

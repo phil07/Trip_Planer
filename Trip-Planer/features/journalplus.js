@@ -189,8 +189,10 @@
       renderDraftPhotos();
     });
     $('modal-journal').addEventListener('close', () => {
-      // Abgebrochen: im Dialog neu aufgenommene Fotos wieder verwerfen.
-      if (draft && !committed && draft.added.length) removePhotos(draft.added);
+      if ($('modal-journal').open) return; // Ereignis kam erst nach dem nächsten Öffnen an
+      // Abgebrochen: neu aufgenommene Fotos verwerfen – außer der Entwurf bleibt für das nächste Öffnen stehen.
+      if (draft && !committed && draft.added.length && !window.drafts?.kept('modal-journal'))
+        removePhotos(draft.added);
       draft = null;
     });
   }
@@ -382,6 +384,24 @@
     if (removed.length) removePhotos(removed);
     refreshMapLayer();
   }
+  // Fotos des Entwurfs (core/drafts.js): merken, wieder einsetzen, verwerfen
+  const getDraft = () =>
+    draft && {
+      photos: draft.photos.slice(),
+      added: draft.added.slice(),
+      removed: draft.removed.slice(),
+    };
+  function setDraft(x) {
+    if (!draft) return;
+    const ids = (v) => (Array.isArray(v) ? v.filter((id) => ID_RE.test(id)) : []);
+    Object.assign(draft, {
+      photos: ids(x?.photos),
+      added: ids(x?.added),
+      removed: ids(x?.removed),
+    });
+    renderDraftPhotos();
+  }
+  const dropDraft = (x) => removePhotos((x?.added || []).filter((id) => !referenced(id)));
   const referenced = (id) =>
     typeof journal !== 'undefined' && journal.some((e) => (e.photos || []).includes(id));
 
@@ -747,6 +767,9 @@
   }
 
   window.journalPlus = {
+    getDraft,
+    setDraft,
+    dropDraft,
     entryHtml,
     afterRender,
     openModal,

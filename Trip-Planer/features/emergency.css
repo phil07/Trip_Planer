@@ -197,7 +197,7 @@
   border: 0;
   border-radius: 999px;
   padding: 0 14px;
-  min-height: 36px;
+  min-height: 44px;
   background: var(--bg-secondary);
   color: var(--label);
   font: inherit;

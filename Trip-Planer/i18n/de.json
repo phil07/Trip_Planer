@@ -2237,5 +2237,9 @@
     "gemerkt": "Bild geändert",
     "entfernt": "Bild entfernt",
     "wiederAuto": "Bild wird wieder automatisch gesucht"
+  },
+  "drafts": {
+    "hinweis": "Nicht gespeicherter Entwurf",
+    "verwerfen": "Verwerfen"
   }
 }

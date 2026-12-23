@@ -1217,7 +1217,7 @@
       const q = new URLSearchParams(location.search);
       if (q.has('share-target')) {
         const kind = q.get('share-target');
-        history.replaceState(null, '', location.pathname + location.hash);
+        history.replaceState(history.state, '', location.pathname + location.hash);
         if (kind === 'item') takeShared();
         else if (kind === 'error') setTimeout(() => openShared({ error: 'unreadable' }), 600);
         else {

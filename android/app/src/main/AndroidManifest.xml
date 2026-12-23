@@ -28,6 +28,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Langes Drücken auf das App-Symbol: Tagesplan, Ausgabe, Tagebuch, Sprachführer -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+
             <!-- „Teilen“ an die App: Buchungsmail als Text, PDF, Bild oder Mail-Datei -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

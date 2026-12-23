@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="shortcut_dayplan_short">Day plan</string>
+    <string name="shortcut_dayplan_long">Day plan</string>
+    <string name="shortcut_expense_short">Expense</string>
+    <string name="shortcut_expense_long">New expense</string>
+    <string name="shortcut_journal_short">Journal</string>
+    <string name="shortcut_journal_long">Journal entry</string>
+    <string name="shortcut_phrases_short">Phrases</string>
+    <string name="shortcut_phrases_long">Phrasebook</string>
+</resources>

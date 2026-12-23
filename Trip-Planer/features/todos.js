@@ -258,6 +258,11 @@
     syncDueUi();
     document.getElementById('todo-note').value = it.note;
     document.getElementById('todo-done').checked = it.done;
+    window.drafts?.open('modal-todo', id, {
+      typed: ['todo-text', 'todo-note'],
+      fields: ['todo-due', 'todo-time', 'todo-done'],
+      after: syncDueUi,
+    });
     document.getElementById('modal-todo').showModal();
     if (id == null) setTimeout(() => document.getElementById('todo-text').focus(), 60);
   }
@@ -303,6 +308,7 @@
       save(items);
       haptic(12);
     }
+    window.drafts?.done('modal-todo');
     document.getElementById('modal-todo').close();
     render();
   }
@@ -335,6 +341,7 @@
     document.getElementById('todoSaveBtn').addEventListener('click', saveEdit);
     document.getElementById('todoDeleteBtn').addEventListener('click', () => {
       const id = editId;
+      window.drafts?.done('modal-todo');
       dlg.close();
       remove(id);
     });

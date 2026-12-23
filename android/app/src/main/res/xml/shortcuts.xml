@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ziele: LAUNCH_ACTIONS und URL_VIEWS in Trip-Planer/app.js, abgeholt über LaunchActionPlugin -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="dayplan"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_dayplan"
+        android:shortcutShortLabel="@string/shortcut_dayplan_short"
+        android:shortcutLongLabel="@string/shortcut_dayplan_long">
+        <intent
+            android:action="de.phil07.tripplaner.LAUNCH"
+            android:targetPackage="de.phil07.tripplaner"
+            android:targetClass="de.phil07.tripplaner.MainActivity">
+            <extra android:name="target" android:value="dayplan" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_expense"
+        android:shortcutShortLabel="@string/shortcut_expense_short"
+        android:shortcutLongLabel="@string/shortcut_expense_long">
+        <intent
+            android:action="de.phil07.tripplaner.LAUNCH"
+            android:targetPackage="de.phil07.tripplaner"
+            android:targetClass="de.phil07.tripplaner.MainActivity">
+            <extra android:name="target" android:value="expense" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="journal"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_journal"
+        android:shortcutShortLabel="@string/shortcut_journal_short"
+        android:shortcutLongLabel="@string/shortcut_journal_long">
+        <intent
+            android:action="de.phil07.tripplaner.LAUNCH"
+            android:targetPackage="de.phil07.tripplaner"
+            android:targetClass="de.phil07.tripplaner.MainActivity">
+            <extra android:name="target" android:value="journal" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="phrases"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_phrases"
+        android:shortcutShortLabel="@string/shortcut_phrases_short"
+        android:shortcutLongLabel="@string/shortcut_phrases_long">
+        <intent
+            android:action="de.phil07.tripplaner.LAUNCH"
+            android:targetPackage="de.phil07.tripplaner"
+            android:targetClass="de.phil07.tripplaner.MainActivity">
+            <extra android:name="target" android:value="phrases" />
+        </intent>
+    </shortcut>
+</shortcuts>

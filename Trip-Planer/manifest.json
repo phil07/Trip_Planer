@@ -37,22 +37,22 @@
   "categories": ["travel", "navigation"],
   "shortcuts": [
     {
-      "name": "Start",
-      "short_name": "Start",
-      "description": "Zur Startseite",
-      "url": "./?view=home"
+      "name": "Tagesplan",
+      "short_name": "Tagesplan",
+      "description": "Tagesplan öffnen",
+      "url": "./?view=dayplan"
     },
     {
-      "name": "Karte & Route",
-      "short_name": "Karte",
-      "description": "Zur Karte mit Reiseroute",
-      "url": "./?view=map"
+      "name": "Neue Ausgabe",
+      "short_name": "Ausgabe",
+      "description": "Ausgabe eintragen",
+      "url": "./?action=expense"
     },
     {
-      "name": "Aktivitäten & Essen",
-      "short_name": "Aktivitäten",
-      "description": "Aktivitäten und Restaurants",
-      "url": "./?view=activities"
+      "name": "Tagebuch-Eintrag",
+      "short_name": "Tagebuch",
+      "description": "Eintrag schreiben",
+      "url": "./?action=journal"
     },
     {
       "name": "Sprachführer",

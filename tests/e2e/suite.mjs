@@ -984,7 +984,11 @@ t(
     await page.waitForFunction(() =>
       document.getElementById('view-dayplan').classList.contains('active'),
     );
-    // Zurück führt zur Startseite (nicht aus der App)
+    // Zurück führt zur vorigen Ansicht, dann zur Startseite (nicht aus der App)
+    await page.goBack();
+    await page.waitForFunction(() =>
+      document.getElementById('view-places').classList.contains('active'),
+    );
     await page.goBack();
     await page.waitForFunction(() =>
       document.getElementById('view-home').classList.contains('active'),
@@ -9898,6 +9902,255 @@ t('Start und Listen: Packliste und Plus-Knopf verdecken nichts', async () => {
   assert.ok(last <= (await box('#view-budget .fab')).y + 4, 'letzter Knopf liegt über dem Plus');
   assert.deepEqual(errors, []);
 });
+
+t('Startseite: „Als Nächstes“ ist der erste Punkt aus dem Tagesplan', async () => {
+  const seed = FIXTURE();
+  seed.tp_start = day(-1);
+  seed.tp_plan = '[]';
+  const act = (id, title, lat) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: '', lat, lng: 139.7006, favorite: true, day: day(0), dayOrder: id }); // prettier-ignore
+  seed.tp_acts = JSON.stringify([act(1, 'Weit weg', 35.8), act(2, 'Nebenan', 35.7)]);
+  await open(seed);
+  assert.equal(await page.locator('#homeToday .home-card-title').innerText(), 'Nebenan');
+  assert.deepEqual(await page.locator('#homeDay .home-day-x').allInnerTexts(), [
+    'Nebenan',
+    'Weit weg',
+  ]);
+  await go('view-dayplan', 'Tagesplan');
+  assert.equal(await dayCard(day(0)).locator('.dayplan-item-title').first().innerText(), 'Nebenan');
+  assert.deepEqual(errors, []);
+});
+
+t(
+  'Zurück: schließt zuerst Fenster und Menü, dann die vorige Ansicht, zuletzt die App',
+  async () => {
+    await open();
+    const view = () => page.evaluate(() => document.querySelector('.view.active').id);
+    const dialogs = () => page.evaluate(() => document.querySelectorAll('dialog[open]').length);
+    const back = async (cond, arg) => {
+      await page.goBack();
+      await page.waitForFunction(cond, arg);
+    };
+    const isView = (id) => document.querySelector('.view.active').id === id;
+    await go('view-dayplan', 'Tagesplan');
+    await go('view-budget', 'Reisekosten');
+    await page.evaluate(() => openBudgetModal());
+    await back(() => !document.querySelector('dialog[open]'));
+    assert.equal(await view(), 'view-budget'); // dahinter bleibt alles stehen
+    // Fenster von Hand geschlossen: der nächste Schritt geht zur vorigen Ansicht, nicht ins Leere
+    await page.evaluate(() => openBudgetModal());
+    await page.keyboard.press('Escape');
+    assert.equal(await dialogs(), 0);
+    await page.waitForFunction(() => history.state.tpd === 2);
+    await page.click('#menuBtn');
+    await page.waitForFunction(() => history.state.tpd === 3);
+    await back(() => !document.getElementById('app').classList.contains('menu-open'));
+    assert.equal(await view(), 'view-budget');
+    await back(isView, 'view-dayplan');
+    await back(isView, 'view-home');
+    await page.waitForFunction(() => history.state.tpd === 0);
+    // Direkt zur Startseite: Der Weg beginnt neu, Zurück verlässt dann die App
+    await go('view-map', 'Karte');
+    await go('view-todos', 'ToDos');
+    await page.waitForFunction(() => history.state.tpd === 2);
+    await page.evaluate(() => switchView('view-home', 'Start'));
+    await page.waitForFunction(() => history.state.tpd === 0);
+    assert.equal(await page.evaluate(() => window.appBack()), false);
+    // Android fragt dieselbe Funktion: Packliste, Fenster über Fenster
+    await page.evaluate(() => (openPackSheet(), switchView));
+    assert.deepEqual(await page.evaluate(() => [appBack(), isPackSheetOpen(), appBack()]), [true, false, false]); // prettier-ignore
+    await page.evaluate(() => {
+      openActDayPicker(acts[0].id);
+      openBudgetModal();
+    });
+    assert.equal(await page.evaluate(() => (appBack(), document.querySelector('dialog[open]').id)), 'modal-actday'); // prettier-ignore
+    assert.deepEqual(await page.evaluate(() => [appBack(), appBack()]), [true, false]);
+    // Neuladen mitten im Weg: Zurück führt weiter zur Startseite
+    await go('view-dayplan', 'Tagesplan');
+    await page.waitForFunction(() => history.state.tpd === 1);
+    await page.reload();
+    await page.waitForFunction(() => window.lazyLoaded === true);
+    assert.equal(await view(), 'view-dayplan');
+    await back(isView, 'view-home');
+    assert.deepEqual(errors, []);
+  },
+);
+
+t('Entwürfe: Getipptes steht nach dem Schließen wieder da, auch nach Neuladen', async () => {
+  const seed = FIXTURE();
+  seed.tp_start = day(-1);
+  await open(seed);
+  await go('view-journal', 'Tagebuch');
+  await page.evaluate(() => openJournalModal());
+  assert.equal(await page.locator('#modal-journal .draft-note').count(), 0);
+  await page.fill('#j-text', 'Langer Text');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'); // prettier-ignore
+  await page.setInputFiles('#jp-file', { name: 'a.png', mimeType: 'image/png', buffer: png });
+  await page.locator('#jp-photo-edit .jp-thumb-wrap').waitFor();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.waitForFunction(() => window.lazyLoaded === true);
+  await page.evaluate(() => openJournalModal());
+  assert.equal(await page.inputValue('#j-text'), 'Langer Text');
+  assert.equal(await page.locator('#jp-photo-edit .jp-thumb-wrap').count(), 1);
+  assert.match(
+    await page.locator('#modal-journal .draft-note').innerText(),
+    /Nicht gespeicherter Entwurf/,
+  );
+  await page.evaluate(() => saveJournalEntry());
+  const j = await page.evaluate(() => journal.find((e) => e.text === 'Langer Text'));
+  assert.equal(j.photos.length, 1);
+  await page.waitForFunction(() => document.querySelector('.jp-hero img')?.naturalWidth > 0); // Foto noch da
+  await page.evaluate(() => openJournalModal());
+  assert.equal(await page.inputValue('#j-text'), '');
+  // Verwerfen stellt das leere Fenster wieder her
+  await page.fill('#j-text', 'Weg damit');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => openJournalModal());
+  await page.click('.draft-note button');
+  assert.equal(await page.inputValue('#j-text'), '');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => localStorage.getItem('tp_drafts')), null);
+  // Ausgabe: neue und bestehende haben getrennte Entwürfe; ohne Änderung entsteht keiner
+  await page.evaluate(() => openBudgetModal());
+  await page.fill('#b-amount', '12,50');
+  await page.click('#b-cat-chips [data-cat="Transport"]');
+  await page.click('#modal-budget .dialog-actions .btn-secondary');
+  await page.evaluate(() => openBudgetModal(budget.entries[0].id));
+  assert.notEqual(await page.inputValue('#b-amount'), '12,50');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => openBudgetModal());
+  assert.equal(await page.inputValue('#b-amount'), '12,50');
+  assert.equal(await page.locator('#b-cat-chips [aria-checked="true"]').getAttribute('data-cat'), 'Transport'); // prettier-ignore
+  await page.evaluate(() => addBudgetEntry());
+  await page.evaluate(() => openBudgetModal());
+  assert.equal(await page.inputValue('#b-amount'), '');
+  await page.keyboard.press('Escape');
+  // Aufgabe
+  await go('view-todos', 'ToDos');
+  await page.click('#todoNewBtn');
+  await page.fill('#todo-text', 'Adapter kaufen');
+  await page.fill('#todo-due', day(1));
+  await page.fill('#todo-time', '10:00');
+  await page.keyboard.press('Escape');
+  await page.click('#todoNewBtn');
+  assert.deepEqual(
+    [
+      await page.inputValue('#todo-text'),
+      await page.inputValue('#todo-due'),
+      await page.inputValue('#todo-time'),
+    ],
+    ['Adapter kaufen', day(1), '10:00'],
+  );
+  await page.click('#todoSaveBtn');
+  await page.click('#todoNewBtn');
+  assert.equal(await page.inputValue('#todo-text'), '');
+  // Entwürfe bleiben auf dem Gerät
+  assert.equal(await page.evaluate(() => EXPORT_KEYS.includes('tp_drafts')), false);
+  assert.deepEqual(errors, []);
+});
+
+t(
+  'Aktivitäten: gewählte Station, Art und Suche bleiben beim Seitenwechsel und Neuladen',
+  async () => {
+    await open();
+    await go('view-activities', 'Aktivitäten');
+    const cities = await page.locator('#activityFilters [data-city]').evaluateAll((b) => b.map((x) => x.dataset.city)); // prettier-ignore
+    const pick = cities.at(-1);
+    await page.evaluate((c) => (setFilter(c), setTypeFilter('🏯 Sehenswürdigkeit')), pick);
+    const now = () => page.evaluate(() => [currentFilter, currentTypeFilter]);
+    await go('view-map', 'Karte');
+    await go('view-activities', 'Aktivitäten');
+    assert.deepEqual(await now(), [pick, '🏯 Sehenswürdigkeit']);
+    await page.reload();
+    await page.waitForFunction(() => window.lazyLoaded === true);
+    assert.deepEqual(await now(), [pick, '🏯 Sehenswürdigkeit']);
+    // An der nächsten Station gilt wieder die Vorauswahl
+    await page.evaluate(() => {
+      switchView('view-home');
+      currentStationCity = () => 'Osaka';
+      switchView('view-activities');
+    });
+    assert.equal((await now())[0], 'Osaka');
+    assert.deepEqual(errors, []);
+  },
+);
+
+t('Tippflächen: in jeder Ansicht mindestens 44 px hoch und breit', async () => {
+  const seed = FIXTURE();
+  seed.tp_start = day(-1);
+  await open(seed);
+  const small = {};
+  for (const v of [
+    'home',
+    'places',
+    'activities',
+    'dayplan',
+    'currency',
+    'budget',
+    'phrases',
+    'journal',
+    'emergency',
+    'todos',
+    'documents',
+    'settings',
+  ]) {
+    await go('view-' + v, v);
+    await page.waitForTimeout(150);
+    const list = await page.evaluate((v) => {
+      const size = (x) => {
+        const r = x.getBoundingClientRect();
+        let [w, h] = [r.width, r.height];
+        for (const p of ['::before', '::after']) {
+          const a = getComputedStyle(x, p);
+          if (a.content === 'none' || a.position !== 'absolute') continue;
+          w = Math.max(w, parseFloat(a.width) || 0);
+          h = Math.max(h, parseFloat(a.height) || 0);
+        }
+        return [Math.round(w), Math.round(h)];
+      };
+      return [
+        ...document.querySelectorAll(
+          `#view-${v} :is(button, a[href], summary, select, input:not([type=checkbox], [type=radio]))`,
+        ),
+      ]
+        .filter(
+          (x) =>
+            x.checkVisibility({ visibilityProperty: true }) &&
+            x.getBoundingClientRect().height &&
+            !x.closest('details:not([open]) > :not(summary)') &&
+            !x.closest('p'),
+        ) // Verweise im Fließtext sind ausgenommen
+        .map((x) => [String(x.className || x.id || x.tagName).slice(0, 40), ...size(x)])
+        .filter(([, w, h]) => w < 43 || h < 43)
+        .map(String);
+    }, v);
+    if (list.length) small[v] = [...new Set(list)];
+  }
+  assert.deepEqual(small, {});
+});
+
+t(
+  'App-Symbol: Startaktionen öffnen Ausgabe, Tagebuch und Ansicht; Unbekanntes tut nichts',
+  async () => {
+    await open();
+    const url = page.url().split('?')[0];
+    for (const [q, view, dlg] of [
+      ['action=expense', 'view-budget', 'modal-budget'],
+      ['action=journal', 'view-journal', 'modal-journal'],
+      ['view=dayplan', 'view-dayplan', ''],
+    ]) {
+      await page.goto(`${url}?${q}`);
+      await page.waitForFunction(() => window.lazyLoaded === true);
+      await page.waitForFunction((v) => document.querySelector('.view.active').id === v, view);
+      if (dlg) await page.waitForFunction((d) => document.getElementById(d).open, dlg);
+      else assert.equal(await page.locator('dialog[open]').count(), 0);
+      assert.equal(new URL(page.url()).search, '');
+    }
+    assert.equal(await page.locator('#jp-photos-group').count(), 0); // Dokument neu geladen, Fenster zu
+    assert.equal(await page.evaluate(() => launchAction('constructor')), false);
+    assert.deepEqual(errors, []);
+  },
+);
 
 t('Tagesplan: keine Uhrzeiten, Hinweis nur bei zu vielen Zielen und im Dunkeln', async () => {
   const seed = FIXTURE();

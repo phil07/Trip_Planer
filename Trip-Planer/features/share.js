@@ -410,7 +410,7 @@
   // ── Empfangen: #import=… auswerten ──
   function clearHash() {
     try {
-      history.replaceState(null, '', location.pathname + location.search);
+      history.replaceState(history.state, '', location.pathname + location.search);
     } catch (e) {
       window.softErr?.(e);
     }

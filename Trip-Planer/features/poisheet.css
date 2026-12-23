@@ -202,7 +202,13 @@ dialog.poi-sheet[open] {
   padding: 12px 0 4px;
 }
 /* Antippbare Stellen, die das Sheet öffnen */
+.act-open::after {
+  content: '';
+  position: absolute;
+  inset: -10px 0;
+}
 .act-open {
+  position: relative;
   padding: 0;
   border: 0;
   background: none;
