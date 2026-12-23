@@ -2158,7 +2158,10 @@
     "gewaehlt": "Selected: leave at {t}",
     "schliessen": "Close",
     "schalter": "Time to leave",
-    "schalterHinweis": "10 minutes before you need to set off for plans with a time"
+    "schalterHinweis": "10 minutes before you need to set off for plans with a time",
+    "wegAuto": "approx. {d} by car",
+    "fahrzeitAuto": "Driving time: approx. {d} by road, plus a little time to park. Snow and traffic are not included.",
+    "schaetzungAuto": "Estimate: approx. {d} by car, based on straight-line distance."
   },
   "ratings": {
     "titel": "Traveller rating",

@@ -20,6 +20,20 @@
     if (km <= 30) return { min: up(12 + ((km * 1.3) / 20) * 60), walk: false };
     return { min: up(25 + ((km * 1.3) / 60) * 60), walk: false };
   }
+  // Mit dem Auto: Fahrzeit über echte Straßen (features/transit.js), bis sie da ist die Luftlinie. Kurze Wege zu Fuß.
+  const PARK = 5; // Min. zum Ein- und Ausparken
+  function byCar(from, to, km) {
+    const foot = estimate(km);
+    if (!foot || (foot.walk && km <= 1)) return foot;
+    // Eigener Standort nur grob (ca. 1 km): schont den Routendienst und verrät ihm nicht die genaue Position
+    const a = from.name
+      ? from
+      : { lat: Math.round(from.lat * 100) / 100, lng: Math.round(from.lng * 100) / 100 };
+    const road = window.transit?.roadByCar?.(a, to);
+    const min = road ? road.min : ((km * 1.35) / (km <= 8 ? 25 : 45)) * 60;
+    return { min: Math.ceil((min + PARK) / 5) * 5, walk: false, car: true, road: !!road };
+  }
+  const carDay = (day) => !!window.transit?.carDay?.(day);
   function stay(day) {
     const i = computedData.findIndex((c) => c && c.isoStart < day && day <= c.isoEnd);
     const p = places[i >= 0 ? i : computedData.findIndex((c) => c && c.isoStart === day)];
@@ -77,12 +91,14 @@
     if (!to || e.done || day < todayISO()) return null;
     const from = origin(e, day, dayEntries(day));
     if (!from) return null;
-    const est = estimate(distanceKm(from.lat, from.lng, to.lat, to.lng));
+    const km = distanceKm(from.lat, from.lng, to.lat, to.lng);
+    const est = carDay(day) ? byCar(from, to, km) : estimate(km);
     if (!est) return null;
     const time = isHHMM(entryTime(e)) ? entryTime(e) : '';
     const due = time ? atTime(day, time) : 0;
     if (due && due < Date.now()) return null;
-    const pick = chosen()[keyOf(e, day)];
+    // Mit dem Auto gibt es keine Zugverbindung zu wählen
+    const pick = est.car ? null : chosen()[keyOf(e, day)];
     // Ohne Uhrzeit verfällt die Wahl, wenn die Verbindung längst weg ist
     const exact = Number.isFinite(pick?.t) && (!!due || pick.t > Date.now() - 30 * 60000);
     return {
@@ -111,7 +127,13 @@
   const wayText = (p) =>
     p.exact
       ? p.line || _t('leave.verbindung')
-      : _t(p.walk ? 'leave.wegZuFuss' : 'leave.weg', { d: durText(p.min) });
+      : _t(p.car ? 'leave.wegAuto' : p.walk ? 'leave.wegZuFuss' : 'leave.weg', {
+          d: durText(p.min),
+        });
+  const wayIcon = (p) =>
+    p.car
+      ? icon('car', '🚗')
+      : icon(p.walk && !p.exact ? 'person-simple-walk' : 'train-simple', '🚆');
   const goText = (p) =>
     p.leave <= Date.now()
       ? _t('leave.jetzt')
@@ -131,7 +153,7 @@
         : _t('leave.abHier');
     const now = p.leave && p.leave <= Date.now();
     return `<button type="button" class="lv-home${now ? ' is-now' : ''}" ${attrs(e, day)}>
-      ${icon(p.walk && !p.exact ? 'person-simple-walk' : 'train-simple', '🚆')}
+      ${wayIcon(p)}
       <span><b>${esc(p.leave ? goText(p) : wayText(p))}</b><small>${esc([p.leave ? wayText(p) : '', from].filter(Boolean).join(' '))}</small></span>
       ${icon('caret-right', '›')}</button>`;
   }
@@ -139,7 +161,7 @@
   function rowHtml(e, day) {
     const p = plan(e, day);
     if (!p) return '';
-    return `<button type="button" class="lv-row" ${attrs(e, day)}>${icon(p.walk && !p.exact ? 'person-simple-walk' : 'train-simple', '🚆')}<span>${esc([wayText(p), p.leave ? goText(p) : ''].filter(Boolean).join(' · '))}</span></button>`;
+    return `<button type="button" class="lv-row" ${attrs(e, day)}>${wayIcon(p)}<span>${esc([wayText(p), p.leave ? goText(p) : ''].filter(Boolean).join(' · '))}</span></button>`;
   }
   // Benachrichtigungen für heute und die nächsten zwei Tage
   function events() {
@@ -154,7 +176,7 @@
         out.push({
           key: `go|${keyOf(e, day)}`,
           kind: 'go',
-          icon: 'person-simple-walk',
+          icon: p.car ? 'car' : 'person-simple-walk',
           text: _t(p.exact ? 'leave.erinnerung' : 'leave.erinnerungCa', {
             t: clockOf(p),
             name: nameOf(e),
@@ -226,8 +248,15 @@
       p.from.name ? _t('leave.ab', { name: p.from.name }) : _t('leave.abHier'),
       p.time ? _t('leave.bis', { t: p.time }) : '',
     ];
-    const msg =
-      status === 'load' ? 'laedt' : status === 'fail' ? 'fehler' : list.length ? '' : 'keine';
+    const msg = p.car
+      ? ''
+      : status === 'load'
+        ? 'laedt'
+        : status === 'fail'
+          ? 'fehler'
+          : list.length
+            ? ''
+            : 'keine';
     const rows = list
       .map((c, i) => {
         const on = pick?.t === c.leave;
@@ -240,12 +269,12 @@
       .join('');
     d.querySelector('#leave-body').innerHTML =
       `<p class="transit-basis">${esc(intro.filter(Boolean).join(' · '))}</p>
-      <p class="transit-basis">${esc(_t(p.walk ? 'leave.schaetzungZuFuss' : 'leave.schaetzung', { d: durText(p.min) }))}</p>
+      <p class="transit-basis">${esc(_t(p.car ? (p.road ? 'leave.fahrzeitAuto' : 'leave.schaetzungAuto') : p.walk ? 'leave.schaetzungZuFuss' : 'leave.schaetzung', { d: durText(p.min) }))}</p>
       ${rows ? `<ul class="tc-list">${rows}</ul>` : ''}
       ${msg ? `<p class="transit-basis" role="status">${_t('connections.' + msg)}</p>` : ''}
       ${status === 'fail' ? btn('again', icon('arrow-clockwise', '↻'), _t('connections.nochmal')) : ''}
       ${list.length ? `<div class="tc-page">${cur.prev ? btn('prev', icon('caret-left', '‹'), _t('connections.frueher')) : ''}${cur.next && !p.time ? btn('next', icon('caret-right', '›'), _t('connections.spaeter')) : ''}</div>` : ''}
-      <p class="transit-basis">${_t('connections.hinweis')} <a href="${C.SOURCES}" target="_blank" rel="noopener">${_t('connections.quelle')}</a></p>`;
+      ${p.car ? '' : `<p class="transit-basis">${_t('connections.hinweis')} <a href="${C.SOURCES}" target="_blank" rel="noopener">${_t('connections.quelle')}</a></p>`}`;
     d.querySelector('#leave-actions').innerHTML =
       `<button type="button" class="btn" data-kind="${esc(e.kind)}" data-id="${esc(String(e.id))}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)">${icon('navigation-arrow', '➤')} Google Maps</button>
       <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">${_t('leave.schliessen')}</button>`;
@@ -263,7 +292,8 @@
       if (!p) return refresh();
       cur = { e, day, plan: p };
       dialog().showModal();
-      load();
+      if (p.car) paint();
+      else load();
       return;
     }
     if (!cur || !ev.target.closest?.('#modal-leave')) return;

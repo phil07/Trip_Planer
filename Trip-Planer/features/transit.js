@@ -230,6 +230,14 @@
       fetchRoad(profile, a, b, key);
     return null;
   }
+  // Ist man an diesem Tag mit dem Auto unterwegs? Am Wechseltag zählt die Etappe, sonst die Anreise zur Station.
+  function carDay(day) {
+    const car = (tr) => transportMode(tr).label === 'Mietwagen';
+    const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
+    if (leg >= 0) return car(places[leg + 1].transport);
+    const i = computedData.findIndex((c) => c && c.isoStart <= day && day <= c.isoEnd);
+    return i >= 0 && !!places[i] && car(places[i].transport);
+  }
   // Straßenroute in die Schätzung übernehmen: Auto/zu Fuß wie geliefert, Bus etwas langsamer plus Halte.
   function applyRoad(est, label, road) {
     const min = label === 'Bus' ? road.min * 1.3 + 15 : road.min;
@@ -797,6 +805,8 @@
     isBooked,
     legEl,
     legInfo,
+    carDay,
+    roadByCar: (a, b) => roadRoute('Mietwagen', a, b),
     openEditor,
     bookingOf,
     connectionHtml,

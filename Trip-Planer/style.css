@@ -4149,7 +4149,7 @@ dialog > h3 {
 /* Reisekosten: Kopfbereich (Summen, Tagesbudget, Kategorien) kann höher als der
    Bildschirm werden – Kopf, Titel und Liste scrollen daher gemeinsam. */
 .budget-scroll {
-  padding: 0;
+  padding: 0 0 calc(90px + env(safe-area-inset-bottom));
 }
 #budgetTitleFixed {
   position: sticky;
@@ -6875,9 +6875,21 @@ dialog::backdrop {
 .settings-advanced[open] > summary i {
   transform: rotate(180deg);
 }
-/* Start: unten Platz für die Packlisten-Pille, damit sie keine Knöpfe verdeckt */
+/* Start: Die Liste endet über der Packlisten-Pille, so liegt sie nie auf einem Knopf */
 #view-home .home-scroll {
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  margin-bottom: calc(68px + env(safe-area-inset-bottom));
+  padding-bottom: 16px;
+}
+/* Runder Knopf: weicht beim Runterscrollen aus und kommt beim Hochscrollen oder am Ende zurück */
+.view > .fab {
+  transition:
+    transform 0.22s var(--ease-out),
+    opacity 0.18s;
+}
+.view.fab-away > .fab:not(:focus-visible) {
+  transform: translateY(calc(100% + 40px));
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Aktivitätskarte: Route · Einplanen · Herz · ⋯ (Rest im Menü) */
@@ -7423,8 +7435,10 @@ body .menu-icon i[data-fb] {
   font-weight: 500;
   font-size: var(--fs-subhead, 15px);
   color: var(--muted);
-  margin-left: 6px;
   letter-spacing: -0.01em;
+  display: inline-block; /* „Ankunft“ rutscht ganz in die nächste Zeile statt mitten im Wort zu brechen */
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 #placesList .place-dates {
   font-size: var(--fs-subhead, 15px);

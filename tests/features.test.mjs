@@ -161,6 +161,7 @@ const TR = loadFeature(
     'connectionHtml',
     'MODES',
     'legInfo',
+    'carDay',
   ],
   {},
   prelude,
@@ -266,6 +267,24 @@ test('legInfo: Etappe mit Koordinaten – Schätzung folgt dem gewählten Transp
   TR.ctx.places[1].transport = 'Mietwagen';
   assert.match(TR.t.legInfo(0).gmaps, /travelmode=driving$/);
   assert.equal(TR.t.legInfo(5), null);
+});
+test('carDay: Wechseltag nach der Etappe, sonst nach der Anreise zur Station', () => {
+  TR.ctx.places = [
+    { name: 'Tokio', ...TOKYO, transport: 'Flug · LH 716' },
+    { name: 'Osaka', ...OSAKA, transport: 'Mietwagen' },
+    { name: 'Rom', ...ROM, transport: 'Zug' },
+  ];
+  TR.ctx.computedData = [
+    { isoStart: '2026-10-25', isoEnd: '2026-10-27' },
+    { isoStart: '2026-10-27', isoEnd: '2026-10-29' },
+    { isoStart: '2026-10-29', isoEnd: '2026-10-31' },
+  ];
+  assert.deepEqual(
+    ['2026-10-25', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-11-05'].map((d) =>
+      TR.t.carDay(d),
+    ),
+    [false, true, true, false, false, false],
+  );
 });
 test('legInfo: ohne Koordinaten Distanz unbekannt, Google-Link nutzt Namen', () => {
   TR.ctx.places = [

@@ -4365,7 +4365,10 @@ function calculateDates() {
     document.getElementById('homeDaysTo').textContent = days ? dm(cur) : '';
     const nowLbl = document.getElementById('homeDaysNow');
     nowLbl.textContent = todayIdx >= 0 && todayIdx < days ? _t('app.dates.heute') : '';
-    nowLbl.style.left = days ? `${((todayIdx + 0.5) / days) * 100}%` : '';
+    // Nicht über Start- oder Enddatum schieben (erster und letzter Reisetag)
+    nowLbl.style.left = days
+      ? `clamp(5.2em, ${((todayIdx + 0.5) / days) * 100}%, calc(100% - 5.2em))`
+      : '';
   }
   renderHome();
 }
@@ -8831,6 +8834,25 @@ document.addEventListener('tp:langchange', (e) => {
     softErr(err, 'Sprachwechsel');
   }
 });
+// Runder Plus-Knopf: beim Runterscrollen ausblenden, damit er keine Beträge oder Vorschläge verdeckt.
+// Beim Hochscrollen und am Listenende (dort ist unter dem letzten Eintrag Platz) ist er wieder da.
+const fabScrollTop = new WeakMap();
+document.addEventListener?.(
+  'scroll',
+  (ev) => {
+    const el = ev.target;
+    const view =
+      el instanceof Element && el.matches('.scroll-content') ? el.closest('.view') : null;
+    if (!view?.querySelector(':scope > .fab')) return;
+    const top = el.scrollTop,
+      d = top - (fabScrollTop.get(el) || 0);
+    const end = top + el.clientHeight >= el.scrollHeight - 24;
+    if (Math.abs(d) < 8 && !end) return;
+    fabScrollTop.set(el, top);
+    view.classList.toggle('fab-away', d > 0 && top > 40 && !end);
+  },
+  { capture: true, passive: true },
+);
 function switchView(id, title, fromPop) {
   if (VIEW_TITLE_KEYS[id]) title = _t(VIEW_TITLE_KEYS[id]);
   const cur = document.querySelector('.view.active');
@@ -8850,7 +8872,7 @@ function switchView(id, title, fromPop) {
       ? tripName || _t('app.nav.start')
       : title || _t('app.nav.stationenN', { n: places.length });
   document.querySelectorAll('.view').forEach((v) => {
-    v.classList.remove('active', 'nav-forward', 'nav-back', 'nav-quick');
+    v.classList.remove('active', 'nav-forward', 'nav-back', 'nav-quick', 'fab-away');
   });
   const next = document.getElementById(id);
   // Vor = Ziel liegt weiter unten im Menü (Slide von rechts), zurück = von links
@@ -9667,7 +9689,7 @@ function renderPlaces() {
                 <button type="button" class="station-head" aria-expanded="${isOpen}" aria-controls="st-det-${pid}" data-click="toggleStation(${pid})">
                     <span class="station-head-text">
                         ${eyebrow}
-                        <span class="station-name" role="heading" aria-level="2">${escHtml(clean(p.name))}${role ? `<em class="station-role">${role}</em>` : ''}</span>
+                        <span class="station-name" role="heading" aria-level="2">${escHtml(clean(p.name))}${role ? ` <em class="station-role">${role}</em>` : ''}</span>
                         <span class="place-dates">${dates}${isPast && p.hotel ? ` · ${escHtml(p.hotel)}` : ''}</span>
                         ${here ? stayBarHtml(here, cd) : ''}
                         <span class="station-sub">${ico('bed', '🛏')}<span${p.hotel ? '' : ' class="is-open"'}>${escHtml(p.hotel) || _t('app.places.unterkunftOffen')}</span>${nDocs ? `<span class="station-count">${nDocs} ${nDocs === 1 ? _t('app.places.dokument') : _t('app.places.dokumente')}</span>` : ''}${p.notes ? `<span class="station-count">${_t('app.places.notiz')}</span>` : ''}</span>
@@ -11621,9 +11643,15 @@ function dayEntryHtml(e, inDay, entries, i) {
 }
 // Navigation ab aktuellem Standort zu einem Tagesplan-Eintrag (Aktivität oder eigener Punkt)
 function navToDayEntry(kind, id) {
-  if (kind === 'act') return openNav(actNavUrl(acts.find((a) => a.id === id)));
-  const pt = planPoints.find((p) => p.id === id);
-  if (pt) openNav(navUrl(pt.lat, pt.lng, `${pt.text}, ${pt.city || ''}`));
+  const act = kind === 'act' ? acts.find((a) => a.id === id) : null;
+  const pt = kind === 'act' ? null : planPoints.find((p) => p.id === id);
+  const url = act
+    ? actNavUrl(act)
+    : pt
+      ? navUrl(pt.lat, pt.lng, `${pt.text}, ${pt.city || ''}`)
+      : '';
+  const car = url && window.transit?.carDay?.((act || pt).day);
+  openNav(car ? `${url}&travelmode=driving` : url);
 }
 // Beim Öffnen des Tagesplans direkt zum heutigen Tag springen
 function scrollDayPlanToToday() {

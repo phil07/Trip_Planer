@@ -9817,6 +9817,73 @@ t(
   },
 );
 
+t('Losgehen: Etappe mit Mietwagen zeigt Fahrzeit über Straßen statt Bahn', async () => {
+  const seed = FIXTURE();
+  seed.tp_acts = JSON.stringify([
+    { id: 5, topPlace: 'Osaka', type: '🏯 Sehenswürdigkeit', title: 'Burg Himeji', desc: '', lat: 34.8394, lng: 134.6939, favorite: true, day: day(10), dayOrder: 0, time: '12:00' }, // prettier-ignore
+  ]);
+  let transit = 0;
+  await open(seed, {
+    beforeGoto: async (p) => {
+      await p.route(/router\.project-osrm\.org\/route/, (r) =>
+        r.fulfill({
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: JSON.stringify({ code: 'Ok', routes: [{ distance: 95000, duration: 5100 }] }),
+        }),
+      );
+      await p.route(/api\.transitous\.org/, (r) => (transit++, r.abort()));
+    },
+  });
+  await go('view-dayplan', 'Tagesplan');
+  await page.locator(`.dp-days [data-day="${day(10)}"]`).click();
+  const row = page.locator('.lv-row[data-id="5"]');
+  await page.waitForFunction(() =>
+    /1 Std\. 30 Min\. mit dem Auto/.test(document.querySelector('.lv-row')?.innerText || ''),
+  );
+  assert.match(await row.innerText(), /Losgehen ca\. 10:25/);
+  await row.click();
+  const txt = await page.locator('#modal-leave').innerText();
+  assert.match(txt, /Fahrzeit mit dem Auto/);
+  assert.doesNotMatch(txt, /Bahn oder Bus|Keine Verbindung/);
+  assert.equal(transit, 0);
+  assert.deepEqual(errors, []);
+});
+
+t('Start und Listen: Packliste und Plus-Knopf verdecken nichts', async () => {
+  const seed = FIXTURE();
+  seed.tp_start = day(0);
+  seed.tp_budget = JSON.stringify({
+    budget: {},
+    entries: Array.from({ length: 25 }, (_, i) => ({ id: i + 1, cat: 'Essen', amount: 10, desc: 'Ramen ' + i, date: day(0) })), // prettier-ignore
+  });
+  await open(seed);
+  const box = (s) => page.locator(s).first().boundingBox();
+  const [scroll, pill] = [await box('#view-home .home-scroll'), await box('#packHandle')];
+  assert.ok(scroll.y + scroll.height <= pill.y, 'Startliste endet über der Pille');
+  const [from, now] = [await box('#homeDaysFrom'), await box('#homeDaysNow')];
+  assert.ok(from.x + from.width + 4 <= now.x, 'Startdatum und „Heute“ berühren sich nicht');
+  await go('view-budget', 'Reisekosten');
+  const away = () => page.locator('#view-budget').evaluate((v) => v.classList.contains('fab-away'));
+  const scrollTo = (y) =>
+    page
+      .locator('.budget-scroll')
+      .evaluate((e, y) => (e.scrollTop = y < 0 ? e.scrollHeight : y), y);
+  await scrollTo(300);
+  await page.waitForFunction(() => document.querySelector('#view-budget.fab-away'));
+  await scrollTo(200);
+  await page.waitForFunction(() => !document.querySelector('#view-budget.fab-away'));
+  await scrollTo(-1);
+  await page.waitForTimeout(100);
+  assert.equal(await away(), false);
+  const last = await page.locator('.budget-scroll').evaluate((e) => {
+    const k = [...e.querySelectorAll('button')].filter((x) => x.offsetHeight).pop();
+    return k.getBoundingClientRect().bottom;
+  });
+  assert.ok(last <= (await box('#view-budget .fab')).y + 4, 'letzter Knopf liegt über dem Plus');
+  assert.deepEqual(errors, []);
+});
+
 t('Losgehen: Startseite zeigt den Aufbruch zum nächsten Punkt', async () => {
   const seed = FIXTURE();
   seed.tp_start = day(-1);

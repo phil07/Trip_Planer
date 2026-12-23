@@ -169,6 +169,29 @@ test('Losgehen: nichts bei erledigt, ohne Ort, vergangen, schon da oder viel zu 
   assert.equal(plan(point(1, '10:00', 40), '2099-01-02'), null);
   assert.equal(rowHtml({ ...list[0], done: true }, '2099-01-02'), '');
 });
+test('Losgehen: mit Mietwagen Fahrzeit über Straßen, kurze Wege zu Fuß, keine Zugverbindung', () => {
+  const list = [point(1, '10:00', 35.2)]; // gut 23 km ab der Unterkunft
+  const asked = [];
+  const car = leaveOn(list);
+  car.ctx.window.transit = { carDay: () => true, roadByCar: (a, b) => (asked.push([a, b]), null) };
+  const { plan, rowHtml, choose, keyOf } = car.t;
+  const guess = plan(list[0], '2099-01-02');
+  assert.deepEqual([guess.car, guess.road, guess.walk], [true, false, false]);
+  choose(keyOf(list[0], '2099-01-02'), { t: 1, tz: '', line: 'Bus 205' });
+  car.ctx.window.transit.roadByCar = () => ({ km: 30, min: 41 });
+  const p = plan(list[0], '2099-01-02');
+  assert.deepEqual([p.min, p.road, p.exact], [50, true, false]);
+  assert.match(rowHtml(list[0], '2099-01-02'), /ca\. 50 Min\. mit dem Auto · Losgehen ca\. 09:05/);
+  assert.equal(plan(point(1, '10:00', 34.995, { lng: 135.755 }), '2099-01-02').walk, true);
+});
+test('Losgehen: der eigene Standort geht nur gerundet an den Routendienst', () => {
+  const list = [point(1, '10:00', 35.2)];
+  const asked = [];
+  const here = leaveOn(list, 'userLocation = { lat: 35.03789, lng: 135.76123 };');
+  here.ctx.window.transit = { carDay: () => true, roadByCar: (a) => (asked.push(a), null) };
+  here.t.plan(list[0], '2099-01-02');
+  assert.deepEqual(J(asked), [{ lat: 35.04, lng: 135.76 }]);
+});
 test('Losgehen: gewählte Verbindung ersetzt die Schätzung und lässt sich zurücknehmen', () => {
   const list = [point(1, '10:00', 35.04)];
   const { plan, choose, keyOf, rowHtml } = leaveOn(list).t;

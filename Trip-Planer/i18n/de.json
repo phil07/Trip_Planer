@@ -2158,7 +2158,10 @@
     "gewaehlt": "Gewählt: um {t} losgehen",
     "schliessen": "Schließen",
     "schalter": "Losgehen",
-    "schalterHinweis": "10 Minuten vor dem Aufbruch zu Punkten mit Uhrzeit"
+    "schalterHinweis": "10 Minuten vor dem Aufbruch zu Punkten mit Uhrzeit",
+    "wegAuto": "ca. {d} mit dem Auto",
+    "fahrzeitAuto": "Fahrzeit mit dem Auto: ca. {d} über Straßen, plus etwas Zeit zum Parken. Schnee und Verkehr sind nicht eingerechnet.",
+    "schaetzungAuto": "Geschätzt: ca. {d} mit dem Auto, aus der Luftlinie berechnet."
   },
   "ratings": {
     "titel": "Bewertung der Reisenden",
