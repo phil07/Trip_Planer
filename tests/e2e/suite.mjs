@@ -9950,6 +9950,79 @@ t('Einplanen: Ziele gleich nebenan lassen sich mit einplanen', async () => {
   assert.deepEqual(errors, []);
 });
 
+t('Aktivitäten: lange Liste baut Karten erst beim Scrollen, beim Start gar keine', async () => {
+  const seed = FIXTURE();
+  seed.tp_imgfix_v1 = '1';
+  seed.tp_acts = JSON.stringify(
+    Array.from({ length: 50 }, (_, i) => ({ id: 1000 + i, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: `Sicht ${String.fromCharCode(65 + (i % 26))}${i}`, desc: 'Ein Ort mit einer kurzen Beschreibung.', descDe: true, manual: true, lat: 35.69 + (i % 10) * 0.004, lng: 139.7 + Math.floor(i / 10) * 0.006 })), // prettier-ignore
+  );
+  await open(seed);
+  const cards = () => page.locator('#activitiesList .act-card').count();
+  assert.equal(await cards(), 0, 'beim Start wird die unsichtbare Liste nicht gebaut');
+  await go('view-activities', 'Aktivitäten');
+  await page.evaluate(() => setFilter('Tokio'));
+  const first = await cards();
+  assert.ok(first >= 16 && first < 50, `zuerst nur ein Teil (${first})`);
+  assert.equal(await page.locator('.load-more-footer').count(), 0);
+  // Bis zum Ende scrollen: alle Karten, in gleicher Reihenfolge, ohne Doppelte, dann erst der Knopf
+  await page.waitForFunction(() => {
+    const l = document.getElementById('activitiesList');
+    l.scrollTop = l.scrollHeight;
+    return !!l.querySelector('.load-more-footer');
+  });
+  const ids = await page.$$eval('#activitiesList .act-card', (n) => n.map((c) => c.dataset.actId));
+  assert.equal(ids.length, 50);
+  assert.equal(new Set(ids).size, 50);
+  // Neuaufbau (z. B. nachgeladene Bewertung) behält Umfang und Stelle
+  const kept = await page.evaluate(async () => {
+    const l = document.getElementById('activitiesList');
+    const before = l.scrollTop;
+    renderActs();
+    await new Promise((r) => requestAnimationFrame(r));
+    return [Math.abs(l.scrollTop - before) < 5, l.querySelectorAll('.act-card').length];
+  });
+  assert.deepEqual(kept, [true, 50]);
+  // Suche findet auch eine Aktivität, deren Karte noch nicht gebaut war
+  await page.reload();
+  await page.waitForFunction(() => window.lazyLoaded === true);
+  await go('view-activities', 'Aktivitäten');
+  await page.evaluate(() => {
+    const s = document.getElementById('actSearch');
+    s.value = 'Sicht X49';
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForFunction(
+    () => document.querySelectorAll('#activitiesList .act-card').length === 1,
+  );
+  assert.deepEqual(errors, []);
+});
+
+t('Sprache: Englisch wird nur bei Bedarf geladen, Umschalten geht ohne Neuladen', async () => {
+  await open(FIXTURE());
+  assert.deepEqual(await page.evaluate(() => Object.keys(self.I18N_DICTS)), ['de']);
+  await page.evaluate(() => setLanguage('en'));
+  assert.equal(await page.evaluate(() => _t('todos.new')), 'New task');
+  await page.reload();
+  await page.waitForFunction(() => window.lazyLoaded === true);
+  assert.equal(await page.evaluate(() => _t('todos.new')), 'New task');
+  assert.deepEqual((await page.evaluate(() => Object.keys(self.I18N_DICTS))).sort(), ['de', 'en']);
+  assert.deepEqual(errors, []);
+});
+
+t(
+  'Reisekosten: leer nur der Einstieg, Kategorien nach „Budget festlegen“ oder erster Ausgabe',
+  async () => {
+    const seed = FIXTURE();
+    delete seed.tp_budget;
+    await open(seed);
+    await go('view-budget', 'Reisekosten');
+    assert.doesNotMatch(await page.locator('#view-budget').innerText(), /0,00/);
+    await page.locator('.budget-blank button').click();
+    assert.equal(await page.locator('.budget-cats .budget-cat').count(), 5);
+    assert.deepEqual(errors, []);
+  },
+);
+
 t('Falsches Bild: anderes Foto aussuchen, Wahl bleibt, ohne Bild und rückgängig', async () => {
   const seed = FIXTURE();
   const old = 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/11/Weihnachtsbaum.jpg/960px-Weihnachtsbaum.jpg'; // prettier-ignore

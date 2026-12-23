@@ -608,7 +608,9 @@
       "geladen": "loaded",
       "im": "within",
       "hiddennWeitereKategorien": "+ {hiddenN} more categories",
-      "nochUebrig": "{amount} left"
+      "nochUebrig": "{amount} left",
+      "leerHinweis": "Set budgets per category and per day, or add your first expense right away.",
+      "budgetFestlegen": "Set a budget"
     },
     "weitereQuellenUeber": {
       "bewertungVonSource": "Rating from {source}",
@@ -1778,7 +1780,11 @@
       "speichern": "Save",
       "teiltIhrEuchDieKosten": "Sharing the costs? Add travellers and record who paid for each expense.",
       "unassignedAusgabe": "{unassigned} expense",
-      "werReistMitDanachKannst": "Who is coming along? Then for each expense you can enter who paid and who it is split between."
+      "werReistMitDanachKannst": "Who is coming along? Then for each expense you can enter who paid and who it is split between.",
+      "bekommt": "gets back",
+      "schuldet": "owes",
+      "ausgeglichen": "settled",
+      "zahlt": "{a} pays {b} {betrag}"
     }
   },
   "openinghours": {

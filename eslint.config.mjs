@@ -70,6 +70,7 @@ export default [
       'dist/**',
       'coverage/**',
       'Trip-Planer/i18n/dicts.js',
+      'Trip-Planer/i18n/en.js',
       'android/**',
       '.wrangler/**',
       '.claude/**',

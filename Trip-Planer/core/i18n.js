@@ -14,8 +14,8 @@ const I18N_LANGS = ['de', 'en'];
 const I18N_DEFAULT = 'de';
 const I18N_STORE = 'tp_lang';
 const I18N_ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
-// Wörterbücher: aus i18n/dicts.js (generiert aus den JSON-Dateien, lädt vor diesem Skript) – damit stehen alle
-// Texte schon beim ersten Bildaufbau synchron bereit. Ohne dicts.js (z. B. in Tests) werden die JSON-Dateien geladen.
+// Wörterbücher: Deutsch aus i18n/dicts.js, Englisch bei Bedarf aus i18n/en.js (siehe boot.js; beide generiert aus
+// den JSON-Dateien) – damit stehen die Texte schon beim ersten Bildaufbau synchron bereit. Ohne dicts.js (z. B. in Tests) werden die JSON-Dateien geladen.
 const i18nDicts = { ...(typeof self !== 'undefined' && self.I18N_DICTS) };
 let i18nLang = I18N_DEFAULT;
 try {
@@ -56,6 +56,11 @@ function uiLocale() {
 
 function i18nLoad(lang) {
   if (i18nDicts[lang]) return Promise.resolve(i18nDicts[lang]);
+  // Beim Umschalten in der App: i18n/<sprache>.js nachladen (im Service Worker vorgehalten, geht offline)
+  if (typeof loadScriptOnce === 'function' && lang !== I18N_DEFAULT)
+    return loadScriptOnce(`i18n/${lang}.js`)
+      .then(() => (i18nDicts[lang] = self.I18N_DICTS?.[lang] || {}))
+      .catch(() => ({}));
   if (typeof fetch !== 'function') return Promise.resolve({});
   return fetch(`i18n/${lang}.json`)
     .then((r) => (r.ok ? r.json() : {}))

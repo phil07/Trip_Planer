@@ -2289,11 +2289,11 @@ const dupNorm = (t) =>
     // „Eda-jinja“ = „Eda Shrine“, „Honnō-ji“ = „Honno-ji Temple“: Gattungswörter zählen nicht
     .replace(/\b(jinja|jinjya|jingu|jingū|shrine|schrein|taisha|temple|tempel|dera)\b/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, '');
-function sameActs(x, y) {
+const dupNames = (a) => [a.title, a.titleDe].map(dupNorm).filter((n) => n.length >= 2);
+function sameActs(x, y, names = dupNames) {
   if (x.topPlace !== y.topPlace || (x.manual && y.manual)) return false;
   if (x.wikidata && y.wikidata) return x.wikidata === y.wikidata;
   const d = x.lat != null && y.lat != null ? distanceKm(x.lat, x.lng, y.lat, y.lng) : null;
-  const names = (a) => [a.title, a.titleDe].map(dupNorm).filter((n) => n.length >= 2);
   const nx = names(x),
     ny = names(y);
   const equal = nx.some((n) => ny.includes(n));
@@ -2315,6 +2315,9 @@ const actScore = (a) =>
   Math.min((a.desc || '').length, 400) / 4;
 function dedupeActs() {
   const drop = new Set();
+  // Jeden Namen nur einmal je Lauf aufbereiten, nicht für jedes Paar erneut
+  const memo = new Map();
+  const names = (a) => memo.get(a) || (memo.set(a, dupNames(a)), memo.get(a));
   const byPlace = {};
   acts.forEach((a) => (byPlace[a.topPlace] ||= []).push(a));
   for (const list of Object.values(byPlace)) {
@@ -2323,7 +2326,7 @@ function dedupeActs() {
       if (drop.has(x)) continue;
       for (let j = i + 1; j < list.length; j++) {
         const y = list[j];
-        if (drop.has(y) || !sameActs(x, y)) continue;
+        if (drop.has(y) || !sameActs(x, y, names)) continue;
         const [keep, lose] = actScore(y) > actScore(x) ? [y, x] : [x, y];
         keep.favorite = keep.favorite || lose.favorite;
         if (!keep.day && lose.day) {
@@ -5201,7 +5204,21 @@ function renderBudget() {
   const totalPlan = BUDGET_CATS.reduce((s, [, c]) => s + planBy(c), 0);
   const rest = totalPlan - totalSpent;
   const pct = totalPlan ? Math.min(100, Math.round((totalSpent / totalPlan) * 100)) : 0;
-  topCont.innerHTML = `
+  // Noch gar nichts eingetragen: nur der Einstieg statt lauter „0,00 €“
+  const blank =
+    !budget.entries.length &&
+    !totalPlan &&
+    !budgetAllCats &&
+    !openBudgetCats.size &&
+    !getDailyBudget();
+  topCont.innerHTML = blank
+    ? `
+        <div class="budget-card budget-blank">
+            <div class="home-card-title">${_t('app.waehrungsrechner.reisebudget')}</div>
+            <div class="budget-sub">${_t('app.waehrungsrechner.leerHinweis')}</div>
+            <button type="button" class="btn-icon" data-click="showAllBudgets()">${ico('pencil-simple')} ${_t('app.waehrungsrechner.budgetFestlegen')}</button>
+        </div>`
+    : `
         <div class="budget-card">
             <div class="home-card-title">${_t('app.waehrungsrechner.reisebudget')}</div>
             <div class="budget-total">${fmtEuro(totalSpent)} <span class="budget-total-of">${_t('app.misc.vonBetrag', { total: fmtEuro(totalPlan) })}</span></div>
@@ -5216,7 +5233,9 @@ function renderBudget() {
   const shownCats = budgetAllCats || !usedCats.length ? BUDGET_CATS : usedCats;
   const hiddenN = BUDGET_CATS.length - shownCats.length;
   const moreCont = document.getElementById('budgetMore') || topCont;
-  moreCont.innerHTML = `
+  moreCont.innerHTML = blank
+    ? ''
+    : `
         <div class="budget-card budget-cats">
             <div class="home-card-title">${_t('app.waehrungsrechner.nachKategorie')}</div>
             ${shownCats
@@ -8901,6 +8920,7 @@ function switchView(id, title, fromPop) {
     next.classList.add(nextIdx > prevIdx ? 'nav-forward' : 'nav-back');
   }
   next.classList.add('active');
+  if (id === 'view-activities' && actsStale) renderActs();
   revealView(next);
   document.querySelectorAll('.menu-item').forEach((m) => {
     m.classList.remove('active');
@@ -10649,7 +10669,9 @@ function keepScrollAnchor(change) {
     restoreActAnchor(before);
   }
 }
+let actsStale = false; // Liste nicht sichtbar gewesen: beim Öffnen der Ansicht aufbauen
 function renderActs() {
+  if (!viewActive('view-activities')) return renderActsNow();
   keepScrollAnchor(renderActsNow);
   window.ratings?.scan();
 }
@@ -10765,8 +10787,6 @@ function renderActsNow() {
     console.warn('renderActs: #activitiesList nicht gefunden');
     return;
   }
-  actResizeObs?.disconnect();
-  list.replaceChildren();
   // Ohne Standort höchstens alle 30 s neu fragen: scheitert die Ortung sofort (keine Freigabe),
   // würde das Neuzeichnen danach sonst gleich wieder fragen – eine Endlosschleife.
   if (
@@ -10848,6 +10868,11 @@ function renderActsNow() {
       }),
     );
   }
+  // Unsichtbar (App-Start, Nachladen im Hintergrund): keine Karten bauen, das kostete beim Start am meisten
+  actsStale = !viewActive('view-activities');
+  if (actsStale) return;
+  actResizeObs?.disconnect();
+  list.replaceChildren();
   if (currentTypeFilter !== 'Alle') filtered = filtered.filter((a) => a.type === currentTypeFilter);
   if (currentTypeFilter === '🍣 Restaurant' && currentCuisine)
     filtered = filtered.filter((a) => a.cuisine?.includes(currentCuisine));
@@ -10919,7 +10944,16 @@ function renderActsNow() {
 
   const frag = document.createDocumentFragment(),
     usedCards = new Set();
-  filtered.forEach((a) => {
+  const viewKey = [currentFilter, currentTypeFilter, currentCuisine, sq].join('|');
+  if (viewKey !== actsShownFor) {
+    actsShownFor = viewKey;
+    actsShown = ACTS_STEP;
+  }
+  // Neuaufbau: die gerade betrachtete Karte muss dabei sein, auch wenn darüber etwas dazugekommen ist
+  const anchorAt = actAnchor ? filtered.findIndex((a) => String(a.id) === actAnchor.id) : -1;
+  if (anchorAt >= 0) actsShown = Math.max(actsShown, anchorAt + ACTS_STEP / 2);
+  let into = frag;
+  const addCard = (a) => {
     // Entfernung zum selben Bezugspunkt wie die Sortierung: Standort vor Ort, sonst Hotel, sonst Stationsmitte.
     const dKm = distOf(a),
       o = currentFilter === '__here__' ? userLocation : origins[a.topPlace];
@@ -10958,7 +10992,7 @@ function renderActsNow() {
     if (cached && cached.a === a && cached.sig === sig) {
       actResizeObs?.observe(cached.el);
       syncActCardImg(cached.el, a);
-      frag.appendChild(cached.el);
+      into.appendChild(cached.el);
       return;
     }
     const div = document.createElement('div');
@@ -11082,7 +11116,7 @@ function renderActsNow() {
       if (!e.target.closest('a, button')) window.poiSheet?.openAct(a.id);
     });
 
-    frag.appendChild(div);
+    into.appendChild(div);
 
     const slot = div.querySelector('.act-img-slot');
     renderActImage(slot, a);
@@ -11090,9 +11124,48 @@ function renderActsNow() {
     actCards.set(a.id, { a, sig, el: div });
     watchRating(div, a);
     watchSeen(div, a);
-  });
+  };
+  filtered.slice(0, actsShown).forEach(addCard);
   for (const id of actCards.keys()) if (!usedCards.has(id)) actCards.delete(id);
 
+  actsMoreObs?.disconnect();
+  if (filtered.length > actsShown) {
+    // Weitere Karten erst bauen, wenn man in ihre Nähe scrollt
+    const more = document.createElement('div');
+    more.className = 'acts-more';
+    more.setAttribute('aria-hidden', 'true');
+    frag.appendChild(more);
+    const addMore = () => {
+      const part = document.createDocumentFragment();
+      into = part;
+      filtered.slice(actsShown, actsShown + ACTS_STEP).forEach(addCard);
+      actsShown += ACTS_STEP;
+      list.insertBefore(part, more);
+      window.ratings?.scan();
+      if (actsShown < filtered.length) return true;
+      more.replaceWith(actsFooter());
+      return false;
+    };
+    actsMoreObs = new IntersectionObserver(
+      (es, obs) => {
+        if (!es.some((e) => e.isIntersecting) || !more.isConnected) return;
+        obs.unobserve(more); // neu beobachten: meldet sich wieder, solange das Ende noch in der Nähe ist
+        if (addMore()) obs.observe(more);
+      },
+      { root: list, rootMargin: '1200px 0px' },
+    );
+    actsMoreObs.observe(more);
+  } else frag.appendChild(actsFooter());
+  list.appendChild(frag);
+  appendWebSearch(list, sq);
+}
+const ACTS_STEP = 16;
+let actsShown = ACTS_STEP,
+  actsShownFor = '',
+  actsMoreObs = null;
+// Ende der Liste: „Weitere Aktivitäten laden“ bzw. Hinweis ohne gewählte Station
+function actsFooter() {
+  const frag = document.createDocumentFragment();
   if (filterCity()) {
     const footer = document.createElement('div');
     footer.style.cssText = 'padding:8px 12px 16px;text-align:center;';
@@ -11108,8 +11181,7 @@ function renderActsNow() {
     notice.innerText = _t('app.aktivitaetskartenNurNeu.waehleEinenOrtAusUm');
     frag.appendChild(notice);
   }
-  list.appendChild(frag);
-  appendWebSearch(list, sq);
+  return frag;
 }
 
 // Lädt Aktivitäten-Bilder erst, wenn die Karte tatsächlich (oder kurz davor) im

@@ -30,12 +30,13 @@ test('i18n: de.json und en.json haben dieselben Schlüssel', () => {
   for (const [k, v] of leaves(en)) assert.ok(v.trim(), `leere Übersetzung: ${k}`);
 });
 
-test('i18n: i18n/dicts.js passt zu den JSON-Dateien (sonst: node scripts/build-i18n.mjs)', () => {
+test('i18n: i18n/dicts.js und en.js passen zu den JSON-Dateien (sonst: node scripts/build-i18n.mjs)', () => {
   assert.equal(read('i18n/dicts.js'), renderDicts());
+  assert.equal(read('i18n/en.js'), renderDicts('en'));
 });
 
 test('i18n: mit dicts.js stehen die Texte sofort bereit, _t ist ein Alias von t', () => {
-  const { ctx } = runFiles(['i18n/dicts.js', 'core/i18n.js'], '__out = { t, _t };', {
+  const { ctx } = runFiles(['i18n/dicts.js', 'i18n/en.js', 'core/i18n.js'], '__out = { t, _t };', {
     __out: null,
     self: {},
     localStorage: { getItem: () => 'en', setItem() {} },

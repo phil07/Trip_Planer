@@ -141,7 +141,8 @@ export function grabConst(src, name) {
 }
 
 // Wörterbücher und t()/_t() (app.js-Texte laufen über _t, Standard Deutsch)
-const I18N_PRELUDE = () => `${read('i18n/dicts.js')}\n${read('core/i18n.js')}`;
+const I18N_PRELUDE = () =>
+  `${read('i18n/dicts.js')}\n${read('i18n/en.js')}\n${read('core/i18n.js')}`;
 
 // Lädt gewählte Funktionen/Konstanten aus app.js und liefert sie zurück.
 // Kern-Skripte (core/) laden vor app.js; ihre Konstanten zählen wie die aus app.js.

@@ -49,3 +49,14 @@
   window.addEventListener('orientationchange', setVh);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', setVh);
 })();
+// Andere Sprache als Deutsch gewählt: ihr Wörterbuch noch vor core/i18n.js laden, damit schon der erste
+// Bildaufbau übersetzt ist. document.write, weil nur so ein defer-Skript seinen Platz vor den Skripten am
+// Seitenende bekommt; deutsche Nutzer laden die zweite Sprache gar nicht erst.
+(function () {
+  try {
+    if (localStorage.getItem('tp_lang') === 'en')
+      document.write('<script src="i18n/en.js" defer></script>');
+  } catch (e) {
+    window.softErr?.(e);
+  }
+})();

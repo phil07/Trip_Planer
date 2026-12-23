@@ -134,7 +134,12 @@
         const s = stats.get(t.id),
           b = s.balance;
         const cls = b > 0 ? 'sc-pos' : b < 0 ? 'sc-neg' : '';
-        const label = b > 0 ? 'bekommt' : b < 0 ? 'schuldet' : 'ausgeglichen';
+        const label =
+          b > 0
+            ? _t('splitcosts.kostenAufteilen.bekommt')
+            : b < 0
+              ? _t('splitcosts.kostenAufteilen.schuldet')
+              : _t('splitcosts.kostenAufteilen.ausgeglichen');
         return `<div class="sc-person">
             <div class="sc-p-main"><div class="sc-p-name">${esc(t.name)}</div>
                 <div class="sc-p-meta">${_t('splitcosts.kostenAufteilen.bezahltPaidAnteilShare', { paid: fmtC(s.paid), share: fmtC(s.share) })}</div></div>
@@ -146,7 +151,7 @@
       ? transfers
           .map(
             (x) =>
-              `<li class="sc-tx"><i class="ph ph-arrow-right" data-fb="→" aria-hidden="true"></i><span><b>${esc(nameOf(x.from))}</b> zahlt <b>${esc(nameOf(x.to))}</b> ${fmtC(x.cents)}</span></li>`,
+              `<li class="sc-tx"><i class="ph ph-arrow-right" data-fb="→" aria-hidden="true"></i><span>${_t('splitcosts.kostenAufteilen.zahlt', { a: `<b>${esc(nameOf(x.from))}</b>`, b: `<b>${esc(nameOf(x.to))}</b>`, betrag: fmtC(x.cents) })}</span></li>`,
           )
           .join('')
       : `<li class="sc-tx sc-tx-done">${_t('splitcosts.kostenAufteilen.allesAusgeglichen')}</li>`;

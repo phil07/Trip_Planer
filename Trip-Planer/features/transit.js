@@ -236,7 +236,7 @@
     const leg = computedData.findIndex((c, i) => c && c.isoEnd === day && places[i + 1]);
     if (leg >= 0) return car(places[leg + 1].transport);
     const i = computedData.findIndex((c) => c && c.isoStart <= day && day <= c.isoEnd);
-    return i >= 0 && !!places[i] && car(places[i].transport);
+    return i >= 0 && !!places[i] && car(transportInto(i));
   }
   // Straßenroute in die Schätzung übernehmen: Auto/zu Fuß wie geliefert, Bus etwas langsamer plus Halte.
   function applyRoad(est, label, road) {

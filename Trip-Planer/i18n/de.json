@@ -608,7 +608,9 @@
       "geladen": "geladen",
       "im": "im",
       "hiddennWeitereKategorien": "+ {hiddenN} weitere Kategorien",
-      "nochUebrig": "Noch {amount} übrig"
+      "nochUebrig": "Noch {amount} übrig",
+      "leerHinweis": "Lege Budgets je Kategorie und pro Tag fest oder trag gleich die erste Ausgabe ein.",
+      "budgetFestlegen": "Budget festlegen"
     },
     "weitereQuellenUeber": {
       "bewertungVonSource": "Bewertung von {source}",
@@ -1778,7 +1780,11 @@
       "speichern": "Speichern",
       "teiltIhrEuchDieKosten": "Teilt ihr euch die Kosten? Reisende anlegen und bei jeder Ausgabe festhalten, wer bezahlt hat.",
       "unassignedAusgabe": "{unassigned} Ausgabe",
-      "werReistMitDanachKannst": "Wer reist mit? Danach kannst du bei jeder Ausgabe angeben, wer bezahlt hat und auf wen sie aufgeteilt wird."
+      "werReistMitDanachKannst": "Wer reist mit? Danach kannst du bei jeder Ausgabe angeben, wer bezahlt hat und auf wen sie aufgeteilt wird.",
+      "bekommt": "bekommt",
+      "schuldet": "schuldet",
+      "ausgeglichen": "ausgeglichen",
+      "zahlt": "{a} zahlt {b} {betrag}"
     }
   },
   "openinghours": {

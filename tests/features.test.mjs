@@ -18,6 +18,7 @@ const prelude =
       'ico',
       'readJsonKey_',
       'escHtml',
+      'transportInto',
     ].filter((n) => n !== 'readJsonKey_'),
     funcs: [
       'distanceKm',
@@ -33,7 +34,7 @@ const prelude =
       'atTime',
     ],
   }) +
-  '\nvar places = [], computedData = [], tripCountry = "";\nconst DEFAULT_CHECKOUT = "11:00";\nfunction safeSetItem(k, v) { localStorage.setItem(k, v); return true; }\n';
+  '\nvar places = [], computedData = [], tripCountry = "", arrivalTransport = "";\nconst DEFAULT_CHECKOUT = "11:00";\nfunction safeSetItem(k, v) { localStorage.setItem(k, v); return true; }\n';
 
 // ───────────────────────── Öffnungszeiten ─────────────────────────
 const OH = loadFeature(
@@ -267,6 +268,14 @@ test('legInfo: Etappe mit Koordinaten – Schätzung folgt dem gewählten Transp
   TR.ctx.places[1].transport = 'Mietwagen';
   assert.match(TR.t.legInfo(0).gmaps, /travelmode=driving$/);
   assert.equal(TR.t.legInfo(5), null);
+});
+test('carDay: Anreise zur ersten Station mit dem Auto', () => {
+  TR.ctx.places = [{ name: 'Tokio', ...TOKYO, transport: 'Ausstehend' }];
+  TR.ctx.computedData = [{ isoStart: '2026-10-25', isoEnd: '2026-10-27' }];
+  TR.ctx.arrivalTransport = 'Mietwagen';
+  assert.equal(TR.t.carDay('2026-10-26'), true);
+  TR.ctx.arrivalTransport = '';
+  assert.equal(TR.t.carDay('2026-10-26'), false);
 });
 test('carDay: Wechseltag nach der Etappe, sonst nach der Anreise zur Station', () => {
   TR.ctx.places = [
