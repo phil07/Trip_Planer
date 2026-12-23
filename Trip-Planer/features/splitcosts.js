@@ -419,7 +419,7 @@
     ...api,
     render,
     entryMeta,
-    fillModal: (c) => fillForm(c, null),
+    fillModal: (c, entry) => fillForm(c, entry || null),
     readModal: readForm,
     editEntry,
     saveEdit,

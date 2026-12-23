@@ -597,13 +597,11 @@ t('Reisekosten: Summe aus den Ausgaben, Kostenaufteilung nennt Ausgleich', async
   await go('view-budget', 'Reisekosten');
   assert.match(await page.locator('#budgetTop').innerText(), /600[,.]00|600\s?€/);
   assert.match(await page.locator('#budgetEntries').innerText(), /Hotel/);
-  // Kategorien in einer Karte unter den Ausgaben; ohne Ausgaben/Budget erst auf Wunsch
-  assert.equal(await page.locator('#budgetMore .budget-cats .budget-cat').count(), 2);
-  assert.match(await page.locator('#budgetMore .budget-cats-more').innerText(), /3 weitere/);
-  await page.click('#budgetMore .budget-cats-more');
-  assert.equal(await page.locator('#budgetMore .budget-cats .budget-cat').count(), 5);
-  const y = (sel) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().top);
-  assert.ok((await y('#budgetEntries')) < (await y('#budgetMore')), 'Ausgaben vor den Kategorien');
+  // Kategorien als Legende unter dem Balken; ohne Ausgaben/Budget erst auf Wunsch
+  assert.equal(await page.locator('#budgetTop .budget-cats .budget-cat').count(), 2);
+  assert.match(await page.locator('#budgetTop .budget-cats-more').innerText(), /3 weitere/);
+  await page.click('#budgetTop .budget-cats-more');
+  assert.equal(await page.locator('#budgetTop .budget-cats .budget-cat').count(), 5);
   assert.deepEqual(errors, []);
 });
 
@@ -10096,6 +10094,185 @@ t(
     await page.evaluate(() => moveDayEntry('act', 1, 1));
     assert.equal((await titles())[0], 'Museum');
     assert.match(await dayCard(day(3)).locator('.dc-line').innerText(), /Wird knapp: „Abendessen“/);
+    assert.deepEqual(errors, []);
+  },
+);
+
+t('Reisekosten: Rest zuerst, nach Tag gruppiert, Antippen bearbeitet und löscht', async () => {
+  const seed = FIXTURE();
+  const E = (id, desc, amount, cat, d, o = {}) => ({ id, desc, amount, cat, date: d, place: '', cur: 'EUR', origAmount: amount, ...o }); // prettier-ignore
+  seed.tp_travelers = '[]';
+  seed.tp_budget = JSON.stringify({
+    budget: { Hotel: 1000, Essen: 500 },
+    entries: [
+      E('a', 'Hotel Tokio', 412, 'Hotel', day(-1)),
+      E('b', 'Ramen', 18.4, 'Essen', day(0), {
+        cur: 'JPY',
+        origAmount: 3000,
+        place: 'Alte Station',
+      }),
+      E('c', 'Konbini', 9.2, 'Essen', day(0)),
+      E('d', 'Alt', 5, 'Sonstiges', ''),
+    ],
+  });
+  await open(seed);
+  await go('view-budget', 'Reisekosten');
+  const head = () => page.locator('#budgetHead').innerText();
+  assert.match(await head(), /Noch übrig\s+1\.055,40\s€\s+444,60\s€ von 1\.500,00\s€ ausgegeben/);
+  assert.equal(await page.locator('.budget-bar i').count(), 4); // Hotel, Essen, Unbekanntes, Rest
+  const days = (await page.locator('.budget-day-head').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')); // prettier-ignore
+  assert.deepEqual(days, ['Heute 27,60 €', 'Gestern 412,00 €', 'Ohne Datum 5,00 €']);
+  assert.equal(await page.locator('#budgetEntries .del-btn').count(), 0);
+  // Bearbeiten: alles vorbelegt; ohne Änderung am Betrag bleibt der damalige Euro-Wert
+  await page.click('.budget-e-open[data-id="b"]');
+  assert.equal(await page.locator('#modal-budget-title').innerText(), 'Ausgabe bearbeiten');
+  const form = await page.evaluate(() => ['b-amount', 'b-cur', 'b-cat', 'b-place', 'b-desc', 'b-date'].map((i) => document.getElementById(i).value)); // prettier-ignore
+  assert.deepEqual(form, ['3000', 'JPY', 'Essen', 'Alte Station', 'Ramen', day(0)]);
+  await page.fill('#b-desc', 'Ramen Baikoken');
+  await page.click('#modal-budget .dialog-actions .btn:not(.btn-secondary)');
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('tp_budget')).entries);
+  const b = (await stored()).find((x) => x.id === 'b');
+  assert.deepEqual([b.desc, b.amount, b.origAmount, b.cur, b.place], ['Ramen Baikoken', 18.4, 3000, 'JPY', 'Alte Station']); // prettier-ignore
+  assert.equal((await stored()).length, 4);
+  // Unbekannte Kategorie und fehlendes Datum überstehen das Bearbeiten
+  await page.click('.budget-e-open[data-id="d"]');
+  await page.click('#modal-budget .dialog-actions .btn:not(.btn-secondary)');
+  const d = (await stored()).find((x) => x.id === 'd');
+  assert.deepEqual([d.cat, d.date, d.amount], ['Sonstiges', '', 5]);
+  // Löschen aus dem Dialog, rückgängig
+  await page.click('.budget-e-open[data-id="c"]');
+  await page.click('#bDeleteBtn');
+  assert.equal((await stored()).length, 3);
+  await page.locator('#toast button').click();
+  assert.equal((await stored()).length, 4);
+  // Neue Ausgabe: leer, ohne Löschen; Überschreitung steht oben
+  await page.evaluate(() => openBudgetModal());
+  assert.equal(await page.locator('#bDeleteBtn').isVisible(), false);
+  assert.equal(await page.locator('#modal-budget-title').innerText(), 'Ausgabe hinzufügen');
+  assert.equal(await page.inputValue('#b-amount'), '');
+  await page.evaluate(() => closeDialog(document.querySelector('#modal-budget .btn')));
+  await page.click('.budget-cat-toggle[data-cat="Hotel"]');
+  await page.fill('.budget-cat[data-catrow="Hotel"] input', '100');
+  assert.match(await head(), /Noch übrig\s+155,40/); // schon beim Tippen
+  await page.fill('.budget-cat[data-catrow="Hotel"] input', '');
+  await page.click('.budget-cat-toggle[data-cat="Essen"]');
+  await page.fill('.budget-cat[data-catrow="Essen"] input', '20');
+  assert.match(await head(), /Über dem Budget\s+424,60/);
+  assert.deepEqual(errors, []);
+});
+
+t('Tagebuch: Foto groß, Ort und Temperatur, Menü mit Bearbeiten und Löschen', async () => {
+  const seed = FIXTURE();
+  seed.tp_start = day(-1);
+  seed.tp_journal = JSON.stringify([
+    { id: 'j1', date: day(-1), text: 'Ohne Foto', place: 'Tokio', photos: [] },
+    { id: 'j2', date: day(0), text: 'Mit Fotos', place: 'Tokio', photos: ['pfoto0001', 'pfoto0002'], lat: 35.7, lng: 139.7, locSrc: 'gps' }, // prettier-ignore
+  ]);
+  await open(seed);
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 1200;
+    c.height = 800;
+    c.getContext('2d').fillRect(0, 0, 9, 9);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg'));
+    c.width = 90;
+    c.height = 60;
+    const thumb = await new Promise((r) => c.toBlob(r, 'image/jpeg'));
+    await new Promise((res) => {
+      const q = indexedDB.open('jp26_journal_photos', 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('photos', { keyPath: 'id' });
+      q.onsuccess = () => {
+        const tx = q.result.transaction('photos', 'readwrite');
+        ['pfoto0001', 'pfoto0002'].forEach((id) => tx.objectStore('photos').put({ id, blob, thumb, w: 1200, h: 800, created: 1 })); // prettier-ignore
+        tx.oncomplete = () => (q.result.close(), res());
+      };
+    });
+  });
+  await go('view-journal', 'Tagebuch');
+  const card = page.locator('.journal-entry').first();
+  assert.match(await card.innerText(), /^\s*Heute\s+Tokio\s+Mit Fotos/);
+  await page.waitForFunction(() => document.querySelector('.jp-hero img')?.naturalWidth === 1200);
+  assert.equal(await card.locator('.jp-strip .jp-thumb-btn').count(), 1);
+  assert.equal(await page.locator('.journal-entry').nth(1).locator('.jp-hero').count(), 0);
+  assert.match(await page.locator('#journalList > :last-child').innerText(), /Reise-Rückschau/);
+  // Menü: bearbeiten, Karte, löschen
+  await card.locator('.journal-more summary').click();
+  assert.deepEqual((await card.locator('.att-menu-list button').allInnerTexts()).map((x) => x.trim()), ['Bearbeiten', 'Auf der Karte zeigen', 'Löschen']); // prettier-ignore
+  await card.locator('.att-menu-list button').first().click();
+  await page.waitForFunction(() => document.getElementById('modal-journal').open);
+  assert.equal(await card.locator('details[open]').count(), 0);
+  await page.evaluate(() => document.getElementById('modal-journal').close());
+  // Neuer Eintrag von heute merkt sich die Temperatur aus dem Wetter
+  await page.evaluate(() => {
+    window.weatherFeature.tempFor = () => -8;
+    openJournalModal();
+  });
+  await page.fill('#j-text', 'Kalt');
+  await page.fill('#j-place', 'Tokio');
+  await page.evaluate(() => saveJournalEntry());
+  assert.match(
+    await page.locator('.journal-entry', { hasText: 'Kalt' }).innerText(),
+    /Tokio · −8°/,
+  );
+  assert.deepEqual(errors, []);
+});
+
+t('Leere ToDos und Dokumente: Vorschläge passend zur Reise, ein Tipp übernimmt sie', async () => {
+  const seed = FIXTURE();
+  seed.tp_todos = '{}';
+  await open(seed);
+  await go('view-todos', 'ToDos');
+  const rows = () => page.locator('[data-todo-add] b').allInnerTexts();
+  const first = await rows();
+  for (const x of ['Einreisebestimmungen prüfen', 'Führerschein für den Mietwagen prüfen', 'Backup erstellen']) assert.ok(first.includes(x), `${x}: ${first}`); // prettier-ignore
+  assert.ok(
+    first.some((x) => /^Mietwagen nach Osaka buchen$/.test(x)),
+    String(first),
+  );
+  await page.click('[data-todo-add="Einreisebestimmungen prüfen"]');
+  assert.match(await page.locator('.todo-list').innerText(), /Einreisebestimmungen prüfen/);
+  assert.ok(!(await rows()).includes('Einreisebestimmungen prüfen'));
+  assert.equal((await rows()).length, first.length - 1);
+  // Beim nächsten Öffnen steht nur die eigene Liste da
+  await go('view-documents', 'Dokumente');
+  assert.match(
+    await page.locator('.doc-note').innerText(),
+    /^\s*Verschlüsselt und offline verfügbar\s*$/,
+  );
+  await page.click('.doc-note summary');
+  assert.match(
+    await page.locator('.doc-note').innerText(),
+    /Originale trotzdem sicher aufbewahren/,
+  );
+  await page.locator('[data-doc-add]', { hasText: 'Führerschein' }).click();
+  assert.deepEqual(await page.evaluate(() => [document.getElementById('doc-title').value, document.getElementById('doc-cat').value]), ['Führerschein', 'passport']); // prettier-ignore
+  await page.evaluate(() => document.getElementById('modal-doc').close());
+  await go('view-todos', 'ToDos');
+  assert.equal((await rows()).length, 0);
+  assert.deepEqual(errors, []);
+});
+
+t(
+  'Kleine Korrekturen: Währungsrechner startet mit 1.000 Yen, Bewertungszeile bleibt einzeilig',
+  async () => {
+    await open();
+    await page.evaluate(() => {
+      fxFrom = 'JPY';
+      fxTo = 'EUR';
+      document.getElementById('fxFromAmt').value = '';
+      fxSeedAmount();
+    });
+    assert.equal(await page.inputValue('#fxFromAmt'), '1000');
+    await page.evaluate(() => {
+      fxFrom = 'EUR';
+      document.getElementById('fxFromAmt').value = '';
+      fxSeedAmount();
+    });
+    assert.equal(await page.inputValue('#fxFromAmt'), '1');
+    const id = await page.evaluate(() => acts[0].id);
+    await page.evaluate((i) => poiSheet.openAct(i), id);
+    const h = await page.locator('.rt-sheet .rt-line > span').first().evaluate((e) => e.getBoundingClientRect().height); // prettier-ignore
+    assert.ok(h < 30, `Höhe ${h}`);
     assert.deepEqual(errors, []);
   },
 );

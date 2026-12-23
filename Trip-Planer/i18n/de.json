@@ -85,7 +85,8 @@
       "nochDiffdaysPBisZum": "Noch {diffDays} {p} bis zum Start",
       "reiseLaeuftSeitPTag": "Reise läuft seit {p} Tag{p2}",
       "tag": "Tag",
-      "tage": "Tage"
+      "tage": "Tage",
+      "gestern": "Gestern"
     },
     "dayPlan": {
       "optimierteReihenfolge": "Optimierte Reihenfolge",
@@ -488,12 +489,13 @@
       "eintragBearbeiten": "Eintrag bearbeiten",
       "eintragGeloescht": "🗑️ Eintrag gelöscht",
       "eintragGespeichert": "✅ Eintrag gespeichert",
-      "eintragLoeschen": "Eintrag löschen",
       "eintragSchreiben": "Eintrag schreiben",
-      "heute": "Heute",
       "mit": "Mit",
       "nochKeineEintraege": "Noch keine Einträge.",
-      "tagebuchEintrag": "Tagebuch-Eintrag"
+      "tagebuchEintrag": "Tagebuch-Eintrag",
+      "weitereAktionen": "Weitere Aktionen",
+      "bearbeiten": "Bearbeiten",
+      "loeschen": "Löschen"
     },
     "routenVorschlag": {
       "dieKiPasstDeineBestehende": "Die KI passt deine bestehende Route ({join}) an deine Wünsche an.",
@@ -566,7 +568,6 @@
       "aufDenVerlaufTippenFuer": "Auf den Verlauf tippen für einzelne Tage",
       "ausgabeGeloeschtAmount": "🗑️ Ausgabe gelöscht ({amount})",
       "ausgabeHinzufuegen": "Ausgabe hinzufügen",
-      "ausgabeLoeschen": "Ausgabe löschen",
       "bitteEinenGueltigenBetragEingeben": "⚠️ Bitte einen gültigen Betrag eingeben",
       "budget": "€ Budget",
       "budgetFuerCInEuro": "Budget für {c} in Euro",
@@ -580,15 +581,11 @@
       "kursPP2": "Kurs {p}{p2}",
       "kursWirdGeladen": "Kurs wird geladen…",
       "kursverlaufFxfromZuFxto": "Kursverlauf {fxFrom} zu {fxTo}",
-      "nAusgabe": "· {n} Ausgabe",
-      "nachKategorie": "Nach Kategorie",
-      "nochKeinBudgetGesetztBudget": "Noch kein Budget gesetzt – Budget je Kategorie unten eintragen.",
       "nochKeineAusgabenErfasst": "Noch keine Ausgaben erfasst.",
       "offlineLetzterBekannterVerlauf": "Offline – letzter bekannter Verlauf",
       "offlineLetzterKurs": " (offline, letzter Kurs)",
       "ohneOrt": "— ohne Ort —",
       "pAmountErfasst": "✅ {p}{amount} erfasst",
-      "pNAusgabeP2": "{p} · {n} Ausgabe{p2}",
       "proTag": "Pro Tag",
       "reisebudget": "Reisebudget",
       "tagesbudget": "Tagesbudget",
@@ -597,7 +594,6 @@
       "tagesbudgetOptional": "€ Tagesbudget (optional)",
       "tippeAuf": "Tippe auf",
       "ueber": "über",
-      "ueberBudget": "über Budget",
       "umDieErsteEinzutragen": ", um die erste einzutragen.",
       "verlaufGeradeNichtAbrufbar": "Verlauf gerade nicht abrufbar.",
       "vonDaily": "von {daily} · Ø",
@@ -608,9 +604,16 @@
       "geladen": "geladen",
       "im": "im",
       "hiddennWeitereKategorien": "+ {hiddenN} weitere Kategorien",
-      "nochUebrig": "Noch {amount} übrig",
       "leerHinweis": "Lege Budgets je Kategorie und pro Tag fest oder trag gleich die erste Ausgabe ein.",
-      "budgetFestlegen": "Budget festlegen"
+      "budgetFestlegen": "Budget festlegen",
+      "ausgegeben": "Ausgegeben",
+      "ueberDemBudget": "Über dem Budget",
+      "nochUebrigKurz": "Noch übrig",
+      "vonAusgegeben": "{spent} von {total} ausgegeben",
+      "eineAusgabeOhneBudget": "1 Ausgabe, noch kein Budget gesetzt",
+      "nAusgabenOhneBudget": "{n} Ausgaben, noch kein Budget gesetzt",
+      "ausgabeBearbeiten": "Ausgabe bearbeiten",
+      "ausgabeGespeichert": "Ausgabe gespeichert"
     },
     "weitereQuellenUeber": {
       "bewertungVonSource": "Bewertung von {source}",
@@ -728,7 +731,6 @@
     "new": "Neue Aufgabe",
     "edit": "Aufgabe bearbeiten",
     "needText": "Bitte einen Text eingeben",
-    "empty": "Noch keine Aufgaben.",
     "emptyHint": "Zum Beispiel: Visum prüfen, Bahntickets buchen, Reiseversicherung abschließen.",
     "openCount": "Offen · {n}",
     "openList": "Offene Aufgaben",
@@ -744,7 +746,23 @@
     "done": "Erledigt",
     "save": "Speichern",
     "cancel": "Abbrechen",
-    "delete": "Löschen"
+    "delete": "Löschen",
+    "vorschlag": {
+      "titel": "Was ist noch zu tun?",
+      "hinweis": "Tippe an, was für deine Reise passt.",
+      "weitere": "Vorschläge",
+      "einreise": "Einreisebestimmungen prüfen",
+      "fuehrerschein": "Führerschein für den Mietwagen prüfen",
+      "abholung": "Abholung am {d}",
+      "buchen": "{mode} nach {to} buchen",
+      "transport": "Transport nach {to} planen",
+      "keineBuchung": "noch keine Buchung",
+      "unterkunft": "Unterkunft in {to} buchen",
+      "ab": "ab {d}",
+      "versicherung": "Reiseversicherung prüfen",
+      "backup": "Backup erstellen",
+      "keinBackup": "Noch keins vorhanden"
+    }
   },
   "html": {
     "common": {
@@ -789,9 +807,6 @@
       "betragZielwahrung": "Betrag Zielwährung",
       "zielwahrung": "Zielwährung",
       "schnellbetrage": "Schnellbeträge"
-    },
-    "budget": {
-      "ausgaben": "Ausgaben"
     },
     "phrases": {
       "deutsch": "Deutsch",
@@ -991,6 +1006,9 @@
     },
     "daycheck": {
       "aufenthalt": "Aufenthalt"
+    },
+    "modalBudget": {
+      "loeschen": "Löschen"
     }
   },
   "sync": {
@@ -1265,10 +1283,8 @@
       "mailKonnteNichtGelesenWerden": "Mail konnte nicht gelesen werden.",
       "mailOeffnenTextKopierenUnd": "Mail öffnen, Text kopieren und hier einfügen",
       "maximalMaxDocsDokumente": "⚠️ Maximal {MAX_DOCS} Dokumente",
-      "nochKeineDokumente": "Noch keine Dokumente.",
       "nurBilderPdfsOderMails": "⚠️ Nur Bilder, PDFs oder Mails (.eml, .html, Text) möglich",
       "offlineVerfuegbarMitSyncPasswort": "Offline verfügbar. Mit Sync-Passwort (Einstellungen → Cloud) auch verschlüsselt in Google Drive, im Vollständigen Backup ebenfalls. Originale trotzdem sicher aufbewahren.",
-      "passTicketsHotelbuchungenOderJr": "Pass, Tickets, Hotelbuchungen oder Bahnpass als Foto oder PDF speichern.",
       "pdfIstZuGrossMax": "PDF ist zu groß (max. 15 MB).",
       "pdfIstZuGrossMax2": "⚠️ PDF ist zu groß (max. 15 MB)",
       "pdfWirdGeladen": "PDF wird geladen …",
@@ -1287,11 +1303,11 @@
       "titleOeffnen": "{title} öffnen",
       "titleSeitePVonNumpages": "{title} – Seite {p} von {numPages}",
       "ungueltigesDokument": "Ungültiges Dokument.",
-      "verschluesseltAufDiesemGeraet": "Verschlüsselt auf diesem Gerät.",
       "wiederherstellenFehlgeschlagenMessage": "⚠️ Wiederherstellen fehlgeschlagen: {message}",
       "wirdGeladen": "Wird geladen …",
       "zBReisepassFlugFra": "z. B. Reisepass, Flug FRA–HND",
-      "nurErsteDatei": "{n} Dateien geteilt – übernommen wird die erste. Teile die anderen einzeln."
+      "nurErsteDatei": "{n} Dateien geteilt – übernommen wird die erste. Teile die anderen einzeln.",
+      "verschluesseltKurz": "Verschlüsselt und offline verfügbar"
     },
     "misc": {
       "nDokumenteSize": "{n} Dokument{p} · {size}",
@@ -1305,6 +1321,15 @@
       "insurance": "Versicherung",
       "other": "Sonstiges",
       "transport": "Transport"
+    },
+    "vorschlag": {
+      "titel": "Was brauchst du unterwegs?",
+      "hinweis": "Als Foto oder PDF speichern, dann hast du es auch ohne Netz dabei.",
+      "reisepass": "Reisepass",
+      "tickets": "Tickets und Flüge",
+      "hotel": "Hotelbuchungen",
+      "fuehrerschein": "Führerschein",
+      "versicherung": "Reiseversicherung"
     }
   },
   "share": {
@@ -1419,7 +1444,6 @@
       "fuerDieseStationIstKeine": "⚠️ Für diese Station ist keine Position bekannt",
       "hoechstensMaxPhotosFotosPro": "⚠️ Höchstens {MAX_PHOTOS} Fotos pro Eintrag",
       "indexeddbNichtVerfuegbar": "IndexedDB nicht verfügbar",
-      "karte": "Karte",
       "keinePositionGespeichert": "Keine Position gespeichert",
       "nTag": "· {n} Tag",
       "naechstesFoto": "Nächstes Foto",
@@ -1707,7 +1731,10 @@
       "wetter": "Wetter",
       "wetterHeuteInNameStuendlich": "Wetter heute in {name}, stündlich",
       "wetterName": "Wetter · {name}",
-      "wetterWirdGeladen": "Wetter wird geladen …"
+      "wetterWirdGeladen": "Wetter wird geladen …",
+      "schneetag": "Schneetag – Indoor-Aktivitäten einplanen",
+      "schneetagPJoin": "Schneetag{p} ({join}) – Indoor-Aktivitäten einplanen",
+      "regenUndSchneeJoin": "Regen und Schnee ({join}) – Indoor-Aktivitäten einplanen"
     },
     "misc": {
       "heute": "heute",
@@ -2199,7 +2226,8 @@
     "abbrechen": "Abbrechen",
     "danke": "Danke, deine Bewertung ist gespeichert.",
     "entfernt": "Bewertung entfernt.",
-    "spaeter": "Auf dem Gerät gemerkt. Wird gesendet, sobald der Server erreichbar ist."
+    "spaeter": "Auf dem Gerät gemerkt. Wird gesendet, sobald der Server erreichbar ist.",
+    "kurz": "Bewertungen"
   },
   "daycheck": {
     "aufenthalt": "Aufenthalt",

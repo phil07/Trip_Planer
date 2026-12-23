@@ -85,7 +85,8 @@
       "nochDiffdaysPBisZum": "{diffDays} {p} until departure",
       "reiseLaeuftSeitPTag": "Trip running for {p} day{p2}",
       "tag": "day",
-      "tage": "days"
+      "tage": "days",
+      "gestern": "Yesterday"
     },
     "dayPlan": {
       "optimierteReihenfolge": "Optimised order",
@@ -488,12 +489,13 @@
       "eintragBearbeiten": "Edit entry",
       "eintragGeloescht": "🗑️ Entry deleted",
       "eintragGespeichert": "✅ Entry saved",
-      "eintragLoeschen": "Delete entry",
       "eintragSchreiben": "Write entry",
-      "heute": "Today",
       "mit": "Use",
       "nochKeineEintraege": "No entries yet.",
-      "tagebuchEintrag": "Journal entry"
+      "tagebuchEintrag": "Journal entry",
+      "weitereAktionen": "More actions",
+      "bearbeiten": "Edit",
+      "loeschen": "Delete"
     },
     "routenVorschlag": {
       "dieKiPasstDeineBestehende": "The AI adapts your existing route ({join}) to your wishes.",
@@ -566,7 +568,6 @@
       "aufDenVerlaufTippenFuer": "Tap the chart for individual days",
       "ausgabeGeloeschtAmount": "🗑️ Expense deleted ({amount})",
       "ausgabeHinzufuegen": "Add expense",
-      "ausgabeLoeschen": "Delete expense",
       "bitteEinenGueltigenBetragEingeben": "⚠️ Please enter a valid amount",
       "budget": "€ Budget",
       "budgetFuerCInEuro": "Budget for {c} in euros",
@@ -580,15 +581,11 @@
       "kursPP2": "Rate {p}{p2}",
       "kursWirdGeladen": "Loading rate…",
       "kursverlaufFxfromZuFxto": "Rate history {fxFrom} to {fxTo}",
-      "nAusgabe": "· {n} expense",
-      "nachKategorie": "By category",
-      "nochKeinBudgetGesetztBudget": "No budget set yet – enter a budget per category below.",
       "nochKeineAusgabenErfasst": "No expenses recorded yet.",
       "offlineLetzterBekannterVerlauf": "Offline – last known history",
       "offlineLetzterKurs": " (offline, last rate)",
       "ohneOrt": "— no place —",
       "pAmountErfasst": "✅ {p}{amount} recorded",
-      "pNAusgabeP2": "{p} · {n} expense{p2}",
       "proTag": "Per day",
       "reisebudget": "Trip budget",
       "tagesbudget": "daily budget",
@@ -597,7 +594,6 @@
       "tagesbudgetOptional": "€ Daily budget (optional)",
       "tippeAuf": "Tap",
       "ueber": "over",
-      "ueberBudget": "over budget",
       "umDieErsteEinzutragen": " to add the first one.",
       "verlaufGeradeNichtAbrufbar": "History currently unavailable.",
       "vonDaily": "of {daily} · avg.",
@@ -608,9 +604,16 @@
       "geladen": "loaded",
       "im": "within",
       "hiddennWeitereKategorien": "+ {hiddenN} more categories",
-      "nochUebrig": "{amount} left",
       "leerHinweis": "Set budgets per category and per day, or add your first expense right away.",
-      "budgetFestlegen": "Set a budget"
+      "budgetFestlegen": "Set a budget",
+      "ausgegeben": "Spent",
+      "ueberDemBudget": "Over budget",
+      "nochUebrigKurz": "Still left",
+      "vonAusgegeben": "{spent} of {total} spent",
+      "eineAusgabeOhneBudget": "1 expense, no budget set yet",
+      "nAusgabenOhneBudget": "{n} expenses, no budget set yet",
+      "ausgabeBearbeiten": "Edit expense",
+      "ausgabeGespeichert": "Expense saved"
     },
     "weitereQuellenUeber": {
       "bewertungVonSource": "Rating from {source}",
@@ -728,7 +731,6 @@
     "new": "New task",
     "edit": "Edit task",
     "needText": "Please enter a text",
-    "empty": "No tasks yet.",
     "emptyHint": "For example: check visa, book train tickets, take out travel insurance.",
     "openCount": "Open · {n}",
     "openList": "Open tasks",
@@ -744,7 +746,23 @@
     "done": "Done",
     "save": "Save",
     "cancel": "Cancel",
-    "delete": "Delete"
+    "delete": "Delete",
+    "vorschlag": {
+      "titel": "What’s left to do?",
+      "hinweis": "Tap what fits your trip.",
+      "weitere": "Suggestions",
+      "einreise": "Check entry requirements",
+      "fuehrerschein": "Check driving licence for the rental car",
+      "abholung": "Pick-up on {d}",
+      "buchen": "Book {mode} to {to}",
+      "transport": "Plan transport to {to}",
+      "keineBuchung": "no booking yet",
+      "unterkunft": "Book a place to stay in {to}",
+      "ab": "from {d}",
+      "versicherung": "Check travel insurance",
+      "backup": "Create a backup",
+      "keinBackup": "None yet"
+    }
   },
   "html": {
     "common": {
@@ -789,9 +807,6 @@
       "betragZielwahrung": "Amount in target currency",
       "zielwahrung": "Target currency",
       "schnellbetrage": "Quick amounts"
-    },
-    "budget": {
-      "ausgaben": "Expenses"
     },
     "phrases": {
       "deutsch": "German",
@@ -991,6 +1006,9 @@
     },
     "daycheck": {
       "aufenthalt": "Time there"
+    },
+    "modalBudget": {
+      "loeschen": "Delete"
     }
   },
   "sync": {
@@ -1265,10 +1283,8 @@
       "mailKonnteNichtGelesenWerden": "Email could not be read.",
       "mailOeffnenTextKopierenUnd": "Open the email, copy the text and paste it here",
       "maximalMaxDocsDokumente": "⚠️ At most {MAX_DOCS} documents",
-      "nochKeineDokumente": "No documents yet.",
       "nurBilderPdfsOderMails": "⚠️ Only images, PDFs or emails (.eml, .html, text) are possible",
       "offlineVerfuegbarMitSyncPasswort": "Available offline. With a sync password (Settings → Cloud) also encrypted in Google Drive, and in the full backup too. Still keep the originals safe.",
-      "passTicketsHotelbuchungenOderJr": "Save your passport, tickets, hotel bookings or rail pass as a photo or PDF.",
       "pdfIstZuGrossMax": "PDF is too large (max. 15 MB).",
       "pdfIstZuGrossMax2": "⚠️ PDF is too large (max. 15 MB)",
       "pdfWirdGeladen": "Loading PDF …",
@@ -1287,11 +1303,11 @@
       "titleOeffnen": "Open {title}",
       "titleSeitePVonNumpages": "{title} – page {p} of {numPages}",
       "ungueltigesDokument": "Invalid document.",
-      "verschluesseltAufDiesemGeraet": "Encrypted on this device.",
       "wiederherstellenFehlgeschlagenMessage": "⚠️ Restore failed: {message}",
       "wirdGeladen": "Loading …",
       "zBReisepassFlugFra": "e.g. passport, flight FRA–HND",
-      "nurErsteDatei": "{n} files shared – the first one is used. Share the others one at a time."
+      "nurErsteDatei": "{n} files shared – the first one is used. Share the others one at a time.",
+      "verschluesseltKurz": "Encrypted and available offline"
     },
     "misc": {
       "nDokumenteSize": "{n} document{p} · {size}",
@@ -1305,6 +1321,15 @@
       "insurance": "Insurance",
       "other": "Other",
       "transport": "Transport"
+    },
+    "vorschlag": {
+      "titel": "What do you need on the road?",
+      "hinweis": "Save it as a photo or PDF and you have it with you even without a connection.",
+      "reisepass": "Passport",
+      "tickets": "Tickets and flights",
+      "hotel": "Hotel bookings",
+      "fuehrerschein": "Driving licence",
+      "versicherung": "Travel insurance"
     }
   },
   "share": {
@@ -1419,7 +1444,6 @@
       "fuerDieseStationIstKeine": "⚠️ No position is known for this stop",
       "hoechstensMaxPhotosFotosPro": "⚠️ At most {MAX_PHOTOS} photos per entry",
       "indexeddbNichtVerfuegbar": "IndexedDB not available",
-      "karte": "Map",
       "keinePositionGespeichert": "No position saved",
       "nTag": "· {n} day",
       "naechstesFoto": "Next photo",
@@ -1707,7 +1731,10 @@
       "wetter": "Weather",
       "wetterHeuteInNameStuendlich": "Weather today in {name}, hourly",
       "wetterName": "Weather · {name}",
-      "wetterWirdGeladen": "Loading weather …"
+      "wetterWirdGeladen": "Loading weather …",
+      "schneetag": "Snowy day – plan indoor activities",
+      "schneetagPJoin": "Snowy day{p} ({join}) – plan indoor activities",
+      "regenUndSchneeJoin": "Rain and snow ({join}) – plan indoor activities"
     },
     "misc": {
       "heute": "today",
@@ -2199,7 +2226,8 @@
     "abbrechen": "Cancel",
     "danke": "Thank you, your rating has been saved.",
     "entfernt": "Rating removed.",
-    "spaeter": "Saved on this device. It will be sent once the server can be reached."
+    "spaeter": "Saved on this device. It will be sent once the server can be reached.",
+    "kurz": "Ratings"
   },
   "daycheck": {
     "aufenthalt": "Time there",

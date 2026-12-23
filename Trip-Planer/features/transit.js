@@ -365,16 +365,26 @@
       !!(window.documentsFeature?.byRef?.(ref) || []).length
     );
   }
+  const lacksBooking = (info) =>
+    isOpenLeg(info) ||
+    !(
+      isBooked(info.to.transit, `leg:${Number(info.to.id)}`) ||
+      sharedSource(info.to) ||
+      attachSource(info.to)
+    );
+  // Kommende Etappen ohne Buchung (für die Vorschläge bei den ToDos)
+  function unbooked() {
+    return places
+      .map((_, i) => legInfo(i))
+      .filter((x) => x && (!x.day || x.day >= todayISO()) && lacksBooking(x))
+      .map((x) => ({
+        to: x.toName,
+        day: x.day,
+        mode: isOpenLeg(x) ? '' : transportModeText(x.to.transport),
+      }));
+  }
   function lineHtml(info) {
-    const flag =
-      isOpenLeg(info) ||
-      !(
-        isBooked(info.to.transit, `leg:${Number(info.to.id)}`) ||
-        sharedSource(info.to) ||
-        attachSource(info.to)
-      )
-        ? _t('transit.misc.transportOffen')
-        : '';
+    const flag = lacksBooking(info) ? _t('transit.misc.transportOffen') : '';
     return (
       (flag ? `<span class="open-flag"><span class="is-open">${flag}</span> · </span>` : '') +
       esc(lineText(info))
@@ -802,6 +812,7 @@
   }
 
   window.transit = {
+    unbooked,
     isBooked,
     legEl,
     legInfo,

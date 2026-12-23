@@ -866,6 +866,7 @@ function normJournalEntry(e, i) {
     place: e.place == null ? '' : String(e.place),
     text: String(e.text ?? ''),
     created: finiteOr(e.created, 0),
+    temp: typeof e.temp === 'number' && Math.abs(e.temp) < 90 ? Math.round(e.temp) : undefined,
     ...normJournalGeoPhotos(e),
   };
 }
@@ -4885,10 +4886,11 @@ function renderFxSelects() {
   fxSeedAmount();
   renderFxChips();
 }
-// Die Quellseite startet immer mit 1, damit man sofort den Kurs in der Zielwährung sieht.
+// Startbetrag in der Größenordnung der Währung: 1.000 ¥ statt 1 ¥ = 0,01 €; bei Euro oder Dollar 1.
 function fxSeedAmount() {
   const el = document.getElementById('fxFromAmt');
-  if (el && !el.value.trim()) el.value = '1';
+  if (el && !el.value.trim())
+    el.value = String(fxAmounts(fxFrom)[0] > 10 ? fxAmounts(fxFrom)[0] : 1);
   fxConvert('from');
 }
 function renderFxMeta(offline) {
@@ -5197,13 +5199,7 @@ function renderBudget() {
   const topCont = document.getElementById('budgetTop');
   const entriesCont = document.getElementById('budgetEntries');
   if (!topCont || !entriesCont) return;
-  const spentBy = (c) =>
-    budget.entries.filter((e) => e.cat === c).reduce((s, e) => s + Number(e.amount || 0), 0);
-  const planBy = (c) => Number(budget.budget[c]) || 0;
-  const totalSpent = budget.entries.reduce((s, e) => s + Number(e.amount || 0), 0);
-  const totalPlan = BUDGET_CATS.reduce((s, [, c]) => s + planBy(c), 0);
-  const rest = totalPlan - totalSpent;
-  const pct = totalPlan ? Math.min(100, Math.round((totalSpent / totalPlan) * 100)) : 0;
+  const { spentBy, planBy, totalPlan } = budgetSums();
   // Noch gar nichts eingetragen: nur der Einstieg statt lauter „0,00 €“
   const blank =
     !budget.entries.length &&
@@ -5218,67 +5214,51 @@ function renderBudget() {
             <div class="budget-sub">${_t('app.waehrungsrechner.leerHinweis')}</div>
             <button type="button" class="btn-icon" data-click="showAllBudgets()">${ico('pencil-simple')} ${_t('app.waehrungsrechner.budgetFestlegen')}</button>
         </div>`
-    : `
-        <div class="budget-card">
-            <div class="home-card-title">${_t('app.waehrungsrechner.reisebudget')}</div>
-            <div class="budget-total">${fmtEuro(totalSpent)} <span class="budget-total-of">${_t('app.misc.vonBetrag', { total: fmtEuro(totalPlan) })}</span></div>
-            <div class="budget-progress"><div class="budget-progress-fill${totalSpent > totalPlan ? ' over' : ''}" style="width:${totalPlan ? Math.max(pct, 2) : 0}%"></div></div>
-            <div class="budget-sub">${totalPlan ? (rest >= 0 ? `${_t('app.waehrungsrechner.nochUebrig', { amount: `<b>${fmtEuro(rest)}</b>` })}` : `<b class="over-text">${fmtEuro(-rest)}</b> ${_t('app.waehrungsrechner.ueberBudget')}`) : _t('app.waehrungsrechner.nochKeinBudgetGesetztBudget')} ${_t('app.waehrungsrechner.nAusgabe', { n: budget.entries.length })}${budget.entries.length === 1 ? '' : _t('app.plural.n')}</div>
-            <div class="budget-daily" id="budgetDaily">${dailyBudgetInner()}</div>
-        </div>`;
-  // Kategorien in EINER Karte; ohne Ausgaben und ohne Budget nur auf Wunsch (vorher 5 Einzelkarten mit 0,00 €)
+    : '';
+  // Kategorien stehen als Legende unter dem Balken; ein Tipp öffnet das Feld für ihr Budget
   const usedCats = BUDGET_CATS.filter(
     ([, c]) => spentBy(c) > 0 || planBy(c) > 0 || openBudgetCats.has(c),
   );
   const shownCats = budgetAllCats || !usedCats.length ? BUDGET_CATS : usedCats;
   const hiddenN = BUDGET_CATS.length - shownCats.length;
-  const moreCont = document.getElementById('budgetMore') || topCont;
-  moreCont.innerHTML = blank
-    ? ''
-    : `
-        <div class="budget-card budget-cats">
-            <div class="home-card-title">${_t('app.waehrungsrechner.nachKategorie')}</div>
+  if (!blank)
+    topCont.innerHTML = `
+        <div class="budget-hero">
+            <div id="budgetHead">${budgetHeadInner()}</div>
+            <div class="budget-cats">
             ${shownCats
-              .map(([emo, c]) => {
-                const sp = spentBy(c),
-                  pl = planBy(c),
-                  cp = pl ? Math.min(100, Math.round((sp / pl) * 100)) : 0;
+              .map(([, c]) => {
+                const pl = planBy(c);
                 return `
             <div class="budget-cat" data-catrow="${c}">
-                <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="${c}" aria-expanded="${openBudgetCats.has(c)}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="${_t('app.waehrungsrechner.cBudgetAendern', { c: dataText(c) })}">
-                    <span class="budget-cat-name">${ico(emo, BUDGET_CATS.find(([, k]) => k === c)?.[2])} ${dataText(c)}</span>
-                    <span class="budget-cat-spent">${fmtEuro(sp)}${pl ? ` / ${fmtEuro(pl)}` : ''} ${ico('pencil-simple')}</span>
+                <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="${c}" aria-expanded="${openBudgetCats.has(c)}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="${_t('app.waehrungsrechner.cBudgetAendern', { c: dataText(c) })}: ${esc(budgetCatText(c))}">
+                    <span class="budget-dot ${budgetCatCls(c)}" aria-hidden="true"></span>
+                    <span class="budget-cat-name">${dataText(c)}</span>
+                    <span class="budget-cat-spent${pl && spentBy(c) > pl ? ' over-text' : ''}">${budgetCatText(c)}</span>
                 </button>
-                ${pl ? `<div class="budget-progress"><div class="budget-progress-fill${sp > pl ? ' over' : ''}" style="width:${Math.max(cp, 2)}%"></div></div>` : ''}
                 <label class="budget-cat-budget" ${openBudgetCats.has(c) ? '' : 'hidden'}>
-                    <input type="number" value="${pl || ''}" step="1" min="0" inputmode="numeric" aria-label="${_t('app.waehrungsrechner.budgetFuerCInEuro', { c })}" data-cat="${c}" data-input="setCatBudget(this.dataset.cat, this.value, false)" data-change="setCatBudget(this.dataset.cat, this.value, true)">
+                    <input type="number" value="${pl || ''}" step="1" min="0" inputmode="numeric" aria-label="${_t('app.waehrungsrechner.budgetFuerCInEuro', { c })}" data-cat="${c}" data-input="setCatBudget(this.dataset.cat, this.value)" data-change="setCatBudget(this.dataset.cat, this.value)">
                     <span>${_t('app.waehrungsrechner.budget')}</span>
                 </label>
             </div>`;
               })
               .join('')}
             ${hiddenN ? `<button type="button" class="link-btn budget-cats-more" data-click="showAllBudgets()">${_t(hiddenN === 1 ? 'app.waehrungsrechner.hiddennWeitereKategorie' : 'app.waehrungsrechner.hiddennWeitereKategorien', { hiddenN })}</button>` : ''}
-        </div>
-    `;
+            </div>
+            <div class="budget-daily" id="budgetDaily">${dailyBudgetInner()}</div>
+        </div>`;
+  const moreCont = document.getElementById('budgetMore');
+  if (moreCont) moreCont.innerHTML = '';
   entriesCont.innerHTML = `
         ${
           budget.entries.length
-            ? budget.entries
-                .slice()
-                .reverse()
+            ? budgetDays()
                 .map(
-                  (e) => `
-            <div class="budget-entry">
-                <span class="budget-e-cat">${catIco(e.cat)}</span>
-                <div class="budget-e-main">
-                    <div class="budget-e-desc">${esc(e.desc) || esc(dataText(e.cat))}</div>
-                    <div class="budget-e-meta">${esc([placeLabelText(e.place), e.date && fmtDate(e.date)].filter(Boolean).join(' · '))}</div>
-                    ${window.splitcosts?.entryMeta(e) || ''}
-                    ${window.taxfree?.entryHtml(e) || ''}
-                </div>
-                <div class="budget-e-amt">−${fmtEuro(e.amount)}${e.cur && e.cur !== 'EUR' && e.origAmount ? `<div style="font-size:.75em;opacity:.7">${esc(fmtMoney(e.origAmount, e.cur))}</div>` : ''}</div>
-                <button class="del-btn" data-id="${esc(e.id)}" data-click="delBudgetEntry(this.dataset.id)" aria-label="${_t('app.waehrungsrechner.ausgabeLoeschen')}">✕</button>
-            </div>`,
+                  (d) => `
+        <section class="budget-day">
+            <h3 class="budget-day-head" aria-level="2"><b>${esc(d.label)}</b><span>${fmtEuro(d.sum)}</span></h3>
+            <div class="budget-day-list">${d.items.map(budgetEntryHtml).join('')}</div>
+        </section>`,
                 )
                 .join('')
             : `<div class="empty-acts">${_t('app.waehrungsrechner.nochKeineAusgabenErfasst')}<br>${_t('app.waehrungsrechner.tippeAuf')} <b>+</b>${_t('app.waehrungsrechner.umDieErsteEinzutragen')}<br><button type="button" class="btn empty-cta" data-click="openBudgetModal()">${_t('app.waehrungsrechner.ausgabeHinzufuegen')}</button></div>`
@@ -5286,6 +5266,82 @@ function renderBudget() {
     `;
   window.splitcosts?.render(document.getElementById('budgetMore') || topCont);
   topCont.insertAdjacentHTML('beforeend', window.taxfree?.cardHtml() || '');
+}
+function budgetEntryHtml(e) {
+  const extra = (window.splitcosts?.entryMeta(e) || '') + (window.taxfree?.entryHtml(e) || '');
+  const place = placeLabelText(e.place);
+  return `
+            <div class="budget-entry">
+                <button type="button" class="budget-e-open" data-id="${esc(e.id)}" data-click="openBudgetModal(this.dataset.id)">
+                    <span class="budget-e-cat">${catIco(e.cat)}</span>
+                    <span class="budget-e-main">
+                        <span class="budget-e-desc">${esc(e.desc) || esc(dataText(e.cat))}</span>
+                        ${place ? `<span class="budget-e-meta">${esc(place)}</span>` : ''}
+                    </span>
+                    <span class="budget-e-amt">${fmtEuro(e.amount)}${e.cur && e.cur !== 'EUR' && e.origAmount ? `<small>${esc(fmtMoney(e.origAmount, e.cur))}</small>` : ''}</span>
+                </button>
+                ${extra ? `<div class="budget-e-extra">${extra}</div>` : ''}
+            </div>`;
+}
+// Ausgaben nach Tag, neuester zuerst; innerhalb des Tags die zuletzt erfasste oben
+function budgetDays() {
+  const by = new Map();
+  budget.entries
+    .slice()
+    .reverse()
+    .forEach((e) => {
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? e.date : '';
+      if (!by.has(d)) by.set(d, []);
+      by.get(d).push(e);
+    });
+  return [...by.keys()]
+    .sort((a, b) => b.localeCompare(a))
+    .map((d) => ({
+      label: d ? relDay(d) : _t('app.extra.ohneDatum'),
+      items: by.get(d),
+      sum: by.get(d).reduce((s, e) => s + Number(e.amount || 0), 0),
+    }));
+}
+// „Heute“, „Gestern“, sonst „Di. 22.12.“
+function relDay(iso) {
+  const n = Math.round((parseISODate(todayISO()) - parseISODate(iso)) / 864e5);
+  if (n === 0) return _t('app.dates.heute');
+  if (n === 1) return _t('app.dates.gestern');
+  return parseISODate(iso)
+    .toLocaleDateString(uiLocale(), { weekday: 'short', day: '2-digit', month: '2-digit' })
+    .replace(',', '');
+}
+function budgetSums() {
+  const spentBy = (c) =>
+    budget.entries.filter((e) => e.cat === c).reduce((s, e) => s + Number(e.amount || 0), 0);
+  const planBy = (c) => Number(budget.budget[c]) || 0;
+  return {
+    spentBy,
+    planBy,
+    totalSpent: budget.entries.reduce((s, e) => s + Number(e.amount || 0), 0),
+    totalPlan: BUDGET_CATS.reduce((s, [, c]) => s + planBy(c), 0),
+  };
+}
+const budgetCatCls = (c) => `bc${BUDGET_CATS.findIndex(([, k]) => k === c) + 1}`;
+function budgetCatText(c) {
+  const { spentBy, planBy } = budgetSums();
+  const pl = planBy(c);
+  return `${fmtEuro(spentBy(c))}${pl ? ' ' + _t('app.misc.vonBetrag', { total: fmtEuro(pl) }) : ''}`;
+}
+// Oben zählt, was noch übrig ist; der Balken zeigt alle Kategorien auf einmal
+function budgetHeadInner() {
+  const { spentBy, totalSpent, totalPlan } = budgetSums();
+  const rest = totalPlan - totalSpent,
+    over = totalPlan && rest < 0;
+  const known = BUDGET_CATS.map(([, c]) => [budgetCatCls(c), spentBy(c)]);
+  const other = totalSpent - known.reduce((s, [, v]) => s + v, 0);
+  const seg = [...known, ['bc0', other]].filter(([, v]) => v > 0.004);
+  const n = budget.entries.length;
+  return `
+            <div class="budget-lbl">${_t(!totalPlan ? 'app.waehrungsrechner.ausgegeben' : over ? 'app.waehrungsrechner.ueberDemBudget' : 'app.waehrungsrechner.nochUebrigKurz')}</div>
+            <div class="budget-total${over ? ' over-text' : ''}">${fmtEuro(totalPlan ? Math.abs(rest) : totalSpent)}</div>
+            <div class="budget-sub">${totalPlan ? _t('app.waehrungsrechner.vonAusgegeben', { spent: fmtEuro(totalSpent), total: fmtEuro(totalPlan) }) : _t(n === 1 ? 'app.waehrungsrechner.eineAusgabeOhneBudget' : 'app.waehrungsrechner.nAusgabenOhneBudget', { n })}</div>
+            <div class="budget-bar" aria-hidden="true">${seg.map(([cls, v]) => `<i class="${cls}" style="flex-grow:${v.toFixed(2)}"></i>`).join('')}${rest > 0 ? `<i class="bc-rest" style="flex-grow:${rest.toFixed(2)}"></i>` : ''}</div>`;
 }
 let budgetAllCats = false;
 // Budget-Feld einer Kategorie erst nach Tipp zeigen; offene Felder überstehen das Neu-Rendern.
@@ -5347,63 +5403,36 @@ function setDailyBudget(val, commit) {
   }
   if (commit) renderBudget();
 }
-function setCatBudget(cat, val, commit) {
+function setCatBudget(cat, val) {
   const n = parseDeNumber(val);
   if (n > 0) budget.budget[cat] = n;
   else delete budget.budget[cat];
   saveBudget();
-  if (commit) renderBudget();
-  else patchBudgetSummary();
+  // Nie neu aufbauen: „change“ kommt beim Verlassen des Felds, ein Tipp auf die nächste Zeile ginge sonst ins Leere
+  patchBudgetSummary();
 }
 // Leichte Live-Aktualisierung beim Tippen: ersetzt nur Summen/Fortschritt,
 // läßt das Eingabefeld aber stehen (kein Fokusverlust).
 function patchBudgetSummary() {
-  const topCont = document.getElementById('budgetTop');
-  if (!topCont) return;
-  const spentBy = (c) =>
-    budget.entries.filter((e) => e.cat === c).reduce((s, e) => s + Number(e.amount || 0), 0);
-  const planBy = (c) => Number(budget.budget[c]) || 0;
-  const totalSpent = budget.entries.reduce((s, e) => s + Number(e.amount || 0), 0);
-  const totalPlan = BUDGET_CATS.reduce((s, [, c]) => s + planBy(c), 0);
-  const rest = totalPlan - totalSpent;
-  const pct = totalPlan ? Math.min(100, Math.round((totalSpent / totalPlan) * 100)) : 0;
-  const top = topCont.querySelector('.budget-card');
-  if (top) {
-    const tof = top.querySelector('.budget-total-of');
-    if (tof) tof.textContent = _t('app.misc.vonBetrag', { total: fmtEuro(totalPlan) });
-    const fill = top.querySelector('.budget-progress-fill');
-    if (fill) {
-      fill.classList.toggle('over', totalSpent > totalPlan);
-      fill.style.width = (totalPlan ? Math.max(pct, 2) : 0) + '%';
-    }
-    const sub = top.querySelector('.budget-sub');
-    if (sub)
-      sub.innerHTML = _t('app.waehrungsrechner.pNAusgabeP2', {
-        p: totalPlan
-          ? rest >= 0
-            ? `${_t('app.waehrungsrechner.nochUebrig', { amount: `<b>${fmtEuro(rest)}</b>` })}`
-            : `<b class="over-text">${fmtEuro(-rest)}</b> ${_t('app.waehrungsrechner.ueberBudget')}`
-          : _t('app.waehrungsrechner.nochKeinBudgetGesetztBudget'),
-        n: budget.entries.length,
-        p2: budget.entries.length === 1 ? '' : _t('app.plural.n'),
-      });
-  }
-  BUDGET_CATS.forEach(([, c]) => {
-    const row = document.querySelector(`#view-budget .budget-cat[data-catrow="${c}"]`);
-    if (!row) return;
-    const sp = spentBy(c),
-      pl = planBy(c),
-      cp = pl ? Math.min(100, Math.round((sp / pl) * 100)) : 0;
-    const se = row.querySelector('.budget-cat-spent');
-    if (se) se.textContent = fmtEuro(sp) + (pl ? ` / ${fmtEuro(pl)}` : '');
-    const f = row.querySelector('.budget-progress-fill');
-    if (f) {
-      f.classList.toggle('over', sp > pl);
-      f.style.width = (pl ? Math.max(cp, 2) : 0) + '%';
-    }
+  const head = document.getElementById('budgetHead');
+  if (head) head.innerHTML = budgetHeadInner();
+  const { spentBy, planBy } = budgetSums();
+  document.querySelectorAll('#view-budget .budget-cat[data-catrow]').forEach((row) => {
+    const c = row.dataset.catrow,
+      el = row.querySelector('.budget-cat-spent');
+    if (!el) return;
+    el.textContent = budgetCatText(c);
+    el.classList.toggle('over-text', planBy(c) > 0 && spentBy(c) > planBy(c));
   });
 }
-function openBudgetModal() {
+let budgetEditId = null; // null = neue Ausgabe
+function openBudgetModal(id) {
+  const old = typeof id === 'string' ? budget.entries.find((e) => e.id === id) : null;
+  budgetEditId = old ? old.id : null;
+  document.getElementById('modal-budget-title').textContent = _t(
+    old ? 'app.waehrungsrechner.ausgabeBearbeiten' : 'app.waehrungsrechner.ausgabeHinzufuegen',
+  );
+  document.getElementById('bDeleteBtn').hidden = !old;
   // Kategorie: zuletzt benutzte, sonst „Essen“ (unterwegs die häufigste – nicht „Hotel“)
   let last = '';
   try {
@@ -5412,10 +5441,14 @@ function openBudgetModal() {
     softErr(e);
   }
   const cats = BUDGET_CATS.map(([, c]) => c);
-  const pick = cats.includes(last) ? last : 'Essen';
+  if (old && !cats.includes(old.cat)) cats.push(old.cat); // eigene Kategorie aus einem alten Backup behalten
+  const pick = old ? old.cat : cats.includes(last) ? last : 'Essen';
   const sel = document.getElementById('b-cat');
   sel.innerHTML = cats
-    .map((c) => `<option value="${c}"${c === pick ? ' selected' : ''}>${dataText(c)}</option>`)
+    .map(
+      (c) =>
+        `<option value="${esc(c)}"${c === pick ? ' selected' : ''}>${esc(dataText(c))}</option>`,
+    )
     .join('');
   const chips = document.getElementById('b-cat-chips');
   chips.innerHTML = BUDGET_CATS.map(
@@ -5450,11 +5483,17 @@ function openBudgetModal() {
           `<option value="${esc(displayName(p.name, i))}"${i === here ? ' selected' : ''}>${esc(displayNameText(p.name, i))}</option>`,
       )
       .join('');
-  document.getElementById('b-desc').value = '';
-  document.getElementById('b-date').value = todayISO();
-  window.taxfree?.resetModal();
+  const placeSel = document.getElementById('b-place');
+  if (old) {
+    if (old.place && ![...placeSel.options].some((o) => o.value === old.place))
+      placeSel.add(new Option(placeLabelText(old.place), old.place)); // Station gibt es nicht mehr
+    placeSel.value = old.place;
+  }
+  document.getElementById('b-desc').value = old ? old.desc : '';
+  document.getElementById('b-date').value = old ? old.date : todayISO();
+  window.taxfree?.resetModal(!!old?.taxFree);
   const amt = document.getElementById('b-amount');
-  amt.value = '';
+  amt.value = old ? String(old.cur === 'EUR' ? old.amount : old.origAmount).replace('.', ',') : '';
   amt.onkeydown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -5463,16 +5502,21 @@ function openBudgetModal() {
   };
   const sum = document.getElementById('b-more-sum');
   if (sum)
-    sum.textContent = _t('app.waehrungsrechner.heuteP', {
-      p: here >= 0 ? ' · ' + displayNameText(places[here].name, here) : '',
-    });
-  document.getElementById('b-more').open = false;
+    sum.textContent = old
+      ? ''
+      : _t('app.waehrungsrechner.heuteP', {
+          p: here >= 0 ? ' · ' + displayNameText(places[here].name, here) : '',
+        });
+  document.getElementById('b-more').open = !!old;
   const tc = COUNTRY_LANG[tripCountry]?.cur;
-  document.getElementById('b-cur').innerHTML = [...new Set([tc, 'EUR'].filter(Boolean))]
-    .map((c) => `<option value="${c}">${c}</option>`)
+  const curSel = document.getElementById('b-cur');
+  curSel.innerHTML = [...new Set([tc, 'EUR', old?.cur].filter(Boolean))]
+    .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`)
     .join('');
-  window.splitcosts?.fillModal(document.getElementById('b-split'));
+  if (old) curSel.value = old.cur;
+  window.splitcosts?.fillModal(document.getElementById('b-split'), old);
   document.getElementById('modal-budget').showModal();
+  if (old) return; // Bearbeiten: keine ungefragte Tastatur
   // Betrag zuerst: Ziffernblock gleich offen
   setTimeout(() => document.getElementById('b-amount')?.focus(), 60);
 }
@@ -5488,7 +5532,10 @@ function addBudgetEntry() {
   if (!split) return;
   const cur = document.getElementById('b-cur').value || 'EUR';
   let amount = orig;
-  if (cur !== 'EUR') {
+  const old = budgetEditId ? budget.entries.find((e) => e.id === budgetEditId) : null;
+  // Betrag unverändert: den damals gerechneten Euro-Wert behalten, nicht zum heutigen Kurs neu rechnen
+  if (old && old.cur === cur && cur !== 'EUR' && old.origAmount === orig) amount = old.amount;
+  else if (cur !== 'EUR') {
     const rates = fxRates || loadFxCache()?.rates;
     if (!rates || !rates[cur]) {
       showToast(_t('app.waehrungsrechner.keinWechselkursFuerCurVerfuegbar', { cur }));
@@ -5496,21 +5543,33 @@ function addBudgetEntry() {
     }
     amount = Math.round((orig / rates[cur]) * 100) / 100;
   }
-  budget.entries.push({
-    id: 'b' + Date.now() + Math.random().toString(36).slice(2, 7),
-    cat: catOf(document.getElementById('b-cat').value),
+  const cat = catOf(document.getElementById('b-cat').value);
+  const values = {
+    cat,
     place: document.getElementById('b-place').value,
     desc: document.getElementById('b-desc').value.trim(),
     date: /^\d{4}-\d{2}-\d{2}$/.test(document.getElementById('b-date')?.value || '')
       ? document.getElementById('b-date').value
-      : todayISO(),
+      : old
+        ? ''
+        : todayISO(),
     amount,
-    ...(cur !== 'EUR' ? { origAmount: orig, cur } : {}),
-    ...window.taxfree?.readModal(),
-    ...split,
-  });
+    cur,
+    origAmount: orig,
+  };
+  if (old) {
+    // Steuererstattung: ohne sichtbares Häkchen (Land gewechselt) bleibt der Vermerk, solange die Kategorie bleibt
+    if (!document.getElementById('b-taxfree-row')?.hidden || cat !== old.cat) delete old.taxFree;
+    Object.assign(old, values, window.taxfree?.readModal(), split);
+  } else
+    budget.entries.push({
+      id: 'b' + Date.now() + Math.random().toString(36).slice(2, 7),
+      ...values,
+      ...window.taxfree?.readModal(),
+      ...split,
+    });
   try {
-    localStorage.setItem('tp_budget_lastcat', catOf(document.getElementById('b-cat').value));
+    if (!old) localStorage.setItem('tp_budget_lastcat', cat);
   } catch (e) {
     softErr(e);
   }
@@ -5518,12 +5577,21 @@ function addBudgetEntry() {
   renderBudget();
   document.getElementById('modal-budget').close();
   window.reminders?.render();
+  if (old) {
+    showToast(_t('app.waehrungsrechner.ausgabeGespeichert'));
+    return;
+  }
   showToast(
     _t('app.waehrungsrechner.pAmountErfasst', {
       p: cur !== 'EUR' ? fmtMoney(orig, cur) + ' = ' : '',
       amount: fmtEuro(amount),
     }),
   );
+}
+function deleteEditedBudgetEntry() {
+  const id = budgetEditId;
+  document.getElementById('modal-budget').close();
+  if (id) delBudgetEntry(id);
 }
 function delBudgetEntry(id) {
   const idx = budget.entries.findIndex((e) => e.id === id);
@@ -6104,43 +6172,43 @@ function renderJournal() {
     list.innerHTML = `<div class="empty-acts">${_t('app.reisetagebuch.nochKeineEintraege')}<br>${_t('app.reisetagebuch.mit')} <b>+</b> ${_t('app.reisetagebuch.einenMomentFesthalten')}<br><button type="button" class="btn empty-cta" data-click="openJournalModal()">${_t('app.reisetagebuch.eintragSchreiben')}</button></div>`;
     return;
   }
-  const today = todayISO();
   const sorted = journal
     .slice()
     .sort(
       (a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0),
     );
-  const days = [];
-  sorted.forEach((e) => {
-    const last = days[days.length - 1];
-    if (last && last.date === e.date) last.items.push(e);
-    else days.push({ date: e.date, items: [e] });
-  });
-  const jDay = (iso) =>
-    iso
-      ? parseISODate(iso)
-          .toLocaleDateString(uiLocale(), { weekday: 'short', day: '2-digit', month: '2-digit' })
-          .replace(',', '')
-      : _t('app.extra.ohneDatum');
-  list.innerHTML = days
-    .map(
-      (d) => `
-        <section class="journal-day">
-            <h3 class="journal-day-head" aria-level="2"><span>${d.date === today ? _t('app.reisetagebuch.heute') : esc(jDay(d.date))}</span>${[...new Set(d.items.map((e) => e.place).filter(Boolean))].map((p) => `<span class="journal-day-chip">${esc(placeLabelText(p))}</span>`).join('')}</h3>
-            ${d.items
-              .map(
-                (e) => `
-            <article class="journal-entry">
-                <div class="journal-body"><div class="journal-text">${esc(e.text)}</div>${window.journalPlus?.entryHtml(e) || ''}</div>
-                <div class="journal-actions">
-                    <button type="button" class="journal-act" data-id="${esc(e.id)}" data-click="openJournalEdit(this.dataset.id)" aria-label="${_t('app.reisetagebuch.eintragBearbeiten')}">${ico('pencil-simple')}</button>
-                    <button type="button" class="journal-act" data-id="${esc(e.id)}" data-click="delJournalEntry(this.dataset.id)" aria-label="${_t('app.reisetagebuch.eintragLoeschen')}">${ico('trash')}</button>
+  // Jeder Eintrag eine Karte: Foto groß, darunter Tag, Ort und Temperatur, dann der Text
+  list.innerHTML = sorted
+    .map((e) => {
+      const plus = window.journalPlus?.entryHtml(e) || { hero: '', rest: '', menu: '' };
+      const id = esc(e.id);
+      const meta = [
+        placeLabelText(e.place),
+        Number.isFinite(e.temp) ? `${String(e.temp).replace('-', '−')}°` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return `
+        <article class="journal-entry">
+            ${plus.hero}
+            <div class="journal-body">
+                <div class="journal-head">
+                    <h3 aria-level="2">${esc(e.date ? relDay(e.date) : _t('app.extra.ohneDatum'))}</h3>
+                    ${meta ? `<span class="journal-meta">${esc(meta)}</span>` : ''}
+                    <details class="act-more place-more journal-more">
+                        <summary aria-label="${_t('app.reisetagebuch.weitereAktionen')}">${ico('dots-three', '⋯')}</summary>
+                        <div class="att-menu-list">
+                            <button type="button" data-id="${id}" data-click="openJournalEdit(this.dataset.id)">${ico('pencil-simple', '✏️')}<span>${_t('app.reisetagebuch.bearbeiten')}</span></button>
+                            ${plus.menu}
+                            <button type="button" class="danger" data-id="${id}" data-click="delJournalEntry(this.dataset.id)">${ico('trash', '🗑️')}<span>${_t('app.reisetagebuch.loeschen')}</span></button>
+                        </div>
+                    </details>
                 </div>
-            </article>`,
-              )
-              .join('')}
-        </section>`,
-    )
+                <div class="journal-text">${esc(e.text)}</div>
+                ${plus.rest}
+            </div>
+        </article>`;
+    })
     .join('');
   window.journalPlus?.afterRender(list);
 }
@@ -6187,9 +6255,12 @@ function saveJournalEntry() {
   const date = document.getElementById('j-date').value || todayISO();
   const place = document.getElementById('j-place').value.trim().slice(0, 80);
   const extra = window.journalPlus?.collect() || {}; // Fotos + Ort (features/journalplus.js)
+  // Temperatur zum Eintrag von heute merken – später ist sie aus der Vorhersage nicht mehr zu holen
+  const temp = window.weatherFeature?.tempFor(place, date) ?? undefined;
   if (journalEditId) {
     const e = journal.find((x) => x.id === journalEditId);
     if (e) {
+      if (e.date !== date || e.place !== place || e.temp === undefined) e.temp = temp;
       e.date = date;
       e.place = place;
       e.text = text;
@@ -6202,6 +6273,7 @@ function saveJournalEntry() {
       place,
       text,
       created: Date.now(),
+      temp,
       ...extra,
     });
   }

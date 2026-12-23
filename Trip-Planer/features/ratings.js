@@ -218,7 +218,7 @@
         : '';
     const line = s
       ? `${starsHtml(s.avg)} <b>${fmt(s.avg)}</b> <span class="rt-n">${esc(count(s.n))}</span>`
-      : `${starsHtml(0)} <span class="rt-n">${esc(_t(s === null ? 'ratings.keine' : 'ratings.titel'))}</span>`;
+      : `${starsHtml(0)} <span class="rt-n">${esc(_t(s === null ? 'ratings.keine' : mode === 'sheet' ? 'ratings.kurz' : 'ratings.titel'))}</span>`;
     const label = own === null ? _t('ratings.bewerten') : _t('ratings.deine', { v: fmt(own) });
     if (mode === 'card') return `<span>${line}</span><span class="rt-do">${esc(label)}</span>`;
     if (edit?.id !== e.id)

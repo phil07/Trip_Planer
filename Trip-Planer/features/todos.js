@@ -101,6 +101,53 @@
         </div>`;
   }
 
+  // Vorschläge für die leere Seite: nur, was zur Reise passt und noch nicht erledigt ist
+  let suggesting = false; // nach dem ersten Tipp bleiben die übrigen stehen, bis man die Seite verlässt
+  const dm = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : '');
+  function suggestions(items) {
+    const out = [];
+    const add = (ic, t, sub = '') => out.push({ ic, t: oneLine(t, TEXT_MAX), sub });
+    const started = typeof startDate === 'string' && startDate <= today();
+    const country = typeof tripCountry === 'string' ? tripCountry : '';
+    if (!started && country) add('identification-card', tr('vorschlag.einreise'), country);
+    const isCar = (x) => /mietwagen/i.test(String(x || ''));
+    const car = isCar(arrivalTransport)
+      ? 0
+      : places.findIndex((p, i) => i > 0 && isCar(p.transport));
+    if (car >= 0) {
+      const day = computedData[car]?.isoStart || '';
+      if (!day || day >= today()) add('car', tr('vorschlag.fuehrerschein'), day ? tr('vorschlag.abholung', { d: dm(day) }) : ''); // prettier-ignore
+    }
+    (window.transit?.unbooked?.() || []).slice(0, 2).forEach(
+      (x) =>
+      add('ticket', tr(x.mode ? 'vorschlag.buchen' : 'vorschlag.transport', { mode: x.mode, to: x.to }), [dm(x.day), tr('vorschlag.keineBuchung')].filter(Boolean).join(', ')), // prettier-ignore
+    );
+    places
+      .map((p, i) => ({ p, c: computedData[i] }))
+      .filter(({ p, c }) => !String(p.hotel || '').trim() && p.nights > 0 && c && c.isoEnd > today())
+      .slice(0, 2)
+      .forEach(({ p, c }) => add('bed', tr('vorschlag.unterkunft', { to: String(p.name).replace(/ \(.*\)$/, '') }), tr('vorschlag.ab', { d: dm(c.isoStart) }))); // prettier-ignore
+    if (!started) add('shield-check', tr('vorschlag.versicherung'));
+    if (!localStorage.getItem('tp_last_full_backup')) add('cloud-arrow-up', tr('vorschlag.backup'), tr('vorschlag.keinBackup')); // prettier-ignore
+    const have = new Set(items.map((x) => x.t));
+    return out.filter((x) => x.t && !have.has(x.t)).slice(0, 6);
+  }
+  function suggestHtml(items) {
+    if (items.length && !suggesting) return '';
+    const list = suggestions(items);
+    const rows = list
+      .map(
+        (x) =>
+          `<button type="button" class="sugg-row" data-todo-add="${esc(x.t)}">${icon(x.ic, '•')}<span><b>${esc(x.t)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${icon('plus', '+')}</button>`,
+      )
+      .join('');
+    if (items.length)
+      return rows
+        ? `<p class="todo-sect">${tr('vorschlag.weitere')}</p><div class="sugg-list">${rows}</div>`
+        : '';
+    return `<div class="sugg-empty"><h2>${tr('vorschlag.titel')}</h2><p>${tr(rows ? 'vorschlag.hinweis' : 'emptyHint')}</p>${rows ? `<div class="sugg-list">${rows}</div>` : ''}</div>`;
+  }
+
   function render() {
     const box = document.getElementById('todoContent');
     if (!box) return;
@@ -109,7 +156,7 @@
     const done = items.filter((x) => x.done).sort((a, b) => b.doneAt - a.doneAt);
     box.innerHTML = `
         <button type="button" class="todo-add-btn" id="todoNewBtn" aria-label="${tr('new')}">${icon('plus', '+')}</button>
-        ${items.length ? '' : `<div class="empty-acts">${tr('empty')}<br>${tr('emptyHint')}</div>`}
+        ${items.length ? '' : suggestHtml(items)}
         ${
           open.length
             ? `<p class="todo-sect">${tr('openCount', { n: open.length })}</p><div class="todo-list" aria-label="${tr('openList')}">${open.map(row).join('')}</div>`
@@ -125,7 +172,7 @@
             </div>
             ${showDone ? `<div class="todo-list" aria-label="${tr('doneList')}">${done.map(row).join('')}</div>` : ''}`
             : ''
-        }`;
+        }${items.length ? suggestHtml(items) : ''}`;
     updateMenuCount(open.length);
   }
   function updateMenuCount(n) {
@@ -307,11 +354,15 @@
     });
     view?.addEventListener('click', (e) => {
       const t = e.target.closest(
-        '[data-todo-edit],[data-todo-del],#todoDoneToggle,#todoClearDone,#todoNewBtn',
+        '[data-todo-edit],[data-todo-del],[data-todo-add],#todoDoneToggle,#todoClearDone,#todoNewBtn',
       );
       if (!t) return;
       if (t.id === 'todoNewBtn') openEdit(null);
-      else if (t.dataset.todoEdit) openEdit(t.dataset.todoEdit);
+      else if (t.dataset.todoAdd) {
+        suggesting = true;
+        if (add(t.dataset.todoAdd)) render();
+        view.querySelector('[data-todo-add]')?.focus({ preventScroll: true });
+      } else if (t.dataset.todoEdit) openEdit(t.dataset.todoEdit);
       else if (t.dataset.todoDel) remove(t.dataset.todoDel);
       else if (t.id === 'todoDoneToggle') {
         showDone = !showDone;
@@ -323,7 +374,15 @@
     if (view?.classList.contains('active')) render();
   }
 
-  window.todos = { render, add, load };
+  window.todos = {
+    // Beim Öffnen der Ansicht: Vorschläge nur, wenn die Liste leer ist
+    render: () => {
+      suggesting = false;
+      render();
+    },
+    add,
+    load,
+  };
   // Erst nach dem Laden der Wörterbücher aufbauen; bei Sprachwechsel Dialog und Liste neu zeichnen.
   const start = () => i18nReady.then(init);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

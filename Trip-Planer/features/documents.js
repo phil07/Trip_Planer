@@ -567,9 +567,11 @@
     }
   }
   const fmtSize = (b) =>
-    b >= 1024 * 1024
-      ? (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB'
-      : Math.max(1, Math.round(b / 1024)) + ' KB';
+    b >= 1024 ** 3
+      ? Math.round(b / 1024 ** 3) + ' GB'
+      : b >= 1024 * 1024
+        ? (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB'
+        : Math.max(1, Math.round(b / 1024)) + ' KB';
   async function updateStorageInfo() {
     const el = document.getElementById('docStorageInfo');
     if (!el) return;
@@ -603,6 +605,20 @@
     el.textContent = parts.join(' · ');
   }
 
+  // Vorschläge für die leere Seite; Führerschein nur mit Mietwagen
+  function suggestions() {
+    const car = [arrivalTransport, ...places.slice(1).map((p) => p.transport)].some((x) =>
+      /mietwagen/i.test(String(x || '')),
+    );
+    return [
+      ['identification-card', '🛂', 'passport', _t('documents.vorschlag.reisepass'), true],
+      ['airplane-tilt', '✈️', 'transport', _t('documents.vorschlag.tickets')],
+      ['bed', '🏨', 'hotel', _t('documents.vorschlag.hotel')],
+      ...(car ? [['car', '🚗', 'passport', _t('documents.vorschlag.fuehrerschein'), true]] : []),
+      ['first-aid-kit', '🩺', 'insurance', _t('documents.vorschlag.versicherung'), true],
+    ];
+  }
+
   // ─── Rendern ────────────────────────────────────────────────────────────
   function render() {
     const list = document.getElementById('documentsList');
@@ -612,7 +628,7 @@
     }
     listUrls.forEach((u) => URL.revokeObjectURL(u));
     listUrls = [];
-    const note = `<div class="doc-note">${icon('lock-simple', '🔒')}<div><b>${_t('documents.reisedokumente.verschluesseltAufDiesemGeraet')}</b> ${_t('documents.reisedokumente.offlineVerfuegbarMitSyncPasswort')}<span class="doc-storage" id="docStorageInfo"></span></div></div>`;
+    const note = `<details class="doc-note"><summary>${icon('lock-simple', '🔒')}<span>${_t('documents.reisedokumente.verschluesseltKurz')}</span>${icon('caret-down', '▾')}</summary><p>${_t('documents.reisedokumente.offlineVerfuegbarMitSyncPasswort')}<span class="doc-storage" id="docStorageInfo"></span></p></details>`;
     const fab = document.getElementById('docFab');
     if (fab) fab.hidden = state === 'error';
     if (state === 'idle' || state === 'loading') {
@@ -629,7 +645,13 @@
     if (!docs.length) {
       list.innerHTML =
         note +
-        `<div class="empty-acts">${_t('documents.reisedokumente.nochKeineDokumente')}<br>${_t('documents.reisedokumente.passTicketsHotelbuchungenOderJr')}<br><button type="button" class="btn empty-cta" data-doc-add>${_t('documents.reisedokumente.dokumentHinzufuegen')}</button></div>`;
+        `<div class="sugg-empty"><h2>${_t('documents.vorschlag.titel')}</h2><p>${_t('documents.vorschlag.hinweis')}</p><div class="sugg-list">${suggestions()
+          .map(
+            // Sammelbegriffe (Tickets, Hotelbuchungen) taugen nicht als Titel eines einzelnen Dokuments
+            ([ic, fb, cat, label, asTitle]) =>
+              `<button type="button" class="sugg-row" data-doc-add data-cat="${cat}" data-title="${asTitle ? esc(label) : ''}">${icon(ic, fb)}<span><b>${esc(label)}</b></span>${icon('plus', '+')}</button>`,
+          )
+          .join('')}</div></div>`;
       updateStorageInfo();
       return;
     }
@@ -1236,7 +1258,8 @@
       if (t.dataset.docOpen) openDoc(t.dataset.docOpen);
       else if (t.dataset.docEdit) openEdit(t.dataset.docEdit);
       else if (t.dataset.docDel) del(t.dataset.docDel);
-      else if (t.hasAttribute('data-doc-add')) openAdd();
+      else if (t.hasAttribute('data-doc-add'))
+        openAdd({ title: t.dataset.title, cat: t.dataset.cat });
       else if (t.hasAttribute('data-doc-retry')) {
         state = 'idle';
         render();

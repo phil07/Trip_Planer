@@ -1346,96 +1346,88 @@ body .fab svg {
 }
 #journalList .jp-review-bar {
   display: flex;
-  justify-content: flex-end;
-  margin: 0 0 8px;
+  justify-content: center;
+  margin: 8px 0 0;
 }
 #journalList .jp-review-btn {
   border-radius: var(--rd-radius);
-  min-height: 40px;
+  min-height: 48px;
+  padding: 0 20px;
 }
-.journal-day {
-  margin: 0 0 18px;
-}
-.journal-day-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 4px 10px;
-  font-size: var(--fs-callout, 16px);
-  font-weight: 700;
-  color: var(--label);
-}
-.journal-day-chip {
-  padding: 3px 10px;
-  border-radius: var(--rd-radius);
-  background: var(--bg-secondary);
-  color: var(--muted);
-  font-size: var(--fs-caption, 12px);
-  font-weight: 600;
-}
+/* Karte je Eintrag: Foto über die ganze Breite, darunter Tag, Ort, Temperatur und Text */
 #journalList .journal-entry {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0 0 10px;
-  padding: 16px;
+  position: relative;
+  display: block;
+  margin: 0 0 14px;
+  padding: 0;
   border: 0;
   border-radius: 22px;
   background: var(--bg-elevated);
   box-shadow: inset 0 0 0 1px var(--border);
 }
+#journalList .jp-hero {
+  display: block;
+  width: 100%;
+  border-radius: 22px 22px 0 0;
+}
+#journalList .jp-hero .jp-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  border-radius: inherit;
+}
 #journalList .journal-body {
-  flex: 1;
-  min-width: 0;
+  padding: 14px 18px 18px;
+}
+.journal-head {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.journal-head h3 {
+  flex: none;
+  margin: 0;
+  font-size: var(--fs-body, 17px);
+  font-weight: 600;
+  color: var(--label);
+}
+.journal-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-callout);
+  color: var(--muted);
+}
+.journal-more {
+  position: relative;
+  margin: 0 -10px 0 auto;
+}
+.journal-more > summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 22px;
+  list-style: none;
+  cursor: pointer;
+}
+#journalList .journal-entry:has(.act-more[open]) {
+  z-index: 5;
 }
 #journalList .journal-text {
-  order: 0;
-  font-size: var(--fs-callout, 15px);
+  margin-top: 4px;
+  font-size: var(--fs-callout, 16px);
   line-height: 1.5;
   color: var(--label);
   white-space: pre-wrap;
-}
-#journalList .journal-place {
-  order: 1;
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: var(--rd-radius);
-  background: var(--bg-secondary);
-  color: var(--muted);
-  font-size: var(--fs-caption, 12px);
-  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 #journalList .jp-strip {
-  order: 2;
-}
-#journalList .jp-maplink,
-#journalList .jp-chip {
-  border-radius: var(--rd-radius);
-}
-.journal-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.journal-act {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: var(--bg-secondary);
-  color: var(--muted);
-  cursor: pointer;
-}
-.journal-act:active {
-  background: var(--bg-secondary-press);
+  margin-top: 12px;
 }
 
 /* ─── Notfall ─── */
@@ -1491,15 +1483,6 @@ body .fab svg {
 }
 #view-documents .scroll-content {
   padding-bottom: 110px;
-}
-#view-documents .doc-note {
-  border-radius: 20px;
-  background: var(--bg-elevated);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-#view-documents .doc-note > i,
-#view-documents .doc-note > .ph {
-  color: var(--label);
 }
 .doc-sect {
   display: flex;

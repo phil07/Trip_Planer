@@ -399,22 +399,58 @@
   }
 
   // ─── Liste: Thumbnails ────────────────────────────────────────────────
+  // Bausteine für die Karte: erstes Foto groß, weitere als Streifen, „Auf der Karte“ ins Menü
   function entryHtml(e) {
     const ids = (e.photos || []).filter((id) => ID_RE.test(id));
-    const loc =
-      e.lat != null
-        ? `<button type="button" class="jp-maplink" data-jid="${esc(e.id)}" aria-label="${_t('journalplus.tagebuchFotosOrt.aufDerKarteZeigen')}">${ico('map-pin', '📍')} ${_t('journalplus.tagebuchFotosOrt.karte')}</button>`
-        : '';
-    if (!ids.length && !loc) return '';
-    return `<div class="jp-strip">${ids.map((id, k) => `<button type="button" class="jp-thumb-btn" data-jid="${esc(e.id)}" data-k="${k}" aria-label="${_t('journalplus.tagebuchFotosOrt.fotoPImVollbild', { p: k + 1 })}"><img class="jp-thumb" data-pid="${esc(id)}" alt=""></button>`).join('')}${loc}</div>`;
+    const jid = esc(e.id);
+    const btn = (id, k, cls, attr) =>
+      `<button type="button" class="jp-thumb-btn${cls}" data-jid="${jid}" data-k="${k}" aria-label="${_t('journalplus.tagebuchFotosOrt.fotoPImVollbild', { p: k + 1 })}"><img class="jp-thumb" ${attr} data-pid="${esc(id)}" alt=""></button>`;
+    return {
+      hero: ids.length ? btn(ids[0], 0, ' jp-hero', 'data-full="1"') : '',
+      rest:
+        ids.length > 1
+          ? `<div class="jp-strip">${ids
+              .slice(1)
+              .map((id, k) => btn(id, k + 1, '', ''))
+              .join('')}</div>`
+          : '',
+      menu:
+        e.lat != null
+          ? `<button type="button" class="jp-maplink" data-jid="${jid}">${ico('map-pin', '📍')}<span>${_t('journalplus.tagebuchFotosOrt.aufDerKarteZeigen')}</span></button>`
+          : '',
+    };
+  }
+  // Großes Foto erst laden, wenn die Karte in die Nähe kommt; bis dahin steht die Vorschau da
+  const fullObs =
+    'IntersectionObserver' in window
+      ? new IntersectionObserver(
+          (es) =>
+            es.forEach((x) => {
+              if (!x.isIntersecting) return;
+              fullObs.unobserve(x.target);
+              showFull(x.target);
+            }),
+          { rootMargin: '600px 0px' },
+        )
+      : null;
+  async function showFull(img) {
+    const rec = await getPhoto(img.dataset.pid).catch(() => null);
+    if (!(rec?.blob instanceof Blob) || !img.isConnected) return;
+    const url = URL.createObjectURL(rec.blob);
+    const free = () => URL.revokeObjectURL(url);
+    img.addEventListener('load', free, { once: true });
+    img.addEventListener('error', free, { once: true });
+    img.src = url;
   }
   function hydrate(root) {
     root.querySelectorAll('img[data-pid]').forEach((img) => {
       const id = img.dataset.pid;
       if (!ID_RE.test(id)) return;
       thumbUrl(id).then((u) => {
-        if (u) img.src = u;
-        else
+        if (u) {
+          img.src = u;
+          if (img.dataset.full) fullObs ? fullObs.observe(img) : showFull(img);
+        } else
           img.closest('.jp-thumb-btn, .jp-thumb-wrap, .jp-rv-photo')?.classList.add('jp-missing');
       });
     });
@@ -427,7 +463,7 @@
       bar.className = 'jp-review-bar';
       bar.innerHTML = `<button type="button" class="jp-chip jp-review-btn">${ico('film-strip', '🎞️')} ${_t('journalplus.tagebuchFotosOrt.reiseRueckschau')}</button>`;
       bar.firstElementChild.addEventListener('click', openReview);
-      list.prepend(bar);
+      list.append(bar);
     }
     if (!list.dataset.jpBound) {
       list.dataset.jpBound = '1';
@@ -438,6 +474,10 @@
           if (e) openViewer(e.photos, +t.dataset.k || 0);
           return;
         }
+        ev.target
+          .closest('.journal-more .att-menu-list button')
+          ?.closest('details')
+          .removeAttribute('open');
         const m = ev.target.closest('.jp-maplink');
         if (m) showEntryOnMap(m.dataset.jid);
       });

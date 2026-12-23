@@ -377,9 +377,8 @@
       <main class="view" id="view-budget">
         <div class="scroll-content budget-scroll">
           <div id="budgetTop"></div>
-          <div id="budgetTitleFixed" class="home-card-title">Ausgaben</div>
           <div id="budgetEntries"></div>
-          <!-- Kategorien und Kosten aufteilen unter der Ausgabenliste (vorher standen 7 Karten davor) -->
+          <!-- Kosten aufteilen unter der Ausgabenliste -->
           <div id="budgetMore"></div>
         </div>
         <button class="fab" data-click="openBudgetModal()" aria-label="Ausgabe hinzufügen">
@@ -1441,6 +1440,15 @@
         <div class="dialog-actions">
           <button class="btn" data-click="addBudgetEntry()">Speichern</button>
           <button class="btn btn-secondary" data-click="closeDialog(this)">Abbrechen</button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-del"
+            id="bDeleteBtn"
+            data-click="deleteEditedBudgetEntry()"
+            hidden
+          >
+            Löschen
+          </button>
         </div>
       </dialog>
 

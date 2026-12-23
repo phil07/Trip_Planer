@@ -3724,8 +3724,7 @@ button.station-leg:focus-visible {
   background: var(--bg-secondary);
   border: 0;
 }
-#budgetTop,
-#budgetTitleFixed {
+#budgetTop {
   padding-left: 20px !important;
   padding-right: 20px !important;
 }
@@ -4060,10 +4059,6 @@ dialog > h3 {
   padding: var(--sp-4) var(--sp-4) 0;
   flex-shrink: 0;
 }
-#budgetTitleFixed {
-  padding: var(--sp-2) var(--sp-4) var(--sp-2);
-  flex-shrink: 0;
-}
 #budgetEntries {
   padding-top: 0;
   padding-bottom: calc(90px + env(safe-area-inset-bottom));
@@ -4150,12 +4145,6 @@ dialog > h3 {
    Bildschirm werden – Kopf, Titel und Liste scrollen daher gemeinsam. */
 .budget-scroll {
   padding: 0 0 calc(90px + env(safe-area-inset-bottom));
-}
-#budgetTitleFixed {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--bg);
 }
 
 /* ── Home passt ohne Scrollen auf den Bildschirm ──
@@ -7067,9 +7056,6 @@ dialog::backdrop {
 #budgetMore {
   padding: 0 20px calc(90px + env(safe-area-inset-bottom));
 }
-#budgetTitleFixed {
-  position: static;
-}
 
 /* Bild-Platzhalter: ruhiges Icon auf neutraler Fläche statt großem Emoji auf Rosa */
 .act-img-placeholder {
@@ -7778,4 +7764,256 @@ body .menu-icon i[data-fb] {
 }
 .budget-blank .btn-icon {
   margin-top: 14px;
+}
+
+/* ─── Reisekosten: was übrig ist, ein Balken für alle Kategorien, Ausgaben nach Tag ─── */
+.budget-hero {
+  --bc1: var(--label);
+  --bc2: color-mix(in srgb, var(--label) 66%, var(--bg));
+  --bc3: color-mix(in srgb, var(--label) 46%, var(--bg));
+  --bc4: color-mix(in srgb, var(--label) 32%, var(--bg));
+  --bc5: color-mix(in srgb, var(--label) 22%, var(--bg));
+  padding-top: 4px;
+}
+.budget-lbl {
+  font-size: var(--fs-callout);
+  color: var(--muted);
+}
+.budget-hero .budget-total {
+  margin: 2px 0 0;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.budget-hero .budget-sub {
+  font-size: var(--fs-callout);
+}
+.over-text {
+  color: var(--danger) !important;
+}
+.budget-bar {
+  display: flex;
+  gap: 3px;
+  height: 12px;
+  margin: 18px 0 8px;
+}
+.budget-bar i {
+  flex: 0 1 0;
+  min-width: 4px;
+  border-radius: 4px;
+}
+.bc0,
+.bc3 {
+  background: var(--bc3);
+}
+.bc1 {
+  background: var(--bc1);
+}
+.bc2 {
+  background: var(--bc2);
+}
+.bc4 {
+  background: var(--bc4);
+}
+.bc5 {
+  background: var(--bc5);
+}
+.bc-rest {
+  background: color-mix(in srgb, var(--label) 9%, transparent);
+}
+.budget-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.budget-hero .budget-cat,
+.budget-hero .budget-cat + .budget-cat {
+  padding: 0;
+  border: 0;
+}
+.budget-hero .budget-cat-top {
+  gap: 10px;
+  min-height: 44px;
+  margin: 0;
+}
+.budget-hero .budget-cat-name {
+  flex: 1;
+  font-size: var(--fs-callout);
+  font-weight: 500;
+}
+.budget-hero .budget-cat-spent {
+  font-size: var(--fs-callout);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.budget-hero .budget-cat-budget:not([hidden]) {
+  margin: 0 0 10px 22px;
+}
+#budgetEntries {
+  padding: 0 16px;
+}
+.budget-day-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 26px 4px 10px;
+  font-size: var(--fs-callout);
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.budget-day-head b {
+  font-size: var(--fs-body, 17px);
+  font-weight: 600;
+  color: var(--label);
+}
+.budget-day-list {
+  border-radius: 22px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.budget-day-list .budget-entry {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none !important;
+}
+.budget-entry + .budget-entry {
+  border-top: 1px solid var(--border);
+}
+.budget-e-open {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.budget-e-open:active {
+  background: var(--bg-secondary);
+}
+.budget-e-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.budget-e-open .budget-e-cat {
+  color: var(--muted);
+}
+.budget-e-open .budget-e-desc,
+.budget-e-open .budget-e-meta {
+  display: block;
+}
+.budget-e-open .budget-e-desc {
+  font-size: var(--fs-callout);
+}
+.budget-e-open .budget-e-amt {
+  font-size: var(--fs-callout);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.budget-e-amt small {
+  display: block;
+  font-size: var(--fs-footnote);
+  font-weight: 400;
+  color: var(--muted);
+}
+.budget-e-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 12px 50px;
+}
+.btn-del[hidden] {
+  display: none;
+}
+
+/* ─── Vorschläge auf leeren Seiten (ToDos, Dokumente) ─── */
+.sugg-empty {
+  padding: 6px 4px 0;
+}
+.sugg-empty h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--label);
+}
+.sugg-empty p {
+  margin: 8px 0 18px;
+  font-size: var(--fs-callout);
+  line-height: 1.45;
+  color: var(--muted);
+}
+.sugg-list {
+  border-radius: 22px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.sugg-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--label);
+  font: inherit;
+  font-size: var(--fs-callout);
+  text-align: left;
+  cursor: pointer;
+}
+.sugg-row + .sugg-row {
+  border-top: 1px solid var(--border);
+}
+.sugg-row:not(:first-child) {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.sugg-row:not(:last-child) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.sugg-row span {
+  flex: 1;
+  min-width: 0;
+}
+.sugg-row b {
+  font-weight: 500;
+}
+.sugg-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-footnote);
+  color: var(--muted);
+}
+.sugg-row i {
+  flex: none;
+  font-size: 22px;
+}
+.sugg-row i:first-child {
+  color: var(--muted);
+}
+.sugg-row:active {
+  background: var(--bg-secondary);
+}
+.sugg-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }

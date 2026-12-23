@@ -199,9 +199,9 @@
       document.getElementById('b-taxfree-hint').textContent =
         `${minText(rule())} ${_t('taxfree.zeigen')}`;
   }
-  function resetModal() {
+  function resetModal(on = false) {
     const box = document.getElementById('b-taxfree');
-    if (box) box.checked = false;
+    if (box) box.checked = on;
     syncModal();
   }
   const readModal = () =>

@@ -215,6 +215,7 @@
   const fmtT = (v) => (v === null ? '–' : `${Math.round(v)}°`);
   const fmtWd = (iso) =>
     parseISODate(iso).toLocaleDateString(uiLocale(), { weekday: 'short' }).replace('.', '');
+  const isSnow = (d) => !!d && ((d.code >= 71 && d.code <= 77) || d.code === 85 || d.code === 86);
   const isRain = (d) => d && d.pop !== null && d.pop >= RAIN_PCT;
   function standHtml(f) {
     if (!f) return '';
@@ -226,8 +227,8 @@
         : t.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' }) + ' ';
     return `${_t('weather.misc.stand', { t: esc(day + hm) })}${!navigator.onLine ? ' · offline' : !isFresh(f) ? _t('weather.misc.veraltet') : ''}`;
   }
-  const rainHint = (txt) =>
-    `<div class="wx-rain-hint" role="note">${ico('umbrella', '☔')}<span>${esc(txt)}</span></div>`;
+  const rainHint = (txt, snow) =>
+    `<div class="wx-rain-hint" role="note">${snow ? ico('snowflake', '❄️') : ico('umbrella', '☔')}<span>${esc(txt)}</span></div>`;
 
   // Station für einen Reisetag: zuerst nach Stadtname, sonst nach Datum.
   function placeFor(city, iso) {
@@ -409,12 +410,20 @@
                       .join('')}</div>` +
           (rainy.length
             ? rainHint(
-                _t('weather.wetterProStation.regentagPJoinIndoorAktivitaeten', {
-                  p: rainy.length > 1 ? _t('app.plural.e') : '',
-                  join: rainy
-                    .map((d) => (d.d === today ? _t('weather.misc.heute') : fmtWd(d.d)))
-                    .join(', '),
-                }),
+                _t(
+                  rainy.every(isSnow)
+                    ? 'weather.wetterProStation.schneetagPJoin'
+                    : rainy.some(isSnow)
+                      ? 'weather.wetterProStation.regenUndSchneeJoin'
+                      : 'weather.wetterProStation.regentagPJoinIndoorAktivitaeten',
+                  {
+                    p: rainy.length > 1 ? _t('app.plural.e') : '',
+                    join: rainy
+                      .map((d) => (d.d === today ? _t('weather.misc.heute') : fmtWd(d.d)))
+                      .join(', '),
+                  },
+                ),
+                rainy.every(isSnow),
               )
             : '');
       }
@@ -460,7 +469,7 @@
                         <span class="wx-ico" aria-hidden="true">${wxIcon(d.code, false)}</span>
                         <span class="wx-line-txt"><b>${esc(label)}</b> · ${fmtT(d.tmax)} / ${fmtT(d.tmin)}</span>
                         <span class="wx-pop">${ico('drop', '💧')}${d.pop === null ? '–' : esc(String(Math.round(d.pop))) + ' %'}</span>
-                    </div>${isRain(d) ? rainHint(_t('weather.wetterProStation.regentagIndoorAktivitaetenEinplanen')) : ''}`;
+                    </div>${isRain(d) ? rainHint(_t(isSnow(d) ? 'weather.wetterProStation.schneetag' : 'weather.wetterProStation.regentagIndoorAktivitaetenEinplanen'), isSnow(d)) : ''}`;
       }
       if (!isFresh(f)) need.add(p);
     });
@@ -506,10 +515,25 @@
     }
     return best;
   }
+  // Temperatur jetzt an einer Station (Name wie im Tagebuch), nur für heute; sonst null
+  function tempFor(name, iso) {
+    if (iso !== todayISO()) return null;
+    const key = clean(String(name || '').replace(/ \((Ankunft|Abreise)\)$/, ''));
+    const p = places.find((x) => clean(x.name) === key);
+    const f = p && cachedForecast(p);
+    if (!f) return null;
+    const now = new Date();
+    const h = (f.hours || []).find(
+      (x) => x.h.slice(0, 13) === `${iso}T${String(now.getHours()).padStart(2, '0')}`,
+    );
+    const v = h && Number.isFinite(h.t) ? h.t : f.days.find((d) => d.d === iso)?.tmax;
+    return Number.isFinite(v) ? Math.round(v) : null;
+  }
   window.weatherFeature = {
     renderHome: renderHomeCard,
     renderDayPlan: renderDayPlanCards,
     zoneAt,
+    tempFor,
     refresh,
   };
   window.addEventListener('online', refresh);

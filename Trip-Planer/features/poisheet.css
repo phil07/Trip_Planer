@@ -364,3 +364,15 @@ button.rt-do:focus-visible {
 .dayplan-item-type .rt {
   display: block;
 }
+/* Sterne und Text bleiben in einer Zeile; reicht der Platz nicht, kürzt sich der Text */
+.rt-line > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.rt-line .rt-n {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
