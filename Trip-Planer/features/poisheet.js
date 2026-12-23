@@ -126,6 +126,7 @@
                             ${d.lat != null && !onMap() ? `<button type="button" data-click="poiSheet.showMap()">${ico('map-trifold')}<span>${_t('poisheet.einOrtEin.aufDerKarte')}</span></button>` : ''}
                             ${a ? `<button type="button" data-click="poiSheet.taxi()">${ico('taxi', '🚕')}<span>${_t('poisheet.einOrtEin.taxiKarte')}</span></button>` : ''}
                             <button type="button" data-click="poiSheet.web()">${ico('globe-simple')}<span>${_t('poisheet.einOrtEin.imWebSuchen')}</span></button>
+                            ${a ? `<button type="button" data-id="${escHtml(String(a.id))}" data-click="openImagePick(+this.dataset.id)">${ico('image', '🖼️')}<span>${_t(a.imgUrl ? 'imagepick.falsch' : 'imagepick.suchen')}</span></button>` : ''}
                             ${own ? `<button type="button" class="danger" data-click="poiSheet.del()">${ico('trash', '🗑️')}<span>${_t('poisheet.einOrtEin.loeschen')}</span></button>` : ''}
                         </div>
                     </details>

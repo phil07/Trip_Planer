@@ -533,6 +533,43 @@
       return w.length > 0 && w.every((x) => f.includes(' ' + x + ' '));
     });
   }
+  const isPhoto = (p) =>
+    /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || '') && !NOT_PHOTO.test(p.title);
+  const byIndex = (d) => (d?.query?.pages || []).sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
+  const choice = (p, src) => ({
+    url: p.imageinfo[0].thumburl || '',
+    title: p.title.replace(/^File:/i, '').replace(/\.\w+$/, ''),
+    src,
+  });
+  // Mehrere Fotos zur Auswahl („Falsches Bild“, features/imagepick.js): genau zugeordnete zuerst, dann nach
+  // Namen, dann alles aus der Nähe. add(liste) kommt je Quelle; liefert false, wenn keine Quelle antwortete.
+  async function imageChoices(a, add) {
+    const COMMONS = 'commons.wikimedia.org';
+    const query = (o) => wiki(COMMONS, { action: 'query', prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 960, ...o }, true); // prettier-ignore
+    const search = (q, n) => query({ generator: 'search', gsrsearch: `${q} filetype:bitmap`, gsrnamespace: 6, gsrlimit: n }); // prettier-ignore
+    const names = [...new Set([a.orig, a.title, a.titleDe].filter(Boolean))];
+    let ok = 0;
+    const take = async (p, src, fits = () => true) => {
+      const d = await p.catch(() => null);
+      if (!d) return;
+      ok++;
+      add(byIndex(d).filter(isPhoto).filter(fits).map((x) => choice(x, src))); // prettier-ignore
+    };
+    if (a.wikidata) {
+      const own = await soft(wikidataImage(a.wikidata), 5000, '');
+      if (own) add([{ url: own, title: actName(a), src: 'Wikidata' }]);
+      await take(search(`haswbstatement:P180=${a.wikidata}`, 12), 'Wikimedia Commons');
+    }
+    for (const n of names)
+      await take(search(`${n.replace(/["():]/g, ' ')} ${n === a.orig ? '' : a.topPlace || ''}`.trim(), 12), 'Wikimedia Commons'); // prettier-ignore
+    if (a.lat != null)
+      await take(query({ generator: 'geosearch', ggscoord: `${a.lat}|${a.lng}`, ggsradius: 400, ggsnamespace: 6, ggslimit: 12 }), _t('imagepick.inDerNaehe')); // prettier-ignore
+    const [ov, sv] = await Promise.all([soft(openverse(a), 9000, ''), soft(streetView(a), 6000, null)]); // prettier-ignore
+    if (ov) add([{ url: ov, title: actName(a), src: 'Openverse' }]);
+    if (sv?.url) add([{ url: sv.url, title: actName(a), src: sv.src }]);
+    return ok > 0 || !!ov || !!sv?.url;
+  }
+  const actName = (a) => a.titleDe || a.title || '';
   async function commonsNear(lat, lng, names = [], hi = false) {
     try {
       const d = await wiki(
@@ -1633,6 +1670,7 @@
     templates,
     wikiPlain,
     imageFor,
+    imageChoices,
     streetView,
     tripadvisor,
     osmImage,

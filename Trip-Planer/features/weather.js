@@ -78,7 +78,8 @@
           const hours = Array.isArray(f.hours)
             ? f.hours.slice(0, 48).map(normHour).filter(Boolean)
             : [];
-          if (t !== null && days.length) out.fc[String(k).slice(0, 40)] = { t, days, hours };
+          const tz = typeof f.tz === 'string' ? f.tz.slice(0, 60) : '';
+          if (t !== null && days.length) out.fc[String(k).slice(0, 40)] = { t, days, hours, tz };
         });
     return out;
   }
@@ -185,7 +186,8 @@
             )
             .filter(Boolean);
           const c = loadCache();
-          c.fc[key] = { t: Date.now(), days, hours };
+          const tz = typeof j.timezone === 'string' ? j.timezone.slice(0, 60) : '';
+          c.fc[key] = { t: Date.now(), days, hours, tz };
           saveCache(c);
           warned = false;
           return c.fc[key];
@@ -493,9 +495,21 @@
       console.warn('Wetter: Render fehlgeschlagen', e);
     }
   }
+  // Zeitzone aus der nächsten gemerkten Vorhersage im Umkreis von 60 km (features/daycheck.js), sonst ''
+  function zoneAt(p) {
+    let best = '',
+      min = 60;
+    for (const [k, f] of Object.entries(loadCache().fc)) {
+      const [lat, lng] = k.split(',').map(Number);
+      const km = f.tz ? distanceKm(p.lat, p.lng, lat, lng) : Infinity;
+      if (km < min) [min, best] = [km, f.tz];
+    }
+    return best;
+  }
   window.weatherFeature = {
     renderHome: renderHomeCard,
     renderDayPlan: renderDayPlanCards,
+    zoneAt,
     refresh,
   };
   window.addEventListener('online', refresh);

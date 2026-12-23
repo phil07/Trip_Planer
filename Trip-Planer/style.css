@@ -7708,3 +7708,44 @@ body .menu-icon i[data-fb] {
   color: var(--muted);
   font-size: var(--fs-footnote);
 }
+
+/* „Falsches Bild“: Fotos zur Auswahl (features/imagepick.js) */
+.act-card .img-none,
+.act-card:has(.act-img-placeholder) .img-wrong {
+  display: none;
+}
+.act-card:has(.act-img-placeholder) .img-none {
+  display: inline;
+}
+.imgpick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+.imgpick-item {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.imgpick-item img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--bg-secondary);
+}
+.imgpick-item small {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-caption);
+}
+.imgpick-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 12px;
+}

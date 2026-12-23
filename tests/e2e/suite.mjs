@@ -9884,6 +9884,130 @@ t('Start und Listen: Packliste und Plus-Knopf verdecken nichts', async () => {
   assert.deepEqual(errors, []);
 });
 
+t(
+  'Tagesplan: Passt der Tag? Zeiten, Aufenthalt, Sonnenuntergang, Hinweis bei zu viel',
+  async () => {
+    const seed = FIXTURE();
+    const act = (id, title, time, o = {}) => ({ id, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title, desc: '', lat: 35.6955 + id * 0.004, lng: 139.7006, favorite: true, day: day(3), dayOrder: id, time, ...o }); // prettier-ignore
+    seed.tp_acts = JSON.stringify([
+      act(1, 'Nationalgarten', ''),
+      act(2, 'Metropolitan Museum', ''),
+      act(3, 'Aussichtspunkt am Fluss', '22:00'),
+    ]);
+    await open(seed);
+    await go('view-dayplan', 'Tagesplan');
+    await page.locator(`.dp-days [data-day="${day(3)}"]`).click();
+    const line = page.locator('.dc-line');
+    assert.match(
+      await line.innerText(),
+      /Passt: ca\. 09:00 bis 22:\d\d · .*Sonnenuntergang 1[6-9]:\d\d/,
+    );
+    const row = (id) => page.locator('.dayplan-item', { has: page.locator(`[data-id="${id}"]`) });
+    assert.match(await row(1).innerText(), /ca\. 09:\d\d – 10:\d\d/);
+    assert.match(await row(3).innerText(), /schon dunkel \(Sonnenuntergang/);
+    assert.doesNotMatch(await row(1).innerText(), /schon dunkel/);
+    // Aufenthalt ändern: Der Tag wird zu voll für den festen Termin
+    await row(2).locator('summary').click();
+    await row(2).locator('.dp-day').click();
+    assert.match(
+      await page.locator('#actday-stay option').first().innerText(),
+      /Automatisch \(2 Std\.\)/,
+    );
+    await page.selectOption('#actday-stay', '360');
+    await page.click('#actday-save');
+    assert.match(await row(2).innerText(), /ca\. 1\d:\d\d – 1\d:\d\d/);
+    assert.equal(
+      await page.evaluate(() => JSON.parse(localStorage.tp_acts).find((a) => a.id === 2).stayMin),
+      360,
+    );
+    assert.deepEqual(errors, []);
+  },
+);
+
+t('Einplanen: Ziele gleich nebenan lassen sich mit einplanen', async () => {
+  const seed = FIXTURE();
+  const act = (id, title, lat, type = '🏯 Sehenswürdigkeit') => ({ id, topPlace: 'Tokio', type, title, desc: '', lat, lng: 139.7 }); // prettier-ignore
+  seed.tp_acts = JSON.stringify([
+    act(1, 'Shirahige-Wasserfall', 35.7),
+    act(2, 'Fudo-Fall', 35.7045),
+    act(3, 'Weit weg', 35.75),
+    act(4, 'Kiosk', 35.7001, '🛍️ Shopping'),
+  ]);
+  await open(seed);
+  await page.evaluate(() => openActDayPicker(1));
+  const rows = page.locator('.actday-near-row');
+  assert.deepEqual(
+    (await rows.allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()),
+    ['Fudo-Fall 500 m'],
+  );
+  await rows.locator('input').check();
+  await page.click('#actday-save');
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.tp_acts).map((a) => [a.id, !!(a.favorite && a.day)]),
+  );
+  assert.deepEqual(saved.sort((x, y) => x[0] - y[0]), [[1, true], [2, true], [3, false], [4, false]]); // prettier-ignore
+  assert.match(await page.locator('#toast').innerText(), /2 Ziele am/);
+  assert.deepEqual(errors, []);
+});
+
+t('Falsches Bild: anderes Foto aussuchen, Wahl bleibt, ohne Bild und rückgängig', async () => {
+  const seed = FIXTURE();
+  const old = 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/11/Weihnachtsbaum.jpg/960px-Weihnachtsbaum.jpg'; // prettier-ignore
+  seed.tp_acts = JSON.stringify([
+    { id: 21, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Christmas tree', orig: 'クリスマスの木', desc: 'Ein einzelner Baum auf einem Feld im Schnee.', descDe: true, srcV: 99, lat: 35.6966, lng: 139.7016, imgUrl: old }, // prettier-ignore
+  ]);
+  seed.tp_imgfix_v1 = '1';
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'); // prettier-ignore
+  const file = (n, i) => ({ title: `File:${n}.jpg`, index: i, imageinfo: [{ mime: 'image/jpeg', thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/${n}.jpg/960px-${n}.jpg` }] }); // prettier-ignore
+  await open(seed, {
+    beforeGoto: async (p) => {
+      await p.route(/(upload|thumb)\.wikimedia\.org/, (r) =>
+        r.fulfill({ contentType: 'image/png', body: png }),
+      );
+      await p.route(/commons\.wikimedia\.org\/w\/api/, (r) =>
+        r.fulfill({
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': '*' },
+          body: JSON.stringify({ query: { pages: [file('Weihnachtsbaum', 1), file('Biei_Tree', 2), file('Flag_of_Japan', 3)] } }), // prettier-ignore
+        }),
+      );
+    },
+  });
+  const get = () => page.evaluate(() => { const a = JSON.parse(localStorage.tp_acts).find((x) => x.id === 21); return [a.imgUrl, a.imgPick]; }); // prettier-ignore
+  await go('view-activities', 'Aktivitäten');
+  await page.evaluate(() => setFilter('Tokio'));
+  const card = page.locator('.act-card', { hasText: 'Christmas tree' });
+  const openPick = async () => {
+    await card.locator('.act-more summary').click();
+    await card.locator('.btn-img-act').click();
+    await page.waitForFunction(() => document.getElementById('modal-imgpick')?.open);
+  };
+  await openPick();
+  const items = page.locator('.imgpick-item');
+  await items.first().waitFor();
+  await page.waitForFunction(() =>
+    /Tippe auf/.test(document.getElementById('imgpick-body').innerText),
+  );
+  assert.equal(await items.count(), 1, 'aktuelles Bild und Flagge stehen nicht zur Wahl');
+  await items.first().click();
+  const [url, pick] = await get();
+  assert.match(url, /Biei_Tree/);
+  assert.equal(pick, 1);
+  assert.match(await card.locator('img.act-img').getAttribute('src'), /Biei_Tree/);
+  await page.reload();
+  await page.waitForFunction(() => window.lazyLoaded === true);
+  assert.deepEqual(await get(), [url, 1]);
+  await go('view-activities', 'Aktivitäten');
+  await page.evaluate(() => setFilter('Tokio'));
+  await openPick();
+  await page.locator('[data-img-act="none"]').click();
+  assert.deepEqual(await get(), [null, 'none']);
+  assert.equal(await card.locator('.act-img-placeholder').count(), 1);
+  await page.locator('#toast button').click();
+  assert.deepEqual(await get(), [url, 1]);
+  assert.deepEqual(errors, []);
+});
+
 t('Losgehen: Startseite zeigt den Aufbruch zum nächsten Punkt', async () => {
   const seed = FIXTURE();
   seed.tp_start = day(-1);

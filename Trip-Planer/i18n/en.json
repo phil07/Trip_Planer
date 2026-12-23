@@ -124,7 +124,13 @@
       "weitereAktionenFuerSafetitle": "More actions for {safeTitle}",
       "wiederOeffnen": "reopen",
       "atTime": " at {time}",
-      "verschieben": "Move {t}: drag or use the arrow keys"
+      "verschieben": "Move {t}: drag or use the arrow keys",
+      "abhaken": "mark as done",
+      "bearbeiten": "Edit",
+      "entfernen": "Remove",
+      "tEinplanen": "Plan {t}",
+      "gleichMitEinplanen": "Right next door, add these too?",
+      "mehrereEingeplant": "🗓️ {n} stops planned for {day}"
     },
     "echteFahrstreckeFuer": {
       "addedNeueAktivitaetenFuerCity": "✅ {added} new activities for {city}",
@@ -980,6 +986,9 @@
       "titel": "Tax refund on departure",
       "wohnsitz": "Residence outside the EU",
       "wohnsitzHinweis": "Also shows the tax refund for purchases in EU countries"
+    },
+    "daycheck": {
+      "aufenthalt": "Time there"
     }
   },
   "sync": {
@@ -2179,5 +2188,39 @@
     "danke": "Thank you, your rating has been saved.",
     "entfernt": "Rating removed.",
     "spaeter": "Saved on this device. It will be sent once the server can be reached."
+  },
+  "daycheck": {
+    "aufenthalt": "Time there",
+    "automatisch": "Automatic ({d})",
+    "passt": "Works: approx. {from} to {to}",
+    "passtWechsel": "Works: leave approx. {from}, reach your next accommodation approx. {to}",
+    "zuVoll": "Too full: you would only be back around {at}. Move a stop or shorten your visits",
+    "zuVollWechsel": "Too full: you would only reach your next accommodation around {at}. Move a stop or shorten your visits",
+    "zuSpaet": "Tight: you would only reach “{name}” ({time}) around {at}",
+    "mitternacht": "midnight",
+    "unterwegs": "{d} travelling",
+    "wegUnbekannt": "not all travel times known",
+    "sonne": "Sunset {t}",
+    "bis": "until approx. {t}",
+    "zeitraum": "approx. {from} – {to}",
+    "dunkel": "It will already be dark here (sunset {t})"
+  },
+  "imagepick": {
+    "falsch": "Wrong picture",
+    "suchen": "Find a picture",
+    "titel": "Different picture",
+    "sucht": "Looking for photos …",
+    "tippe": "Tap the right photo.",
+    "keine": "No other photos found.",
+    "fehler": "The picture sources can’t be reached right now.",
+    "nochmal": "Search again",
+    "waehlen": "Choose photo: {t}",
+    "ohne": "No picture",
+    "automatisch": "Search automatically again",
+    "abbrechen": "Cancel",
+    "inDerNaehe": "Nearby",
+    "gemerkt": "Picture changed",
+    "entfernt": "Picture removed",
+    "wiederAuto": "The picture will be found automatically again"
   }
 }

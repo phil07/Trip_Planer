@@ -21,9 +21,11 @@
     return { min: up(25 + ((km * 1.3) / 60) * 60), walk: false };
   }
   // Mit dem Auto: Fahrzeit über echte Straßen (features/transit.js), bis sie da ist die Luftlinie. Kurze Wege zu Fuß.
+  const CAR_KM = 400;
   const PARK = 5; // Min. zum Ein- und Ausparken
   function byCar(from, to, km) {
-    const foot = estimate(km);
+    if (km > CAR_KM) return null;
+    const foot = estimate(Math.min(km, FAR_KM));
     if (!foot || (foot.walk && km <= 1)) return foot;
     // Eigener Standort nur grob (ca. 1 km): schont den Routendienst und verrät ihm nicht die genaue Position
     const a = from.name
@@ -32,6 +34,19 @@
     const road = window.transit?.roadByCar?.(a, to);
     const min = road ? road.min : ((km * 1.35) / (km <= 8 ? 25 : 45)) * 60;
     return { min: Math.ceil((min + PARK) / 5) * 5, walk: false, car: true, road: !!road };
+  }
+  // Weg zwischen zwei Orten an einem Tag: { min, walk, car } oder null (schon da oder zu weit)
+  function travel(from, to, day) {
+    const km = distanceKm(from.lat, from.lng, to.lat, to.lng);
+    if (km < THERE_KM) return { min: 0, walk: true };
+    return carDay(day) ? byCar(from, to, km) : estimate(km);
+  }
+  // Eigener Standort als Startpunkt (nur sinnvoll, wenn man wirklich in der Nähe der Station ist)
+  function here() {
+    const home = stay(todayISO());
+    if (!geo(userLocation) || !home) return null;
+    if (distanceKm(userLocation.lat, userLocation.lng, home.lat, home.lng) > FAR_KM) return null;
+    return { lat: userLocation.lat, lng: userLocation.lng, name: '' };
   }
   const carDay = (day) => !!window.transit?.carDay?.(day);
   function stay(day) {
@@ -325,6 +340,6 @@
     if (act) load(act === 'again' ? '' : cur[act] || '');
   });
 
-  window.leave = { homeHtml, rowHtml, events };
+  window.leave = { homeHtml, rowHtml, events, travel, stay, here };
   if (places.length) refresh(); // Skript lädt nach app.js
 })();

@@ -31,6 +31,7 @@ const A = loadApp({
     'normPlace',
     'normTransit',
     'normAct',
+    'normStay',
     'normHours',
     'normRating',
     'normTransport',

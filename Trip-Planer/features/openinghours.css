@@ -153,3 +153,62 @@ fieldset.oh-group legend {
   margin-top: 0;
   padding-left: 54px;
 }
+
+/* Tagesplan: Passt der Tag? (features/daycheck.js) */
+.dc-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  margin: 0 0 8px;
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  color: var(--muted);
+  font-size: var(--fs-footnote);
+  line-height: 1.4;
+}
+.dc-line i {
+  flex: none;
+  font-size: 17px;
+  margin-top: 1px;
+}
+.dc-line.is-bad {
+  background: var(--oh-warn-bg);
+  color: var(--oh-warn-text);
+}
+.dc-when {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.actday-near {
+  border: 0;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.actday-near legend {
+  padding: 0 0 4px;
+  font-size: var(--fs-footnote);
+  font-weight: 600;
+  color: var(--muted);
+}
+.actday-near-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.actday-near-row input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--primary-fill);
+}
+.actday-near-row span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.actday-near-row small {
+  color: var(--muted);
+}

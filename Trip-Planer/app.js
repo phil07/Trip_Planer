@@ -627,6 +627,10 @@ function normTransit(t) {
   };
   return o.train || o.dep || o.arr || o.from || o.terminal || o.gate || o.seat || o.note ? o : null;
 }
+// Aufenthalt im Tagesplan in Minuten; undefined = automatisch nach Art des Ziels (features/daycheck.js)
+function normStay(v) {
+  return Number.isInteger(v) && v >= 5 && v <= 720 ? v : undefined;
+}
 function normAct(a, i) {
   return {
     ...a,
@@ -650,6 +654,8 @@ function normAct(a, i) {
     hours: normHours(a.hours),
     time: isHHMM(a.time) ? a.time : '',
     dayDone: !!a.dayDone,
+    stayMin: normStay(a.stayMin),
+    imgPick: a.imgPick === 1 || a.imgPick === 'none' ? a.imgPick : undefined, // selbst gewählt / bewusst ohne
     cuisine: Array.isArray(a.cuisine)
       ? a.cuisine
           .filter((x) => typeof x === 'string' && x)
@@ -669,6 +675,7 @@ function normPlanPoint(p, i) {
       .slice(0, 300),
     done: !!p.done,
     dayOrder: finiteOr(p.dayOrder, 0),
+    stayMin: normStay(p.stayMin),
     lat: finiteOr(p.lat, null),
     lng: finiteOr(p.lng, null),
   };
@@ -966,7 +973,7 @@ function loadState() {
       // Sehenswürdigkeiten/Ausflüge: alle automatisch gefundenen Bilder einmal neu bestimmen –
       // ein Teil stammte aus der unscharfen Namens- bzw. Umkreissuche und zeigte etwas anderes.
       acts.forEach((a) => {
-        if (!a.manual && a.imgUrl && (!goodImgUrl(a.imgUrl) || !isBusiness(a))) {
+        if (!a.manual && !a.imgPick && a.imgUrl && (!goodImgUrl(a.imgUrl) || !isBusiness(a))) {
           a.imgUrl = null;
           migrated = true;
         }
@@ -1858,7 +1865,7 @@ async function dropWrongPlaces() {
   // v485 löste die falsche Verknüpfung, erkannte aber Bilder unter thumb.wikimedia.org nicht: Bei Einträgen
   // ohne Wikidata-ID solche Bilder (und KI-Texte ohne Quelle) einmal neu bestimmen.
   acts.forEach((a) => {
-    if (a.wikidata !== '' || a.imgV || a.manual || isBusiness(a)) return;
+    if (a.wikidata !== '' || a.imgV || a.imgPick || a.manual || isBusiness(a)) return;
     a.imgV = 1;
     if (!WIKIMEDIA_IMG_RE.test(a.imgUrl || '')) return;
     a.imgUrl = null;
@@ -1888,7 +1895,7 @@ async function dropWrongPlaces() {
       a.imgV = 1;
       for (const k of ['badges', 'site', 'descEn', 'descEnTried', 'srcV', 'imgTried', 'wdOk'])
         delete a[k];
-      if (WIKIMEDIA_IMG_RE.test(a.imgUrl || '')) a.imgUrl = null;
+      if (!a.imgPick && WIKIMEDIA_IMG_RE.test(a.imgUrl || '')) a.imgUrl = null;
       if (!a.descEdited) {
         a.desc = '';
         for (const k of ['descDe', 'descSrc', 'descPuter']) delete a[k];
@@ -1943,7 +1950,7 @@ function enrichActs() {
           changed++;
           continue;
         }
-        if (!a.imgUrl && info.img) a.imgUrl = info.img;
+        if (!a.imgUrl && !a.imgPick && info.img) a.imgUrl = info.img;
         if (!a.hours && info.hours)
           a.hours = window.openingHours?.fromOsm(info.hours) || a.hours || null;
         if (info.site) a.site = info.site;
@@ -2326,7 +2333,17 @@ function dedupeActs() {
         }
         if ((lose.notes || '').trim() && !(keep.notes || '').includes(lose.notes.trim()))
           keep.notes = [keep.notes, lose.notes].filter((n) => (n || '').trim()).join('\n');
-        for (const k of ['wikidata', 'imgUrl', 'voyage', 'site', 'hours', 'rating'])
+        // Ein selbst gewähltes Bild (oder „ohne Bild“) übersteht das Zusammenführen
+        if (lose.imgPick && !keep.imgPick)
+          [keep.imgPick, keep.imgUrl] = [lose.imgPick, lose.imgUrl];
+        for (const k of [
+          'wikidata',
+          ...(keep.imgPick ? [] : ['imgUrl']),
+          'voyage',
+          'site',
+          'hours',
+          'rating',
+        ])
           if (!keep[k] && lose[k]) keep[k] = lose[k];
         if (!keep.badges?.length && lose.badges?.length) keep.badges = lose.badges;
         drop.add(lose);
@@ -3670,7 +3687,7 @@ async function loadCategory(
             dupe.taken &&
             acts.find((a) => a.topPlace === cityKey && a.type === cat.t && a.title === dupe.title);
           if (existingAct) {
-            if (!existingAct.imgUrl && !hadPhoto && dupe.photoUrl)
+            if (!existingAct.imgUrl && !existingAct.imgPick && !hadPhoto && dupe.photoUrl)
               existingAct.imgUrl = dupe.photoUrl;
             if (!existingAct.rating && !hadRating && (dupe.googleRating || dupe.yelpRating))
               existingAct.rating = dupe.googleRating || dupe.yelpRating;
@@ -9115,6 +9132,7 @@ const LAZY_SCRIPTS = [
   'features/extract-prompt.js',
   'features/bookingread.js',
   'features/journalplus.js',
+  'features/imagepick.js',
 ];
 const loadScript = (src) =>
   new Promise((res, rej) => {
@@ -9153,6 +9171,10 @@ window.lazyFeatures = {
     })());
   },
 };
+async function openImagePick(id) {
+  await window.lazyFeatures.load();
+  window.imagePick?.open(id);
+}
 // Karte bereitstellen (lädt Leaflet bei Bedarf nach)
 async function ensureMap() {
   await window.lazyFeatures.load();
@@ -10977,6 +10999,7 @@ function renderActsNow() {
                             ${a.lat && a.lng ? `<button type="button" class="btn-map-act" aria-label="${_t('app.aktivitaetskartenNurNeu.aufDerKarteZeigen')}">${ico('map-trifold')}<span>${_t('app.aktivitaetskartenNurNeu.aufDerKarte')}</span></button>` : ''}
                             <button type="button" class="btn-taxi-act" data-click="taxiCard.openAct(${Number(a.id)})">${ico('taxi', '🚕')}<span>${_t('app.aktivitaetskartenNurNeu.taxiKarte')}</span></button>
                             <button type="button" class="btn-web-act">${ico('globe-simple')}<span>${_t('app.aktivitaetskartenNurNeu.imWebSuchen')}</span></button>
+                            <button type="button" class="btn-img-act" data-click="openImagePick(${Number(a.id)})">${ico('image', '🖼️')}<span class="img-wrong">${_t('imagepick.falsch')}</span><span class="img-none">${_t('imagepick.suchen')}</span></button>
                             ${a.manual || a.found ? `<button type="button" class="act-menu-del">${ico('trash', '🗑️')}<span>${_t('app.aktivitaetskartenNurNeu.loeschen')}</span></button>` : ''}
                         </div>
                     </details>
@@ -11155,6 +11178,7 @@ async function fetchRestoPhoto(activity) {
 //     an der Stelle → Namenssuche → Straßenansicht → Openverse
 //   Restaurants/Geschäfte:       OSM-Verweis → Wikivoyage-Eintrag → Google-Foto → Straßenansicht (Mapillary)
 async function findActImage(a) {
+  if (a.imgPick === 'none') return null; // bewusst ohne Bild
   const S = window.actSources,
     business = isBusiness(a);
   let generic = false; // Name ist ein allgemeiner Begriff: reine Namenssuchen fänden irgendetwas
@@ -11583,7 +11607,10 @@ function dayEntryHtml(e, inDay, entries, i) {
       ? `<img src="${escHtml(wmThumb(a.imgUrl, 44))}" loading="lazy" decoding="async" class="dayplan-thumb" alt="" data-error="removeEl(this)">`
       : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico(typeIcon(a.type))}</div>`
     : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
-  const sub = a ? escHtml(typeText(a.type)) : _t('app.extra.eigenerPunkt');
+  const when = inDay ? window.dayCheck?.rowText(e) : '';
+  const sub =
+    (a ? escHtml(typeText(a.type)) : _t('app.extra.eigenerPunkt')) +
+    (when ? `<span class="dc-when">${escHtml(when)}</span>` : '');
   // Uhrzeit vorne und groß – sie ist unterwegs die wichtigste Angabe
   const time = a && isHHMM(a.time) ? `<span class="dayplan-time">${escHtml(a.time)}</span>` : '';
   const item = (cls, attrs, icon, fb, label) =>
@@ -11610,14 +11637,14 @@ function dayEntryHtml(e, inDay, entries, i) {
                         `data-id="${id}" data-click="openPlanModal(+this.dataset.id)"`,
                         'pencil-simple',
                         '✏️',
-                        'Bearbeiten',
+                        _t('app.dayPlan.bearbeiten'),
                       ) +
                       item(
                         'dp-del danger',
                         `data-id="${id}" data-click="delPlanPoint(+this.dataset.id)"`,
                         'trash',
                         '✕',
-                        'Entfernen',
+                        _t('app.dayPlan.entfernen'),
                       )
                 }
             </div>
@@ -11625,7 +11652,7 @@ function dayEntryHtml(e, inDay, entries, i) {
     : '';
   return `
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
-            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} data-change="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? _t('app.dayPlan.wiederOeffnen') : 'abhaken'}"></label>` : ''}
+            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} data-change="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? _t('app.dayPlan.wiederOeffnen') : _t('app.dayPlan.abhaken')}"></label>` : ''}
             ${time || thumb}
             <div class="dayplan-item-text"${a ? ` role="button" tabindex="0" data-id="${id}" data-click="poiSheet.openAct(+this.dataset.id)" data-enter-space="poiSheet.openAct(+this.dataset.id)" aria-label="${safeTitle} – Details"` : ''}>
                 <div class="dayplan-item-title">${safeTitle}</div>
@@ -11638,6 +11665,7 @@ function dayEntryHtml(e, inDay, entries, i) {
             ${inDay && !e.done && (canUp || canDown) ? `<button type="button" class="dp-grip" data-kind="${e.kind}" data-id="${id}" aria-label="${_t('app.dayPlan.verschieben', { t: safeTitle })}">${ico('dots-six-vertical', '⠿')}</button>` : ''}
             </div>
             ${a ? window.openingHours?.warnHtml(a) || '' : ''}
+            ${inDay && a ? window.dayCheck?.rowWarn(e) || '' : ''}
             ${inDay ? window.leave?.rowHtml(e, e.ref.day) || '' : ''}
         </div>`;
 }
@@ -11934,6 +11962,7 @@ function renderDayPlanNow() {
     city,
     routeLabel = _t('app.dayPlan.route'),
   ) => {
+    const checkHtml = isDay ? window.dayCheck?.cardHtml(isDay) || '' : ''; // rechnet den Tag, die Zeilen lesen daraus
     const nStops = entries.filter((e) => !e.done).length; // Abgehakte Punkte gehören nicht mehr in die Route
     const card = document.createElement('div');
     card.className =
@@ -11952,6 +11981,7 @@ function renderDayPlanNow() {
                 ${isDay && dayOrderManual()[isDay] ? `<button type="button" class="dp-reopt" data-click="reoptimizeDay('${isDay}')">${ico('arrows-clockwise', '↻')}<span>${escHtml(_t('app.dayPlan.optimierteReihenfolge'))}</span></button>` : ''}
             </div>
             <div class="dayplan-items">
+                ${checkHtml}
                 ${entries.length ? entries.map((e, i) => dayEntryHtml(e, !!isDay, entries, i)).join('') : `<p class="dayplan-empty">${_t('app.dayPlan.nochKeinePunkteAnDiesem')}</p>`}
             </div>
             ${nStops ? `<button type="button" class="dp-btn dp-route">${ico('navigation-arrow')}<span>${escHtml(routeLabel)}</span></button>` : ''}`;
@@ -12080,7 +12110,7 @@ function renderDayPlanNow() {
       box.innerHTML = `<p class="dayplan-section">${_t('app.dayPlan.vorschlagInDerNaehe')}</p>
                 <div class="dp-sugg-card"><span class="dp-sugg-ic">${ico(typeIcon(best.type))}</span>
                 <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(String(best.type || '').replace(/^[^\p{L}]+/u, ''))} ${_t('app.dayPlan.bestKmVon', { best: fmtKm(km(best)) })} ${escHtml(actTitle(anchor) || anchor.text || '')}</small></span>
-                <button type="button" class="dp-sugg-btn" aria-label="${escHtml(actTitle(best))} einplanen" data-click="openActDayPicker(${Number(best.id)})">${ico('calendar-plus')}</button></div>`;
+                <button type="button" class="dp-sugg-btn"  aria-label="${escHtml(_t('app.dayPlan.tEinplanen', { t: actTitle(best) }))}" data-click="openActDayPicker(${Number(best.id)})">${ico('calendar-plus')}</button></div>`;
       list.appendChild(box);
     }
   }
@@ -12112,6 +12142,26 @@ function renderDayPlanNow() {
   window.calendarExport?.decorateDayPlan(list);
   window.weatherFeature?.renderDayPlan(list);
 }
+// Weitere Ziele gleich nebenan, die noch keinen Tag haben (z. B. zwei Wasserfälle an derselben Straße).
+// Restaurants und Geschäfte bleiben draußen: Davon gibt es in Städten immer welche nebenan.
+const NEAR_KM = 0.8;
+function nearbyUnplanned(a) {
+  if (a.lat == null || a.lng == null || isBusiness(a)) return [];
+  return acts
+    .filter(
+      (x) =>
+        x !== a &&
+        x.topPlace === a.topPlace &&
+        !(x.favorite && x.day) &&
+        x.lat != null &&
+        x.lng != null &&
+        !isBusiness(x),
+    ) // prettier-ignore
+    .map((x) => ({ x, km: distanceKm(a.lat, a.lng, x.lat, x.lng) }))
+    .filter((r) => r.km <= NEAR_KM)
+    .sort((p, q) => p.km - q.km)
+    .slice(0, 3);
+}
 // Einplanen direkt von der Aktivität aus: Tag (der Station) und optional Uhrzeit wählen.
 // Merkt die Aktivität dabei automatisch als Favorit (der Tagesplan zeigt Favoriten).
 function openActDayPicker(id) {
@@ -12128,6 +12178,8 @@ function openActDayPicker(id) {
                 <p class="settings-hint" id="actday-what"></p>
                 <div class="chip-group actday-days" id="actday-days" role="radiogroup" aria-label="${_t('app.dayPlan.tag')}"></div>
                 <div class="form-group" style="margin-top:14px"><label for="actday-time">${_t('app.dayPlan.uhrzeitOptional')}</label><input type="time" id="actday-time"></div>
+                <div class="form-group"><label for="actday-stay">${_t('daycheck.aufenthalt')}</label><select id="actday-stay"></select></div>
+                <fieldset class="actday-near" id="actday-near" hidden><legend>${_t('app.dayPlan.gleichMitEinplanen')}</legend><div id="actday-near-list"></div></fieldset>
             </div>
             <div class="dialog-actions">
                 <button type="button" class="btn" id="actday-save">${_t('app.dayPlan.einplanen')}</button>
@@ -12158,6 +12210,19 @@ function openActDayPicker(id) {
         .join('')
     : `<p class="settings-hint">${_t('app.dayPlan.fuerDieseStationGibtEs')}</p>`;
   dlg.querySelector('#actday-time').value = a.time || '';
+  dlg.querySelector('#actday-stay').innerHTML =
+    window.dayCheck?.stayOptions(
+      a.stayMin,
+      window.dayCheck.autoStay({ kind: 'act', id: a.id, ref: a }),
+    ) || '';
+  const near = days.length ? nearbyUnplanned(a) : [];
+  dlg.querySelector('#actday-near').hidden = !near.length;
+  dlg.querySelector('#actday-near-list').innerHTML = near
+    .map(
+      ({ x, km }) =>
+        `<label class="actday-near-row"><input type="checkbox" value="${escHtml(String(x.id))}"><span>${escHtml(actTitle(x))}</span><small>${km < 1 ? Math.max(50, Math.round((km * 1000) / 50) * 50) + ' m' : fmtKm(km) + ' km'}</small></label>`,
+    )
+    .join('');
   const planned = !!(a.day || a.favorite);
   dlg.querySelector('#actday-title').textContent = planned
     ? _t('app.dayPlan.eingeplant')
@@ -12179,18 +12244,31 @@ function openActDayPicker(id) {
     const t = dlg.querySelector('#actday-time').value;
     a.favorite = !!day; // „Favorit“ heißt intern nur noch: steht im Tagesplan
     a.time = day && isHHMM(t) ? t : '';
+    a.stayMin = normStay(+dlg.querySelector('#actday-stay').value);
     setActDay(a.id, day);
+    const extra = day
+      ? [...dlg.querySelectorAll('#actday-near-list input:checked')]
+          .map((i) => acts.find((x) => String(x.id) === i.value))
+          .filter(Boolean)
+      : [];
+    extra.forEach((x) => {
+      x.favorite = true;
+      x.time = '';
+      setActDay(x.id, day);
+    });
     renderActs();
     drawMap();
     dlg.close();
     showToast(
-      day
-        ? _t('app.dayPlan.aAmDayPEingeplant', {
-            a: actTitle(a),
-            day: fmtDayShort(day),
-            p: a.time ? _t('app.dayPlan.atTime', { time: a.time }) : '',
-          })
-        : _t('app.dayPlan.aAusDemPlanGenommen', { a: actTitle(a) }),
+      extra.length
+        ? _t('app.dayPlan.mehrereEingeplant', { n: extra.length + 1, day: fmtDayShort(day) })
+        : day
+          ? _t('app.dayPlan.aAmDayPEingeplant', {
+              a: actTitle(a),
+              day: fmtDayShort(day),
+              p: a.time ? _t('app.dayPlan.atTime', { time: a.time }) : '',
+            })
+          : _t('app.dayPlan.aAusDemPlanGenommen', { a: actTitle(a) }),
     );
   };
   dlg.onclose = () => dropUnplannedIdea(a);
@@ -12340,6 +12418,8 @@ function openPlanModal(editId = null, preset = null) {
   if (city && cities.some((c) => c.city === city)) document.getElementById('pl-city').value = city;
   fillPlanDays(edit ? edit.day : preset?.day);
   document.getElementById('pl-text').value = edit ? edit.text : '';
+  document.getElementById('pl-stay').innerHTML =
+    window.dayCheck?.stayOptions(edit?.stayMin, 30) || '';
   document.getElementById('modal-plan').showModal();
   document.getElementById('pl-text').focus();
 }
@@ -12358,7 +12438,8 @@ function fillPlanDays(selected) {
 function savePlanPoint() {
   const text = document.getElementById('pl-text').value.trim();
   const city = document.getElementById('pl-city').value,
-    day = document.getElementById('pl-day').value;
+    day = document.getElementById('pl-day').value,
+    stayMin = normStay(+document.getElementById('pl-stay').value);
   if (!text) {
     showToast(_t('app.dayPlan.bitteEinenPunktEintragen'));
     return;
@@ -12376,7 +12457,7 @@ function savePlanPoint() {
       edit.lat = null;
       edit.lng = null;
     }
-    Object.assign(edit, { city, day, text: text.slice(0, 300) });
+    Object.assign(edit, { city, day, text: text.slice(0, 300), stayMin });
     // Beim Umlegen auf einen anderen Tag ans Ende dieses Tages sortieren.
     if (moved)
       edit.dayOrder =
@@ -12395,6 +12476,7 @@ function savePlanPoint() {
       text: text.slice(0, 300),
       done: false,
       dayOrder: order,
+      stayMin,
       lat: null,
       lng: null,
     });

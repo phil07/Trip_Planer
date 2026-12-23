@@ -124,7 +124,13 @@
       "weitereAktionenFuerSafetitle": "Weitere Aktionen für {safeTitle}",
       "wiederOeffnen": "wieder öffnen",
       "atTime": " um {time}",
-      "verschieben": "{t} verschieben: ziehen oder Pfeiltasten"
+      "verschieben": "{t} verschieben: ziehen oder Pfeiltasten",
+      "abhaken": "abhaken",
+      "bearbeiten": "Bearbeiten",
+      "entfernen": "Entfernen",
+      "tEinplanen": "{t} einplanen",
+      "gleichMitEinplanen": "Gleich nebenan, mit einplanen?",
+      "mehrereEingeplant": "🗓️ {n} Ziele am {day} eingeplant"
     },
     "echteFahrstreckeFuer": {
       "addedNeueAktivitaetenFuerCity": "✅ {added} neue Aktivitäten für {city}",
@@ -980,6 +986,9 @@
       "titel": "Steuererstattung bei der Ausreise",
       "wohnsitz": "Wohnsitz außerhalb der EU",
       "wohnsitzHinweis": "Zeigt auch in EU-Ländern die Steuererstattung für Einkäufe"
+    },
+    "daycheck": {
+      "aufenthalt": "Aufenthalt"
     }
   },
   "sync": {
@@ -2179,5 +2188,39 @@
     "danke": "Danke, deine Bewertung ist gespeichert.",
     "entfernt": "Bewertung entfernt.",
     "spaeter": "Auf dem Gerät gemerkt. Wird gesendet, sobald der Server erreichbar ist."
+  },
+  "daycheck": {
+    "aufenthalt": "Aufenthalt",
+    "automatisch": "Automatisch ({d})",
+    "passt": "Passt: ca. {from} bis {to}",
+    "passtWechsel": "Passt: ca. {from} los, ca. {to} an der nächsten Unterkunft",
+    "zuVoll": "Zu voll: Du wärst erst gegen {at} zurück. Verschiebe ein Ziel oder kürze Aufenthalte",
+    "zuVollWechsel": "Zu voll: Du wärst erst gegen {at} an der nächsten Unterkunft. Verschiebe ein Ziel oder kürze Aufenthalte",
+    "zuSpaet": "Wird knapp: „{name}“ ({time}) erreichst du erst gegen {at}",
+    "mitternacht": "Mitternacht",
+    "unterwegs": "{d} unterwegs",
+    "wegUnbekannt": "nicht alle Wege bekannt",
+    "sonne": "Sonnenuntergang {t}",
+    "bis": "bis ca. {t}",
+    "zeitraum": "ca. {from} – {to}",
+    "dunkel": "Dann ist es hier schon dunkel (Sonnenuntergang {t})"
+  },
+  "imagepick": {
+    "falsch": "Falsches Bild",
+    "suchen": "Bild suchen",
+    "titel": "Anderes Bild",
+    "sucht": "Suche Fotos …",
+    "tippe": "Tippe auf das richtige Foto.",
+    "keine": "Keine anderen Fotos gefunden.",
+    "fehler": "Die Bildquellen sind gerade nicht erreichbar.",
+    "nochmal": "Noch einmal suchen",
+    "waehlen": "Foto wählen: {t}",
+    "ohne": "Ohne Bild",
+    "automatisch": "Wieder automatisch suchen",
+    "abbrechen": "Abbrechen",
+    "inDerNaehe": "In der Nähe",
+    "gemerkt": "Bild geändert",
+    "entfernt": "Bild entfernt",
+    "wiederAuto": "Bild wird wieder automatisch gesucht"
   }
 }
