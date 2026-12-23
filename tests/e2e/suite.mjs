@@ -2970,6 +2970,9 @@ t(
     );
     assert.equal(await card().locator('.dp-reopt').count(), 0);
     // Neuer Punkt am Tag: wieder automatisch (der Punkt ohne Standort kommt ans Ende)
+    // Playwright scrollt vor dem Klick auf „Route“ evtl. nach unten, dann ist der Plus-Knopf ausgeblendet
+    await page.locator('#dayPlanList').evaluate((e) => (e.scrollTop = 0));
+    await page.waitForFunction(() => !document.querySelector('#view-dayplan.fab-away'));
     await page.click('#view-dayplan .fab-add-act');
     await page.fill('#pl-text', 'Neu');
     await page.click('#modal-plan .btn:not(.btn-secondary)');
