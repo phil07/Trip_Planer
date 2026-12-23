@@ -182,7 +182,12 @@ test('Bilder kombiniert: Anfragen mehrerer Karten gebündelt, Wikidata-Treffer w
         entities: Object.fromEntries(
           ids.map((id) => [
             id,
-            { claims: { P18: [{ mainsnak: { datavalue: { value: id + ' photo.jpg' } } }] } },
+            {
+              claims: {
+                P18: [{ mainsnak: { datavalue: { value: id + ' photo.jpg' } } }],
+                P625: [{ mainsnak: { datavalue: { value: { latitude: 35, longitude: 139 } } } }],
+              },
+            },
           ]),
         ),
       };

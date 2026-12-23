@@ -67,11 +67,13 @@
       "dasGibtEsIn": "Das gibt es in",
       "einplanen": "Einplanen",
       "favsEingeplant": " · {favs} eingeplant",
+      "inDerNaeheVon": "In der Nähe von",
       "keinBildGefunden": "kein Bild gefunden",
       "quellen": "Quellen:",
       "routeGoogleMaps": "Route (Google Maps)",
       "routeZu": "Route zu",
       "sucheWasEsIn": "Suche, was es in",
+      "umgebungWieBei": "Die Ziele in der Nähe stehen bei „{title}“.",
       "zuSehenGibt": "zu sehen gibt …"
     },
     "crawler": {

@@ -67,11 +67,13 @@
       "dasGibtEsIn": "Things to see in",
       "einplanen": "Plan",
       "favsEingeplant": " · {favs} planned",
+      "inDerNaeheVon": "Near",
       "keinBildGefunden": "no image found",
       "quellen": "Sources:",
       "routeGoogleMaps": "Route (Google Maps)",
       "routeZu": "Route to",
       "sucheWasEsIn": "Looking for things to see in",
+      "umgebungWieBei": "See “{title}” for places nearby.",
       "zuSehenGibt": "…"
     },
     "crawler": {

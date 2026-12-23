@@ -3638,6 +3638,31 @@ t(
       },
     ]);
     await open(seed);
+    const wdJson = (r, body) =>
+      r.fulfill({
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify(body),
+      });
+    await page.route(/wikipedia\.org\/w\/api\.php.*prop=pageprops/, (r) =>
+      wdJson(r, {
+        query: { pages: [{ title: 'Imperial Palace', pageprops: { wikibase_item: 'Q170512' } }] },
+      }),
+    );
+    await page.route(/wikidata\.org/, (r) =>
+      wdJson(r, {
+        entities: {
+          Q170512: {
+            claims: {
+              P625: [
+                { mainsnak: { datavalue: { value: { latitude: 35.6825, longitude: 139.7521 } } } },
+              ],
+            },
+            sitelinks: { enwiki: { title: 'Tokyo Imperial Palace' } },
+          },
+        },
+      }),
+    );
     await page.route(/wikipedia\.org\/w\/api\.php.*prop=extracts/, (r) =>
       r.fulfill({
         contentType: 'application/json',
@@ -3723,11 +3748,16 @@ t(
         return json(r, {
           query: { pages: [{ title: 'Kinkaku-ji', pageprops: { wikibase_item: 'Q190180' } }] },
         });
-      if (/wikidata.*props=claims\|sitelinks/.test(u))
+      if (/wikidata.*props=claims/.test(u))
         return json(r, {
           entities: {
             Q190180: {
               claims: {
+                P625: [
+                  {
+                    mainsnak: { datavalue: { value: { latitude: 35.0395, longitude: 135.7285 } } },
+                  },
+                ],
                 P17: [{ mainsnak: { datavalue: { value: { id: 'Q17' } } } }],
                 P31: [{ mainsnak: { datavalue: { value: { id: 'Q44539' } } } }],
                 P1435: [{ mainsnak: { datavalue: { value: { id: 'Q9259' } } } }],
@@ -3902,7 +3932,14 @@ t(
         return json(r, {
           entities: {
             Q183536: {
-              claims: { P18: [{ mainsnak: { datavalue: { value: 'Tokyo Tower 2023.jpg' } } }] },
+              claims: {
+                P18: [{ mainsnak: { datavalue: { value: 'Tokyo Tower 2023.jpg' } } }],
+                P625: [
+                  {
+                    mainsnak: { datavalue: { value: { latitude: 35.6586, longitude: 139.7454 } } },
+                  },
+                ],
+              },
               sitelinks: { enwiki: { title: 'Tokyo Tower' }, dewiki: { title: 'Tokyo Tower' } },
             },
           },
@@ -4425,6 +4462,74 @@ t(
       /destination=Nara%20Park%2C%20Nara/,
     );
     assert.equal(await page.evaluate(() => acts[0].ideas.length), 2, 'gespeichert');
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Ort mit Allerweltsnamen: Bild, Text und Name vom Begriffsartikel werden ersetzt; Umkreisliste nur einmal',
+  async () => {
+    const seed = FIXTURE();
+    const idea = (n) => ({ n, d: 'Text.', lat: 34.7, lng: 135.8, src: 'Wikipedia' });
+    const trip = (id, title, more) => ({
+      id,
+      topPlace: 'Kyoto',
+      type: '🏔️ Ausflug',
+      title,
+      desc: 'Ein schöner Ort bei Kyoto.',
+      descDe: true,
+      lat: 34.6851,
+      lng: 135.8048,
+      srcV: 99,
+      ideasTried: Date.now(),
+      imgTried: Date.now(),
+      ...more,
+    });
+    seed.tp_acts = JSON.stringify([
+      trip(61, 'Christmas tree', {
+        orig: 'クリスマスの木',
+        titleDe: 'Weihnachtsbaum',
+        wikidata: 'Q47128',
+        desc: 'Ein Weihnachtsbaum ist ein geschmückter Nadelbaum.',
+        imgUrl: 'https://upload.wikimedia.org/x/indoor.jpg',
+        day: day(1),
+        notes: 'Fotostopp',
+      }),
+      trip(62, 'Shirahige Waterfall', { ideas: ['A', 'B', 'C'].map(idea) }),
+      trip(63, 'Shirogane Fudo Falls', { ideas: ['C', 'B', 'A'].map(idea) }),
+    ]);
+    await open(seed);
+    await page.route(/wikidata\.org/, (r) =>
+      r.fulfill({
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ entities: { Q47128: { id: 'Q47128', claims: {} } } }),
+      }),
+    );
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => {
+      setFilter('Kyoto');
+      currentTypeFilter = '🏔️ Ausflug';
+      renderActs();
+    });
+    await page.evaluate(() => dropWrongPlaces());
+    const a = await page.evaluate(() => acts.find((x) => x.id === 61));
+    assert.equal(a.wikidata, '');
+    assert.equal(a.imgUrl, null);
+    assert.doesNotMatch(a.desc, /Weihnachtsbaum/);
+    assert.equal(a.notes, 'Fotostopp');
+    assert.equal(a.day, day(1));
+    const list = page.locator('#activitiesList');
+    await list.getByText('Christmas tree').first().waitFor();
+    assert.equal(await list.getByText('Weihnachtsbaum').count(), 0);
+    assert.match(
+      await list.locator('.act-ideas > summary').innerText(),
+      /In der Nähe von Shirahige Waterfall\s*3/,
+    );
+    assert.match(
+      await list.locator('.act-ideas-wait').innerText(),
+      /stehen bei „Shirahige Waterfall“/,
+    );
     assert.deepEqual(errors, []);
   },
 );

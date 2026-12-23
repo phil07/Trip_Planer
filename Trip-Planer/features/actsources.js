@@ -15,6 +15,7 @@
   // 2: erneut, nachdem gedrosselte Anfragen (429) früher als „nichts gefunden“ galten.
   // 3: dazu deutscher Name aus Wikidata statt Maschinenübersetzung.
   const SRC_VERSION = 4; // 4: längere Kurzinfos (4–5 Sätze)
+  const PLACE_KM = 100; // Artikel gleichen Namens: weiter weg ist es ein anderer Ort (Flüsse, Gebirge sind groß)
   const NEAR_KM = 3; // Wikidata-Treffer muss so nah an der Aktivität liegen
   // Landessprache je Land (Wikidata-ID des Staates → Wikipedia-Sprachkürzel)
   const COUNTRY_LANG = {
@@ -540,7 +541,9 @@
           action: 'query',
           generator: 'geosearch',
           ggscoord: `${lat}|${lng}`,
-          ggsradius: 120,
+          // Der Dateiname muss den Ort nennen; bei mehrteiligen Namen darf das Foto daher aus größerem
+          // Abstand stammen (Landschaftsfotos tragen den Standort des Fotografen)
+          ggsradius: names.some((n) => norm(n).includes(' ')) ? 1000 : 120,
           ggsnamespace: 6,
           ggslimit: 30,
           prop: 'imageinfo',
@@ -772,15 +775,45 @@
       return out;
     }))(title);
   // Wikidata-Bild (P18) für viele IDs auf einmal; nur „claims“ ist groß → höchstens 20 je Anfrage
-  const wdFile = batcher(async (ids) => {
+  // Dazu, ob und wo das Objekt überhaupt ein Ort ist (für placeFits). null = Abfrage gescheitert.
+  const loadFacts = batcher(async (ids) => {
     const ents = await entities(ids, 'claims', true);
     const out = {};
     for (const id of ids) {
+      if (!ents[id]?.claims) continue;
       const f = claimVals(ents[id], 'P18')[0];
-      out[id] = typeof f === 'string' && !NOT_PHOTO.test(f) ? f : '';
+      out[id] = {
+        file: typeof f === 'string' && !NOT_PHOTO.test(f) ? f : '',
+        at: coordOf(ents[id]),
+        // ohne Koordinaten, aber verortet (Verwaltungseinheit, Standort, Landschaft) – z. B. Feste
+        placed: ['P131', 'P276', 'P706'].some((k) => claimVals(ents[id], k).length > 0),
+      };
     }
     return out;
   }, 20);
+  // Prüfung und Bild fragen dieselbe ID: nur einmal laden
+  const factsMemo = new Map();
+  function wdFacts(qid) {
+    if (!factsMemo.has(qid))
+      factsMemo.set(
+        qid,
+        loadFacts(qid).then((f) => {
+          if (!f) factsMemo.delete(qid);
+          return f;
+        }),
+      );
+    return factsMemo.get(qid);
+  }
+  const wdFile = (qid) => wdFacts(qid).then((f) => f?.file || '');
+  // Beschreibt dieser Wikidata-Eintrag wirklich den Ort der Aktivität? Ein Aussichtspunkt namens
+  // „Christmas tree“ bekam sonst Bild, Text und deutschen Namen vom Artikel über Weihnachtsbäume.
+  // true/false, null = nicht erreichbar.
+  async function placeFits(qid, a) {
+    const f = await wdFacts(qid);
+    if (!f) return null;
+    if (!f.at) return f.placed;
+    return a.lat == null || distanceKm(a.lat, a.lng, f.at.lat, f.at.lng) <= PLACE_KM;
+  }
   // Commons-Datei → direktes Vorschaubild (spart den Umweg über Special:FilePath)
   const commonsThumb = batcher(async (files) => {
     const titles = files.map((f) => 'File:' + String(f).replace(/^File:/i, ''));
@@ -884,16 +917,19 @@
   // Freie Bildquellen kombiniert: alle unabhängigen Quellen starten gleichzeitig, genau
   // zugeordnete Treffer gehen vor „in der Nähe“. Liefert url '' wenn keine etwas hat.
   async function imageFor(a, { business = false } = {}) {
-    const own = scriptLangs(a.title),
-      latin = !own.length;
-    const names = [a.title, a.titleDe].filter(Boolean);
+    const latin = !scriptLangs(a.title).length;
+    // Name vor Ort: der Titel selbst oder der mitgespeicherte Originalname (クリスマスの木)
+    const localName = latin ? a.orig || '' : a.title,
+      own = scriptLangs(localName);
+    const names = [a.title, a.titleDe, a.orig].filter(Boolean);
+    let generic = false; // Artikel gleichen Namens gefunden, der aber nicht diesen Ort meint
     // Sofort parallel: Artikel gleichen Namens (de/en, nur lateinische Namen, gebündelt), Artikel in
     // der Landessprache genau an der Stelle, OSM-Objekt gleichen Namens (Lokale).
     const wp =
       !business && latin ? ['de', 'en'].map((l) => wpPage(l, a.title || '').catch(() => null)) : [];
     const localP =
       !business && !a.wikidata && own.length
-        ? Promise.all(own.map((l) => wikiNear(l, a.title, a.lat, a.lng, true))).then(
+        ? Promise.all(own.map((l) => wikiNear(l, localName, a.lat, a.lng, true))).then(
             (r) => r.find(Boolean) || null,
           )
         : Promise.resolve(null);
@@ -904,13 +940,20 @@
       : null;
     // Wikidata-ID: bekannt → Artikel gleichen Namens → Wikidata-Suche mit Ortsabgleich → Artikel vor Ort
     const qidP = (async () => {
-      if (a.wikidata || business) return a.wikidata || '';
+      if (business) return a.wikidata || '';
+      if (a.wikidata && (await placeFits(a.wikidata, a)) !== false) return a.wikidata;
       // Wikidata-Suche nur, wenn der (gebündelte, schnelle) Artikel-Abgleich nichts ergab
       const [de, en] = await Promise.all(wp);
-      const fromWp = de?.qid || en?.qid;
-      if (fromWp) return fromWp;
+      for (const q of new Set([de?.qid, en?.qid].filter(Boolean))) {
+        const fits = await placeFits(q, a);
+        if (fits) return q;
+        if (fits === false) generic = true;
+      }
       return (
         (await qidBySearch(a.title || '', a.lat, a.lng, true).catch(() => '')) ||
+        (latin && own.length
+          ? await qidBySearch(localName, a.lat, a.lng, true).catch(() => '')
+          : '') ||
         (await localP)?.qid ||
         ''
       );
@@ -918,7 +961,7 @@
     const wdP = qidP.then((q) => (q ? wikidataImage(q) : '')).catch(() => '');
     // Artikelbild nur, wenn der Artikel zur gefundenen Wikidata-ID gehört
     const wpImgP = Promise.all([qidP, ...wp]).then(
-      ([q, de, en]) => [de, en].find((x) => x?.url && (!q || x.qid === q))?.url || '',
+      ([q, de, en]) => [de, en].find((x) => x?.url && q && x.qid === q)?.url || '',
     );
     // OSM (Overpass) ist oft langsam und erlaubt nur wenige Anfragen gleichzeitig: bei Lokalen sofort
     // (dort die genaueste Quelle), sonst erst, wenn Wikidata/Wikipedia kein Bild haben; höchstens 2,5 s.
@@ -978,7 +1021,7 @@
     ]);
     const qid = await qidP.catch(() => '');
     const found = qid && qid !== a.wikidata ? { qid } : {};
-    return hit ? { ...hit, ...found } : { url: '', src: '', ...found };
+    return { url: '', src: '', ...hit, ...found, ...(generic ? { generic } : {}) };
   }
   async function streetView(a) {
     const url = await mapillary(a.lat, a.lng);
@@ -1472,14 +1515,23 @@
 
   // ── Alles zusammen ────────────────────────────────────────────────
   async function gather(a, opts = {}) {
-    const key = `${a.id}|${a.title}`;
+    const key = `${a.id}|${a.title}|${a.wikidata || ''}`;
     if (!opts.fresh && memo.has(key)) return memo.get(key);
     const run = (async () => {
       const before = reached;
       const title = a.title || '';
       let qid = a.wikidata || '';
-      if (!qid && !scriptLangs(title).length) qid = await qidFromWikipedia(title);
+      if (qid && (await placeFits(qid, a)) === false) qid = '';
+      if (!qid && !scriptLangs(title).length) {
+        qid = await qidFromWikipedia(title);
+        if (qid) {
+          const fits = await placeFits(qid, a);
+          if (fits === null) throw new Error('Quellen nicht erreichbar');
+          if (!fits) qid = ''; // Artikel über einen Begriff oder einen Ort gleichen Namens woanders
+        }
+      }
       if (!qid) qid = await qidBySearch(title, a.lat, a.lng);
+      if (!qid && a.orig && a.orig !== title) qid = await qidBySearch(a.orig, a.lat, a.lng);
       let ent = null;
       if (qid)
         ent = (await entities([qid], 'claims|sitelinks|labels').catch(() => ({})))[qid] || null;
@@ -1490,7 +1542,7 @@
       let img = null;
       const wp = await Promise.all(
         langs.map((l) => {
-          const t = links[`${l}wiki`]?.title || (!qid && l !== local ? title : '');
+          const t = links[`${l}wiki`]?.title;
           return t ? extract(l, t).then((r) => r && { lang: l, ...r }) : null;
         }),
       );
@@ -1570,6 +1622,7 @@
 
   window.actSources = {
     openverse,
+    placeFits,
     commonsDepicts,
     voyageImage,
     wikiLinks,

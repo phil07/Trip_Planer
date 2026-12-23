@@ -21,7 +21,8 @@ export function grab(src, name) {
     if (src[i] === '{') depth++;
     else if (src[i] === '}' && --depth === 0) break;
   }
-  return src.slice(start, i + 1);
+  const from = src.slice(0, start).endsWith('async ') ? start - 6 : start;
+  return src.slice(from, i + 1);
 }
 
 export function makeStorage(initial = {}) {
