@@ -4491,7 +4491,7 @@ t(
         titleDe: 'Weihnachtsbaum',
         wikidata: 'Q47128',
         desc: 'Ein Weihnachtsbaum ist ein geschmückter Nadelbaum.',
-        imgUrl: 'https://upload.wikimedia.org/x/indoor.jpg',
+        imgUrl: 'https://thumb.wikimedia.org/x/indoor.jpg?utm_source=en',
         day: day(1),
         notes: 'Fotostopp',
       }),
@@ -5421,6 +5421,7 @@ t(
         log,
         small: wmThumb(wm, 44),
         big: wmThumb(wm, 2000),
+        neu: wmThumb(wm.replace('upload.', 'thumb.') + '?utm_source=x', 2000),
         dpr: devicePixelRatio,
         g: wmThumb('https://lh3.googleusercontent.com/places/ABC=s4800-w700', 44),
       };
@@ -5434,6 +5435,11 @@ t(
     assert.equal(
       r.big,
       'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/500px-X.jpg',
+    );
+    assert.equal(
+      r.neu,
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/500px-X.jpg',
+      'neue Vorschau-Adresse von Wikimedia',
     );
     assert.match(r.g, /^https:\/\/lh3\.googleusercontent\.com\/places\/ABC=w(120|250)$/);
     // Fehler-Toasts gibt es dafür nicht

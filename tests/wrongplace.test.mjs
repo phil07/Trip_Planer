@@ -118,7 +118,8 @@ test('Gespeicherte falsche Verknüpfung: Name, Text und Bild weg, eigene Daten b
     titleDe: 'Weihnachtsbaum',
     srcV: 4,
   };
-  const wm = 'https://upload.wikimedia.org/a.jpg';
+  const wm =
+    'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/A.jpg/960px-A.jpg?utm_source=en';
   const acts = [
     {
       ...base,
@@ -167,6 +168,39 @@ test('Gespeicherte falsche Verknüpfung: Name, Text und Bild weg, eigene Daten b
   assert.equal(c.imgUrl, wm);
   assert.deepEqual([d, e], [before[3], before[4]]);
   assert.equal(saved, 1);
+});
+
+test('Nach v485 übrig gebliebenes Bild (thumb.wikimedia.org) wird einmal neu gesucht', async () => {
+  const wm =
+    'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/A.jpg/960px-A.jpg?utm_source=en';
+  const base = { type: '🏔️ Ausflug', wikidata: '', imgUrl: wm, desc: 'Floskel', descDe: true };
+  const acts = [
+    { ...base, id: 1, notes: 'Notiz' },
+    { ...base, id: 2, desc: 'Eigener Text', descEdited: true },
+    { ...base, id: 3, imgUrl: 'https://lh3.googleusercontent.com/p' },
+    { ...base, id: 4, wikidata: undefined },
+    { ...base, id: 5, manual: true },
+  ];
+  const A = loadApp({
+    funcs: ['dropWrongPlaces'],
+    consts: ['isBusiness', 'WIKIMEDIA_IMG_RE'],
+    globals: {
+      window: { actSources: { placeFits: async () => true } },
+      acts,
+      persist() {},
+      renderActs() {},
+      enrichTried: new Set(),
+      descTried: new Set([1]),
+    },
+  });
+  assert.equal(await A.dropWrongPlaces(), 2);
+  assert.deepEqual([acts[0].imgUrl, acts[0].desc, acts[0].notes], [null, '', 'Notiz']);
+  assert.deepEqual([acts[1].imgUrl, acts[1].desc], [null, 'Eigener Text']);
+  assert.match(acts[2].imgUrl, /googleusercontent/);
+  assert.deepEqual([acts[3].imgUrl, acts[4].imgUrl], [wm, wm]);
+  acts[0].imgUrl = wm; // neu gefunden: bleibt
+  assert.equal(await A.dropWrongPlaces(), 0);
+  assert.equal(acts[0].imgUrl, wm);
 });
 
 test('Wikipedia-Suche nach Namen: nur Artikel mit Koordinaten in der Nähe', async () => {
