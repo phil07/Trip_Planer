@@ -121,7 +121,8 @@
       "vorschlagInDerNaehe": "Vorschlag in der Nähe",
       "weitereAktionenFuerSafetitle": "Weitere Aktionen für {safeTitle}",
       "wiederOeffnen": "wieder öffnen",
-      "atTime": " um {time}"
+      "atTime": " um {time}",
+      "verschieben": "{t} verschieben: ziehen oder Pfeiltasten"
     },
     "echteFahrstreckeFuer": {
       "addedNeueAktivitaetenFuerCity": "✅ {added} neue Aktivitäten für {city}",
@@ -2156,5 +2157,22 @@
     "schliessen": "Schließen",
     "schalter": "Losgehen",
     "schalterHinweis": "10 Minuten vor dem Aufbruch zu Punkten mit Uhrzeit"
+  },
+  "ratings": {
+    "titel": "Bewertung der Reisenden",
+    "keine": "Noch keine Bewertung",
+    "eine": "{n} Bewertung",
+    "anzahl": "{n} Bewertungen",
+    "bewerten": "Bewerten",
+    "deine": "Deine: {v} ★",
+    "deineBewertung": "Deine Bewertung",
+    "vonFuenf": "{v} von 5 Sternen",
+    "hinweis": "Tippe oder ziehe über die Sterne, auch halbe sind möglich. Alle sehen den Schnitt, niemand sieht, von wem die Bewertung ist.",
+    "speichern": "Speichern",
+    "entfernen": "Entfernen",
+    "abbrechen": "Abbrechen",
+    "danke": "Danke, deine Bewertung ist gespeichert.",
+    "entfernt": "Bewertung entfernt.",
+    "spaeter": "Auf dem Gerät gemerkt. Wird gesendet, sobald der Server erreichbar ist."
   }
 }

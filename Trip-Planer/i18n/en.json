@@ -121,7 +121,8 @@
       "vorschlagInDerNaehe": "Suggestion nearby",
       "weitereAktionenFuerSafetitle": "More actions for {safeTitle}",
       "wiederOeffnen": "reopen",
-      "atTime": " at {time}"
+      "atTime": " at {time}",
+      "verschieben": "Move {t}: drag or use the arrow keys"
     },
     "echteFahrstreckeFuer": {
       "addedNeueAktivitaetenFuerCity": "✅ {added} new activities for {city}",
@@ -2156,5 +2157,22 @@
     "schliessen": "Close",
     "schalter": "Time to leave",
     "schalterHinweis": "10 minutes before you need to set off for plans with a time"
+  },
+  "ratings": {
+    "titel": "Traveller rating",
+    "keine": "No ratings yet",
+    "eine": "{n} rating",
+    "anzahl": "{n} ratings",
+    "bewerten": "Rate",
+    "deine": "Yours: {v} ★",
+    "deineBewertung": "Your rating",
+    "vonFuenf": "{v} out of 5 stars",
+    "hinweis": "Tap or drag across the stars; half stars are possible. Everyone sees the average, nobody sees who rated.",
+    "speichern": "Save",
+    "entfernen": "Remove",
+    "abbrechen": "Cancel",
+    "danke": "Thank you, your rating has been saved.",
+    "entfernt": "Rating removed.",
+    "spaeter": "Saved on this device. It will be sent once the server can be reached."
   }
 }

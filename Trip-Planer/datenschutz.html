@@ -170,6 +170,17 @@
               gespeichert.
             </li>
             <li>
+              <strong>Bewertungen:</strong> Damit alle sehen, wie ein Ort bewertet ist, fragt die
+              App für angezeigte Aktivitäten den Server nach den Sternen. Gesendet werden dafür nur
+              Prüfsummen aus Name und grober Lage, keine Namen und keine Kennung. Gibst du selbst
+              eine Bewertung ab, werden diese Prüfsummen, deine Sterne, der Zeitpunkt und die
+              Prüfsumme einer zufälligen Geräte-Kennung in einer Datenbank bei Cloudflare
+              gespeichert. Andere sehen nur Schnitt und Anzahl. Du kannst deine Bewertung in der App
+              jederzeit ändern oder entfernen; dann wird sie auch auf dem Server gelöscht. Deine
+              IP-Adresse dient nur kurz im Arbeitsspeicher dem Schutz vor Missbrauch und wird dafür
+              nicht gespeichert.
+            </li>
+            <li>
               <strong>KI-Verarbeitung mit Cloudflare Workers AI:</strong> Für Übersetzungen (z. B.
               Sprachführer, Beschreibungen von Aktivitäten), für Kurzinfos zu Aktivitäten (aus
               öffentlichen Quellen wie Wikipedia) und für das Einlesen von Buchungsbestätigungen
@@ -372,10 +383,11 @@
         <section>
           <h2>8. Speicherdauer</h2>
           <p>
-            Lokal gespeicherte Daten bleiben bis zu deiner Löschung auf deinem Gerät.
-            Teilen-Kurzlinks werden nach 30 Tagen automatisch gelöscht. Texte und Bilder für die
-            KI-Verarbeitung werden nicht gespeichert. Daten in deinem Google Drive bleiben bis zu
-            deiner Löschung dort. Server-Logdaten richten sich nach den Fristen von Cloudflare.
+            Lokal gespeicherte Daten bleiben bis zu deiner Löschung auf deinem Gerät. Bewertungen
+            bleiben gespeichert, bis du sie in der App entfernst. Teilen-Kurzlinks werden nach 30
+            Tagen automatisch gelöscht. Texte und Bilder für die KI-Verarbeitung werden nicht
+            gespeichert. Daten in deinem Google Drive bleiben bis zu deiner Löschung dort.
+            Server-Logdaten richten sich nach den Fristen von Cloudflare.
           </p>
         </section>
 

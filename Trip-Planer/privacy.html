@@ -166,6 +166,16 @@
               “#”, which the browser does not send to servers) and is not stored anywhere.
             </li>
             <li>
+              <strong>Ratings:</strong> So that everyone can see how a place is rated, the app asks
+              the server for the stars of the activities shown. Only checksums of the name and rough
+              location are sent, no names and no identifier. If you submit a rating yourself, these
+              checksums, your stars, the time and the checksum of a random device identifier are
+              stored in a database at Cloudflare. Others only see the average and the number of
+              ratings. You can change or remove your rating in the app at any time; it is then also
+              deleted from the server. Your IP address is only used briefly in memory to prevent
+              abuse and is not stored for this purpose.
+            </li>
+            <li>
               <strong>AI processing with Cloudflare Workers AI:</strong> For translations (e.g.
               phrasebook, descriptions of activities), for short descriptions of activities (from
               public sources such as Wikipedia) and for reading in booking confirmations, the app
@@ -358,10 +368,10 @@
         <section>
           <h2>8. Storage period</h2>
           <p>
-            Locally stored data remains on your device until you delete it. Share short links are
-            deleted automatically after 30 days. Texts and images for AI processing are not stored.
-            Data in your Google Drive remains there until you delete it. Server log data is subject
-            to Cloudflare’s retention periods.
+            Locally stored data remains on your device until you delete it. Ratings are stored until
+            you remove them in the app. Share short links are deleted automatically after 30 days.
+            Texts and images for AI processing are not stored. Data in your Google Drive remains
+            there until you delete it. Server log data is subject to Cloudflare’s retention periods.
           </p>
         </section>
 

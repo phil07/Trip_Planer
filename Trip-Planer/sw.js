@@ -53,6 +53,7 @@ const PRECACHE = [
   './features/transit.js',
   './features/connections.js',
   './features/leave.js',
+  './features/ratings.js',
   './features/transit.css',
   './features/emergency.js',
   './features/emergency.css',

@@ -216,3 +216,151 @@ dialog.poi-sheet[open] {
 .dayplan-item-text[role='button'] {
   cursor: pointer;
 }
+
+/* ── Bewertungen der Reisenden (features/ratings.js) ── */
+.rt b {
+  color: var(--label);
+}
+.rt-n {
+  color: var(--muted);
+}
+.rt-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--label);
+  font: inherit;
+  font-size: var(--fs-footnote);
+  text-align: left;
+  cursor: pointer;
+}
+.rt-do {
+  flex: none;
+  color: var(--label);
+  font-weight: 600;
+}
+.rt-sheet {
+  margin-top: 8px;
+  font-size: var(--fs-footnote);
+}
+.rt-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+button.rt-do {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--bg-secondary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rt-edit {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  text-align: center;
+}
+/* Fünf Sterne zu 44 px. Der Regler liegt unsichtbar darüber und ist links einen halben Stern breiter:
+   linke Hälfte eines Sterns = halber, rechte Hälfte = ganzer Stern, links daneben = 0. */
+.rt-pick {
+  position: relative;
+  width: 220px;
+  height: 48px;
+  margin: 0 auto;
+}
+.rt-big {
+  position: absolute;
+  inset: 0;
+  font-size: 38px;
+  line-height: 48px;
+}
+.rt-big > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+  overflow: hidden;
+}
+.rt-big > span > span {
+  flex: 0 0 44px;
+}
+.rt-off {
+  color: rgba(120, 120, 128, 0.32);
+}
+.rt-on {
+  color: #ff9f0a;
+}
+.rt-pick input {
+  position: absolute;
+  top: 0;
+  left: -22px;
+  width: 242px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  touch-action: pan-y;
+}
+.rt-pick input::-webkit-slider-runnable-track {
+  height: 48px;
+}
+.rt-pick input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 48px;
+  border: 0;
+}
+.rt-pick input::-moz-range-thumb {
+  width: 22px;
+  height: 48px;
+  border: 0;
+}
+.rt-pick:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.rt-val {
+  display: block;
+  margin-top: 8px;
+  font-weight: 700;
+}
+.rt-hint {
+  margin: 6px 0 12px;
+  color: var(--muted);
+}
+.rt-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rt-btns .btn {
+  flex: 1 1 auto;
+  width: auto;
+  margin: 0;
+}
+.rt-card:focus-visible,
+button.rt-do:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dayplan-item-type .rt {
+  display: block;
+}

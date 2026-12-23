@@ -6326,9 +6326,9 @@ t(
     const probe = () =>
       page.evaluate(() => {
         const top = document.getElementById('activitiesList').getBoundingClientRect().top;
-        const c = [...document.querySelectorAll('#activitiesList .act-card[data-act-id]')].find(
-          (x) => x.getBoundingClientRect().top > top + 50,
-        );
+        const cards = [...document.querySelectorAll('#activitiesList .act-card[data-act-id]')];
+        // Am Listenende kann die letzte Karte den ganzen Bereich füllen
+        const c = cards.find((x) => x.getBoundingClientRect().top > top + 50) || cards.at(-1);
         return c && { id: c.dataset.actId, top: Math.round(c.getBoundingClientRect().top - top) }; // relativ zur Liste (Kopf klappt ein)
       });
     // gleiche Karte, höchstens 1 px Unterschied (der Browser rundet Scroll-Positionen auf ganze Pixel)
@@ -8563,7 +8563,7 @@ t('Tagesplan-Zeile: Haken, Uhrzeit, Titel, Navigation und „⋯“ – Rest im 
         els.filter((e) => e.offsetParent && !e.closest('details:not([open]) .att-menu-list'))
           .length,
     );
-  assert.equal(visible, 2, 'nur Navigation und ⋯');
+  assert.equal(visible, 3, 'nur Navigation, ⋯ und Griff');
   assert.equal(await row.locator('.lv-row').count(), 1, 'eine Zeile für den Weg');
   assert.equal(await row.locator('.dayplan-day-select').count(), 0);
   await row.locator('.dayplan-more > summary').click();
@@ -9718,3 +9718,112 @@ t('Losgehen: Startseite zeigt den Aufbruch zum nächsten Punkt', async () => {
   assert.match(await b.innerText(), /Losgehen ca\. 2\d:\d\d|Jetzt losgehen/);
   assert.deepEqual(errors, []);
 });
+
+t(
+  'Tagesplan: Punkte am Griff ziehen und mit Pfeiltasten verschieben, bleibt nach Neuladen',
+  async () => {
+    const seed = FIXTURE();
+    seed.tp_plan = JSON.stringify(
+      ['Eins', 'Zwei', 'Drei'].map((text, i) => ({ id: 601 + i, day: day(2), city: 'Tokio', text, dayOrder: i, done: false })), // prettier-ignore
+    );
+    await open(seed);
+    await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(2));
+    const titles = async () =>
+      (await page.locator('#dayPlanList .dp-day .dayplan-item-title').allInnerTexts()).filter((x) =>
+        /^(Eins|Zwei|Drei)$/.test(x),
+      );
+    const start = await titles();
+    const grip = page.locator('#dayPlanList .dp-grip[data-id="603"]');
+    const first = page.locator('#dayPlanList .dp-day .dayplan-item').first();
+    await grip.scrollIntoViewIfNeeded();
+    const g = await grip.boundingBox(),
+      f = await first.boundingBox();
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(g.x + g.width / 2, f.y + 6, { steps: 8 });
+    await page.waitForFunction(() =>
+      document
+        .querySelector('#dayPlanList .dayplan-item')
+        ?.querySelector('.dp-grip[data-id="603"]'),
+    );
+    // Ein Neuzeichnen im Hintergrund darf das Ziehen nicht abbrechen
+    await page.evaluate(() => renderDayPlan());
+    assert.equal(await page.locator('.dp-dragging').count(), 1);
+    await page.mouse.up();
+    const want = ['Drei', ...start.filter((x) => x !== 'Drei')];
+    assert.deepEqual(await titles(), want);
+    assert.equal(await page.locator('.dp-reopt').count(), 1);
+    await grip.focus();
+    await page.keyboard.press('ArrowDown');
+    assert.deepEqual(await titles(), [want[1], 'Drei', want[2]]);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.id), '603');
+    await page.reload();
+    await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(2));
+    assert.deepEqual(await titles(), [want[1], 'Drei', want[2]]);
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Bewertungen: andere sehen, selbst mit halben Sternen bewerten, offline merken, entfernen',
+  async () => {
+    const sets = [];
+    let down = false;
+    await open(FIXTURE(), {
+      beforeGoto: (p) =>
+        p.route('**/api/ratings', (r) => {
+          if (down) return r.fulfill({ status: 503, body: '{}' });
+          const b = r.request().postDataJSON();
+          if (b.set) sets.push(b.set);
+          r.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({ r: b.get.map(() => (sets.length ? [4.5, 3] : [4.25, 2])) }),
+          });
+        }),
+    });
+    await go('view-activities', 'Aktivitäten');
+    const card = page.locator('.act-card .rt-card').first();
+    await card.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => /\(?2 Bewertungen/.test(document.querySelector('.rt-card').innerText)); // prettier-ignore
+    assert.match(await card.innerText(), /4,3/);
+    await card.click();
+    const sheet = page.locator('#modal-poi .rt-sheet');
+    const star = async (x) => {
+      const b = await sheet.locator('.rt-pick').boundingBox();
+      await page.mouse.click(b.x + 44 * x, b.y + 24);
+    };
+    await sheet.locator('.rt-pick').waitFor();
+    await page.waitForTimeout(400); // Sheet fährt ein
+    await star(4.2);
+    assert.equal(await sheet.locator('.rt-val').innerText(), '4,5 von 5 Sternen');
+    await star(-0.3);
+    assert.equal(await sheet.locator('.rt-val').innerText(), '0 von 5 Sternen');
+    await star(3.8);
+    await sheet.locator('[data-rt-act="save"]').click();
+    await page.waitForFunction(() => /3 Bewertungen/.test(document.querySelector('#modal-poi .rt-sheet').innerText)); // prettier-ignore
+    assert.equal(sets[0].stars, 4);
+    assert.match(await sheet.innerText(), /Deine: 4,0/);
+    // Kein Name im Klartext, die Kennung steht in keinem Export
+    assert.ok(sets[0].keys.every((k) => /^[A-Za-z0-9_-]{22}$/.test(k)));
+    assert.equal(await page.evaluate(() => EXPORT_KEYS.some((k) => /rat/.test(k))), false);
+    // Server weg: gemerkt und später gesendet
+    down = true;
+    await sheet.locator('[data-rt-act="edit"]').click();
+    await star(1.2);
+    await sheet.locator('[data-rt-act="save"]').click();
+    await page.waitForFunction(() => /"wait":true/.test(localStorage.getItem('tp_ratings')));
+    assert.match(await sheet.innerText(), /Deine: 1,5/);
+    await page.waitForFunction(() => /gemerkt/.test(document.body.innerText));
+    down = false;
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForFunction(() => !/"wait"/.test(localStorage.getItem('tp_ratings')));
+    assert.equal(sets.at(-1).stars, 1.5);
+    await sheet.locator('[data-rt-act="edit"]').click();
+    await sheet.locator('[data-rt-act="del"]').click();
+    await page.waitForFunction(() => localStorage.getItem('tp_ratings') === '{}');
+    assert.equal(sets.at(-1).stars, null);
+    assert.deepEqual(new Set(sets.map((x) => x.user)).size, 1);
+  },
+);

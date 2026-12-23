@@ -6573,9 +6573,9 @@ function movePackItem(id, dir) {
 }
 // Sortieren: am Griff (≡) ziehen – per Pointer-Events, damit es auch per Touch geht
 // (HTML5-Drag&Drop funktioniert auf Handys nicht). Pfeiltasten am Griff verschieben ebenfalls.
-(function () {
+// o: { grip, item, cont, cls, sortCls, peer?(el, zeile), start?(), end(el), move(grip, ±1) }
+function dragSort(o) {
   let drag = null;
-  const rows = () => [...document.querySelectorAll('#packItems .pack-item')];
   function step() {
     if (!drag) return;
     const { el, cont } = drag,
@@ -6586,36 +6586,39 @@ function movePackItem(id, dir) {
     else if (y > cr.bottom - 40) cont.scrollTop += 8;
     el.style.transform = '';
     const box = el.parentNode;
-    const others = [...box.children].filter((r) => r !== el && r.classList.contains('pack-item'));
+    const others = [...box.children].filter(
+      (r) => r !== el && r.matches(o.item) && (!o.peer || o.peer(el, r)),
+    );
     const before =
-      others.find((r) => {
-        const b = r.getBoundingClientRect();
-        return y < b.top + b.height / 2;
-      }) || null;
-    if (before ? el.nextElementSibling !== before : el.nextElementSibling) {
-      box.insertBefore(el, before);
+        others.find((r) => {
+          const b = r.getBoundingClientRect();
+          return y < b.top + b.height / 2;
+        }) || null,
+      last = others[others.length - 1];
+    if (before ? el.nextElementSibling !== before : last && last.nextElementSibling !== el) {
+      if (before) box.insertBefore(el, before);
+      else last.after(el);
       haptic(5);
     }
     const top = el.getBoundingClientRect().top;
     el.style.transform = `translateY(${y - drag.grab - top}px)`;
     drag.raf = requestAnimationFrame(step);
   }
-  function end() {
-    if (!drag) return;
-    const { el } = drag;
+  function end(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const { el, cont } = drag;
     cancelAnimationFrame(drag.raf);
     drag = null;
-    packDragging = false;
-    el.classList.remove('pack-dragging');
+    el.classList.remove(o.cls);
     el.style.transform = '';
-    document.getElementById('packItems')?.classList.remove('pack-sorting');
-    if (!applyPackOrder(rows().map((r) => ({ id: r.dataset.id })))) renderPack();
+    cont.classList.remove(o.sortCls);
+    o.end(el);
   }
   document.addEventListener('pointerdown', (e) => {
-    const grip = e.target.closest && e.target.closest('.pack-grip');
+    const grip = e.target.closest && e.target.closest(o.grip);
     if (!grip || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    const el = grip.closest('.pack-item'),
-      cont = document.getElementById('packItems');
+    const el = grip.closest(o.item),
+      cont = document.getElementById(o.cont);
     if (!el || !cont) return;
     e.preventDefault();
     try {
@@ -6626,14 +6629,13 @@ function movePackItem(id, dir) {
     drag = {
       el,
       cont,
-      id: grip.dataset.id,
       y: e.clientY,
       grab: e.clientY - el.getBoundingClientRect().top,
       pid: e.pointerId,
     };
-    packDragging = true;
-    el.classList.add('pack-dragging');
-    cont.classList.add('pack-sorting');
+    o.start?.();
+    el.classList.add(o.cls);
+    cont.classList.add(o.sortCls);
     haptic(12);
     drag.raf = requestAnimationFrame(step);
   });
@@ -6644,24 +6646,35 @@ function movePackItem(id, dir) {
     },
     { passive: true },
   );
-  document.addEventListener('pointerup', (e) => {
-    if (drag && e.pointerId === drag.pid) end();
-  });
-  document.addEventListener('pointercancel', (e) => {
-    if (drag && e.pointerId === drag.pid) end();
-  });
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
   document.addEventListener('keydown', (e) => {
-    const grip = e.target.closest && e.target.closest('.pack-grip');
+    const grip = e.target.closest && e.target.closest(o.grip);
     if (!grip || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault();
+    o.move(grip, e.key === 'ArrowUp' ? -1 : 1);
+  });
+}
+dragSort({
+  grip: '.pack-grip',
+  item: '.pack-item',
+  cont: 'packItems',
+  cls: 'pack-dragging',
+  sortCls: 'pack-sorting',
+  start: () => (packDragging = true),
+  end: () => {
+    packDragging = false;
+    const rows = [...document.querySelectorAll('#packItems .pack-item')];
+    if (!applyPackOrder(rows.map((r) => ({ id: r.dataset.id })))) renderPack();
+  },
+  move: (grip, d) => {
     const id = grip.dataset.id;
-    if (movePackItem(id, e.key === 'ArrowUp' ? -1 : 1)) {
+    if (movePackItem(id, d))
       [...document.querySelectorAll('#packItems .pack-grip')]
         .find((g) => g.dataset.id === id)
         ?.focus();
-    }
-  });
-})();
+  },
+});
 document.getElementById('packAddForm')?.addEventListener('submit', (e) => {
   e.preventDefault();
   const inp = document.getElementById('packAddInput');
@@ -6915,7 +6928,11 @@ function appReset() {
   // Die Reiseliste und die gespeicherten Stände anderer Reisen bleiben erhalten.
   const keep = {};
   Object.keys(localStorage).forEach((k) => {
-    if (k === 'tp_trips' || k === 'tp_active_trip' || k.startsWith('tp_trip_data:'))
+    // Eigene Bewertungen samt Kennung bleiben, sonst ließen sie sich nicht mehr ändern oder löschen.
+    if (
+      ['tp_trips', 'tp_active_trip', 'tp_ratings', 'tp_rater'].includes(k) ||
+      k.startsWith('tp_trip_data:')
+    )
       keep[k] = localStorage.getItem(k);
   });
   localStorage.clear();
@@ -10512,6 +10529,7 @@ function keepScrollAnchor(change) {
 }
 function renderActs() {
   keepScrollAnchor(renderActsNow);
+  window.ratings?.scan();
 }
 // ─── Aktivitätskarten nur neu bauen, wenn sich ihr Inhalt ändert ───────────
 // Nachgeladene Bilder, Kurzinfos und Bewertungen lösen renderActs() oft aus. Statt jedes Mal die ganze
@@ -10536,6 +10554,7 @@ function actCardSig(a, meta, typeLabel) {
     a.descSrc,
     puterReady() && !a.manual && !a.descPuter,
     ratingHtmlFor(a),
+    window.ratings?.key(a),
     a.day,
     a.time,
     a.lat,
@@ -10847,6 +10866,7 @@ function renderActsNow() {
                 <button class="act-desc-toggle" style="display:none">${_t('app.aktivitaetskartenNurNeu.mehrAnzeigen')}</button>
                 ${puterReady() && !a.manual && !a.descPuter && a.type !== '🍣 Restaurant' ? `<button type="button" class="act-desc-improve" data-id="${escHtml(String(a.id))}">${ico('sparkle')}<span>${_t('app.aktivitaetskartenNurNeu.kurzinfoMitPuterVerbessern')}</span></button>` : ''}
                 ${ratingHtmlFor(a)}
+                ${window.ratings?.html(a, 'card') || ''}
                 <!-- Sichtbar nur das Wichtigste: Route, Einplanen, „⋯“ für den Rest -->
                 <div class="act-btns">
                     <button class="btn-icon btn-nav-act" title="${_t('app.aktivitaetskartenNurNeu.navigationAbAktuellemStandortGoogle')}">${ico('navigation-arrow')}<span>${_t('app.aktivitaetskartenNurNeu.route')}</span></button>
@@ -11484,12 +11504,13 @@ function dayEntryHtml(e, inDay, entries, i) {
             ${time || thumb}
             <div class="dayplan-item-text"${a ? ` role="button" tabindex="0" data-id="${id}" data-click="poiSheet.openAct(+this.dataset.id)" data-enter-space="poiSheet.openAct(+this.dataset.id)" aria-label="${safeTitle} – Details"` : ''}>
                 <div class="dayplan-item-title">${safeTitle}</div>
-                <div class="dayplan-item-type">${sub}</div>
+                <div class="dayplan-item-type">${sub}${a ? window.ratings?.html(a, 'row') || '' : ''}</div>
             </div>
             <div class="dayplan-controls">
             <button type="button" class="dayplan-nav" data-kind="${e.kind}" data-id="${id}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)" aria-label="${_t('app.dayPlan.navigationZuSafetitle', { safeTitle })}" title="${_t('app.dayPlan.navigationGoogleMaps')}">${ico('navigation-arrow')}</button>
             ${!inDay && a ? `<button type="button" class="dayplan-plan" data-id="${id}" data-click="openActDayPicker(+this.dataset.id)">${ico('calendar-plus', '🗓️')}<span>${_t('app.dayPlan.einplanen')}</span></button>` : ''}
             ${menu}
+            ${inDay && !e.done && (canUp || canDown) ? `<button type="button" class="dp-grip" data-kind="${e.kind}" data-id="${id}" aria-label="${_t('app.dayPlan.verschieben', { t: safeTitle })}">${ico('dots-six-vertical', '⠿')}</button>` : ''}
             </div>
             ${a ? window.openingHours?.warnHtml(a) || '' : ''}
             ${inDay ? window.leave?.rowHtml(e, e.ref.day) || '' : ''}
@@ -11561,7 +11582,11 @@ function initDayPlanSwipe(list) {
     });
   list.addEventListener('pointerdown', (e) => {
     if (st || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    if (e.target.closest('.dp-days, .cal-dayplan-bar, input, textarea, select, details[open]'))
+    if (
+      e.target.closest(
+        '.dp-days, .dp-grip, .cal-dayplan-bar, input, textarea, select, details[open]',
+      )
+    )
       return;
     st = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), lock: null, dx: 0 };
   });
@@ -11732,6 +11757,7 @@ function dayPlanFab() {
 // Hintergrund-Updates (Bilder, Routen, Standort, Wetter) zeichnen den Tagesplan oft neu –
 // die Position deshalb merken und wiederherstellen. Beim Tageswechsel bleibt es beim Sprung nach oben.
 function renderDayPlan() {
+  if (dayDragging) return; // beim Ziehen nicht unter dem Finger neu zeichnen; das Loslassen zeichnet
   const list = document.getElementById('dayPlanList');
   const top = list && !dpKeepScroll ? list.scrollTop : 0;
   try {
@@ -11739,6 +11765,7 @@ function renderDayPlan() {
   } finally {
     if (list && top) list.scrollTop = top;
   }
+  window.ratings?.scan();
 }
 function renderDayPlanNow() {
   const list = document.getElementById('dayPlanList');
@@ -12096,6 +12123,44 @@ function reoptimizeDay(day) {
   persist();
   renderDayPlan();
 }
+// Tagesplan: Punkte am Griff in beliebiger Reihenfolge ziehen. Abgehakte bleiben unten.
+let dayDragging = false;
+function applyDayOrder(day, keys) {
+  const entries = dayEntries(day),
+    byKey = new Map(entries.map((e) => [`${e.kind}|${e.id}`, e]));
+  const moved = keys.map((k) => byKey.get(k)).filter(Boolean);
+  const next = [...moved, ...entries.filter((e) => !moved.includes(e))];
+  if (next.every((e, i) => e === entries[i])) return false;
+  next.forEach((e, k) => {
+    e.ref.dayOrder = k;
+  });
+  setDayOrderManual(day, true);
+  persist();
+  return true;
+}
+dragSort({
+  grip: '.dp-grip',
+  item: '.dayplan-item',
+  cont: 'dayPlanList',
+  cls: 'dp-dragging',
+  sortCls: 'dp-sorting',
+  peer: (el, r) => !r.classList.contains('is-done'),
+  start: () => (dayDragging = true),
+  end: (el) => {
+    dayDragging = false;
+    const grips = [...el.parentNode.querySelectorAll('.dp-grip')];
+    const day = el.closest('.dayplan-card')?.dataset.day;
+    if (day) applyDayOrder(day, grips.map((g) => `${g.dataset.kind}|${g.dataset.id}`)); // prettier-ignore
+    renderDayPlan();
+  },
+  move: (grip, d) => {
+    const { kind, id } = grip.dataset;
+    moveDayEntry(kind, +id, d);
+    document
+      .querySelector(`#dayPlanList .dp-grip[data-kind="${kind}"][data-id="${id}"]`)
+      ?.focus({ preventScroll: true });
+  },
+});
 function moveDayEntry(kind, id, d) {
   const item = findDayEntry(kind, id);
   if (!item || !item.day) return;

@@ -116,6 +116,7 @@
                 ${d.orig ? `<div class="poi-orig"${lang ? ` lang="${esc(lang)}"` : ''}>${escHtml(d.orig)}</div>` : ''}
                 ${meta1 ? `<div class="poi-meta">${meta1}</div>` : ''}
                 ${meta2 ? `<div class="poi-meta">${meta2}</div>` : ''}
+                ${window.ratings?.html(a || d, 'sheet') || ''}
                 <div class="poi-actions">
                     <button type="button" class="btn poi-plan${planned ? ' is-planned' : ''}" data-click="poiSheet.plan()">${ico(planned ? 'check-circle' : 'plus')}<span>${planned ? escHtml(planned) : _t('poisheet.einOrtEin.einplanen')}</span></button>
                     <button type="button" class="btn btn-secondary poi-route" data-click="poiSheet.route()"${d.lat == null ? ' disabled' : ''}>${ico('navigation-arrow')}<span>${_t('poisheet.einOrtEin.route')}</span></button>
@@ -183,6 +184,11 @@
 
   // Rendert ins passende Sheet: Karten-Sheet, wenn die Karte offen ist, sonst eigenes Sheet
   function show() {
+    window.ratings?.reset();
+    draw();
+    window.ratings?.scan();
+  }
+  function draw() {
     if (onMap()) {
       const box = document.getElementById('bs-act');
       document.getElementById('bs-place').style.display = 'none';
@@ -212,6 +218,10 @@
     if (el && a?.desc) fillDesc(el, a);
   }
   function refresh() {
+    redraw();
+    window.ratings?.scan();
+  }
+  function redraw() {
     if (!cur) return;
     if (cur.kind === 'act' && !curAct()) {
       close();
