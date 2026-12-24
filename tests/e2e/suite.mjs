@@ -9935,7 +9935,7 @@ t(
       act(3, 'Stadtmuseum', '🏯 Sehenswürdigkeit'),
       act(4, 'Ohne Bild', '🏯 Sehenswürdigkeit', { imgPick: 'none' }),
     ]);
-    delete seed.tp_imgsrc_v5;
+    delete seed.tp_imgsrc_v6;
     const cors = { 'access-control-allow-origin': '*' };
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'); // prettier-ignore
     const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) }); // prettier-ignore

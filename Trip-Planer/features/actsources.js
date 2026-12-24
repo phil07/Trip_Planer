@@ -548,7 +548,12 @@
       .replace(/&\w+;/g, ' ');
   const hayOf = (t) => ' ' + norm(plainText(t).replace(/[()]/g, ' ')) + ' ';
   // Wie gut passt das Foto? 0 = nicht sicher derselbe Ort. at = { lat, lng } oder null, places = Gemeinde(n)
-  function photoFits(p, names, places, at) {
+  // shop (Lokale und Geschäfte): { type, brand }. Namen wiederholen sich dort. Ohne Koordinaten am Foto gilt:
+  // bei Ketten nie (andere Filiale), bei nur einem eigenen Wort („Mizuno“: auch ein Sportgeschäft in Osaka)
+  // nur, wenn das Foto erkennbar von der gleichen Art handelt.
+  const FOOD_WORDS = /restaurant|ramen|sushi|noodle|\bfood|cuisine|dish|izakaya|caf[eé]|coffee|bakery|\bbars?\b|eatery|料理|食堂|飲食|居酒屋|喫茶|ラーメン|寿司|お好み焼/i; // prettier-ignore
+  const SHOP_WORDS = /shop|store|mall|market|arcade|商店|市場|百貨店/i;
+  function photoFits(p, names, places, at, shop = null) {
     const meta = p.imageinfo?.[0]?.extmetadata || {};
     const parts = [
       hayOf(String(p.title || '').replace(/^File:/i, '').replace(/\.\w+$/, '').replace(/_/g, ' ')), // prettier-ignore
@@ -558,7 +563,9 @@
     const all = parts.join(' ');
     const c = p.coordinates?.[0];
     const km = c && at ? distanceKm(at.lat, at.lng, c.lat, c.lon) : null;
-    if (km != null && km > 5) return 0;
+    if (km != null && km > (shop?.brand ? 0.4 : shop ? 1.5 : 5)) return 0;
+    if (shop?.brand && km == null) return 0;
+    const sameKind = !shop || km != null || (shop.type === '🍣 Restaurant' ? FOOD_WORDS : SHOP_WORDS).test(parts.join(' ')); // prettier-ignore
     const inTown = places.some((x) => norm(x) && all.includes(' ' + norm(x) + ' '));
     let best = 0;
     for (const n of names) {
@@ -578,7 +585,7 @@
         const own = words.filter(
           (w) => !KIND_WORDS.has(w) && !places.some((x) => norm(x).split(' ').includes(w)),
         );
-        if (!own.length) continue;
+        if (!own.length || (own.length < 2 && !sameKind)) continue;
         if (!inTown && !(km != null && km <= 1.5)) continue;
         hits = parts.map((t) => words.every((w) => t.includes(' ' + w + ' ')));
         if (!hits.some(Boolean) && words.every((w) => all.includes(' ' + w + ' '))) hits = [false, false, true]; // prettier-ignore
@@ -621,6 +628,7 @@
         wikidata: /^Q\d+$/.test(tags.wikidata || '') ? tags.wikidata : '',
         wikipedia: /^[a-z-]{2,12}:.+/.test(tags.wikipedia || '') ? tags.wikipedia : '',
         image: osmImage(tags),
+        brand: !!(tags.brand || tags['brand:wikidata']),
         id: /^(node|way|relation)$/.test(hit.osm_type || '')
           ? hit.osm_type[0].toUpperCase() + hit.osm_id
           : '',
@@ -678,6 +686,7 @@
     // Gemeinde, in der das Ziel wirklich liegt; die Station nur, wenn sie nicht zu ermitteln ist
     const places = [town || a.topPlace].filter(Boolean);
     const at = a.lat != null ? { lat: a.lat, lng: a.lng } : null;
+    const shop = isBusiness(a) ? { type: a.type, brand: !!o?.brand } : null;
     for (const n of names.slice(0, 5)) {
       const q = n.replace(/["():|]/g, ' ').trim();
       const latin = !scriptLangs(n).length;
@@ -700,7 +709,7 @@
         );
         const hit = byIndex(d)
           .filter(isPhoto)
-          .map((p) => [photoFits(p, names, places, at), p])
+          .map((p) => [photoFits(p, names, places, at, shop), p])
           .filter(([s]) => s > 0)
           .sort((x, y) => y[0] - x[0])[0];
         if (hit) return hit[1].imageinfo[0].thumburl || '';

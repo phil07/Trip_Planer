@@ -332,6 +332,7 @@ function imageCtx({ osm, commons = () => [], pages = {} }) {
   const c = { window: {}, AbortSignal, console: { ...console, log() {}, warn() {} }, setTimeout, clearTimeout, softErr() {} }; // prettier-ignore
   c.distanceKm = (a, b, x, y) => Math.hypot(a - x, b - y) * 111;
   c.townFromAddress = (a) => a?.city || '';
+  c.isBusiness = (x) => x.type === '🍣 Restaurant';
   c.asked = [];
   c.fetch = async () => ({
     ok: true,
@@ -382,4 +383,18 @@ test('Vorschaubild der Website: Fotos ja, Logos nein (gemessen an echten Seiten)
   assert.ok(!photo('logo.jpg', 'jpeg', 353290, 1500, 1001));
   assert.ok(!photo('a.jpg', 'jpeg', 0, 1500, 1001)); // Größe unbekannt
   assert.ok(!photo('banner.jpg', 'jpeg', 353290, 1500, 300));
+});
+
+test('Lokale: kein gleichnamiges Geschäft, keine andere Filiale', () => {
+  ctx.distanceKm = (a, b, c, d) => Math.hypot(a - c, b - d) * 111;
+  const at = { lat: 34.6683, lng: 135.5033 };
+  const fits = (p, name, shop) => S.photoFits(p, [name], ['Osaka'], at, { type: '🍣 Restaurant', ...shop }) > 0; // prettier-ignore
+  const mizuno = FILE('MIZUNO OSAKA CHAYAMACHI.jpg', 'Mizuno Corp.|July 2018 in Osaka|Shops in Kita-ku, Osaka', 'ミズノ大阪茶屋町を撮影。'); // prettier-ignore
+  const hardRock = FILE('Hard Rock Cafe Universal Citywalk Osaka.jpg', 'Signs in Osaka', 'Hard Rock Cafe at USJ'); // prettier-ignore
+  const ichiran = FILE('Ichiran ramenin in Dotonbori, Osaka.JPG', 'Restaurants in Dōtonbori|Shops in Chuo-ku, Osaka', '', { coordinates: [{ lat: 34.66904, lon: 135.50305 }] }); // prettier-ignore
+  assert.ok(!fits(mizuno, 'Mizuno'));
+  assert.ok(fits(FILE('Mizuno Osaka.jpg', 'Okonomiyaki restaurants in Osaka', ''), 'Mizuno'));
+  assert.ok(!fits(hardRock, 'Hard Rock Cafe', { brand: true }));
+  assert.ok(fits(ichiran, 'Ichiran', { brand: true })); // Foto genau an der Stelle
+  assert.ok(!S.photoFits(ichiran, ['Ichiran'], ['Osaka'], { lat: 34.7, lng: 135.5 }, { type: '🍣 Restaurant', brand: true })); // prettier-ignore
 });

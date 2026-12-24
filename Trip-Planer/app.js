@@ -1007,15 +1007,26 @@ function loadState() {
       localStorage.setItem('tp_imgsrc_v3', '1');
     }
     // v4: Suche über OSM-Verzeichnis und Foto-Beschreibungen, v5: offizielle Websites – Ziele ohne Bild einmal
-    // sofort neu suchen
-    if (!localStorage.getItem('tp_imgsrc_v5')) {
+    // sofort neu suchen. v6: Lokale prüfen gleichnamige Geschäfte und andere Filialen strenger; Treffer der
+    // Beschreibungs-Suche (utm_campaign=imageinfo) dort einmal neu suchen, selbst gewählte bleiben
+    if (!localStorage.getItem('tp_imgsrc_v6')) {
       acts.forEach((a) => {
+        if (
+          isBusiness(a) &&
+          !a.imgPick &&
+          !a.manual &&
+          /commons.*utm_campaign=imageinfo/.test(a.imgUrl || '')
+        ) {
+          a.imgUrl = null;
+          delete a.imgTried;
+          migrated = true;
+        }
         if (!a.imgUrl && a.imgTried) {
           delete a.imgTried;
           migrated = true;
         }
       });
-      localStorage.setItem('tp_imgsrc_v5', '1');
+      localStorage.setItem('tp_imgsrc_v6', '1');
     }
     // Dämme aus der Sehenswürdigkeiten-Liste nehmen (außer eigene, gemerkte oder eingeplante)
     if (!localStorage.getItem('tp_nodams_v1')) {
