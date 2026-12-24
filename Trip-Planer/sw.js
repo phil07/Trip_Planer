@@ -90,6 +90,7 @@ const PRECACHE = [
   './features/taxfree.css',
   './redesign.css',
   './features/actsources.js',
+  './features/placesdata.js',
   './datenschutz',
   './nutzungsbedingungen',
   './impressum',

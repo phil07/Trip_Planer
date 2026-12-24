@@ -94,7 +94,8 @@ export async function handleProxy(request, env, url) {
       res.status === 429 ? 429 : res.status >= 500 ? 502 : res.status,
       { 'content-type': type },
     );
-  if (cache)
+  // Wikimedia meldet Überlastung mit Status 200 und {"error":…}: nicht einen Tag lang merken
+  if (cache && !/^\s*\{"error"/.test(text))
     await cache
       .put(
         cacheKey,

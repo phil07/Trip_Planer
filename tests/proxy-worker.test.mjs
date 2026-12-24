@@ -105,3 +105,18 @@ test('Proxy-Worker: schickt Kennung an Nominatim, reicht Fehler weiter, nimmt ke
   );
   assert.equal(html.status, 502);
 });
+
+test('Proxy-Worker: „überlastet“ (Status 200 mit error) wird nicht zwischengespeichert', async () => {
+  const stored = [];
+  globalThis.caches = { default: { match: async () => undefined, put: async (k) => void stored.push(k.url) } }; // prettier-ignore
+  try {
+    for (const body of ['{"error":{"code":"cirrussearch-too-busy-error"}}', '{"query":{}}'])
+      await withFetch(
+        async () => new Response(body, { headers: { 'content-type': 'application/json' } }),
+        () => call('https://www.wikidata.org/w/api.php?a=' + body.length),
+      );
+    assert.equal(stored.length, 1);
+  } finally {
+    delete globalThis.caches;
+  }
+});

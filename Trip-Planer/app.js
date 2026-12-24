@@ -3488,7 +3488,8 @@ async function fetchRating(poi, det, cat, allowGoogle = true) {
 // die schnellsten Antworten – danach ist "geladen genug" und die UI steht; Quellen, die
 // länger brauchen, laufen im Hintergrund weiter und ergänzen die Liste, sobald sie fertig
 // sind (kommt dann per renderActs() automatisch nachträglich rein).
-const LOAD_DEADLINE_MS = 5000;
+const LOAD_DEADLINE_MS = 5000,
+  EXTRA_DEADLINE_MS = 20000; // auf Tippen mit Overture: bis zu 3 MB über Mobilfunk
 // Ist ein Kandidat eine „richtige“ Sehenswürdigkeit – etwas, das ein Tourist so nennen würde?
 // Ja: steht bei Wikivoyage; OpenTripMap-Kulturerbe (rate ≥ 6); stammt aus der englischen/deutschen
 // Wikipedia (Ortssuche); oder hat einen Artikel in der englischen/deutschen Wikipedia – auch über
@@ -3507,7 +3508,9 @@ async function sightNotable(p) {
     DAM_TITLE_RE.test(p.title)
   )
     return (p.notable = false);
-  if ((p.rate || 0) >= 6 || srcs.some((x) => /^Wikipedia/.test(x))) return (p.notable = true);
+  // known: Wikidata-Eintrag mit Foto und Wikipedia-Artikel in irgendeiner Sprache (features/placesdata.js)
+  if (p.known || (p.rate || 0) >= 6 || srcs.some((x) => /^Wikipedia/.test(x)))
+    return (p.notable = true);
   if (!S?.wikiLinks) return false;
   let qid = p.wikidata || '';
   const latin = isLatinTitle(p.title);
@@ -3551,7 +3554,12 @@ async function pruneObscureSights() {
     return;
   }
   const cand = acts.filter(
-    (a) => a.type === '🏯 Sehenswürdigkeit' && !protectedAct(a) && !famousAnyway(a) && !a.tripOf,
+    (a) =>
+      a.type === '🏯 Sehenswürdigkeit' &&
+      !a.known &&
+      !protectedAct(a) &&
+      !famousAnyway(a) &&
+      !a.tripOf,
   );
   const drop = new Set();
   let unknown = 0;
@@ -3597,11 +3605,13 @@ async function loadCategory(
   limit = null,
   wide = false,
   center = null,
+  extra = false, // auch die große Overture-Datei fragen (nur auf Tippen)
 ) {
   const root = places.find((p) => clean(p.name) === cityKey);
   if (!root) return 0;
   const fid = (center ? '__here__' : cityKey) + '|' + cat.t,
-    runKey = fid + (wide ? '|wide' : '') + (center ? '|' + center.cell : '');
+    runKey =
+      fid + (wide ? '|wide' : '') + (extra ? '|extra' : '') + (center ? '|' + center.cell : '');
   const area = center || root, // Mittelpunkt und Ortsname für die Quellen
     areaName = center?.name || cityKey;
   if (actsFill[runKey]) return actsFill[runKey];
@@ -3712,6 +3722,11 @@ async function loadCategory(
           if (normTitle(dupe.title) === k) dupe.photoUrl = dupe.photoUrl || p.photoUrl;
           dupe.address = dupe.address || p.address;
           dupe.wikidata = dupe.wikidata || p.wikidata;
+          if (p.known && !dupe.known) {
+            dupe.known = true;
+            dupe.notable = undefined;
+          }
+          if (!p.minor) dupe.minor = false;
           dupe.openingHours = dupe.openingHours || p.openingHours;
           dupe.voyage = dupe.voyage || p.voyage;
           if (srcName && !dupe.srcs.includes(srcName)) dupe.srcs.push(srcName);
@@ -3779,6 +3794,7 @@ async function loadCategory(
           ? { wikidata: det.otmDetail?.wikidata || p.wikidata }
           : {}),
         ...(p.voyage ? { voyage: p.voyage } : {}),
+        ...(p.known ? { known: true } : {}),
         ...(p.srcs?.includes('KI-Tipp') ? { aiTip: true } : {}),
         ...(cat.t === '🍣 Restaurant' && cuisineOf(p.categories, p.title).length
           ? { cuisine: cuisineOf(p.categories, p.title) }
@@ -3801,7 +3817,8 @@ async function loadCategory(
           .filter(
             (p) => !p.taken && !seen.has(normTitle(p.title)) && !inActs(p) && distO(p) <= maxKm,
           )
-          .sort((a, b) => distO(a) - distO(b));
+          // Weniger Bekanntes (minor) füllt nur auf, was die bekannteren übrig lassen
+          .sort((a, b) => !!a.minor - !!b.minor || distO(a) - distO(b));
         // Sehenswürdigkeiten: nur, was ein Tourist auch so nennen würde (siehe sightNotable)
         if (cat.t === '🏯 Sehenswürdigkeit') {
           await Promise.all(avail.map(sightNotable));
@@ -3860,6 +3877,10 @@ async function loadCategory(
         return added;
       }
       pool.at = Date.now();
+      // Wikivoyage, Wikidata und KI-Tipps stecken in nachgeladenen Dateien: gleich nach dem Start fehlten sie sonst still
+      // (nur warten, nicht vorziehen – das würde den Start bremsen)
+      await window.lazyFeatures?.ready;
+      if (stale()) return 0;
       // Alle Quellen parallel, um den Bezugspunkt (Hotel/Standort) herum.
       const q = origin.lat != null ? origin : root;
       const R = wide ? WIDE_RADIUS_M : 10000;
@@ -3927,6 +3948,22 @@ async function loadCategory(
                 `Wikipedia(en) Ring ${i + 1}`,
                 wikiCatQuery('en', pt.lat, pt.lng, cat),
               ]),
+              ...(window.placeSources
+                ? [
+                    [
+                      'Wikidata',
+                      window.placeSources.wikidata(
+                        q.lat,
+                        q.lng,
+                        wide ? WIDE_RADIUS_M / 1000 : ACT_MAX_KM,
+                        cat.t,
+                      ),
+                    ],
+                    ...(extra
+                      ? [['Overture', window.placeSources.overture(q.lat, q.lng, cat.t)]]
+                      : []),
+                  ]
+                : []),
               ['Yelp', yelpCatQuery(q.lat, q.lng, R, cat)],
               ['Mapbox', mapboxCatQuery(q.lat, q.lng, R, cat)],
               ['Geoapify', geoapifyCatQuery(q.lat, q.lng, R, cat)],
@@ -3951,7 +3988,7 @@ async function loadCategory(
       // Auf alle Quellen warten (höchstens LOAD_DEADLINE_MS), DANN die nächsten auswählen.
       await Promise.race([
         Promise.all(running),
-        new Promise((r) => setTimeout(r, LOAD_DEADLINE_MS)),
+        new Promise((r) => setTimeout(r, extra ? EXTRA_DEADLINE_MS : LOAD_DEADLINE_MS)),
       ]);
       await takeNearest(need);
       late = true;
@@ -9254,6 +9291,7 @@ const LAZY_CSS = ['vendor/leaflet/leaflet.css'];
 const LAZY_SCRIPTS = [
   'vendor/leaflet/leaflet.js',
   'features/actsources.js',
+  'features/placesdata.js',
   'features/calendar.js',
   'features/share.js',
   'features/splitcosts.js',
@@ -9271,7 +9309,9 @@ const loadScript = (src) =>
     s.onerror = () => rej(new Error('Nachladen fehlgeschlagen: ' + src));
     document.head.appendChild(s);
   });
+let lazyReadyResolve;
 window.lazyFeatures = {
+  ready: new Promise((r) => (lazyReadyResolve = r)), // erfüllt, sobald alles nachgeladen ist; löst selbst nichts aus
   done: false,
   promise: null,
   load() {
@@ -9285,6 +9325,7 @@ window.lazyFeatures = {
       // Reihenfolge wie bisher in index.html; ein fehlendes Modul hält die anderen nicht auf
       await Promise.all(LAZY_SCRIPTS.map((src) => loadScript(src).catch(softErr)));
       this.done = true;
+      lazyReadyResolve();
       try {
         if (!map) initMap();
       } catch (e) {
@@ -11064,6 +11105,13 @@ function renderActsNow() {
               ? _t('app.aktivitaetskartenNurNeu.keineAktivitaetenGefunden')
               : _t('app.extra.wirdGeladen');
     list.innerHTML = `<div class="empty-acts">${msg}</div>`;
+    // Gerade dort, wo nichts steht, hilft „Weitere Aktivitäten laden“ (fragt auch Overture)
+    const loading = CATS.some(
+      (c) =>
+        (currentTypeFilter === 'Alle' || currentTypeFilter === c.t) &&
+        catsLoading.has(currentFilter + '|' + c.t),
+    );
+    if (!sq && filterCity() && crawlerDone && !loading) list.appendChild(actsFooter());
     appendWebSearch(list, sq);
     return;
   }
@@ -11298,7 +11346,9 @@ function actsFooter() {
     footer.innerHTML = `<button class="btn-icon load-more-footer">${ico('arrows-clockwise')} ${_t('app.aktivitaetskartenNurNeu.weitereAktivitaetenLaden')}</button>`;
     footer
       .querySelector('.load-more-footer')
-      .addEventListener('click', () => loadMoreActs(filterCity(), false, currentTypeFilter, true));
+      .addEventListener('click', () =>
+        loadMoreActs(filterCity(), false, currentTypeFilter, true, true),
+      );
     frag.appendChild(footer);
   } else if (currentFilter === 'Alle') {
     const notice = document.createElement('div');
@@ -13243,7 +13293,13 @@ function planDayRoute(city, items, keepOrder, day) {
 
 // userAsked: ausdrücklich angetippt. Kommt dann in einer Kategorie im Umkreis nichts Neues mehr,
 // wird dort ohne Umkreisgrenze weitergesucht (nächste zuerst) – nie automatisch im Hintergrund.
-async function loadMoreActs(city, silent = false, typeFilter = 'Alle', userAsked = false) {
+async function loadMoreActs(
+  city,
+  silent = false,
+  typeFilter = 'Alle',
+  userAsked = false,
+  extra = false,
+) {
   if (
     !city ||
     city === 'Alle' ||
@@ -13266,11 +13322,11 @@ async function loadMoreActs(city, silent = false, typeFilter = 'Alle', userAsked
     for (const cat of cats) {
       const at = cat.t === TRIP_TYPE ? null : center;
       let n = await loadCategory(city, cat, silent, null, false, at);
-      if (!n && userAsked && !at) {
+      if (!n && userAsked && (!at || extra)) {
         if (!widened && !silent)
           showToast(_t('app.echteFahrstreckeFuer.imUmkreisNichtsNeuesSuche'), 4500);
         widened = true;
-        n = await loadCategory(city, cat, true, null, true);
+        n = await loadCategory(city, cat, true, null, true, at, extra);
       }
       added += n;
     }

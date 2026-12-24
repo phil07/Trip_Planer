@@ -3,6 +3,7 @@
 // Netzwerk wird gestubbt, die App läuft über einen lokalen Static-Server; ohne Browser werden die Tests übersprungen.
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { mvt, pmtiles, place } from '../helpers-pmtiles.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -280,8 +281,11 @@ async function open(seed = FIXTURE(), { dark = false, beforeGoto = null, waitLaz
     () =>
       typeof switchView === 'function' && document.getElementById('hero-num')?.innerText !== '–',
   );
-  if (waitLazy)
+  if (waitLazy) {
     await page.waitForFunction(() => window.lazyLoaded === true, null, { timeout: 15000 }); // Karte und Module nachgeladen
+    // Das erste Laden der Aktivitäten beginnt danach: abwarten, damit es nicht in die Stubs des Tests läuft
+    await page.waitForFunction(() => !Object.keys(actsFill).length, null, { timeout: 15000 });
+  }
 }
 afterEach(async () => {
   await ctx?.close();
@@ -10032,6 +10036,64 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+t('Aktivitäten: Wikidata läuft mit, Overture erst auf „Weitere Aktivitäten laden“', async () => {
+  const seed = FIXTURE();
+  seed.tp_acts = '[]';
+  const cors = { 'access-control-allow-origin': '*' };
+  const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) }); // prettier-ignore
+  const N = 2 ** 14;
+  let archive = null,
+    asked = 0;
+  await open(seed, {
+    beforeGoto: async (p) => {
+      await p.route(/wikipedia\.org|wikivoyage\.org|overpass|nominatim|commons\.wikimedia\.org\/w\/api|pollinations/, (r) => json(r, {})); // prettier-ignore
+      await p.route(/Special:FilePath/, (r) => r.fulfill({ contentType: 'image/svg+xml', headers: cors, body: '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' })); // prettier-ignore
+      await p.route(/^https:\/\/www\.wikidata\.org/, (r) => {
+        const q = new URL(r.request().url()).searchParams;
+        if (!/^nearcoord/.test(q.get('gsrsearch') || '') || !/Q33506/.test(q.get('gsrsearch'))) return json(r, {}); // prettier-ignore
+        const [, la, lo] = q
+          .get('gsrsearch')
+          .match(/km,([\d.-]+),([\d.-]+)/)
+          .map(Number);
+        return json(r, { query: { pages: [{ title: 'Q77', coordinates: [{ lat: la + 0.01, lon: lo }], pageprops: { 'wb-sitelinks': '2', page_image_free: 'Garten.jpg' }, entityterms: { label: ['Hinode Garden'] } }] } }); // prettier-ignore
+      });
+      await p.route(/overturemaps-extras/, (r) => {
+        asked++;
+        if (r.request().url().includes('list-type')) return r.fulfill({ headers: cors, body: '<Key>tiles/2026-12-16.0/places.pmtiles</Key>' }); // prettier-ignore
+        const [, a, b] = r
+          .request()
+          .headers()
+          .range.match(/(\d+)-(\d+)/)
+          .map(Number);
+        return r.fulfill({ status: 206, headers: cors, body: archive.subarray(a, b + 1) });
+      });
+    },
+  });
+  await page.waitForFunction(() => window.lazyLoaded === true);
+  const at = await page.evaluate(() => {
+    const o = actOrigin('Tokio') || places.find((p) => clean(p.name) === 'Tokio');
+    return { lat: o.lat, lng: o.lng };
+  });
+  const x = Math.floor(((at.lng + 180) / 360) * N),
+    y = Math.floor(((1 - Math.asinh(Math.tan((at.lat * Math.PI) / 180)) / Math.PI) / 2) * N);
+  const id = await page.evaluate(([a, b]) => placeSources._test.tileId(14, a, b), [x, y]);
+  archive = pmtiles([[id, mvt([{ px: 2048, py: 2048, props: place('Menya Test', 'food_and_drink/restaurant/asian_restaurant/ramen_restaurant') }, { px: 2048, py: 2000, props: place('ATM Test', 'services_and_business/atm') }])]]); // prettier-ignore
+  await go('view-activities', 'Aktivitäten');
+  await page.evaluate(() => setFilter('Tokio'));
+  await page.waitForFunction(() => acts.some((a) => a.title === 'Hinode Garden'));
+  const g = await page.evaluate(() => acts.find((a) => a.title === 'Hinode Garden'));
+  assert.equal(g.wikidata, 'Q77');
+  assert.match(g.imgUrl, /Garten\.jpg/);
+  await page.waitForFunction(() => !catsLoading.size && !Object.keys(actsFill).length);
+  assert.equal(asked, 0); // ohne Tippen keine großen Daten
+  await page.locator('.load-more-footer').click();
+  await page.waitForFunction(() => acts.some((a) => a.title === 'Menya Test'));
+  assert.deepEqual(await page.evaluate(() => { const a = acts.find((x) => x.title === 'Menya Test'); return [a.type, a.topPlace, a.cuisine]; }), ['🍣 Restaurant', 'Tokio', ['Ramen']]); // prettier-ignore
+  assert.equal(await page.evaluate(() => acts.some((a) => a.title === 'ATM Test')), false);
+  assert.ok(asked > 2);
+  assert.deepEqual(errors, []);
+});
 
 t(
   'Zurück: schließt zuerst Fenster und Menü, dann die vorige Ansicht, zuletzt die App',
