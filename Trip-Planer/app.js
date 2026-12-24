@@ -10404,7 +10404,8 @@ function delPlace(id) {
 // und reicht ihn an den Aufrufer weiter, der nur noch seinen Fallback behandelt.
 let netFailCount = 0; // Bildersuche: scheiterte sie am Netz, gilt „kein Bild“ nicht (sonst 3 Tage keine neue Suche)
 function logFetchFail(url, e) {
-  netFailCount++;
+  // Nur Quellen der Bildsuche zählen – eine gescheiterte Übersetzung sagt nichts über fehlende Fotos
+  if (/wiki|nominatim|openverse/i.test(String(url))) netFailCount++;
   // Nur Host + Pfad loggen: Query-Strings enthalten teils API-Keys, und die Logs lassen sich kopieren.
   let host = '?',
     path = '';
@@ -11338,6 +11339,7 @@ async function fetchRestoPhoto(activity) {
 //   Restaurants/Geschäfte:       OSM-Verweis → Wikivoyage-Eintrag → OSM-Verzeichnis → Commons-Beschreibungen
 //     → Google-Foto → Straßenansicht (Mapillary) → Openverse
 // Hat keine Quelle ein Foto, steht ein beschriftetes Ersatzbild da (core/subimage.js).
+window.imageSearchTimeout = () => netFailCount++; // Zeit abgelaufen (actsources.js) ist auch kein „kein Bild“
 async function findActImage(a) {
   if (a.imgPick === 'none') return null; // bewusst ohne Bild
   const S = window.actSources,
@@ -11706,11 +11708,16 @@ function renderActImage(container, activity) {
   showPlaceholder();
   // WICHTIG: Die Suche startet WIRKLICH ERST, wenn die Karte in den (erweiterten) Sichtbereich scrollt –
   // sonst fragt die App für alle Karten gleichzeitig und verbraucht binnen Sekunden Kontingente.
-  const start = () =>
+  const start = () => {
+    // Dauert die Suche länger, steht so lange das Ersatzbild da
+    const early = setTimeout(() => keepScrollAnchor(showSubstitute), 1500);
     searchActImage(activity).then((url) => {
+      clearTimeout(early);
       container._imgSearchDone = !url; // Suche ohne Bild beendet: beim nächsten Anzeigen ggf. erneut
-      keepScrollAnchor(() => (url ? show(wmThumb(url)) : showSubstitute()));
+      if (url) keepScrollAnchor(() => show(wmThumb(url)));
+      else if (!container.classList.contains('is-sub')) keepScrollAnchor(showSubstitute);
     });
+  };
   const observer = getActImgObserver();
   if (observer) {
     container._loadActImg = start;
@@ -11722,18 +11729,20 @@ function dayThumbHtml(a, searched = false) {
   const icon = (search) =>
     `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true"${search ? ` data-img-act="${esc(String(a.id))}"` : ''}>${ico(typeIcon(a.type))}</div>`;
   if (a.imgUrl) return dayThumbImg(a, wmThumb(a.imgUrl, 44));
-  if (!searched && imgSearchDue(a)) return icon(true);
+  // Ersatzbild sofort zeigen; loadDayThumbs tauscht es aus, sobald ein echtes Foto da ist
+  const search = !searched && imgSearchDue(a);
   const sub = window.substituteImage?.(a, 44);
-  return sub ? dayThumbImg(a, sub.url, sub) : icon(false);
+  return sub ? dayThumbImg(a, sub.url, sub, search) : icon(search);
 }
-const dayThumbImg = (a, url, sub) =>
-  `<img src="${escHtml(url)}" loading="lazy" decoding="async" class="dayplan-thumb" alt="${sub ? escHtml(sub.note) : ''}"${sub ? ` title="${escHtml(sub.note)}"` : ''} data-icon="${typeIcon(a.type)}" data-error="dayThumbFail(this)">`;
+const dayThumbImg = (a, url, sub, search) =>
+  `<img${search ? ` data-img-act="${esc(String(a.id))}"` : ''} src="${escHtml(url)}" loading="lazy" decoding="async" class="dayplan-thumb" alt="${sub ? escHtml(sub.note) : ''}"${sub ? ` title="${escHtml(sub.note)}"` : ''} data-icon="${typeIcon(a.type)}" data-error="dayThumbFail(this)">`;
 // Bild lädt nicht: Symbol statt einer Lücke
 function dayThumbFail(img) {
   const d = document.createElement('div');
   d.className = 'dayplan-thumb dayplan-thumb-ph';
   d.setAttribute('aria-hidden', 'true');
   d.innerHTML = ico(img.dataset.icon);
+  if (img.dataset.imgAct) d.dataset.imgAct = img.dataset.imgAct;
   img.replaceWith(d);
 }
 // Eingeplante Ziele ohne Bild sofort suchen – nicht erst, wenn man ihre Karte unter „Aktivitäten“ gesehen hat
@@ -11744,11 +11753,14 @@ async function loadDayThumbs(root) {
   slots.forEach((el) => {
     const a = acts.find((x) => String(x.id) === el.dataset.imgAct);
     if (!a) return;
-    searchActImage(a).then(() => {
-      if (!el.isConnected) return;
-      const t = document.createElement('template');
-      t.innerHTML = dayThumbHtml(a, true);
-      el.replaceWith(t.content);
+    searchActImage(a).then((url) => {
+      // Das Ersatzbild kann inzwischen durch das Symbol ersetzt sein (Laden gescheitert)
+      if (url)
+        root.querySelectorAll(`[data-img-act="${CSS.escape(String(a.id))}"]`).forEach((x) => {
+          const t = document.createElement('template');
+          t.innerHTML = dayThumbHtml(a);
+          x.replaceWith(t.content);
+        });
     });
   });
 }

@@ -9958,6 +9958,8 @@ t(
     await pickDay(day(3));
     const src = (id) => page.locator('.dayplan-item', { has: page.locator(`[data-id="${id}"]`) }).locator('img.dayplan-thumb'); // prettier-ignore
     await page.waitForFunction(() => document.querySelectorAll('#dayPlanList .dp-day img.dayplan-thumb').length === 3); // prettier-ignore
+    // Erst das Ersatzbild, dann das gefundene Foto
+    await page.waitForFunction(() => /oto\.jpg/.test(document.querySelector('#dayPlanList .dayplan-item:has([data-id="1"]) img.dayplan-thumb')?.src)); // prettier-ignore
     assert.match(await src(1).getAttribute('src'), /oto\.jpg/);
     assert.equal(await src(1).getAttribute('alt'), '');
     assert.match(decodeURIComponent(await src(2).getAttribute('src')), /Shoyu_Ramen/);

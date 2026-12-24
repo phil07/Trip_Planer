@@ -605,7 +605,7 @@
     const box = [a.lng - 0.02, a.lat + 0.015, a.lng + 0.02, a.lat - 0.015].map((x) => x.toFixed(3));
     for (const q of own.slice(0, 2)) {
       const r = await nominatimFetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=5&extratags=1&namedetails=1&bounded=1&viewbox=${box}&q=${encodeURIComponent(q)}`,
+        `https://nominatim.openstreetmap.org/search?format=json&limit=5&extratags=1&namedetails=1&addressdetails=1&accept-language=en&bounded=1&viewbox=${box}&q=${encodeURIComponent(q)}`,
       );
       if (!r.ok) continue;
       const hit = ((await r.json()) || []).find((x) =>
@@ -621,6 +621,7 @@
         wikidata: /^Q\d+$/.test(tags.wikidata || '') ? tags.wikidata : '',
         wikipedia: /^[a-z-]{2,12}:.+/.test(tags.wikipedia || '') ? tags.wikipedia : '',
         image: osmImage(tags),
+        town: townFromAddress(hit.address) || '',
       };
     }
     return null;
@@ -641,7 +642,8 @@
     return o.wikidata ? commonsDepicts(o.wikidata, true) : '';
   }
   async function commonsText(a) {
-    const [o, town] = await Promise.all([osmPlace(a), townAt(a)]);
+    const o = await osmPlace(a);
+    const town = o?.town || (await townAt(a));
     const names = [...new Set([a.title, a.orig, a.titleDe, ...(o?.names || [])].filter(Boolean))];
     // Gemeinde, in der das Ziel wirklich liegt; die Station nur, wenn sie nicht zu ermitteln ist
     const places = [town || a.topPlace].filter(Boolean);
@@ -710,7 +712,8 @@
     }
     // Mit der Gemeinde, in der das Ziel wirklich liegt: Ausflüge hängen an der Station („Asahikawa“), Fotos nennen
     // aber den Ort („The Christmas-tree called in Biei“)
-    const [town, osm] = await Promise.all([townAt(a), osmPlace(a)]);
+    const osm = await osmPlace(a);
+    const town = osm?.town || (await townAt(a));
     const near = [...new Set([town, a.topPlace].filter(Boolean))];
     for (const place of near)
       for (const n of own) await take(search(`${word(n)} ${place}`, 8), 'Wikimedia Commons');
@@ -1109,6 +1112,18 @@
       Promise.resolve(p).catch(() => fallback),
       new Promise((r) => setTimeout(() => r(fallback), ms)),
     ]);
+  // Lange Geduld (das OSM-Verzeichnis erlaubt nur eine Anfrage pro Sekunde). Reicht sie nicht, gilt die Suche als
+  // abgebrochen und wird beim nächsten Anzeigen wiederholt.
+  function patient(p, ms = 40000) {
+    let timer;
+    const late = new Promise((r) => {
+      timer = setTimeout(() => {
+        window.imageSearchTimeout?.();
+        r('');
+      }, ms);
+    });
+    return Promise.race([Promise.resolve(p).catch(() => ''), late]).finally(() => clearTimeout(timer)); // prettier-ignore
+  }
   // Erstes Ergebnis in Prioritäts-Reihenfolge: alle laufen schon parallel, gewartet wird nur auf die
   // höher priorisierten – ein Treffer der ersten Quelle ist also sofort da.
   async function firstInOrder(list) {
@@ -1224,8 +1239,8 @@
         ),
       ],
       // Auch für Lokale und Geschäfte: derselbe Eintrag im OSM-Verzeichnis, dann Beschreibungen auf Commons
-      ['OpenStreetMap', lazy(() => soft(osmPlaceImage(a), 12000, ''))],
-      ['Wikimedia Commons', lazy(() => soft(commonsText(a), 15000, ''))],
+      ['OpenStreetMap', lazy(() => patient(osmPlaceImage(a)))],
+      ['Wikimedia Commons', lazy(() => patient(commonsText(a)))],
     ]);
     const qid = await qidP.catch(() => '');
     const found = qid && qid !== a.wikidata ? { qid } : {};
