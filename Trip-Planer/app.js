@@ -3986,10 +3986,11 @@ async function loadCategory(
           .catch((e) => console.warn(name + ' fehlgeschlagen:', cityKey, cat.t, e.message || e)),
       );
       // Auf alle Quellen warten (höchstens LOAD_DEADLINE_MS), DANN die nächsten auswählen.
-      await Promise.race([
-        Promise.all(running),
-        new Promise((r) => setTimeout(r, extra ? EXTRA_DEADLINE_MS : LOAD_DEADLINE_MS)),
-      ]);
+      const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
+      await within(Promise.all(running), LOAD_DEADLINE_MS);
+      // Auf Overture länger warten (große Datei), aber nicht auf andere langsame Quellen
+      const big = running[sources.findIndex(([name]) => name === 'Overture')];
+      if (big) await within(big, EXTRA_DEADLINE_MS - LOAD_DEADLINE_MS);
       await takeNearest(need);
       late = true;
       // Keine erfundenen Platzhalter mehr: findet keine Quelle etwas, bleibt die Kategorie leer.
