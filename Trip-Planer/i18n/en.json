@@ -2241,5 +2241,9 @@
   "drafts": {
     "hinweis": "Unsaved draft",
     "verwerfen": "Discard"
+  },
+  "subimage": {
+    "beispiel": "Example photo",
+    "luftbild": "Aerial view"
   }
 }

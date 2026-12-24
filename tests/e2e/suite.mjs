@@ -2673,7 +2673,7 @@ t(
     };
     await page.route(/nominatim\.openstreetmap\.org\/search/, (r) => {
       const q = new URL(r.request().url()).searchParams.get('q');
-      asked.push(q);
+      if (!r.request().url().includes('namedetails=')) asked.push(q); // ohne die Bildsuche
       const hit = Object.entries(geo).find(([k]) => q.startsWith(k));
       r.fulfill({
         contentType: 'application/json',
@@ -9922,6 +9922,66 @@ t('Startseite: „Als Nächstes“ ist der erste Punkt aus dem Tagesplan', async
   assert.equal(await dayCard(day(0)).locator('.dayplan-item-title').first().innerText(), 'Nebenan');
   assert.deepEqual(errors, []);
 });
+
+t(
+  'Tagesplan: sucht fehlende Bilder selbst; ohne Foto steht ein beschriftetes Ersatzbild da',
+  async () => {
+    const seed = FIXTURE();
+    const act = (id, title, type, o = {}) => ({ id, topPlace: 'Tokio', type, title, desc: 'Text.', descDe: true, lat: 35.69 + id / 1000, lng: 139.7, favorite: true, day: day(3), dayOrder: id, ...o }); // prettier-ignore
+    seed.tp_plan = '[]';
+    seed.tp_acts = JSON.stringify([
+      act(1, 'Otokoyama Sake Brewery Museum', '🏯 Sehenswürdigkeit', { imgTried: Date.now() }), // alter Merker zählt einmal nicht
+      act(2, 'Baikoken', '🍣 Restaurant', { cuisine: ['Ramen'] }),
+      act(3, 'Stadtmuseum', '🏯 Sehenswürdigkeit'),
+      act(4, 'Ohne Bild', '🏯 Sehenswürdigkeit', { imgPick: 'none' }),
+    ]);
+    delete seed.tp_imgsrc_v4;
+    const cors = { 'access-control-allow-origin': '*' };
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'); // prettier-ignore
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) }); // prettier-ignore
+    await open(seed, {
+      beforeGoto: async (p) => {
+        await p.route(/wikidata\.org|wikipedia\.org|wikivoyage\.org|overpass|api\.openverse\.org/, (r) => json(r, {})); // prettier-ignore
+        await p.route(/nominatim/, (r) =>
+          json(r, /\/reverse/.test(r.request().url()) ? { address: { city: 'Tokyo' } } : []),
+        );
+        await p.route(/commons\.wikimedia\.org\/w\/api/, (r) => {
+          const q = new URL(r.request().url()).searchParams;
+          const hit =
+            /^Otokoyama/.test(q.get('gsrsearch') || '') && /extmetadata/.test(q.get('iiprop'));
+          return json(r, hit ? { query: { pages: [{ title: 'File:Otokoyama, Tokyo.jpg', index: 1, imageinfo: [{ mime: 'image/jpeg', thumburl: 'https://upload.wikimedia.org/oto.jpg', extmetadata: { Categories: { value: 'Otokoyama Sake Brewery Museum' } } }] }] } } : {}); // prettier-ignore
+        });
+        await p.route(/upload\.wikimedia|Special:FilePath|arcgisonline\.com.*export/, (r) => r.fulfill({ contentType: 'image/png', headers: cors, body: png })); // prettier-ignore
+      },
+    });
+    await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(3));
+    const src = (id) => page.locator('.dayplan-item', { has: page.locator(`[data-id="${id}"]`) }).locator('img.dayplan-thumb'); // prettier-ignore
+    await page.waitForFunction(() => document.querySelectorAll('#dayPlanList .dp-day img.dayplan-thumb').length === 3); // prettier-ignore
+    assert.match(await src(1).getAttribute('src'), /oto\.jpg/);
+    assert.equal(await src(1).getAttribute('alt'), '');
+    assert.match(decodeURIComponent(await src(2).getAttribute('src')), /Shoyu_Ramen/);
+    assert.equal(await src(2).getAttribute('alt'), 'Beispielbild');
+    assert.match(await src(3).getAttribute('src'), /World_Imagery\/MapServer\/export/);
+    assert.equal(await src(3).getAttribute('alt'), 'Luftbild');
+    assert.equal(await src(4).count(), 0);
+    // Ersatzbilder gelten nicht als gefundenes Foto
+    assert.deepEqual(
+      await page.evaluate(() => [1, 2, 3, 4].map((id) => !!acts.find((a) => a.id === id).imgUrl)),
+      [true, false, false, false],
+    );
+    await page.evaluate(() => poiSheet.openAct(3));
+    assert.match(await page.locator('#modal-poi figcaption').innerText(), /Luftbild · Esri/);
+    await page.evaluate(() => document.getElementById('modal-poi').close());
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => setFilter('Tokio'));
+    const card = page.locator('.act-card[data-act-id="2"]');
+    await card.locator('.act-img-note').waitFor();
+    assert.equal(await card.locator('.act-img-note').innerText(), 'Beispielbild');
+    assert.equal(await page.locator('.act-card[data-act-id="1"] .act-img-note').count(), 0);
+    assert.deepEqual(errors, []);
+  },
+);
 
 t(
   'Zurück: schließt zuerst Fenster und Menü, dann die vorige Ansicht, zuletzt die App',

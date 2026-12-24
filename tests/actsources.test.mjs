@@ -301,3 +301,71 @@ test('Falsches Bild: Auswahl sucht zuerst mit der echten Gemeinde, Allerweltsnam
   busy = true;
   assert.equal(await c.window.actSources.imageChoices(act, () => {}), false);
 });
+
+// ── Fotos über Beschreibung und Kategorien (echte Antworten von Commons und Nominatim, gekürzt) ──
+const FILE = (title, cats, desc, extra = {}) => ({ title: 'File:' + title, index: 1, imageinfo: [{ mime: 'image/jpeg', thumburl: 'https://upload.wikimedia.org/' + title, extmetadata: { Categories: { value: cats }, ImageDescription: { value: desc } } }], ...extra }); // prettier-ignore
+const OTOKOYAMA = FILE('Otokoyama, Asahikawa.jpg', 'Taken with HP PhotoSmart R817|GFDL-ja|Otokoyama Sake Brewery Museum', '本人（K. Takeda）撮影。'); // prettier-ignore
+const OTO_PARK = FILE('Otokoyama-Park01.JPG', 'Erythronium japonicum|Parks in Asahikawa', 'ja:突哨山の男山自然公園（旭川市）'); // prettier-ignore
+const RAMEN = FILE('Asahikawara-menmura.jpg', 'Powers (Asahikawa, Hokkaido)|Restaurants in Asahikawa', 'あさひかわラーメン村正面（2005年4月投稿者が撮影）'); // prettier-ignore
+
+test('Foto passt nur, wenn ein ganzer Name UND der Ort stimmen', () => {
+  ctx.distanceKm = (a, b, c, d) => Math.hypot(a - c, b - d) * 111;
+  const at = { lat: 43.796, lng: 142.409 };
+  const fits = (p, names, places = ['Asahikawa'], pos = at) => S.photoFits(p, names, places, pos) > 0; // prettier-ignore
+  assert.ok(fits(OTOKOYAMA, ['Otokoyama Sake Brewery Museum']));
+  assert.ok(!fits(OTO_PARK, ['Otokoyama Sake Brewery Museum', '男山酒造り資料館']));
+  assert.ok(fits(RAMEN, ['Asahikawa Ramen Village', 'あさひかわラーメン村']));
+  assert.ok(!fits(RAMEN, ['Asahikawa Ramen Village'])); // nur Gattung und Ort: kein Beleg
+  assert.ok(!fits(FILE('Otokoyama Sake Brewery Museum.jpg', '', ''), ['Otokoyama Sake Brewery Museum'], ['Asahikawa'], null)); // prettier-ignore
+  // Koordinaten schlagen Namen: gleicher Name, aber 100 km weg
+  const far = (lat) => FILE('Golden Garden Hall.jpg', 'Asahikawa', '', { coordinates: [{ lat, lon: 142.409 }] }); // prettier-ignore
+  assert.ok(fits(far(43.797), ['Golden Garden Hall'], []));
+  assert.ok(!fits(far(44.7), ['Golden Garden Hall']));
+  // Weihnachtsbaum: Foto aus der richtigen Gemeinde ja, aus der Stadt der Station nein
+  assert.ok(fits(FILE('The Christmas-tree called in Biei.jpg', '', ''), ['Christmas tree'], ['Biei'])); // prettier-ignore
+  assert.ok(!fits(FILE('Christmas tree in Asahikawa station.jpg', '', ''), ['Christmas tree'], ['Biei'])); // prettier-ignore
+  // Kurzer Name in Landesschrift braucht den Ort dazu
+  assert.ok(!fits(FILE('x.jpg', '', '男山酒の樽'), ['男山酒'], ['Asahikawa'], null));
+});
+
+function imageCtx({ osm, commons = () => [], pages = {} }) {
+  const c = { window: {}, AbortSignal, console: { ...console, log() {}, warn() {} }, setTimeout, clearTimeout, softErr() {} }; // prettier-ignore
+  c.distanceKm = (a, b, x, y) => Math.hypot(a - x, b - y) * 111;
+  c.townFromAddress = (a) => a?.city || '';
+  c.asked = [];
+  c.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ elements: [], results: [] }),
+  });
+  c.nominatimFetch = async (u) => {
+    c.asked.push(u);
+    return { ok: true, json: async () => (u.includes('/reverse') ? { address: { city: 'Asahikawa' } } : osm) }; // prettier-ignore
+  };
+  c.fetchWikiJson = async (u) => {
+    const q = new URL(u).searchParams;
+    if (u.includes('commons') && q.get('iiprop')?.includes('extmetadata')) return { query: { pages: commons(q.get('gsrsearch')) } }; // prettier-ignore
+    if (u.includes('ja.wikipedia') && q.get('titles')) return { query: { pages: q.get('titles').split('|').map((t) => pages[t] || { title: t, missing: true }) } }; // prettier-ignore
+    return {};
+  };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(new URL('../Trip-Planer/features/actsources.js', import.meta.url), 'utf8'), c); // prettier-ignore
+  return c;
+}
+test('Ramen Village (Lokal): Bild über das OSM-Verzeichnis und den japanischen Artikel', async () => {
+  const c = imageCtx({
+    osm: [{ name: 'Asahikawa Ramen Village', extratags: { wikidata: 'Q11087091', wikipedia: 'ja:あさひかわラーメン村' }, namedetails: { name: 'あさひかわラーメン村', 'name:en': 'Asahikawa Ramen Village' } }], // prettier-ignore
+    pages: { あさひかわラーメン村: { title: 'あさひかわラーメン村', thumbnail: { source: 'https://upload.wikimedia.org/mura.jpg' }, pageprops: { wikibase_item: 'Q11087091' } } }, // prettier-ignore
+  });
+  const r = await c.window.actSources.imageFor({ title: 'Asahikawa Ramen Village', topPlace: 'Asahikawa', lat: 43.7817, lng: 142.4141 }, { business: true }); // prettier-ignore
+  assert.equal(r.url, 'https://upload.wikimedia.org/mura.jpg');
+  assert.match(c.asked.join(), /bounded=1&viewbox=142\.394,43\.797,142\.434,43\.767/);
+});
+test('Otokoyama: Foto über die Commons-Kategorie; der gleichnamige Park wird übergangen', async () => {
+  const c = imageCtx({
+    osm: [{ name: 'Otokoyama Natural Park', namedetails: { name: '男山自然公園' } }, { name: 'Otokoyama Sake Brewery Museum', namedetails: { name: '男山酒造り資料館', 'name:en': 'Otokoyama Sake Brewery Museum' } }], // prettier-ignore
+    commons: () => [OTO_PARK, { ...OTOKOYAMA, index: 2 }],
+  });
+  const r = await c.window.actSources.imageFor({ title: 'Otokoyama Sake Brewery Museum', topPlace: 'Asahikawa', lat: 43.796, lng: 142.4094 }); // prettier-ignore
+  assert.equal(r.url, 'https://upload.wikimedia.org/Otokoyama, Asahikawa.jpg');
+});

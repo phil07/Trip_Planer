@@ -51,7 +51,7 @@
       `<button type="button" class="btn btn-secondary" data-img-act="${act}">${escHtml(label)}</button>`;
     d.querySelector('#imgpick-actions').innerHTML =
       (status === 'fail' ? btn('again', _t('imagepick.nochmal')) : '') +
-      (a.imgUrl ? btn('none', _t('imagepick.ohne')) : '') +
+      (a.imgPick !== 'none' ? btn('none', _t('imagepick.ohne')) : '') +
       (a.imgPick ? btn('auto', _t('imagepick.automatisch')) : '') +
       `<button type="button" class="btn btn-secondary" data-click="closeDialog(this)">${escHtml(_t('imagepick.abbrechen'))}</button>`;
   }

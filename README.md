@@ -159,7 +159,7 @@ Die App braucht keinen eigenen Datenserver: Reisedaten liegen auf dem Gerät. De
 | Orte und Karten           | OpenStreetMap/Nominatim, Overpass, Esri (Satellitenkarte), OpenTripMap, Mapbox, Geoapify, Yelp Fusion, Tripadvisor, Google Places |
 | Wege und Fahrzeiten       | OSRM (Auto), routing.openstreetmap.de (zu Fuß)                                                                                    |
 | Bahn- und Busverbindungen | [Transitous](https://transitous.org/sources/) (nur auf Tippen)                                                                    |
-| Fotos und Kurzinfos       | Wikimedia Commons, Wikipedia/Wikidata, Openverse, Mapillary (Straßenansicht)                                                      |
+| Fotos und Kurzinfos       | Wikimedia Commons, Wikipedia/Wikidata, OpenStreetMap, Openverse, Mapillary (Straßenansicht), Esri (Luftbild)                      |
 | Wetter                    | Open-Meteo                                                                                                                        |
 | Wechselkurse              | Frankfurter                                                                                                                       |
 | Übersetzung               | Google Translate, Cloudflare Workers AI (eigener Worker), MyMemory                                                                |

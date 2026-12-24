@@ -2241,5 +2241,9 @@
   "drafts": {
     "hinweis": "Nicht gespeicherter Entwurf",
     "verwerfen": "Verwerfen"
+  },
+  "subimage": {
+    "beispiel": "Beispielbild",
+    "luftbild": "Luftbild"
   }
 }

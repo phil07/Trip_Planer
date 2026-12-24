@@ -997,6 +997,16 @@ function loadState() {
       localStorage.setItem('tp_imgsrc_v2', '1');
       localStorage.setItem('tp_imgsrc_v3', '1');
     }
+    // v4: Suche über OSM-Verzeichnis und Foto-Beschreibungen – Ziele ohne Bild einmal sofort neu suchen
+    if (!localStorage.getItem('tp_imgsrc_v4')) {
+      acts.forEach((a) => {
+        if (!a.imgUrl && a.imgTried) {
+          delete a.imgTried;
+          migrated = true;
+        }
+      });
+      localStorage.setItem('tp_imgsrc_v4', '1');
+    }
     // Dämme aus der Sehenswürdigkeiten-Liste nehmen (außer eigene, gemerkte oder eingeplante)
     if (!localStorage.getItem('tp_nodams_v1')) {
       const n = acts.length;
@@ -10790,6 +10800,7 @@ function syncActCardImg(el, a) {
   // Ohne Bild und Suche schon gelaufen (z. B. am Netz gescheitert): wie beim Neuaufbau erneut versuchen
   if (!a.imgUrl && slot0?._imgSearchDone) {
     slot0._imgSearchDone = false;
+    if (slot0.classList.contains('is-sub') && !imgSearchDue(a)) return; // Ersatzbild steht schon da
     renderActImage(slot0, a);
     return;
   }
@@ -11323,8 +11334,10 @@ async function fetchRestoPhoto(activity) {
 
 // Bild-Fallbacks der Reihe nach, genau zugeordnet vor ungefähr:
 //   Sehenswürdigkeiten/Ausflüge: Wikidata-Bild → OSM-Verweis → Commons „zeigt“ → Wikivoyage-Eintrag → Commons-Fotos
-//     an der Stelle → Namenssuche → Straßenansicht → Openverse
-//   Restaurants/Geschäfte:       OSM-Verweis → Wikivoyage-Eintrag → Google-Foto → Straßenansicht (Mapillary)
+//     an der Stelle → OSM-Verzeichnis → Commons-Beschreibungen → Namenssuche → Straßenansicht → Openverse
+//   Restaurants/Geschäfte:       OSM-Verweis → Wikivoyage-Eintrag → OSM-Verzeichnis → Commons-Beschreibungen
+//     → Google-Foto → Straßenansicht (Mapillary) → Openverse
+// Hat keine Quelle ein Foto, steht ein beschriftetes Ersatzbild da (core/subimage.js).
 async function findActImage(a) {
   if (a.imgPick === 'none') return null; // bewusst ohne Bild
   const S = window.actSources,
@@ -11356,8 +11369,8 @@ async function findActImage(a) {
       const v = await S.streetView(a);
       if (v.url) return v.url;
     }
-    // Letzte Notlösung: Openverse (freie Fotos, nur über den Namen zugeordnet)
-    if (S && !business && !generic) {
+    // Letzte Notlösung: Openverse (freie Fotos, nur über Name und Stadt zugeordnet)
+    if (S && !generic) {
       const o = await S.openverse(a);
       if (o) return o;
     }
@@ -11602,94 +11615,142 @@ function wmThumb(url, cssPx) {
     );
   return url;
 }
-function renderActImage(container, activity) {
-  const img = document.createElement('img');
-  img.className = 'act-img';
-  img.loading = 'lazy';
-  img.alt = activity.title || '';
+// Bild suchen und merken. Karte, Tagesplan und Ort-Fenster teilen sich einen Lauf je Aktivität.
+// Liefert die Adresse oder '' (nichts gefunden bzw. Netzfehler).
+const actImgRuns = new Map();
+function searchActImage(a) {
+  if (a.imgUrl) return Promise.resolve(a.imgUrl);
+  if (actImgRuns.has(a.id)) return actImgRuns.get(a.id);
+  const run = new Promise((resolve) => {
+    promoteImageJob({
+      started: false,
+      run: async () => {
+        const netBefore = netFailCount;
+        let url = '';
+        try {
+          url = (await findActImage(a)) || '';
+          // Erst merken, wenn das Bild wirklich lädt – sonst bliebe ein kaputtes Bild gespeichert
+          if (url && !(await imageLoads(wmThumb(url)))) url = '';
+        } catch (e) {
+          softErr(e, 'Bildsuche');
+        }
+        // „Kein Bild“ nur merken, wenn die Suche wirklich durchlief – bei Netzfehlern/Drosselung beim
+        // nächsten Anzeigen erneut suchen, statt die Karte 3 Tage ohne Bild zu lassen.
+        const netFailed = navigator.onLine === false || netFailCount > netBefore;
+        if (url) a.imgUrl = url;
+        else if (!netFailed) a.imgTried = Date.now();
+        if (url || !netFailed) persist();
+        if (!url)
+          console.log(
+            `🖼️ ${a.title}: ${netFailed ? _t('app.ausflugWasEs.bildersucheAmNetzGescheitertSpaeter') : _t('app.ausflugWasEs.keinBildGefunden')}`,
+          );
+        resolve(url);
+      },
+    });
+  }).finally(() => actImgRuns.delete(a.id));
+  actImgRuns.set(a.id, run);
+  return run;
+}
+const imageLoads = (src) =>
+  new Promise((resolve) => {
+    const t = new Image();
+    t.onload = () => resolve(true);
+    t.onerror = () => resolve(false);
+    t.src = src;
+  });
+// Ohne Treffer erst nach 3 Tagen wieder suchen – sonst sucht jede Karte bei jedem Anzeigen neu
+const imgSearchDue = (a) =>
+  !a.imgUrl && a.imgPick !== 'none' && !(a.imgTried && Date.now() - a.imgTried < IMG_RETRY_MS);
 
+function renderActImage(container, activity) {
   function showPlaceholder() {
     container.innerHTML = `<div class="act-img-placeholder" aria-hidden="true">${ico(typeIcon(activity.type))}</div>`;
   }
-
-  const isResto = activity.type === '🍣 Restaurant';
-  if (activity.imgUrl) {
-    img.src = wmThumb(activity.imgUrl);
-    img.onerror = () => {
-      // Sofort Platzhalter statt kaputtem Bild; Ersatz nur über die genauen Quellen und nur,
-      // wenn er wirklich lädt. Restaurants: kein Ersatz (träfe leicht ein anderes Lokal).
-      showPlaceholder();
-      if (navigator.onLine === false) return; // offline: Bild behalten, später erneut
-      const broken = activity.imgUrl;
-      activity.imgUrl = null;
-      persist();
-      if (isResto) return;
-      findActImage(activity).then((url) => {
-        if (!url || url === broken || activity.imgUrl) return;
-        const t = new Image();
-        t.onload = () => {
-          activity.imgUrl = url;
-          persist();
-          t.className = 'act-img';
-          t.alt = activity.title || '';
-          keepScrollAnchor(() => container.replaceChildren(t));
-        };
-        t.src = wmThumb(url);
-      });
-    };
-    container.innerHTML = '';
-    container.appendChild(img);
-  } else {
-    showPlaceholder();
-    // Ohne Treffer erst nach 3 Tagen wieder suchen – sonst sucht jede Karte bei jedem Anzeigen neu
-    if (activity.imgTried && Date.now() - activity.imgTried < IMG_RETRY_MS) return;
-    const fetchFn = () => findActImage(activity);
-    let netBefore = 0;
-    const job = {
-      started: false,
-      run: () =>
-        ((netBefore = netFailCount), fetchFn()).then((url) => {
-          // „Kein Bild“ nur merken, wenn die Suche wirklich durchlief – bei Netzfehlern/Drosselung beim
-          // nächsten Anzeigen erneut suchen, statt die Karte 3 Tage ohne Bild zu lassen.
-          const netFailed = navigator.onLine === false || netFailCount > netBefore;
-          container._imgSearchDone = !url; // Suche ohne Bild beendet: beim nächsten Anzeigen ggf. erneut
-          if (!url && !netFailed) {
-            activity.imgTried = Date.now();
-            persist();
-          }
-          if (!url)
-            console.log(
-              `🖼️ ${activity.title}: ${netFailed ? _t('app.ausflugWasEs.bildersucheAmNetzGescheitertSpaeter') : _t('app.ausflugWasEs.keinBildGefunden')}`,
-            );
-          if (url) {
-            // Erst merken, wenn das Bild wirklich lädt – sonst bliebe ein kaputtes Bild gespeichert
-            const testImg = new Image();
-            testImg.onload = () => {
-              activity.imgUrl = url;
-              persist();
-              testImg.className = 'act-img';
-              testImg.alt = activity.title || '';
-              keepScrollAnchor(() => container.replaceChildren(testImg));
-            };
-            testImg.onerror = () => {};
-            testImg.src = wmThumb(url);
-          }
-        }),
-    };
-    // WICHTIG: Job wird NICHT vorab in eine Warteschlange gestellt und automatisch
-    // im Hintergrund abgearbeitet – das hat zuvor dazu geführt, dass praktisch
-    // ALLE Restaurants (nicht nur die sichtbaren) sofort per Google-Textsuche
-    // nachgeladen wurden und binnen Sekunden das Google-Tageskontingent
-    // aufgebraucht haben. Stattdessen startet der Job WIRKLICH ERST, wenn die
-    // Karte tatsächlich in den (erweiterten) Sichtbereich scrollt.
-    const observer = getActImgObserver();
-    if (observer) {
-      container._loadActImg = () => promoteImageJob(job);
-      observer.observe(container);
-    } else {
-      promoteImageJob(job); // Fallback für Browser ohne IntersectionObserver: sofort laden
+  function show(url, sub) {
+    const img = document.createElement('img');
+    img.className = 'act-img';
+    img.loading = 'lazy';
+    img.alt = sub ? sub.note : activity.title || '';
+    img.onerror = () => (sub ? showPlaceholder() : broken(url));
+    img.src = url;
+    const parts = [img];
+    if (sub) {
+      const note = document.createElement('span');
+      note.className = 'act-img-note';
+      note.textContent = sub.note;
+      parts.push(note);
     }
+    container.classList.toggle('is-sub', !!sub);
+    container.replaceChildren(...parts);
   }
+  function showSubstitute() {
+    const sub = window.substituteImage?.(activity);
+    if (sub) show(sub.url, sub);
+    else showPlaceholder();
+  }
+  // Gespeichertes Bild lädt nicht mehr: Ersatz über die genauen Quellen suchen
+  function broken() {
+    showPlaceholder();
+    if (navigator.onLine === false) return; // offline: Bild behalten, später erneut
+    const old = activity.imgUrl;
+    activity.imgUrl = null;
+    persist();
+    searchActImage(activity).then((url) => {
+      if (url && url !== old) keepScrollAnchor(() => show(wmThumb(url)));
+      else keepScrollAnchor(showSubstitute);
+    });
+  }
+
+  if (activity.imgUrl) return show(wmThumb(activity.imgUrl));
+  if (!imgSearchDue(activity)) return showSubstitute();
+  showPlaceholder();
+  // WICHTIG: Die Suche startet WIRKLICH ERST, wenn die Karte in den (erweiterten) Sichtbereich scrollt –
+  // sonst fragt die App für alle Karten gleichzeitig und verbraucht binnen Sekunden Kontingente.
+  const start = () =>
+    searchActImage(activity).then((url) => {
+      container._imgSearchDone = !url; // Suche ohne Bild beendet: beim nächsten Anzeigen ggf. erneut
+      keepScrollAnchor(() => (url ? show(wmThumb(url)) : showSubstitute()));
+    });
+  const observer = getActImgObserver();
+  if (observer) {
+    container._loadActImg = start;
+    observer.observe(container);
+  } else start(); // Browser ohne IntersectionObserver: sofort laden
+}
+// ── Kleine Bilder im Tagesplan ──
+function dayThumbHtml(a, searched = false) {
+  const icon = (search) =>
+    `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true"${search ? ` data-img-act="${esc(String(a.id))}"` : ''}>${ico(typeIcon(a.type))}</div>`;
+  if (a.imgUrl) return dayThumbImg(a, wmThumb(a.imgUrl, 44));
+  if (!searched && imgSearchDue(a)) return icon(true);
+  const sub = window.substituteImage?.(a, 44);
+  return sub ? dayThumbImg(a, sub.url, sub) : icon(false);
+}
+const dayThumbImg = (a, url, sub) =>
+  `<img src="${escHtml(url)}" loading="lazy" decoding="async" class="dayplan-thumb" alt="${sub ? escHtml(sub.note) : ''}"${sub ? ` title="${escHtml(sub.note)}"` : ''} data-icon="${typeIcon(a.type)}" data-error="dayThumbFail(this)">`;
+// Bild lädt nicht: Symbol statt einer Lücke
+function dayThumbFail(img) {
+  const d = document.createElement('div');
+  d.className = 'dayplan-thumb dayplan-thumb-ph';
+  d.setAttribute('aria-hidden', 'true');
+  d.innerHTML = ico(img.dataset.icon);
+  img.replaceWith(d);
+}
+// Eingeplante Ziele ohne Bild sofort suchen – nicht erst, wenn man ihre Karte unter „Aktivitäten“ gesehen hat
+async function loadDayThumbs(root) {
+  const slots = [...root.querySelectorAll('[data-img-act]')];
+  if (!slots.length || navigator.onLine === false) return;
+  await window.lazyFeatures.load();
+  slots.forEach((el) => {
+    const a = acts.find((x) => String(x.id) === el.dataset.imgAct);
+    if (!a) return;
+    searchActImage(a).then(() => {
+      if (!el.isConnected) return;
+      const t = document.createElement('template');
+      t.innerHTML = dayThumbHtml(a, true);
+      el.replaceWith(t.content);
+    });
+  });
 }
 
 // ─── DAY PLAN (Favoriten pro Ort + optimierte Google-Maps-Route) ──────────
@@ -11751,9 +11812,7 @@ function dayEntryHtml(e, inDay, entries, i) {
   const canUp = i > 0 && entries[i - 1].done === e.done;
   const canDown = i < entries.length - 1 && entries[i + 1].done === e.done;
   const thumb = a
-    ? a.imgUrl
-      ? `<img src="${escHtml(wmThumb(a.imgUrl, 44))}" loading="lazy" decoding="async" class="dayplan-thumb" alt="" data-error="removeEl(this)">`
-      : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico(typeIcon(a.type))}</div>`
+    ? dayThumbHtml(a)
     : `<div class="dayplan-thumb dayplan-thumb-ph" aria-hidden="true">${ico('note-pencil', '📝')}</div>`;
   const sub = a ? escHtml(typeText(a.type)) : _t('app.extra.eigenerPunkt');
   const item = (cls, attrs, icon, fb, label) =>
@@ -12068,6 +12127,7 @@ function renderDayPlan() {
     if (list && top) list.scrollTop = top;
   }
   window.ratings?.scan();
+  if (list && viewActive('view-dayplan')) loadDayThumbs(list).catch(softErr);
 }
 function renderDayPlanNow() {
   const list = document.getElementById('dayPlanList');
@@ -12251,7 +12311,7 @@ function renderDayPlanNow() {
       const box = document.createElement('div');
       box.className = 'dp-sugg';
       box.innerHTML = `<p class="dayplan-section">${_t('app.dayPlan.vorschlagInDerNaehe')}</p>
-                <div class="dp-sugg-card"><span class="dp-sugg-ic">${ico(typeIcon(best.type))}</span>
+                <div class="dp-sugg-card">${dayThumbHtml(best)}
                 <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(String(best.type || '').replace(/^[^\p{L}]+/u, ''))} ${_t('app.dayPlan.bestKmVon', { best: fmtKm(km(best)) })} ${escHtml(actTitle(anchor) || anchor.text || '')}</small></span>
                 <button type="button" class="dp-sugg-btn"  aria-label="${escHtml(_t('app.dayPlan.tEinplanen', { t: actTitle(best) }))}" data-click="openActDayPicker(${Number(best.id)})">${ico('calendar-plus')}</button></div>`;
       list.appendChild(box);

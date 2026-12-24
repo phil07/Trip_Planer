@@ -110,7 +110,7 @@
     const sug = !a?.day ? suggest(d.city) : null;
     const lang = typeof langForCountry === 'function' ? langForCountry(tripCountry).lang || '' : '';
     const own = a && (a.manual || a.found);
-    return `${d.img ? `<img class="poi-photo" src="${escHtml(wmThumb(d.img, 400))}" alt="" decoding="async" data-error="removeEl(this)">` : '<div class="poi-photo" hidden></div>'}
+    return `${d.img ? `<img class="poi-photo" src="${escHtml(wmThumb(d.img, 400))}" alt="" decoding="async" data-error="removeEl(this)">` : a && !imgSearchDue(a) ? subHtml(a) : '<div class="poi-photo" hidden></div>'}
             <div class="poi-body">
                 <h3 class="poi-title" id="poi-title">${escHtml(d.title)}</h3>
                 ${d.orig ? `<div class="poi-orig"${lang ? ` lang="${esc(lang)}"` : ''}>${escHtml(d.orig)}</div>` : ''}
@@ -140,19 +140,25 @@
             </div>`;
   }
 
+  // Ersatzbild mit Beschriftung und Quelle (core/subimage.js)
+  function subHtml(a) {
+    const s = window.substituteImage?.(a);
+    if (!s) return '<div class="poi-photo" hidden></div>';
+    return `<figure class="poi-photo poi-sub"><img src="${escHtml(s.url)}" alt="" decoding="async" data-error="poiSheet.subFail(this)"><figcaption>${escHtml(s.note)} · <a href="${escHtml(s.href)}" target="_blank" rel="noopener">${escHtml(s.source)}</a></figcaption></figure>`;
+  }
   // Foto nachladen, wenn die Aktivität noch keins hat (gleiche Quellen wie in der Liste)
   function loadImage(root) {
     const a = curAct(),
       seq = ++imgSeq;
-    if (!a || a.imgUrl || typeof findActImage !== 'function') return;
-    findActImage(a)
+    if (!a || !imgSearchDue(a)) return;
+    searchActImage(a)
       .then((url) => {
-        if (!url || seq !== imgSeq) return;
-        a.imgUrl = url;
-        persist();
+        if (seq !== imgSeq) return;
         const ph = root.querySelector('.poi-photo');
         if (ph && ph.tagName !== 'IMG')
-          ph.outerHTML = `<img class="poi-photo" src="${escHtml(wmThumb(url, 400))}" alt="" decoding="async" data-error="removeEl(this)">`;
+          ph.outerHTML = url
+            ? `<img class="poi-photo" src="${escHtml(wmThumb(url, 400))}" alt="" decoding="async" data-error="removeEl(this)">`
+            : subHtml(a);
       })
       .catch((e) => window.softErr?.(e));
   }
@@ -354,6 +360,7 @@
   );
 
   window.poiSheet = {
+    subFail: (img) => (img.closest('.poi-photo').hidden = true),
     openAct,
     openWeb,
     refresh,

@@ -8041,3 +8041,40 @@ body .menu-icon i[data-fb] {
 .budget-e-extra > button {
   min-height: 44px;
 }
+
+/* ─── Ersatzbilder (core/subimage.js): immer beschriftet ─── */
+.act-img-slot {
+  position: relative;
+}
+.act-img-note,
+.poi-sub figcaption {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 9px;
+  border-radius: 10px;
+  background: rgba(11, 12, 15, 0.78);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.act-card:has(.act-img-slot.is-sub) .img-wrong {
+  display: none;
+}
+.act-card:has(.act-img-slot.is-sub) .img-none {
+  display: inline;
+}
+.poi-sub {
+  position: relative;
+  margin: 0;
+}
+.poi-sub img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.poi-sub a {
+  color: inherit;
+}

@@ -533,6 +533,149 @@
       return w.length > 0 && w.every((x) => f.includes(' ' + x + ' '));
     });
   }
+  // ── Fotos über Beschreibung und Kategorien ──
+  // Viele Commons-Fotos nennen den Ort nicht im Dateinamen, wohl aber in Beschreibung oder Kategorie
+  // („Asahikawara-menmura.jpg“: „あさひかわラーメン村正面“). Es zählt nur, wenn ein ganzer Name des Ziels vorkommt
+  // UND der Ort stimmt: Koordinaten des Fotos in der Nähe oder die Gemeinde im Text.
+  const KIND_WORDS = new Set(
+    'park garden museum gallery shrine temple castle zoo aquarium restaurant cafe bar shop store market mall station tower bridge church lake river mountain beach onsen hotel ramen sushi sake village town center centre the and of in at de la le museum galerie schrein tempel burg schloss garten markt turm brücke kirche see berg strand'.split(
+      ' ',
+    ),
+  );
+  const plainText = (v) =>
+    String(v || '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&\w+;/g, ' ');
+  const hayOf = (t) => ' ' + norm(plainText(t).replace(/[()]/g, ' ')) + ' ';
+  // Wie gut passt das Foto? 0 = nicht sicher derselbe Ort. at = { lat, lng } oder null, places = Gemeinde(n)
+  function photoFits(p, names, places, at) {
+    const meta = p.imageinfo?.[0]?.extmetadata || {};
+    const parts = [
+      hayOf(String(p.title || '').replace(/^File:/i, '').replace(/\.\w+$/, '').replace(/_/g, ' ')), // prettier-ignore
+      hayOf(meta.ImageDescription?.value),
+      hayOf(String(meta.Categories?.value || '').replace(/\|/g, ' ; ')),
+    ];
+    const all = parts.join(' ');
+    const c = p.coordinates?.[0];
+    const km = c && at ? distanceKm(at.lat, at.lng, c.lat, c.lon) : null;
+    if (km != null && km > 5) return 0;
+    const inTown = places.some((x) => norm(x) && all.includes(' ' + norm(x) + ' '));
+    let best = 0;
+    for (const n of names) {
+      const name = norm(n);
+      if (!name) continue;
+      const cjk = scriptLangs(n).length > 0;
+      let hits;
+      if (cjk) {
+        const key = name.replace(/ /g, '');
+        if (key.length < 3) continue;
+        hits = parts.map((t) => t.replace(/ /g, '').includes(key));
+        // Lange Namen in Landesschrift sind für sich eindeutig, kurze (男山) brauchen den Ort dazu
+        if (key.length < 6 && !inTown && !(km != null && km <= 1.5)) continue;
+      } else {
+        const words = name.split(' ').filter((w) => w.length >= 3 || /\d/.test(w));
+        // „Asahikawa Park“ allein sagt nichts: mindestens ein eigenes Wort neben Art und Gemeinde
+        const own = words.filter(
+          (w) => !KIND_WORDS.has(w) && !places.some((x) => norm(x).split(' ').includes(w)),
+        );
+        if (!own.length) continue;
+        if (!inTown && !(km != null && km <= 1.5)) continue;
+        hits = parts.map((t) => words.every((w) => t.includes(' ' + w + ' ')));
+        if (!hits.some(Boolean) && words.every((w) => all.includes(' ' + w + ' '))) hits = [false, false, true]; // prettier-ignore
+      }
+      if (hits.some(Boolean)) best = Math.max(best, (hits[0] ? 4 : hits[1] ? 3 : 2) + (km != null ? 1 : 0)); // prettier-ignore
+    }
+    return best;
+  }
+  // Eintrag desselben Ziels im OpenStreetMap-Verzeichnis (Nominatim): alle Namen, auch in Landesschrift, dazu
+  // Wikidata, Wikipedia-Artikel und Bildverweis. Nur im engen Umkreis und nur bei gleichem Namen.
+  const osmPlaces = new Map();
+  function osmPlace(a) {
+    const key = `${a.title}|${a.lat}|${a.lng}`;
+    if (!osmPlaces.has(key))
+      osmPlaces.set(
+        key,
+        askOsmPlace(a).catch(() => null),
+      );
+    return osmPlaces.get(key);
+  }
+  async function askOsmPlace(a) {
+    if (a.lat == null || typeof nominatimFetch !== 'function') return null;
+    const own = [...new Set([a.title, a.orig, a.titleDe].filter(Boolean))];
+    const box = [a.lng - 0.02, a.lat + 0.015, a.lng + 0.02, a.lat - 0.015].map((x) => x.toFixed(3));
+    for (const q of own.slice(0, 2)) {
+      const r = await nominatimFetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=5&extratags=1&namedetails=1&bounded=1&viewbox=${box}&q=${encodeURIComponent(q)}`,
+      );
+      if (!r.ok) continue;
+      const hit = ((await r.json()) || []).find((x) =>
+        [x.name, ...Object.values(x.namedetails || {})].some((n) =>
+          own.some((o) => sameName(n, o)),
+        ),
+      );
+      if (!hit) continue;
+      const tags = hit.extratags || {};
+      const d = hit.namedetails || {};
+      return {
+        names: [...new Set([hit.name, d.name, d['name:en'], d['name:ja'], d['name:de'], d.official_name, d.alt_name].filter(Boolean))], // prettier-ignore
+        wikidata: /^Q\d+$/.test(tags.wikidata || '') ? tags.wikidata : '',
+        wikipedia: /^[a-z-]{2,12}:.+/.test(tags.wikipedia || '') ? tags.wikipedia : '',
+        image: osmImage(tags),
+      };
+    }
+    return null;
+  }
+  async function osmPlaceImage(a) {
+    const o = await osmPlace(a);
+    if (!o) return '';
+    if (o.image) return o.image;
+    const img = o.wikidata && (await wikidataImage(o.wikidata).catch(() => ''));
+    if (img) return img;
+    if (o.wikipedia) {
+      const i = o.wikipedia.indexOf(':');
+      const page = await wpPage(o.wikipedia.slice(0, i), o.wikipedia.slice(i + 1)).catch(
+        () => null,
+      );
+      if (page?.url) return page.url;
+    }
+    return o.wikidata ? commonsDepicts(o.wikidata, true) : '';
+  }
+  async function commonsText(a) {
+    const [o, town] = await Promise.all([osmPlace(a), townAt(a)]);
+    const names = [...new Set([a.title, a.orig, a.titleDe, ...(o?.names || [])].filter(Boolean))];
+    // Gemeinde, in der das Ziel wirklich liegt; die Station nur, wenn sie nicht zu ermitteln ist
+    const places = [town || a.topPlace].filter(Boolean);
+    const at = a.lat != null ? { lat: a.lat, lng: a.lng } : null;
+    for (const n of names.slice(0, 5)) {
+      const q = n.replace(/["():|]/g, ' ').trim();
+      const latin = !scriptLangs(n).length;
+      const asks = latin && places[0] && !norm(n).includes(norm(places[0])) ? [`${q} ${places[0]}`, q] : [q]; // prettier-ignore
+      for (const ask of asks) {
+        const d = await wiki(
+          'commons.wikimedia.org',
+          {
+            action: 'query',
+            generator: 'search',
+            gsrsearch: `${ask} filetype:bitmap`,
+            gsrnamespace: 6,
+            gsrlimit: 10,
+            prop: 'imageinfo|coordinates',
+            iiprop: 'url|mime|extmetadata',
+            iiextmetadatafilter: 'ImageDescription|Categories',
+            iiurlwidth: 960,
+          },
+          true,
+        );
+        const hit = byIndex(d)
+          .filter(isPhoto)
+          .map((p) => [photoFits(p, names, places, at), p])
+          .filter(([s]) => s > 0)
+          .sort((x, y) => y[0] - x[0])[0];
+        if (hit) return hit[1].imageinfo[0].thumburl || '';
+      }
+    }
+    return '';
+  }
   const isPhoto = (p) =>
     /image\/(jpeg|png|webp)/.test(p.imageinfo?.[0]?.mime || '') && !NOT_PHOTO.test(p.title);
   const byIndex = (d) => (d?.query?.pages || []).sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
@@ -567,12 +710,15 @@
     }
     // Mit der Gemeinde, in der das Ziel wirklich liegt: Ausflüge hängen an der Station („Asahikawa“), Fotos nennen
     // aber den Ort („The Christmas-tree called in Biei“)
-    const town = await townAt(a);
+    const [town, osm] = await Promise.all([townAt(a), osmPlace(a)]);
     const near = [...new Set([town, a.topPlace].filter(Boolean))];
     for (const place of near)
       for (const n of own) await take(search(`${word(n)} ${place}`, 8), 'Wikimedia Commons');
     if (a.lat != null)
       await take(query({ generator: 'geosearch', ggscoord: `${a.lat}|${a.lng}`, ggsradius: 1000, ggsnamespace: 6, ggslimit: 12 }), _t('imagepick.inDerNaehe')); // prettier-ignore
+    // Name in Landesschrift aus dem OSM-Verzeichnis (あさひかわラーメン村)
+    const local = (osm?.names || []).filter((n) => scriptLangs(n).length && n !== a.orig);
+    for (const n of local.slice(0, 1)) await take(search(word(n), 8), 'Wikimedia Commons');
     // Der Originalname allein zuletzt: Allerweltsnamen („Weihnachtsbaum“) treffen Fotos aus aller Welt
     if (a.orig) await take(search(word(a.orig), 8), 'Wikimedia Commons');
     const [ov, sv] = await Promise.all([soft(openverse(a), 9000, ''), soft(streetView(a), 6000, null)]); // prettier-ignore
@@ -1077,6 +1223,9 @@
           !business && a.lat != null ? commonsNear(a.lat, a.lng, names, true) : Promise.resolve(''),
         ),
       ],
+      // Auch für Lokale und Geschäfte: derselbe Eintrag im OSM-Verzeichnis, dann Beschreibungen auf Commons
+      ['OpenStreetMap', lazy(() => soft(osmPlaceImage(a), 12000, ''))],
+      ['Wikimedia Commons', lazy(() => soft(commonsText(a), 15000, ''))],
     ]);
     const qid = await qidP.catch(() => '');
     const found = qid && qid !== a.wikidata ? { qid } : {};
@@ -1698,6 +1847,8 @@
     osmImage,
     scriptLangs,
     fileFits,
+    photoFits,
+    osmPlace,
     dayTrips,
     sectionLinks,
     tripIdeas,
