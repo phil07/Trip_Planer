@@ -266,7 +266,12 @@
               <strong>Fotos und Kurzinfos:</strong> Wikimedia Commons, Wikipedia und Wikidata
               (Wikimedia Foundation, USA), Openverse (WordPress Foundation, USA), Nominatim
               (OpenStreetMap Foundation). Gesendet werden Namen und Koordinaten von Aktivitäten.
-              Gibt es kein Foto, lädt die App ein Luftbild der Stelle von Esri (USA).
+              Findet sich dort nichts und nennt OpenStreetMap eine offizielle Website des Ziels,
+              liest der eigene Cloudflare-Worker deren Vorschaubild aus (gesendet wird nur die
+              Kennung des OpenStreetMap-Eintrags; Ergebnisse bleiben bis zu sieben Tage
+              zwischengespeichert). Das Bild lädt dein Gerät direkt von dieser Website, die dabei
+              deine IP-Adresse sieht. Gibt es kein Foto, lädt die App ein Luftbild der Stelle von
+              Esri (USA).
             </li>
             <li>
               <strong>Wetter:</strong> Open-Meteo (open-meteo.com). Gesendet werden die Koordinaten

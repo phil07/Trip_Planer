@@ -9935,7 +9935,7 @@ t(
       act(3, 'Stadtmuseum', '🏯 Sehenswürdigkeit'),
       act(4, 'Ohne Bild', '🏯 Sehenswürdigkeit', { imgPick: 'none' }),
     ]);
-    delete seed.tp_imgsrc_v4;
+    delete seed.tp_imgsrc_v5;
     const cors = { 'access-control-allow-origin': '*' };
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'); // prettier-ignore
     const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) }); // prettier-ignore
@@ -9981,6 +9981,54 @@ t(
     await card.locator('.act-img-note').waitFor();
     assert.equal(await card.locator('.act-img-note').innerText(), 'Beispielbild');
     assert.equal(await page.locator('.act-card[data-act-id="1"] .act-img-note').count(), 0);
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Bild der offiziellen Website: mit Quelle beschriftet; ein Logo wird nicht genommen',
+  async () => {
+    const seed = FIXTURE();
+    const act = (id, title) => ({ id, topPlace: 'Tokio', type: '🍣 Restaurant', title, desc: 'Text.', descDe: true, lat: 35.69 + id / 1000, lng: 139.7, favorite: true, day: day(3), dayOrder: id }); // prettier-ignore
+    seed.tp_plan = '[]';
+    seed.tp_acts = JSON.stringify([act(1, 'Kawabata'), act(2, 'Umemitsu')]);
+    const cors = { 'access-control-allow-origin': '*' };
+    const json = (r, body) => r.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify(body) }); // prettier-ignore
+    const asked = [];
+    await open(seed, {
+      beforeGoto: async (p) => {
+        await p.route(/wikidata\.org|wikipedia\.org|wikivoyage\.org|overpass|api\.openverse\.org|commons\.wikimedia\.org\/w\/api/, (r) => json(r, {})); // prettier-ignore
+        await p.route(/^https:\/\/nominatim/, (r) => {
+          const q = new URL(r.request().url()).searchParams.get('q');
+          const n = { Kawabata: 11, Umemitsu: 12 }[q];
+          return json(r, n ? [{ name: q, osm_type: 'node', osm_id: n, extratags: { website: 'https://x.jp' }, address: { city: 'Tokyo' } }] : []); // prettier-ignore
+        });
+        await p.route('**/api/siteimage?**', (r) => {
+          const osm = new URL(r.request().url()).searchParams.get('osm');
+          asked.push(osm);
+          return json(r, osm === 'N11' ? { image: 'https://kawabata.jp/haus.jpg', site: 'kawabata.jp', type: 'image/jpeg', bytes: 150000 } : { image: 'https://umemitsu.jp/og.png', site: 'umemitsu.jp', type: 'image/png', bytes: 27789 }); // prettier-ignore
+        });
+        await p.route(/kawabata\.jp|umemitsu\.jp|Special:FilePath/, (r) => r.fulfill({ contentType: 'image/svg+xml', headers: cors, body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"><rect width="1200" height="630" fill="teal"/></svg>' })); // prettier-ignore
+      },
+    });
+    await go('view-dayplan', 'Tagesplan');
+    await pickDay(day(3));
+    await page.waitForFunction(() => /kawabata\.jp/.test(document.querySelector('#dayPlanList .dayplan-item:has([data-id="1"]) img.dayplan-thumb')?.src)); // prettier-ignore
+    await page.waitForFunction(() => acts.find((a) => a.id === 2).imgTried);
+    assert.deepEqual(asked.sort(), ['N11', 'N12']);
+    assert.equal(await page.evaluate(() => acts.find((a) => a.id === 2).imgUrl), null);
+    await page.evaluate(() => poiSheet.openAct(1));
+    const link = page.locator('#modal-poi figcaption a');
+    assert.equal(await link.innerText(), 'Bild: kawabata.jp');
+    assert.equal(await link.getAttribute('href'), 'https://kawabata.jp/');
+    await page.evaluate(() => document.getElementById('modal-poi').close());
+    await go('view-activities', 'Aktivitäten');
+    await page.evaluate(() => setFilter('Tokio'));
+    const note = page.locator('.act-card[data-act-id="1"] .act-img-note');
+    await note.waitFor();
+    assert.equal(await note.innerText(), 'Bild: kawabata.jp');
+    // Bleibt nach dem Neuladen; ein anderes Bild trägt die Beschriftung nicht mehr
+    assert.deepEqual(await page.evaluate(() => [imgSite(normAct(JSON.parse(localStorage.tp_acts).find((a) => a.id === 1), 0)), imgSite({ imgUrl: 'https://b.jp/x.jpg', imgWeb: { url: 'https://a.jp/x.jpg', site: 'a.jp' } }), normAct({ imgWeb: { url: 'x', site: '"><b>' } }, 0).imgWeb]), ['kawabata.jp', '', undefined]); // prettier-ignore
     assert.deepEqual(errors, []);
   },
 );

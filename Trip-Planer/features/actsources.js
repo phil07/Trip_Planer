@@ -621,6 +621,10 @@
         wikidata: /^Q\d+$/.test(tags.wikidata || '') ? tags.wikidata : '',
         wikipedia: /^[a-z-]{2,12}:.+/.test(tags.wikipedia || '') ? tags.wikipedia : '',
         image: osmImage(tags),
+        id: /^(node|way|relation)$/.test(hit.osm_type || '')
+          ? hit.osm_type[0].toUpperCase() + hit.osm_id
+          : '',
+        site: !!(tags.website || tags['contact:website'] || tags.url),
         town: townFromAddress(hit.address) || '',
       };
     }
@@ -640,6 +644,32 @@
       if (page?.url) return page.url;
     }
     return o.wikidata ? commonsDepicts(o.wikidata, true) : '';
+  }
+  // Vorschaubild der offiziellen Website aus dem OSM-Eintrag. Viele Seiten zeigen dort nur ihr Logo: Das hat
+  // sehr wenig Daten je Bildpunkt oder ist eine PNG-Grafik (geprüft an echten Seiten) – dann lieber kein Bild.
+  function looksLikePhoto({ image, type, bytes }, w, h) {
+    if (/logo|icon|no-?_?image|dummy|placeholder/i.test(image.split('/').pop())) return false;
+    if (w < 400 || h < 200 || w / h > 2.6 || h / w > 2) return false;
+    return bytes / (w * h) >= (type === 'image/png' ? 0.4 : /jpe?g/.test(type) ? 0.06 : 0.03);
+  }
+  async function siteImage(a) {
+    const o = await osmPlace(a);
+    if (!o?.id || !o.site || !window.fetchSiteImage) return '';
+    let r;
+    try {
+      r = await window.fetchSiteImage(o.id);
+    } catch (e) {
+      window.imageSearchTimeout?.(); // Netzfehler: später erneut suchen
+      return '';
+    }
+    if (!/^https:\/\//.test(r?.image || '') || !r.site) return '';
+    const size = await new Promise((done) => {
+      const img = new Image();
+      img.onload = () => done([img.naturalWidth, img.naturalHeight]);
+      img.onerror = () => done(null);
+      img.src = r.image;
+    });
+    return size && looksLikePhoto(r, ...size) ? { url: r.image, site: r.site } : '';
   }
   async function commonsText(a) {
     const o = await osmPlace(a);
@@ -1128,8 +1158,8 @@
   // höher priorisierten – ein Treffer der ersten Quelle ist also sofort da.
   async function firstInOrder(list) {
     for (const [src, p] of list) {
-      const url = await Promise.resolve(p).catch(() => '');
-      if (url) return { url, src };
+      const hit = await Promise.resolve(p).catch(() => '');
+      if (hit) return { src, ...(typeof hit === 'string' ? { url: hit } : hit) };
     }
     return null;
   }
@@ -1241,6 +1271,7 @@
       // Auch für Lokale und Geschäfte: derselbe Eintrag im OSM-Verzeichnis, dann Beschreibungen auf Commons
       ['OpenStreetMap', lazy(() => patient(osmPlaceImage(a)))],
       ['Wikimedia Commons', lazy(() => patient(commonsText(a)))],
+      ['Website', lazy(() => patient(siteImage(a)))],
     ]);
     const qid = await qidP.catch(() => '');
     const found = qid && qid !== a.wikidata ? { qid } : {};
@@ -1860,6 +1891,7 @@
     streetView,
     tripadvisor,
     osmImage,
+    looksLikePhoto,
     scriptLangs,
     fileFits,
     photoFits,

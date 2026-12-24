@@ -154,19 +154,19 @@ Die Browser-Tests starten einen lokalen Server, stubben das Netzwerk und prüfen
 
 Die App braucht keinen eigenen Datenserver: Reisedaten liegen auf dem Gerät. Der eigene Cloudflare-Worker liefert die App aus, speichert verschlüsselte Teilen-Kurzlinks und reicht Anfragen an Cloudflare Workers AI weiter. Für aktuelle Inhalte ruft die App bei Bedarf öffentliche Dienste auf; einige nur mit eigenem API-Schlüssel aus den Einstellungen:
 
-| Zweck                     | Dienst                                                                                                                            |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Orte und Karten           | OpenStreetMap/Nominatim, Overpass, Esri (Satellitenkarte), OpenTripMap, Mapbox, Geoapify, Yelp Fusion, Tripadvisor, Google Places |
-| Wege und Fahrzeiten       | OSRM (Auto), routing.openstreetmap.de (zu Fuß)                                                                                    |
-| Bahn- und Busverbindungen | [Transitous](https://transitous.org/sources/) (nur auf Tippen)                                                                    |
-| Fotos und Kurzinfos       | Wikimedia Commons, Wikipedia/Wikidata, OpenStreetMap, Openverse, Mapillary (Straßenansicht), Esri (Luftbild)                      |
-| Wetter                    | Open-Meteo                                                                                                                        |
-| Wechselkurse              | Frankfurter                                                                                                                       |
-| Übersetzung               | Google Translate, Cloudflare Workers AI (eigener Worker), MyMemory                                                                |
-| KI                        | Pollinations, Puter (über eine eigene Brücke, siehe `puter_bridge/`), Cloudflare Workers AI (Kurzinfos, Buchungen auslesen)       |
-| Bibliotheken bei Bedarf   | pdf.js, Tesseract.js und ZXing (cdnjs, jsDelivr), Google Fonts                                                                    |
-| Android-Updates           | GitHub Releases                                                                                                                   |
-| Optionaler Abgleich       | Google Drive (nur mit deiner Anmeldung)                                                                                           |
+| Zweck                     | Dienst                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Orte und Karten           | OpenStreetMap/Nominatim, Overpass, Esri (Satellitenkarte), OpenTripMap, Mapbox, Geoapify, Yelp Fusion, Tripadvisor, Google Places                |
+| Wege und Fahrzeiten       | OSRM (Auto), routing.openstreetmap.de (zu Fuß)                                                                                                   |
+| Bahn- und Busverbindungen | [Transitous](https://transitous.org/sources/) (nur auf Tippen)                                                                                   |
+| Fotos und Kurzinfos       | Wikimedia Commons, Wikipedia/Wikidata, OpenStreetMap, Openverse, Mapillary (Straßenansicht), offizielle Websites (Vorschaubild), Esri (Luftbild) |
+| Wetter                    | Open-Meteo                                                                                                                                       |
+| Wechselkurse              | Frankfurter                                                                                                                                      |
+| Übersetzung               | Google Translate, Cloudflare Workers AI (eigener Worker), MyMemory                                                                               |
+| KI                        | Pollinations, Puter (über eine eigene Brücke, siehe `puter_bridge/`), Cloudflare Workers AI (Kurzinfos, Buchungen auslesen)                      |
+| Bibliotheken bei Bedarf   | pdf.js, Tesseract.js und ZXing (cdnjs, jsDelivr), Google Fonts                                                                                   |
+| Android-Updates           | GitHub Releases                                                                                                                                  |
+| Optionaler Abgleich       | Google Drive (nur mit deiner Anmeldung)                                                                                                          |
 
 Es gelten die jeweiligen Datenschutzregeln der Dienste. Ohne Verbindung bleiben gespeicherte Daten und bereits geladene Inhalte nutzbar.
 

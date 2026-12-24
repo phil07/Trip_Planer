@@ -631,6 +631,14 @@ function normTransit(t) {
 function normStay(v) {
   return Number.isInteger(v) && v >= 5 && v <= 720 ? v : undefined;
 }
+// Herkunft eines Bildes von der offiziellen Website: { url, site }. Landet als Text und Link im HTML.
+const SITE_RE = /^([a-z0-9_-]+\.)+[a-z][a-z0-9-]+$/;
+const normImgWeb = (w) =>
+  typeof w?.url === 'string' && typeof w.site === 'string' && SITE_RE.test(w.site)
+    ? { url: w.url, site: w.site.slice(0, 120) }
+    : undefined;
+// Website, von der das gezeigte Bild stammt ('' = andere Quelle)
+const imgSite = (a) => (a?.imgUrl && a.imgWeb?.url === a.imgUrl ? a.imgWeb.site : '');
 function normAct(a, i) {
   return {
     ...a,
@@ -655,6 +663,7 @@ function normAct(a, i) {
     time: isHHMM(a.time) ? a.time : '',
     dayDone: !!a.dayDone,
     stayMin: normStay(a.stayMin),
+    imgWeb: normImgWeb(a.imgWeb),
     imgPick: a.imgPick === 1 || a.imgPick === 'none' ? a.imgPick : undefined, // selbst gewählt / bewusst ohne
     cuisine: Array.isArray(a.cuisine)
       ? a.cuisine
@@ -997,15 +1006,16 @@ function loadState() {
       localStorage.setItem('tp_imgsrc_v2', '1');
       localStorage.setItem('tp_imgsrc_v3', '1');
     }
-    // v4: Suche über OSM-Verzeichnis und Foto-Beschreibungen – Ziele ohne Bild einmal sofort neu suchen
-    if (!localStorage.getItem('tp_imgsrc_v4')) {
+    // v4: Suche über OSM-Verzeichnis und Foto-Beschreibungen, v5: offizielle Websites – Ziele ohne Bild einmal
+    // sofort neu suchen
+    if (!localStorage.getItem('tp_imgsrc_v5')) {
       acts.forEach((a) => {
         if (!a.imgUrl && a.imgTried) {
           delete a.imgTried;
           migrated = true;
         }
       });
-      localStorage.setItem('tp_imgsrc_v4', '1');
+      localStorage.setItem('tp_imgsrc_v5', '1');
     }
     // Dämme aus der Sehenswürdigkeiten-Liste nehmen (außer eigene, gemerkte oder eingeplante)
     if (!localStorage.getItem('tp_nodams_v1')) {
@@ -2352,7 +2362,7 @@ function dedupeActs() {
           [keep.imgPick, keep.imgUrl] = [lose.imgPick, lose.imgUrl];
         for (const k of [
           'wikidata',
-          ...(keep.imgPick ? [] : ['imgUrl']),
+          ...(keep.imgPick ? [] : ['imgUrl', 'imgWeb']),
           'voyage',
           'site',
           'hours',
@@ -10452,6 +10462,17 @@ async function proxyFetch(url, init = {}) {
   return fetch(url, init);
 }
 window.proxyFetch = proxyFetch;
+// Vorschaubild der offiziellen Website (worker/siteimage.js). Der Worker fragt dafür das OSM-Verzeichnis,
+// deshalb gilt auch hier der Abstand von einer Anfrage pro Sekunde.
+window.fetchSiteImage = async (osmId) => {
+  await nominatimTurn();
+  const url = PROXY_API.replace(/proxy$/, 'siteimage') + '?osm=' + encodeURIComponent(osmId);
+  const res = await fetch(url, { signal: AbortSignal.timeout(28000) });
+  // 403/404/405: Worker ohne diese Funktion (lokaler Server) – kein Netzfehler, einfach kein Bild
+  if ([403, 404, 405].includes(res.status)) return null;
+  if (!res.ok) throw new Error('http ' + res.status);
+  return res.json();
+};
 function fetchWithTimeout(url, ms = 8000, options = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(new Error('timeout')), ms);
@@ -10501,6 +10522,12 @@ async function fetchWikiJson(url, hi = false) {
 }
 // Nominatim erlaubt max. 1 Request/Sekunde – serielle Warteschlange mit ≥1,1 s Abstand.
 let nomQueueTail = Promise.resolve();
+// Nur anstellen: für Anfragen, die der Worker selbst an Nominatim stellt
+function nominatimTurn() {
+  const turn = nomQueueTail;
+  nomQueueTail = turn.then(() => new Promise((r) => setTimeout(r, 1100)));
+  return turn;
+}
 function nominatimFetch(url, ms = 10000) {
   const run = nomQueueTail
     .then(() => proxyFetch(url, { signal: AbortSignal.timeout(ms) }))
@@ -11335,9 +11362,9 @@ async function fetchRestoPhoto(activity) {
 
 // Bild-Fallbacks der Reihe nach, genau zugeordnet vor ungefähr:
 //   Sehenswürdigkeiten/Ausflüge: Wikidata-Bild → OSM-Verweis → Commons „zeigt“ → Wikivoyage-Eintrag → Commons-Fotos
-//     an der Stelle → OSM-Verzeichnis → Commons-Beschreibungen → Namenssuche → Straßenansicht → Openverse
+//     an der Stelle → OSM-Verzeichnis → Commons-Beschreibungen → offizielle Website → Namenssuche → Straßenansicht → Openverse
 //   Restaurants/Geschäfte:       OSM-Verweis → Wikivoyage-Eintrag → OSM-Verzeichnis → Commons-Beschreibungen
-//     → Google-Foto → Straßenansicht (Mapillary) → Openverse
+//     → offizielle Website → Google-Foto → Straßenansicht (Mapillary) → Openverse
 // Hat keine Quelle ein Foto, steht ein beschriftetes Ersatzbild da (core/subimage.js).
 window.imageSearchTimeout = () => netFailCount++; // Zeit abgelaufen (actsources.js) ist auch kein „kein Bild“
 async function findActImage(a) {
@@ -11355,7 +11382,11 @@ async function findActImage(a) {
         persist();
         translateActTitles();
       }
-      if (r.url) return r.url;
+      if (r.url) {
+        // Vorschaubild der offiziellen Website: Herkunft für die Beschriftung merken
+        if (r.site) a.imgWeb = { url: r.url, site: r.site };
+        return r.url;
+      }
       generic = !!r.generic;
     }
     if (a.type === '🍣 Restaurant') {
@@ -11676,10 +11707,12 @@ function renderActImage(container, activity) {
     img.onerror = () => (sub ? showPlaceholder() : broken(url));
     img.src = url;
     const parts = [img];
-    if (sub) {
+    const text =
+      sub?.note || (imgSite(activity) && _t('subimage.website', { site: imgSite(activity) }));
+    if (text) {
       const note = document.createElement('span');
       note.className = 'act-img-note';
-      note.textContent = sub.note;
+      note.textContent = text;
       parts.push(note);
     }
     container.classList.toggle('is-sub', !!sub);

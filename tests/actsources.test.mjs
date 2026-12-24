@@ -369,3 +369,17 @@ test('Otokoyama: Foto über die Commons-Kategorie; der gleichnamige Park wird ü
   const r = await c.window.actSources.imageFor({ title: 'Otokoyama Sake Brewery Museum', topPlace: 'Asahikawa', lat: 43.796, lng: 142.4094 }); // prettier-ignore
   assert.equal(r.url, 'https://upload.wikimedia.org/Otokoyama, Asahikawa.jpg');
 });
+
+test('Vorschaubild der Website: Fotos ja, Logos nein (gemessen an echten Seiten)', () => {
+  const photo = (name, type, bytes, w, h) => S.looksLikePhoto({ image: 'https://a.jp/' + name, type: 'image/' + type, bytes }, w, h); // prettier-ignore
+  assert.ok(photo('02_01_003.jpg', 'jpeg', 353290, 1500, 1001)); // Kinosaki, Kanal am Abend
+  assert.ok(photo('ogp.png', 'png', 357602, 1200, 630)); // Kaiyukan, Walhai
+  assert.ok(photo('ogp.jpg', 'jpeg', 137408, 1200, 630)); // Otokoyama, Berge
+  assert.ok(!photo('ogp.jpg', 'jpeg', 34322, 1200, 698)); // JR Tower, nur Schrift
+  assert.ok(!photo('ogp-image.png', 'png', 12162, 1200, 630)); // teamLab, Schriftzug
+  assert.ok(!photo('8f5099cf', 'png', 27789, 1200, 630)); // Baikoken, Schriftzug
+  assert.ok(!photo('ogp-lg.png', 'png', 87458, 630, 630)); // Ichiran, rundes Logo
+  assert.ok(!photo('logo.jpg', 'jpeg', 353290, 1500, 1001));
+  assert.ok(!photo('a.jpg', 'jpeg', 0, 1500, 1001)); // Größe unbekannt
+  assert.ok(!photo('banner.jpg', 'jpeg', 353290, 1500, 300));
+});

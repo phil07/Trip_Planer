@@ -110,7 +110,7 @@
     const sug = !a?.day ? suggest(d.city) : null;
     const lang = typeof langForCountry === 'function' ? langForCountry(tripCountry).lang || '' : '';
     const own = a && (a.manual || a.found);
-    return `${d.img ? `<img class="poi-photo" src="${escHtml(wmThumb(d.img, 400))}" alt="" decoding="async" data-error="removeEl(this)">` : a && !imgSearchDue(a) ? subHtml(a) : '<div class="poi-photo" hidden></div>'}
+    return `${d.img ? photoHtml(d.img, a) : a && !imgSearchDue(a) ? subHtml(a) : '<div class="poi-photo" hidden></div>'}
             <div class="poi-body">
                 <h3 class="poi-title" id="poi-title">${escHtml(d.title)}</h3>
                 ${d.orig ? `<div class="poi-orig"${lang ? ` lang="${esc(lang)}"` : ''}>${escHtml(d.orig)}</div>` : ''}
@@ -140,6 +140,14 @@
             </div>`;
   }
 
+  // Foto; stammt es von der offiziellen Website des Ziels, steht die Quelle mit Link dabei
+  function photoHtml(url, a) {
+    const src = escHtml(wmThumb(url, 400)),
+      site = a ? imgSite(a) : '';
+    return site
+      ? `<figure class="poi-photo poi-sub"><img src="${src}" alt="" decoding="async" data-error="poiSheet.subFail(this)"><figcaption><a href="https://${escHtml(site)}/" target="_blank" rel="noopener">${escHtml(_t('subimage.website', { site }))}</a></figcaption></figure>`
+      : `<img class="poi-photo" src="${src}" alt="" decoding="async" data-error="removeEl(this)">`;
+  }
   // Ersatzbild mit Beschriftung und Quelle (core/subimage.js)
   function subHtml(a) {
     const s = window.substituteImage?.(a);
@@ -155,10 +163,7 @@
       .then((url) => {
         if (seq !== imgSeq) return;
         const ph = root.querySelector('.poi-photo');
-        if (ph && ph.tagName !== 'IMG')
-          ph.outerHTML = url
-            ? `<img class="poi-photo" src="${escHtml(wmThumb(url, 400))}" alt="" decoding="async" data-error="removeEl(this)">`
-            : subHtml(a);
+        if (ph && ph.tagName !== 'IMG') ph.outerHTML = url ? photoHtml(url, a) : subHtml(a);
       })
       .catch((e) => window.softErr?.(e));
   }

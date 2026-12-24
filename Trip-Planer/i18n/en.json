@@ -2243,6 +2243,7 @@
     "verwerfen": "Discard"
   },
   "subimage": {
+    "website": "Photo: {site}",
     "beispiel": "Example photo",
     "luftbild": "Aerial view"
   }

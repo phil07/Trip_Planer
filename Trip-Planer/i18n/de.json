@@ -2243,6 +2243,7 @@
     "verwerfen": "Verwerfen"
   },
   "subimage": {
+    "website": "Bild: {site}",
     "beispiel": "Beispielbild",
     "luftbild": "Luftbild"
   }

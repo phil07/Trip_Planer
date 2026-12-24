@@ -85,3 +85,9 @@ App mit der echten CSP und schlägt bei Verstößen fehl.
   (`pushLog` in `core/logging.js`).
 - Drive-Abgleich: Konflikte werden nicht still überschrieben; ein Fehler bei einem einzelnen
   Dokument führt nie zur Meldung „vollständig synchronisiert“ (siehe `docs/BACKUP.md`).
+- Vorschaubilder offizieller Websites (`worker/siteimage.js`): Der Worker ruft dafür fremde Seiten ab. Die App
+  schickt keine Adresse, nur die Kennung eines OpenStreetMap-Eintrags; die Website liest der Worker selbst
+  daraus. Erlaubt sind nur https und öffentliche Namen (keine IP-Adressen, internen Endungen, anderen Ports oder
+  Zugangsdaten), jede der höchstens drei Weiterleitungen wird neu geprüft. Grenzen: 256 KB HTML, 8 Sekunden,
+  120 Abfragen je IP in 10 Minuten. Zurück geht nie Seiteninhalt, nur Adresse, Art und Größe des Bildes.
+  Restrisiko: OpenStreetMap kann jeder bearbeiten – ein falscher Eintrag kann ein unpassendes Bild liefern.

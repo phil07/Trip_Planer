@@ -255,8 +255,12 @@
             <li>
               <strong>Photos and short descriptions:</strong> Wikimedia Commons, Wikipedia and
               Wikidata (Wikimedia Foundation, USA), Openverse (WordPress Foundation, USA), Nominatim
-              (OpenStreetMap Foundation). Names and coordinates of activities are sent. If there is
-              no photo, the app loads an aerial view of the spot from Esri (USA).
+              (OpenStreetMap Foundation). Names and coordinates of activities are sent. If nothing
+              is found there and OpenStreetMap lists an official website for the place, the
+              operator’s own Cloudflare Worker reads its preview image (only the ID of the
+              OpenStreetMap entry is sent; results are cached for up to seven days). Your device
+              loads the image directly from that website, which sees your IP address in the process.
+              If there is no photo, the app loads an aerial view of the spot from Esri (USA).
             </li>
             <li>
               <strong>Weather:</strong> Open-Meteo (open-meteo.com). The coordinates of your stops

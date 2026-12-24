@@ -12,6 +12,8 @@ const A = loadApp({
     'clampNights',
     'isObj',
     'finiteOr',
+    'SITE_RE',
+    'normImgWeb',
     'TAXI_MAX',
     'taxiStr',
     'isHHMM',

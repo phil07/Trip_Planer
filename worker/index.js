@@ -4,6 +4,7 @@ import { handleTranslate } from './translate.js';
 import { handleExtract, handleSummarize } from './extract.js';
 import { handlePlaces } from './places.js';
 import { handleProxy } from './proxy.js';
+import { handleSiteImage } from './siteimage.js';
 import { handleRatings, Ratings } from './ratings.js';
 
 const VAPID_SUBJECT = 'mailto:iphilipp07@gmail.com';
@@ -165,6 +166,7 @@ export default {
     if (url.pathname === '/api/summarize') return handleSummarize(request, env, url);
     if (url.pathname === '/api/places') return handlePlaces(request, env, url);
     if (url.pathname === '/api/proxy') return handleProxy(request, env, url);
+    if (url.pathname === '/api/siteimage') return handleSiteImage(request, env, url);
     if (url.pathname === '/api/ratings') return handleRatings(request, env, url);
     return env.ASSETS.fetch(request);
   },
