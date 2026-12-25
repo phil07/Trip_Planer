@@ -2350,3 +2350,32 @@ body .fab svg {
   overflow-wrap: anywhere;
   hyphens: auto;
 }
+
+/* Station: Die Spalte des ⋮-Knopfs reicht nur so weit wie der Knopf. Vorher lag sie unsichtbar über der ganzen
+   Kartenhöhe und fing Tipps ab. Die Details nutzen dafür die volle Kartenbreite. */
+.place-card .place-side {
+  align-self: flex-start;
+}
+.place-card .station-details {
+  margin-right: -48px;
+}
+/* Unterkunft ändern: Das Eingabefeld ersetzt die Zeile, statt darunter noch einmal dasselbe zu zeigen */
+.hotel-row-btn:has(+ .hotel-input-wrap.open) {
+  display: none;
+}
+.hotel-input-wrap.open {
+  margin-top: 0;
+  gap: 8px;
+}
+.hotel-input-wrap input {
+  min-width: 0;
+}
+.hotel-save-btn {
+  flex: none;
+  min-width: 56px;
+  min-height: 44px;
+}
+.hotel-row-btn .hotel-addr {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

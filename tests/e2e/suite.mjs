@@ -10096,6 +10096,44 @@ t('Aktivitäten: Wikidata läuft mit, Overture erst auf „Weitere Aktivitäten 
 });
 
 t(
+  'Unterkunft ändern: OK liegt in der Karte und reagiert auf Tippen, Enter speichert auch',
+  async () => {
+    const seed = FIXTURE();
+    await open(seed);
+    await go('view-places', 'Stationen');
+    const id = await page.evaluate(() => {
+      const p = places[0];
+      Object.assign(p, { hotel: 'Unterkunft in Asahikawa', hotelAddress: '4-chome-1-18 Nagayama 4 Jo', hotelLat: 35.69, hotelLng: 139.7 }); // prettier-ignore
+      openStations.add(Number(p.id));
+      renderPlaces();
+      return p.id;
+    });
+    const row = page.locator('.place-card.is-open .hotel-row-btn').first(),
+      wrap = page.locator(`#hotel-edit-${id}`),
+      ok = wrap.locator('.hotel-save-btn');
+    await row.click();
+    assert.equal(await row.isVisible(), false); // das Feld ersetzt die Zeile
+    const box = await ok.boundingBox(),
+      card = await page.locator('.place-card.is-open').first().boundingBox();
+    assert.ok(box.x + box.width <= card.x + card.width, 'OK ragt aus der Karte');
+    // Unverändert: nur schließen, Marker und Adresse bleiben. click() scheitert, wenn etwas darüber liegt
+    await ok.click({ timeout: 3000 });
+    assert.equal(await wrap.isVisible(), false);
+    assert.deepEqual(await page.evaluate(() => [places[0].hotelLat, places[0].hotelAddress]), [35.69, '4-chome-1-18 Nagayama 4 Jo']); // prettier-ignore
+    await row.click();
+    await page.fill(`#hi-${id}`, 'Hotel Neu');
+    await ok.click({ timeout: 3000 });
+    assert.equal(await page.evaluate(() => places[0].hotel), 'Hotel Neu');
+    await page.evaluate(() => renderPlaces());
+    await row.click();
+    await page.fill(`#hi-${id}`, 'Hotel Enter');
+    await page.press(`#hi-${id}`, 'Enter');
+    assert.equal(await page.evaluate(() => places[0].hotel), 'Hotel Enter');
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
   'Zurück: schließt zuerst Fenster und Menü, dann die vorige Ansicht, zuletzt die App',
   async () => {
     await open();

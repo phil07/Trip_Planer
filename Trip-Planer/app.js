@@ -9902,8 +9902,8 @@ function renderPlaces() {
                             <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel) || _t('app.places.unterkunftEintragen')}</span>${p.hotelAddress ? `<span class="hotel-addr">${escHtml(p.hotelAddress)}</span>` : ''}${markerHint}</span></span>${ico('pencil-simple', '✏️')}
                         </button>
                         <div class="hotel-input-wrap${hotelOpen ? ' open' : ''}" id="${editId}">
-                            <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="${escHtml(p.stayHint ? _t('app.extra.zB', { x: p.stayHint }) : _t('app.extra.unterkunftEingeben'))}" aria-label="${_t('app.places.unterkunft')}">
-                            <button class="hotel-save-btn" data-click="saveHotelFromInput(${pid})">OK</button>
+                            <input type="text" id="hi-${pid}" value="${escHtml(p.hotel)}" placeholder="${escHtml(p.stayHint ? _t('app.extra.zB', { x: p.stayHint }) : _t('app.extra.unterkunftEingeben'))}" aria-label="${_t('app.places.unterkunft')}" enterkeyhint="done" data-enter="saveHotelFromInput(${pid})">
+                            <button type="button" class="hotel-save-btn" data-click="saveHotelFromInput(${pid})">OK</button>
                         </div>
                         ${
                           p.hotel
@@ -10289,8 +10289,13 @@ function toggleHotelEdit(placeId) {
   if (wrap.classList.contains('open')) document.getElementById(`hi-${placeId}`).focus();
 }
 async function saveHotelFromInput(placeId) {
-  const val = document.getElementById(`hi-${placeId}`).value.trim();
+  const input = document.getElementById(`hi-${placeId}`),
+    val = input.value.trim(),
+    old = places.find((x) => x.id === placeId);
+  if (!val && !old?.hotel) return input.focus(); // nichts eingetragen: Feld bleibt offen
+  input.blur(); // Tastatur zu
   document.getElementById(`hotel-edit-${placeId}`).classList.remove('open');
+  if (old && old.hotel === val && old.hotelLat != null) return; // unverändert: Marker nicht neu suchen
   // Gleicher Name bestätigt: Adresse behalten; neuer Name: die alte Adresse gilt nicht mehr
   const p = places.find((x) => x.id === placeId);
   await saveHotel(placeId, val, p && p.hotel === val ? p.hotelAddress : '');
