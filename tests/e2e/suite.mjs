@@ -1978,6 +1978,89 @@ t('Übersetzung: ohne Google übernimmt Cloudflare, danach MyMemory', async () =
 });
 
 t(
+  'Sprache: Art der Aktivität bleibt auf Englisch deutsch gespeichert, alte Werte werden geheilt',
+  async () => {
+    const seed = FIXTURE();
+    seed.tp_lang = 'en';
+    const acts = JSON.parse(seed.tp_acts);
+    acts[0].type = '🏯 Sight';
+    acts[1].type = '🏔️ 日帰り旅行';
+    seed.tp_acts = JSON.stringify(acts);
+    await open(seed);
+    const r = await page.evaluate(() => {
+      const el = document.getElementById('a-type');
+      return {
+        stored: acts.slice(0, 2).map((a) => a.type),
+        own: normActType('🎡 Eigene Art'),
+        options: [...el.options].map((o) => [o.value, o.textContent.trim()]),
+      };
+    });
+    assert.deepEqual(r.stored, ['🏯 Sehenswürdigkeit', '🏔️ Ausflug']);
+    assert.equal(r.own, '🎡 Eigene Art');
+    assert.ok(r.options.some(([v, t]) => v === '🏯 Sehenswürdigkeit' && t !== v));
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Sprache: ohne Übersetzung steht auf der Karte Art und Ort statt Deutsch, Eigenes bleibt',
+  async () => {
+    const seed = FIXTURE();
+    seed.tp_lang = 'en';
+    const acts = JSON.parse(seed.tp_acts);
+    Object.assign(acts[0], { desc: 'Acht Ramen-Läden unter einem Dach.', manual: false });
+    Object.assign(acts[1], {
+      desc: 'Mein Tipp von Oma.',
+      manual: true,
+      topPlace: acts[0].topPlace,
+    });
+    seed.tp_acts = JSON.stringify(acts);
+    await open(seed);
+    const texts = await page.evaluate(() =>
+      acts.slice(0, 2).map((a) => {
+        const el = document.createElement('p');
+        fillDesc(el, a);
+        return el.textContent;
+      }),
+    );
+    assert.equal(
+      texts[0],
+      `${await page.evaluate(() => typeText(acts[0].type))} · ${acts[0].topPlace}`,
+    );
+    assert.equal(texts[1], 'Mein Tipp von Oma.');
+    await page.evaluate(() => switchView('view-activities', ''));
+    await page.waitForSelector('.act-desc');
+    assert.ok(!(await page.locator('#activitiesList').innerText()).includes('Acht Ramen'));
+    assert.deepEqual(errors, []);
+  },
+);
+
+t('Sprache: Beschreibungen werden auch ohne Google in die App-Sprache übersetzt', async () => {
+  await open({ tp_lang: 'ja' });
+  const asked = [];
+  await page.route(/\/api\/translate$/, (r) => {
+    const body = JSON.parse(r.request().postData() || '{}');
+    asked.push(body);
+    r.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ texts: body.texts.map((_, i) => `美術館です${i}。`) }),
+    });
+  });
+  const out = await page.evaluate(() =>
+    Promise.all([
+      descToUi('Ein kleines Museum für moderne Kunst am Fluss.'),
+      descToUi('Ein großer Park mit altem Baumbestand und Teich.'),
+    ]),
+  );
+  assert.deepEqual(out, ['美術館です0。', '美術館です1。']);
+  const mine = asked.filter((b) => b.texts.some((x) => /Museum für moderne|altem Baum/.test(x)));
+  assert.equal(mine.length, 1, 'eine gemeinsame Anfrage');
+  assert.equal(mine[0].target, 'ja');
+  assert.deepEqual(mine[0].sources, ['de', 'de']);
+  assert.deepEqual(errors, []);
+});
+
+t(
   'Übersetzung: Endlosschleife ("Tokyo-Tokyo-…") wird verworfen, nächste Stufe springt ein',
   async () => {
     await open();
@@ -9000,7 +9083,17 @@ t('Englisch: Beschreibung wird übersetzt angezeigt, Speicherung bleibt deutsch'
         r.fulfill({
           contentType: 'application/json',
           headers: { 'access-control-allow-origin': '*' },
-          body: JSON.stringify([[['The oldest temple in the city. Founded in 645.', 'x']]]),
+          // eine Zeile je angefragtem Text, wie das Original
+          body: JSON.stringify([
+            new URL(r.request().url()).searchParams
+              .get('q')
+              .split('\n')
+              .map((q) => [
+                (/lteste/.test(q) ? 'The oldest temple in the city. Founded in 645.' : 'Other') +
+                  '\n',
+                q,
+              ]),
+          ]),
         });
       }),
   });

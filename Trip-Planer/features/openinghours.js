@@ -186,6 +186,11 @@
   let dlgSrc = 'manual',
     dlgInitial = '';
   const box = () => document.getElementById('a-hours-box');
+  // Sprachwechsel: Felder beim nächsten Öffnen des Dialogs in der neuen Sprache aufbauen
+  document.addEventListener('tp:langchange', () => {
+    const b = box();
+    if (b && !b.closest('dialog')?.open) b.innerHTML = '';
+  });
   const snapshot = () => JSON.stringify(rawDialog());
   function rawDialog() {
     const b = box();

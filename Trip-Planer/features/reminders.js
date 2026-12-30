@@ -339,7 +339,12 @@
             .map((e) => ({ key: e.key, body: e.text, from: e.notifyFrom, to: e.notifyTo }))
         : [];
       try {
-        await idbPut('schedule', { on: s.on, events, updated: now });
+        await idbPut('schedule', {
+          on: s.on,
+          title: _t('reminders.erinnerungenVorStationswechseln.tripPlanerErinnerung'),
+          events,
+          updated: now,
+        });
       } catch (e) {
         window.softErr?.(e);
       }

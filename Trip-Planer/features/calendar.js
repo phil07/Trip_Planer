@@ -134,11 +134,17 @@
             .trim() || _t('calendar.kalenderExport.stationP', { p: i + 1 });
         (cityRanges[name] ??= []).push([cur, end]);
         const desc = [
-          `${nights} ${nights === 1 ? _t('calendar.kalenderExport.nacht') : _t('calendar.kalenderExport.naechte')}`,
+          nights === 1
+            ? _t('rest2.modA.eineNacht', { n: nights })
+            : _t('rest2.modA.nNaechte', { n: nights }),
         ];
-        if (p?.hotel) desc.push(`Unterkunft: ${p.hotel}`);
+        if (p?.hotel) desc.push(_t('rest2.modA.unterkunft', { x: p.hotel }));
         if (p?.transport && p.transport !== 'Ausstehend' && i > 0)
-          desc.push(`Anreise: ${p.transport}`);
+          desc.push(
+            _t('rest2.modA.anreise', {
+              x: typeof transportText === 'function' ? transportText(p.transport) : p.transport,
+            }),
+          );
         desc.push(tripName);
         events.push({
           uid: `station-${uidPart(p?.id ?? i)}@${UID_DOMAIN}`,
@@ -217,7 +223,18 @@
         startDate: typeof startDate === 'string' ? startDate : '',
         places: typeof places !== 'undefined' ? places : [],
         // Wie im Tagesplan: nur Favoriten, die einem Tag zugeordnet sind.
-        acts: typeof acts !== 'undefined' ? acts.filter((a) => a.favorite && a.day) : [],
+        // Titel, Art und Kurzinfo so, wie die App sie in der gewählten Sprache zeigt.
+        acts:
+          typeof acts !== 'undefined'
+            ? acts
+                .filter((a) => a.favorite && a.day)
+                .map((a) => ({
+                  ...a,
+                  title: actTitle(a),
+                  type: dataText(a.type),
+                  desc: descText(a.desc),
+                }))
+            : [],
       };
     }
     function tzForTrip() {
@@ -283,13 +300,13 @@
     async function exportIcs(includeActivities) {
       const { ics, count } = buildIcs(currentData(), { includeActivities, tzid: tzForTrip() });
       const slug =
-        (currentData().tripName || 'reise')
+        (currentData().tripName || _t('rest2.modA.dateiReise'))
           .toLowerCase()
           .normalize('NFKD')
           .replace(/[̀-ͯ]/g, '')
           .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-+|-+$/g, '') || 'reise';
-      const filename = `${slug}-kalender.ics`;
+          .replace(/^-+|-+$/g, '') || _t('rest2.modA.dateiReise');
+      const filename = _t('rest2.modA.dateiKalender', { slug });
       const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
       const label = _t('calendar.kalenderExport.countTerminP', {
         count,

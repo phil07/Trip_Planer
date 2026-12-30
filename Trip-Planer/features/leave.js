@@ -267,7 +267,7 @@
       ${list.length ? `<div class="tc-page">${cur.prev ? btn('prev', icon('caret-left', '‹'), _t('connections.frueher')) : ''}${cur.next ? btn('next', icon('caret-right', '›'), _t('connections.spaeter')) : ''}</div>` : ''}
       ${p.car ? '' : `<p class="transit-basis">${_t('connections.hinweis')} <a href="${C.SOURCES}" target="_blank" rel="noopener">${_t('connections.quelle')}</a></p>`}`;
     d.querySelector('#leave-actions').innerHTML =
-      `<button type="button" class="btn" data-kind="${esc(e.kind)}" data-id="${esc(String(e.id))}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)">${icon('navigation-arrow', '➤')} Google Maps</button>
+      `<button type="button" class="btn" data-kind="${esc(e.kind)}" data-id="${esc(String(e.id))}" data-click="navToDayEntry(this.dataset.kind, +this.dataset.id)">${icon('navigation-arrow', '➤')} ${_t('rest2.modB.googleMaps')}</button>
       <button type="button" class="btn btn-secondary" data-click="closeDialog(this)">${_t('leave.schliessen')}</button>`;
   }
   function refresh() {

@@ -397,6 +397,17 @@
           return null;
         }
       });
+      const missing = out.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+      if (missing.length && navigator.onLine !== false) {
+        const alt = await translateMany(
+          missing.map((i) => SRC[i]),
+          lang,
+          'de',
+        ).catch(() => []);
+        missing.forEach((i, k) => {
+          if (alt[k]) out[i] = String(alt[k]).slice(0, 300);
+        });
+      }
       // Nur vollständig cachen – sonst bliebe ein deutscher Rest dauerhaft hängen.
       if (out.every(Boolean)) {
         trMem[lang] = out;
@@ -425,11 +436,15 @@
       ? allergySentence(i == null ? null : ALLERGENS[i])
       : i == null
         ? [
-            cur.tr ? cur.tr[I_ALLERGY] : 'Ich habe eine Allergie.',
+            cur.tr ? cur.tr[I_ALLERGY] : dt('Ich habe eine Allergie.'),
             '',
             'Ich habe eine Allergie gegen …',
           ]
-        : [cur.tr ? cur.tr[I_ALLERGY + 1 + i] : SRC[I_ALLERGY + 1 + i], '', SRC[I_ALLERGY + 1 + i]];
+        : [
+            cur.tr ? cur.tr[I_ALLERGY + 1 + i] : dt(SRC[I_ALLERGY + 1 + i]),
+            '',
+            SRC[I_ALLERGY + 1 + i],
+          ];
 
   function render() {
     const cont = document.getElementById('emergencyContent');
@@ -440,7 +455,7 @@
     cur = {
       ja: c.ja,
       tr,
-      sent: c.ja ? SENTENCES : SENTENCES.map((s, i) => [tr ? tr[i] : SRC[i], '', SRC[i]]),
+      sent: c.ja ? SENTENCES : SENTENCES.map((s, i) => [tr ? tr[i] : dt(SRC[i]), '', SRC[i]]),
     };
     if (!c.ja && !tr) translate(c.lang);
     const hotlines = c.ja ? HOTLINES : [...urgentFor(c.country), ...ABROAD];
@@ -450,7 +465,7 @@
     const firstNum = hotlines.find((h) => h.urgent)?.show || '112';
     const intro = c.ja
       ? `<strong>${_t('emergency.notfallInfos.imNotfallInJapan')}</strong><br>${_t('emergency.notfallInfos.notrufe110119SindKostenlos')}`
-      : `<strong>${_t('emergency.notfallInfos.imNotfall')} ${c.country ? _t('app.extra.inOrt', { st: esc(where) }) : _t('emergency.notfallInfos.imAusland')}</strong><br>${
+      : `<strong>${c.country ? _t('rest2.modA.imNotfallIn', { ort: esc(where) }) : _t('rest2.modA.imNotfallAusland')}</strong><br>${
           known
             ? _t('emergency.notfallInfos.notrufeSindKostenlosTippeAuf')
             : _t('emergency.notfallInfos.fuerDiesesReiselandSindKeine')
@@ -536,7 +551,7 @@
                     <span class="em-phrase-de">${_t('emergency.notfallInfos.ichHabeEineAllergieGegen')}</span>
                 </button>
             </div>
-            <div class="em-foot">${_t('emergency.notfallInfos.alleInfosFunktionierenOffline')}${c.ja || tr ? '' : _t('emergency.notfallInfos.saetzeNachDerErstenUebersetzung')}. ${_t('emergency.misc.ohneGewaehr', { num: c.ja ? _t('emergency.notfallInfos.x110Oder119') : esc(firstNum) })}</div>`;
+            <div class="em-foot">${_t('emergency.notfallInfos.alleInfosFunktionierenOffline')}${c.ja || tr ? '' : _t('emergency.notfallInfos.saetzeNachDerErstenUebersetzung')}${_t('rest2.dict.satzende')}${_t('emergency.misc.ohneGewaehr', { num: c.ja ? _t('emergency.notfallInfos.x110Oder119') : esc(firstNum) })}</div>`;
     cont.querySelectorAll('.em-phrase').forEach((b) =>
       b.addEventListener('click', () => {
         haptic();
@@ -627,11 +642,11 @@
           : cur.tr
             ? cur.tr[I_LABELS + FIELDS.findIndex((f) => f[0] === k)]
             : '';
-        return `<div class="em-id-row"><div class="em-id-label">${native && native !== label ? `<span lang="${esc(ctx().lang)}">${esc(native)}</span> · ` : ''}${esc(dt(label))}</div><div class="em-id-val">${esc(v)}</div></div>`;
+        return `<div class="em-id-row"><div class="em-id-label">${native && native !== label && native !== dt(label) ? `<span lang="${esc(ctx().lang)}">${esc(native)}</span> · ` : ''}${esc(dt(label))}</div><div class="em-id-val">${esc(v)}</div></div>`;
       })
       .join('');
     dlg.querySelector('#emBigBody').innerHTML = `
-            <div class="em-id-head" lang="${esc(ctx().lang)}">${cur.ja ? '緊急時情報カード' : esc(cur.tr ? cur.tr[I_CARD] : 'Notfall-Ausweis')}</div>
+            <div class="em-id-head" lang="${esc(ctx().lang)}">${cur.ja ? '緊急時情報カード' : esc(cur.tr ? cur.tr[I_CARD] : dt('Notfall-Ausweis'))}</div>
             <div class="em-id-sub">${_t('emergency.notfallInfos.notfallAusweisEmergencyCard')}</div>
             ${rows}`;
     dlg.dataset.say = '';
@@ -644,7 +659,7 @@
       return;
     }
     try {
-      if (window.nativeSpeak?.(text, 'ja-JP', 'Japanisch')) return;
+      if (window.nativeSpeak?.(text, 'ja-JP', intlName('language', 'ja', 'Japanisch'))) return;
       if (!('speechSynthesis' in window)) {
         showToast(_t('emergency.notfallInfos.vorlesenWirdNichtUnterstuetzt'));
         return;
@@ -747,6 +762,10 @@
     b.textContent = _t('emergency.notfallInfos.sos');
     b.addEventListener('click', () => switchView('view-emergency', 'Notfall'));
     spacer.replaceWith(b);
+    document.addEventListener('tp:langchange', () => {
+      b.setAttribute('aria-label', _t('emergency.notfallInfos.notfallInfosOeffnen'));
+      b.title = _t('emergency.notfallInfos.notfall');
+    });
   }
 
   mountSos();

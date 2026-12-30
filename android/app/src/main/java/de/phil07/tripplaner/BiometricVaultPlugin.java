@@ -68,7 +68,7 @@ public class BiometricVaultPlugin extends Plugin {
     public void save(PluginCall call) {
         String id = call.getString("id", "sync");
         String secret = call.getString("secret");
-        if (secret == null || secret.isEmpty()) { call.reject(getContext().getString(R.string.err_empty), "EMPTY"); return; }
+        if (secret == null || secret.isEmpty()) { call.reject(AppPermissionsPlugin.text(getContext(), R.string.err_empty), "EMPTY"); return; }
         try {
             deleteKey(id);
             SecretKey key = createKey(id);
@@ -86,7 +86,7 @@ public class BiometricVaultPlugin extends Plugin {
                 call.resolve(ret);
             });
         } catch (Exception e) {
-            call.reject(getContext().getString(R.string.err_no_key) + ": " + e.getMessage(), "ERROR");
+            call.reject(AppPermissionsPlugin.text(getContext(), R.string.err_no_key) + ": " + e.getMessage(), "ERROR");
         }
     }
 
@@ -155,7 +155,7 @@ public class BiometricVaultPlugin extends Plugin {
                 @Override
                 public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                     try { onAuth.run(result); }
-                    catch (Exception e) { call.reject(getContext().getString(R.string.err_unlock) + ": " + e.getMessage(), "ERROR"); }
+                    catch (Exception e) { call.reject(AppPermissionsPlugin.text(getContext(), R.string.err_unlock) + ": " + e.getMessage(), "ERROR"); }
                 }
                 @Override
                 public void onAuthenticationError(int code, @NonNull CharSequence msg) {

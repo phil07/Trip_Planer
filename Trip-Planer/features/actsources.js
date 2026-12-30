@@ -181,7 +181,7 @@
     if (!ids.length) return {};
     const d = await wiki(
       'www.wikidata.org',
-      { action: 'wbgetentities', ids: ids.join('|'), props, languages: 'de|en' },
+      { action: 'wbgetentities', ids: ids.join('|'), props, languages: 'de|en|ja' },
       hi,
     );
     return d?.entities || {};
@@ -230,7 +230,11 @@
     if (!ids.length) return out;
     const ents = await entities(ids.slice(0, 30), 'labels').catch(() => ({}));
     for (const [id, e] of Object.entries(ents))
-      out[id] = e?.labels?.de?.value || e?.labels?.en?.value || '';
+      out[id] = {
+        de: e?.labels?.de?.value || e?.labels?.en?.value || '',
+        en: e?.labels?.en?.value || '',
+        ja: e?.labels?.ja?.value || '',
+      };
     return out;
   }
   function year(v) {
@@ -249,18 +253,24 @@
       .filter(Boolean)
       .slice(0, 3);
     const lab = await labels([...new Set([...heritage, ...kinds])]);
-    const facts = [];
+    const facts = [],
+      factsL = []; // dieselben Auszeichnungen auf Englisch und Japanisch (gleiche Reihenfolge)
     heritage.forEach((id) => {
-      const l = id === 'Q9259' ? 'UNESCO-Welterbe' : lab[id];
-      if (l && !facts.includes(l)) facts.push(l);
+      const l =
+        id === 'Q9259'
+          ? { de: 'UNESCO-Welterbe', en: 'UNESCO World Heritage Site', ja: 'ユネスコ世界遺産' }
+          : lab[id];
+      if (!l?.de || facts.includes(l.de)) return;
+      facts.push(l.de);
+      factsL.push({ en: l.en, ja: l.ja });
     });
-    const kindLabels = kinds.map((id) => lab[id]).filter(Boolean);
+    const kindLabels = kinds.map((id) => lab[id]?.de).filter(Boolean);
     const built = year(claimVals(e, 'P571')[0]) || year(claimVals(e, 'P580')[0]);
     const site =
       claimVals(e, 'P856').find((v) => typeof v === 'string' && /^https?:\/\//.test(v)) || '';
     const height = claimVals(e, 'P2048')[0] || claimVals(e, 'P2044')[0];
     const h = height && height.amount ? Math.round(Math.abs(Number(height.amount))) : 0;
-    return { facts, kinds: kindLabels, built, site, height: h };
+    return { facts, factsL, kinds: kindLabels, built, site, height: h };
   }
   function siteLang(e) {
     const country = claimVals(e, 'P17').map((v) => v.id)[0];
@@ -768,7 +778,8 @@
     if (sv?.url) add([{ url: sv.url, title: actName(a), src: sv.src }]);
     return ok > 0 || !!ov || !!sv?.url;
   }
-  const actName = (a) => a.titleDe || a.title || '';
+  const actName = (a) =>
+    typeof actTitle === 'function' ? actTitle(a) : a.titleDe || a.title || '';
   async function townAt(a) {
     if (a.lat == null || typeof nominatimFetch !== 'function') return '';
     try {
@@ -1561,7 +1572,7 @@
         if (typeof nominatimFetch !== 'function') return [];
         const d = await (
           await nominatimFetch(
-            `https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&viewbox=${box}&q=${encodeURIComponent(q)}`,
+            `https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&accept-language=en&viewbox=${box}&q=${encodeURIComponent(q)}`,
           )
         ).json();
         return (Array.isArray(d) ? d : []).map((r) => ({
@@ -1849,6 +1860,7 @@
         nameDe: ent ? germanName(ent) : '',
         facts: factLines,
         badges: facts ? facts.facts.slice(0, 2) : [],
+        badgesL: facts ? facts.factsL.slice(0, 2) : [],
         kinds: facts ? facts.kinds : [],
         site: facts?.site || osmTags?.site || '',
         hours: osmTags?.hours || '',

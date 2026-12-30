@@ -1,7 +1,7 @@
-// Übersetzung nach Deutsch über Cloudflare Workers AI (Modell m2m100, kostenloses Tageskontingent
+// Übersetzung über Cloudflare Workers AI (Modell m2m100, kostenloses Tageskontingent
 // des Kontos). Zweite Stufe in der App nach Google Translate, vor MyMemory und der KI-Zusammenfassung.
 // Nur die eigene Web-App und die Android-App dürfen fragen; Texte werden nicht gespeichert.
-// POST /api/translate  {"texts":["…"], "sources":["ja"|"en"|"ko"|"zh"|…]}  →  {"texts":["…"]}
+// POST /api/translate  {"texts":["…"], "sources":["ja"|"en"|"ko"|"zh"|…], "target":"de"|"en"|"ja"|…}  (ohne target: Deutsch)  →  {"texts":["…"]}
 export const NATIVE_ORIGIN = 'https://localhost';
 const MODEL = '@cf/meta/m2m100-1.2b';
 const MAX_TEXTS = 20,
@@ -59,12 +59,15 @@ export async function handleTranslate(request, env, url) {
     return LANG_RE.test(s) ? s : 'en';
   });
 
+  // Zielsprache: Deutsch (gespeicherte Kurzinfos), App-Sprache (Anzeige) oder Landessprache (Sprachführer)
+  const target = LANG_RE.test(String(body.target || '')) ? String(body.target) : 'de';
+
   // Das Modell kennt keinen synchronen Stapelbetrieb: je Text ein Aufruf, parallel.
   const out = await Promise.all(
     texts.map(async (text, i) => {
-      if (!text.trim() || sources[i] === 'de') return text;
+      if (!text.trim() || sources[i] === target) return text;
       try {
-        const r = await env.AI.run(MODEL, { text, source_lang: sources[i], target_lang: 'de' });
+        const r = await env.AI.run(MODEL, { text, source_lang: sources[i], target_lang: target });
         const t = typeof r?.translated_text === 'string' ? r.translated_text.trim() : '';
         return t && !degenerate(t, text) ? t : null;
       } catch (e) {

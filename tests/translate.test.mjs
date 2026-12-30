@@ -30,6 +30,23 @@ test('translate: übersetzt mit Quellsprache und lässt Deutsch unverändert', a
   assert.deepEqual(calls, [{ text: 'こんにちは', source_lang: 'ja', target_lang: 'de' }]);
 });
 
+test('translate: übersetzt auf Wunsch in eine andere Zielsprache', async () => {
+  const calls = [];
+  const env = { AI: { run: async (m, i) => (calls.push(i), { translated_text: 'X' }) } };
+  const ask = async (target) =>
+    (
+      await handleTranslate(
+        req({ texts: ['Ein Museum', 'A museum'], sources: ['de', 'en'], target }),
+        env,
+        url,
+      )
+    ).json();
+  assert.deepEqual((await ask('ja')).texts, ['X', 'X']);
+  assert.deepEqual([...new Set(calls.map((c) => c.target_lang))], ['ja']);
+  assert.deepEqual((await ask('en')).texts, ['X', 'A museum']);
+  assert.deepEqual((await ask('<x>')).texts, ['Ein Museum', 'X'], 'ungültiges Ziel: Deutsch');
+});
+
 test('translate: fremde Herkunft abgelehnt, Android-App erlaubt mit CORS', async () => {
   const env = { AI: { run: async (m, i) => ({ translated_text: i.text }) } };
   assert.equal(

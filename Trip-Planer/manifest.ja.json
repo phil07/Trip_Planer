@@ -64,7 +64,7 @@
   "protocol_handlers": [
     {
       "url": "tripplanner://open",
-      "description": "Öffne die Trip Planer-App"
+      "description": "Trip Planerを開く"
     }
   ],
   "periodic_sync": {

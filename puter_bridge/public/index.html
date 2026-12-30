@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KI-Brücke</title>
+<title>Trip Planer – Puter</title>
 <style>
   :root { color-scheme: light; --bg: #FFFFFF; --label: #111318; --muted: #535865; --accent: #D70015; --on-accent: #FFFFFF; }
   :root[data-theme="dark"] { color-scheme: dark; --bg: #16181D; --label: #F3F4F6; --muted: #A9AEB9; --accent: #FF4D5E; --on-accent: #0B0C0F; }
@@ -19,8 +19,8 @@
 </style>
 </head>
 <body>
-<p>Puter ist eine zusätzliche, kostenlose KI-Quelle für Routenvorschläge, Kurzinfos zu Aktivitäten und das Lesen von Buchungen. Sie verlangt ein eigenes Puter-Konto.</p>
-<p class="muted">Die Anmeldung läuft abgeschottet von der Reise-App: Puter sieht nur den Text der jeweiligen Anfrage, nicht deine gespeicherten Reisedaten.</p>
+<p id="intro">Puter ist eine zusätzliche, kostenlose KI-Quelle für Routenvorschläge, Kurzinfos zu Aktivitäten und das Lesen von Buchungen. Sie verlangt ein eigenes Puter-Konto.</p>
+<p class="muted" id="privacy">Die Anmeldung läuft abgeschottet von der Reise-App: Puter sieht nur den Text der jeweiligen Anfrage, nicht deine gespeicherten Reisedaten.</p>
 <button type="button" id="login" disabled>Bei Puter anmelden</button>
 <div class="muted" id="status" role="status">Lade Puter …</div>
 <script>
@@ -35,6 +35,32 @@
   var MAX_PROMPT = 20000, MAX_REPLY = 20000, MAX_IMAGE = 4 * 1024 * 1024;
   if (/(^|[#&])theme=dark\b/.test(location.hash)) document.documentElement.setAttribute('data-theme', 'dark');
   var btn = document.getElementById('login'), status = document.getElementById('status');
+  // Texte in der App-Sprache: die App hängt lang=de|en|ja an die Adresse und ändert sie beim Sprachwechsel
+  var TEXT = {
+    de: { intro: 'Puter ist eine zusätzliche, kostenlose KI-Quelle für Routenvorschläge, Kurzinfos zu Aktivitäten und das Lesen von Buchungen. Sie verlangt ein eigenes Puter-Konto.', privacy: 'Die Anmeldung läuft abgeschottet von der Reise-App: Puter sieht nur den Text der jeweiligen Anfrage, nicht deine gespeicherten Reisedaten.',
+      login: 'Bei Puter anmelden', load: 'Lade Puter …', open: 'Anmeldefenster geöffnet …', yes: 'Angemeldet.', no: 'Nicht angemeldet.',
+      cancel: 'Anmeldung abgebrochen.', already: 'Bereits angemeldet.', off: 'Puter ist gerade nicht verfügbar.', fail: 'Puter konnte nicht geladen werden.' },
+    en: { intro: 'Puter is an additional, free AI source for route suggestions, short descriptions of activities and reading bookings. It requires your own Puter account.',
+      privacy: 'Sign-in is kept separate from the travel app: Puter only sees the text of each request, not your saved trip data.',
+      login: 'Sign in to Puter', load: 'Loading Puter …', open: 'Sign-in window opened …', yes: 'Signed in.', no: 'Not signed in.',
+      cancel: 'Sign-in cancelled.', already: 'Already signed in.', off: 'Puter is not available right now.', fail: 'Puter could not be loaded.' },
+    ja: { intro: 'Puterは、ルートの提案、アクティビティの短い紹介文、予約の読み取りに使える無料の追加AIです。ご自分のPuterアカウントが必要です。',
+      privacy: 'ログインは旅行アプリから切り離されています。Puterに渡るのは各リクエストのテキストのみで、保存した旅行データは渡りません。',
+      login: 'Puterにログイン', load: 'Puterを読み込み中…', open: 'ログイン画面を開きました…', yes: 'ログインしました。', no: 'ログインしていません。',
+      cancel: 'ログインがキャンセルされました。', already: 'ログイン済みです。', off: '現在、Puterを利用できません。', fail: 'Puterを読み込めませんでした。' }
+  };
+  var statusKey = 'load';
+  function applyLang() {
+    var m = /(?:^|[#&])lang=(de|en|ja)\b/.exec(location.hash), lang = m ? m[1] : 'de', t = TEXT[lang];
+    document.documentElement.lang = lang;
+    document.getElementById('intro').textContent = t.intro;
+    document.getElementById('privacy').textContent = t.privacy;
+    btn.textContent = t.login;
+    status.textContent = statusKey ? t[statusKey] : '';
+  }
+  function say(key) { statusKey = key; applyLang(); }
+  window.addEventListener('hashchange', applyLang);
+  applyLang();
 
   function toApp(msg) {
     if (window.parent === window) return;
@@ -76,10 +102,10 @@
   });
 
   btn.addEventListener('click', function () {
-    btn.disabled = true; status.textContent = 'Anmeldefenster geöffnet …';
+    btn.disabled = true; say('open');
     Promise.resolve(puter.auth.signIn())
-      .then(function () { status.textContent = signedIn() ? 'Angemeldet.' : 'Nicht angemeldet.'; })
-      .catch(function () { status.textContent = 'Anmeldung abgebrochen.'; })
+      .then(function () { say(signedIn() ? 'yes' : 'no'); })
+      .catch(function () { say('cancel'); })
       .then(function () { btn.disabled = false; toApp({ type: 'auth', signedIn: signedIn() }); });
   });
 
@@ -88,11 +114,11 @@
   s.onload = function () {
     var ok = !!(window.puter && puter.ai && puter.auth);
     btn.disabled = !ok;
-    status.textContent = ok ? (signedIn() ? 'Bereits angemeldet.' : '') : 'Puter ist gerade nicht verfügbar.';
+    say(ok ? (signedIn() ? 'already' : '') : 'off');
     toApp({ type: 'ready', sdk: ok, signedIn: signedIn() });
   };
   s.onerror = function () {
-    status.textContent = 'Puter konnte nicht geladen werden.';
+    say('fail');
     toApp({ type: 'ready', sdk: false, signedIn: false });
   };
   document.head.appendChild(s);

@@ -12,6 +12,19 @@
   // Notiz „Rückgabe: Flughafen“ in der App-Sprache (die Auswertung läuft in Tests auch ohne Wörterbuch)
   const returnNote = (x) =>
     typeof _t === 'function' ? _t('rest.rueckgabe', { x }) : `Rückgabe: ${x}`;
+  // Text in der App-Sprache; ohne Wörterbuch (Tests) der deutsche
+  const say = (key, de, params) => (typeof _t === 'function' ? _t(key, params) : de);
+  const withClock = (hm) => say('rest2.modA.uhr', `${hm} Uhr`, { t: hm });
+  // YYYY-MM-DD in der App-Sprache: 04.12.2026 / 4 Dec 2026 / 2026年12月4日; short ohne Jahr (04.12)
+  const showDate = (iso, short) => {
+    if (typeof getLanguage !== 'function' || getLanguage() === 'de')
+      return short ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : iso.split('-').reverse().join('.');
+    return new Date(iso + 'T12:00').toLocaleDateString(uiLocale(), {
+      day: 'numeric',
+      month: 'short',
+      ...(!short && { year: 'numeric' }),
+    });
+  };
   const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
   const PDFJS_SRI = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
   const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -416,7 +429,10 @@
     const c = String(code || '')
       .trim()
       .toUpperCase();
-    return AIRPORTS[c] ? `${AIRPORTS[c]} (${c})` : c;
+    if (!AIRPORTS[c]) return c;
+    const k = 'airport:' + c,
+      name = typeof dataText === 'function' ? dataText(k) : k; // Deutsch: unverändert → Name aus AIRPORTS
+    return `${name === k ? AIRPORTS[c] : name} (${c})`;
   };
   // Abflughafen: erstes Kürzel in Klammern ("Tokyo, Japan (NRT-Narita Intl.)", "Frankfurt (FRA) - Tokio (HND)"),
   // sonst das erste bekannte Kürzel ("NRT" in einer eigenen Zeile).
@@ -577,8 +593,8 @@
             .replace(/\s*Uhr\b/i, ' Uhr')
             .trim()
         : backTime
-            .replace(/^(\d{1,2}[:.]\d{2})$/, '$1 Uhr')
-            .replace(/(\d{1,2}:\d{2})(?!\s*Uhr)\s*$/, '$1 Uhr')
+            .replace(/^(\d{1,2}[:.]\d{2})$/, (m, hm) => withClock(hm))
+            .replace(/(\d{1,2}:\d{2})(?!\s*Uhr)\s*$/, (m, hm) => withClock(hm))
             .trim();
     // Klassen-Kürzel vorn weg ("(PH2) Note e-POWER"); "HINWEIS e-POWER" ist der übersetzte Nissan Note
     const shortCar = car
@@ -597,7 +613,7 @@
       parseDateText(backTime);
     return {
       kind: 'rental',
-      train: shortCar || 'Mietwagen',
+      train: shortCar || say('app.transport.mietwagen', 'Mietwagen'),
       dep,
       arr: '',
       from: from.slice(0, 60),
@@ -838,7 +854,8 @@
           if (!parts.terminal) parts.terminal = v;
         } else if (label === 'gate' || label === 'gleis' || label === 'platform') {
           if (!parts.gate) parts.gate = v;
-        } else if (label === 'wagen' || label === 'car') parts.seat.push(`Wagen ${v}`);
+        } else if (label === 'wagen' || label === 'car')
+          parts.seat.push(say('rest2.modA.wagen', `Wagen ${v}`, { v }));
         else parts.seat.push(v);
       }
     });
@@ -1340,7 +1357,7 @@
         ldText(r.airplaneSeat) ||
         ldText(r.reservedTicket?.ticketedSeat?.seatNumber) +
           (r.reservedTicket?.ticketedSeat?.seatSection
-            ? ` (Wagen ${ldText(r.reservedTicket.ticketedSeat.seatSection)})`
+            ? ` (${say('rest2.modA.wagen', `Wagen ${ldText(r.reservedTicket.ticketedSeat.seatSection)}`, { v: ldText(r.reservedTicket.ticketedSeat.seatSection) })})`
             : '');
       if (/LodgingReservation/.test(t)) {
         const hotel = ldText(f).slice(0, 80);
@@ -1358,12 +1375,17 @@
         const back = ldText(r.dropoffLocation),
           until = ldDate(r.dropoffTime),
           bt = ldTime(r.dropoffTime);
-        const when = [until ? until.split('-').reverse().join('.') : '', bt ? `${bt} Uhr` : '']
+        const when = [until ? showDate(until) : '', bt ? withClock(bt) : '']
           .filter(Boolean)
           .join(' ');
         return {
           kind: 'rental',
-          train: (ldText(f) || ldText(f.model) || ldText(f.brand) || 'Mietwagen').slice(0, 60),
+          train: (
+            ldText(f) ||
+            ldText(f.model) ||
+            ldText(f.brand) ||
+            say('app.transport.mietwagen', 'Mietwagen')
+          ).slice(0, 60),
           from: ldText(r.pickupLocation).slice(0, 60),
           dep: ldTime(r.pickupTime),
           date: ldDate(r.pickupTime),
@@ -1402,7 +1424,14 @@
         if (!name && !f.departureTime) continue;
         return {
           kind: /Bus/.test(t) ? 'bus' : /Boat/.test(t) ? 'ferry' : 'train',
-          train: (name || (/Bus/.test(t) ? 'Bus' : /Boat/.test(t) ? 'Fähre' : 'Zug')).slice(0, 60),
+          train: (
+            name ||
+            (/Bus/.test(t)
+              ? say('app.transport.bus', 'Bus')
+              : /Boat/.test(t)
+                ? say('app.transport.faehre', 'Fähre')
+                : say('app.transport.zug', 'Zug'))
+          ).slice(0, 60),
           dep: ldTime(f.departureTime),
           arr: ldTime(f.arrivalTime),
           date: ldDate(f.departureTime),
@@ -1448,7 +1477,11 @@
         method: 'POST',
         signal: ctrl.signal,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind, text: redact(text) }),
+        body: JSON.stringify({
+          kind,
+          text: redact(text),
+          ...(typeof getLanguage === 'function' ? { lang: getLanguage() } : {}),
+        }),
       }).finally(() => clearTimeout(t));
       if (!res.ok) return null;
       const d = (await res.json())?.data;
@@ -1496,7 +1529,7 @@
     );
     take(codeInfo, _t('bookingread.src.barcode'));
     take(rules, _t('bookingread.src.text'));
-    take(ai, 'KI');
+    take(ai, _t('rest2.modA.ki'));
     take(vision, vision?.via || _t('bookingread.src.bildKi'));
     if (!/^\d{2}:\d{2}$/.test(out.dep)) out.dep = '';
     if (!/^\d{2}:\d{2}$/.test(out.arr)) out.arr = '';
@@ -1595,7 +1628,7 @@
         const d = visionFields(
           typeof extractJsonObject === 'function' ? extractJsonObject(raw) : JSON.parse(raw),
         );
-        if (d) return Object.assign(d, { via: 'Bild-KI (Puter)' });
+        if (d) return Object.assign(d, { via: `${_t('bookingread.src.bildKi')} (Puter)` });
       }
     } catch (e) {
       console.warn('Bild-KI (Puter):', e.message || e);
@@ -1614,11 +1647,18 @@
         method: 'POST',
         signal: ctrl.signal,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind: 'vision', mode, image: dataUrl }),
+        body: JSON.stringify({
+          kind: 'vision',
+          mode,
+          image: dataUrl,
+          ...(typeof getLanguage === 'function' ? { lang: getLanguage() } : {}),
+        }),
       }).finally(() => clearTimeout(t));
       if (!res.ok) return null;
       const d = (await res.json())?.data;
-      return d && typeof d === 'object' ? Object.assign(d, { via: 'Bild-KI (Cloudflare)' }) : null;
+      return d && typeof d === 'object'
+        ? Object.assign(d, { via: `${_t('bookingread.src.bildKi')} (Cloudflare)` })
+        : null;
     } catch (e) {
       console.warn('Bild-KI (Cloudflare):', e.message || e);
       return null;
@@ -1648,17 +1688,20 @@
             to: /^[A-Z]{3}$/.test(value.to) ? airportLabel(value.to) : value.to,
           })
         : '';
-      const dateTxt = value.date ? value.date.split('-').reverse().join('.') : '';
+      const dateTxt = value.date ? showDate(value.date) : '';
       const meta = [route, dateTxt].filter(Boolean).join(' · ');
       const replaced =
         kind === 'hotel'
-          ? [current?.hotel, current?.checkout && `Check-out ${current.checkout}`]
+          ? [
+              current?.hotel,
+              current?.checkout && _t('rest2.modA.checkOut', { t: current.checkout }),
+            ]
               .filter(Boolean)
               .join(' · ')
           : [current?.train, current?.dep].filter(Boolean).join(' · ');
       dlg.innerHTML = `<h3 id="bookingReviewTitle">${kind === 'hotel' ? _t('bookingread.buchungenAusBestaetigungen.unterkunftUebernehmen') : value.kind === 'rental' ? _t('bookingread.buchungenAusBestaetigungen.mietwagenUebernehmen') : _t('bookingread.buchungenAusBestaetigungen.verbindungUebernehmen')}</h3>
                 <div class="dialog-body">
-                    <p class="form-hint">${_t('bookingread.buchungenAusBestaetigungen.gelesenAus')} ${esc(sources.join(', ') || _t('bookingread.buchungenAusBestaetigungen.text'))}${meta ? ` · ${esc(meta)}` : ''}. ${_t('bookingread.misc.bitteKurzPruefen')}</p>
+                    <p class="form-hint">${_t('bookingread.buchungenAusBestaetigungen.gelesenAus')} ${esc(sources.join(', ') || _t('bookingread.buchungenAusBestaetigungen.text'))}${meta ? ` · ${esc(meta)}` : ''}${_t('rest2.dict.satzende')}${_t('bookingread.misc.bitteKurzPruefen')}</p>
                     ${replaced ? `<p class="form-hint">${_t('bookingread.buchungenAusBestaetigungen.ersetztReplaced', { replaced: esc(replaced) })}</p>` : ''}
                     ${
                       kind === 'hotel'
@@ -1685,7 +1728,7 @@
                     ${field('br-train', _t('bookingread.field.fahrzeug'), value.train, 'maxlength="60"')}
                     ${field('br-from', _t('bookingread.field.abholort'), value.from, 'maxlength="60"')}
                     ${field('br-dep', _t('bookingread.field.abholzeit'), value.dep, 'type="time"')}
-                    ${field('br-seat', _t('bookingread.field.buchungsnr'), value.seat, 'maxlength="40"')}
+                    ${field('br-seat', _t('bookingread.field.buchungsnr'), String(value.seat || '').replace(/^Nr\.\s*/, ''), 'maxlength="36"')}
                     ${field('br-until', _t('bookingread.buchungenAusBestaetigungen.rueckgabeAm'), value.until, 'type="date"')}
                     <p class="form-hint">${_t('bookingread.buchungenAusBestaetigungen.mitRueckgabedatumKommtDerMietwagen')}</p>
                     ${field('br-note', _t('bookingread.field.notiz'), value.note, 'maxlength="200"')}`
@@ -1697,7 +1740,7 @@
                         ${field('br-arr', _t('bookingread.buchungenAusBestaetigungen.ankunft'), value.arr, 'type="time"')}
                     </div>
                     <div class="input-row">
-                        ${field('br-terminal', 'Terminal', value.terminal, 'maxlength="20"')}
+                        ${field('br-terminal', _t('transit.zugverbindungenZwischenStationen.terminal'), value.terminal, 'maxlength="20"')}
                         ${field('br-gate', _t('bookingread.field.gateGleis'), value.gate, 'maxlength="20"')}
                     </div>
                     ${field('br-seat', _t('bookingread.field.sitz'), value.seat, 'maxlength="40"')}`
@@ -1732,6 +1775,9 @@
                   gate: v('br-gate'),
                   seat: v('br-seat'),
                 },
+                value.kind === 'rental' && v('br-seat')
+                  ? { seat: `Nr. ${v('br-seat').replace(/^Nr\.\s*/, '')}` }
+                  : {},
                 dlg.querySelector('#br-note') ? { note: v('br-note') } : {},
                 dlg.querySelector('#br-until') ? { until: v('br-until') } : {},
               );
@@ -1796,15 +1842,15 @@
       const ai = preAi || (text.trim() ? await aiExtract('hotel', text) : null);
       if (!name && ai?.hotel) {
         name = ai.hotel;
-        sources.add('KI');
+        sources.add(_t('rest2.modA.ki'));
       }
       if (!checkout && /^\d{2}:\d{2}$/.test(ai?.checkout || '')) {
         checkout = ai.checkout;
-        sources.add('KI');
+        sources.add(_t('rest2.modA.ki'));
       }
       if (!address && looksLikeAddress(ai?.address)) {
         address = String(ai.address).replace(/\s+/g, ' ').trim().slice(0, 160);
-        sources.add('KI');
+        sources.add(_t('rest2.modA.ki'));
       }
     }
     if (!name && canvas && visionEnabled()) {
@@ -2049,12 +2095,15 @@
     }
     const found = [
       value.train,
-      value.from && `ab ${value.from}`,
+      value.from && _t('leave.ab', { name: value.from }),
       value.dep && _t('bookingread.buchungenAusBestaetigungen.abfahrtDep', { dep: value.dep }),
       value.arr && _t('bookingread.buchungenAusBestaetigungen.ankunftArr', { arr: value.arr }),
-      value.terminal && `Terminal ${value.terminal}`,
-      value.gate && `Gate ${value.gate}`,
-      value.seat && `Sitz ${value.seat}`,
+      value.terminal && _t('rest2.modA.terminal', { v: value.terminal }),
+      value.gate && _t('rest2.modA.gate', { v: value.gate }),
+      value.seat &&
+        (/^Nr\.\s/.test(value.seat)
+          ? _t('rest2.modA.nr', { v: value.seat.replace(/^Nr\.\s*/, '') })
+          : _t('rest2.modA.sitz', { v: value.seat })),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -2063,7 +2112,7 @@
         (more
           ? _t(more === 1 ? 'bookingread.misc.auchInEine' : 'bookingread.misc.auchInN', {
               n: more,
-              until: until.split('-').reverse().slice(0, 2).join('.'),
+              until: showDate(until, true),
             })
           : ''),
     );
@@ -2174,7 +2223,7 @@
       if (checkin)
         toast(
           _t('bookingread.buchungenAusBestaetigungen.buchungAbJoinPasstZu', {
-            join: checkin.split('-').reverse().slice(0, 2).join('.'),
+            join: showDate(checkin, true),
           }),
         );
       return '';

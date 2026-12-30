@@ -138,15 +138,18 @@ function webBox() {
   return box;
 }
 function fmtSeconds(sec) {
-  if (sec < 60) return 'ca. ' + Math.max(1, Math.round(sec)) + ' Sek.';
-  return 'ca. ' + Math.ceil(sec / 60) + ' Min.';
+  if (sec < 60) return _t('rest2.dict.caSek', { n: Math.max(1, Math.round(sec)) });
+  return _t('rest2.dict.caMin', { n: Math.ceil(sec / 60) });
 }
+// Prozent: „50 %“ (de), „50%“ (en, ja)
+const pctText = (pct) =>
+  pct + (typeof getLanguage === 'function' && getLanguage() !== 'de' ? '%' : ' %');
 function setWebBar(box, pct) {
   const bar = box.querySelector('.update-progress-bar');
   bar.classList.remove('is-indeterminate');
   bar.firstChild.style.width = pct + '%';
   bar.setAttribute('aria-valuenow', String(pct));
-  box.querySelector('.update-progress-pct').textContent = pct + ' %';
+  box.querySelector('.update-progress-pct').textContent = pctText(pct);
 }
 function webProgressStart() {
   const box = webBox();
@@ -339,7 +342,7 @@ function updateProgressBox(version) {
   return box;
 }
 function mb(n) {
-  return (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+  return fmtDec(n / 1048576) + ' MB';
 }
 function setUpdateProgress(box, loaded, total) {
   var bar = box.querySelector('.update-progress-bar'),
@@ -349,7 +352,7 @@ function setUpdateProgress(box, loaded, total) {
     bar.classList.remove('is-indeterminate');
     fill.style.width = pct + '%';
     bar.setAttribute('aria-valuenow', String(pct));
-    box.querySelector('.update-progress-pct').textContent = pct + ' %';
+    box.querySelector('.update-progress-pct').textContent = pctText(pct);
     box.querySelector('.update-progress-size').textContent = _t('pwa.misc.loadedVonTotal', {
       loaded: mb(loaded),
       total: mb(total),
@@ -425,7 +428,10 @@ async function checkApkUpdateNow(btn) {
   } catch (e) {
     showResultToast(
       _t('pwa.androidAppUpdate.updatePruefungFehlgeschlagenSlice', {
-        slice: String((e && e.message) || e).slice(0, 120),
+        slice:
+          e instanceof TypeError
+            ? _t('rest2.kern.keineVerbindung')
+            : String((e && e.message) || e).slice(0, 120),
       }),
       'err',
     );
@@ -453,6 +459,13 @@ function autoApkUpdateCheck() {
 window.addEventListener('load', autoApkUpdateCheck);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') autoApkUpdateCheck();
+});
+// Native Meldungen in der App-Sprache: beim Start und bei jedem Wechsel an die Android-Hülle melden
+document.addEventListener('tp:langchange', () => {
+  if (isNativeApp())
+    window.Capacitor.nativePromise('AppPermissions', 'setLanguage', { lang: getLanguage() }).catch(
+      () => {},
+    );
 });
 // In der App beim Start die nötigen Berechtigungen anfragen (Standort, Benachrichtigungen).
 window.addEventListener('load', () => {
@@ -509,7 +522,10 @@ async function checkForUpdate() {
     console.error('Update-Prüfung:', e);
     showResultToast(
       _t('pwa.androidAppUpdate.updatePruefungFehlgeschlagenSlice', {
-        slice: String((e && e.message) || e).slice(0, 120),
+        slice:
+          e instanceof TypeError
+            ? _t('rest2.kern.keineVerbindung')
+            : String((e && e.message) || e).slice(0, 120),
       }),
       'err',
     );

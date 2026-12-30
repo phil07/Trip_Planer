@@ -587,7 +587,7 @@
       );
     try {
       const p = await navigator.storage?.persisted?.();
-      if (p === true) parts.push('dauerhaft gespeichert');
+      if (p === true) parts.push(_t('rest2.modA.dauerhaft'));
       else if (p === false && docs.length)
         parts.push(_t('documents.reisedokumente.browserDarfBeiSpeichermangelLoeschen'));
     } catch (e) {
@@ -881,9 +881,13 @@
       let file;
       try {
         const bin = atob(d.data);
-        file = new File([Uint8Array.from(bin, (c) => c.charCodeAt(0))], d.name || 'Geteilt', {
-          type: d.mime || '',
-        });
+        file = new File(
+          [Uint8Array.from(bin, (c) => c.charCodeAt(0))],
+          d.name || _t('rest2.modA.geteilt'),
+          {
+            type: d.mime || '',
+          },
+        );
       } catch (e) {
         showToast(_t('documents.reisedokumente.geteilteDateiKonnteNichtGelesen'));
         return;
@@ -1142,8 +1146,7 @@
   function init() {
     const app = document.getElementById('app');
     if (!app || document.getElementById('modal-doc')) return;
-    const tpl = document.createElement('template');
-    tpl.innerHTML = `
+    const html = () => `
     <dialog id="modal-doc" aria-labelledby="modal-doc-title">
         <h3 id="modal-doc-title">${_t('documents.reisedokumente.dokumentHinzufuegen')}</h3>
         <div class="dialog-body">
@@ -1173,7 +1176,28 @@
         </div>
         <div class="doc-viewer-wrap"><img id="docViewerImg" alt=""><div id="docViewerPdf" class="doc-viewer-pdf" hidden></div></div>
     </dialog>`;
-    app.appendChild(tpl.content);
+    const build = () => {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html();
+      return tpl.content;
+    };
+    app.appendChild(build());
+    // Sprachwechsel: Beschriftungen der (geschlossenen) Dialoge austauschen, Felder und Ereignisse bleiben
+    document.addEventListener('tp:langchange', () => {
+      const fresh = build();
+      ['modal-doc', 'modal-doc-viewer'].forEach((id) => {
+        const now = document.getElementById(id),
+          next = fresh.getElementById(id);
+        if (!now || now.open) return;
+        const sel = 'h3, button, label, option, #docSizeHint, textarea, input';
+        const src = next.querySelectorAll(sel);
+        now.querySelectorAll(sel).forEach((el, i) => {
+          if (!/^(INPUT|TEXTAREA)$/.test(el.tagName)) el.innerHTML = src[i].innerHTML;
+          for (const a of ['placeholder', 'aria-label'])
+            if (src[i].hasAttribute(a)) el.setAttribute(a, src[i].getAttribute(a));
+        });
+      });
+    });
 
     const dlg = document.getElementById('modal-doc'),
       viewer = document.getElementById('modal-doc-viewer');
@@ -1197,7 +1221,7 @@
       if (!box.hidden) {
         setPending(null);
         const t = document.getElementById('doc-title');
-        if (!t.value.trim()) t.value = 'Buchungsmail';
+        if (!t.value.trim()) t.value = _t('rest2.modA.buchungsmail');
         document.getElementById('docPasteText').focus();
       }
     });

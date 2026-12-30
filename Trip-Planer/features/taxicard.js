@@ -34,7 +34,6 @@
     }
     return '';
   }
-  // Gleiches Muster wie toGerman()/getActivePhrases() in app.js (translate.googleapis, gtx).
   async function translateTo(lang, text) {
     const t = String(text || '')
       .trim()
@@ -43,24 +42,15 @@
     const hit = cachedTranslation(lang, t);
     if (hit) return hit;
     if (navigator.onLine === false) return '';
-    try {
-      const res = await fetchWithTimeout(
-        `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(t)}`,
-        6000,
-      );
-      const d = await res.json();
-      const out = (Array.isArray(d?.[0]) ? d[0] : [])
-        .map((x) => (Array.isArray(x) ? String(x[0] ?? '') : ''))
-        .join('')
-        .trim()
-        .slice(0, MAX_LEN);
-      if (!out) return '';
-      memCache.set(cacheKey(lang, t), out);
-      aiCacheSet(cacheKey(lang, t), out);
-      return out;
-    } catch (e) {
-      return '';
-    }
+    // Google, dann Ersatzanbieter (translateMany in app.js)
+    const [raw] = await translateMany([t], lang).catch(() => []);
+    const out = String(raw || '')
+      .trim()
+      .slice(0, MAX_LEN);
+    if (!out) return '';
+    memCache.set(cacheKey(lang, t), out);
+    aiCacheSet(cacheKey(lang, t), out);
+    return out;
   }
 
   function targetFor(kind, id) {

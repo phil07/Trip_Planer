@@ -138,7 +138,7 @@
       ? _t('transit.misc.stunden', { h }) + (r ? ' ' + _t('transit.misc.minuten', { m: r }) : '')
       : _t('transit.misc.minuten', { m: r });
   }
-  const fmtKm = (km) => `${km < 10 ? fmtDec(km) : Math.round(km)} km`;
+  const fmtKm = (km) => `${fmtDec(km, km < 10 ? 1 : 0)} km`;
 
   // ─── Echte Straßenroute (OSRM, OpenStreetMap) ─────────────────────────
   // Für Mietwagen, Bus und Fußwege fragt die App einmal pro Etappe einen freien Routendienst
@@ -392,7 +392,9 @@
   }
   // Angaben der gebuchten Verbindung als Liste; Gate heißt bei Flügen "Gate", sonst "Gleis".
   function bookedParts(t) {
-    const gateLbl = /^[A-Z]{2} \d/.test(t.train || '') ? 'Gate' : 'Gleis';
+    const gateLbl = /^[A-Z]{2} \d/.test(t.train || '')
+      ? _t('transit.label.gate')
+      : _t('transit.label.gleis');
     // Abflughafen/Abfahrtsort: reines Kürzel ("NRT") lesbar machen ("Tokyo Narita (NRT)")
     const from = t.from
       ? window.bookingRead?.airportLabel && /^[A-Z]{3}$/.test(t.from)
@@ -404,9 +406,13 @@
       from,
       t.dep ? _t('transit.zugverbindungenZwischenStationen.abDepUhr', { dep: t.dep }) : '',
       t.arr ? _t('transit.zugverbindungenZwischenStationen.anArrUhr', { arr: t.arr }) : '',
-      t.terminal ? `Terminal ${t.terminal}` : '',
-      t.gate ? `${gateLbl} ${t.gate}` : '',
-      t.seat ? (/^Nr\.\s/.test(t.seat) ? t.seat : `Sitz ${t.seat}`) : '',
+      t.terminal ? `${_t('transit.zugverbindungenZwischenStationen.terminal')} ${t.terminal}` : '',
+      t.gate ? _t('rest2.modB.angabe', { l: gateLbl, v: t.gate }) : '',
+      t.seat
+        ? /^Nr\.\s/.test(t.seat)
+          ? _t('rest2.modB.buchungsnr', { nr: t.seat.replace(/^Nr\.\s+/, '') })
+          : _t('rest2.modB.angabe', { l: _t('transit.label.sitz'), v: t.seat })
+        : '',
     ].filter(Boolean);
   }
   function connectionHtml(t) {
@@ -425,7 +431,7 @@
         : `${info.a.hotel || info.from.hotel ? _t('transit.zugverbindungenZwischenStationen.hotel') : _t('transit.zugverbindungenZwischenStationen.stationsmitte')} → ${info.b.hotel || info.to.hotel ? _t('transit.zugverbindungenZwischenStationen.hotel') : _t('transit.zugverbindungenZwischenStationen.stationsmitte')}`;
     const basis =
       info.km == null
-        ? 'Ohne Koordinaten – Google Maps sucht nach den Namen.'
+        ? _t('rest2.modB.ohneKoordinaten')
         : info.est.road
           ? _t(
               'transit.zugverbindungenZwischenStationen.endsStrassenrouteDistOpenstreetmapLuftlinie',
@@ -492,8 +498,8 @@
                     <a class="transit-link" href="${esc(info.gmaps)}" target="_blank" rel="noopener">${ico('map-trifold', '🗺')}<span>${info.est && info.est.gm === 'driving' ? _t('transit.zugverbindungenZwischenStationen.routeInGoogleMapsAuto') : info.est && info.est.gm === 'walking' ? _t('transit.zugverbindungenZwischenStationen.routeInGoogleMapsZu') : _t('transit.zugverbindungenZwischenStationen.verbindungInGoogleMapsOepnv')}</span></a>
                     ${
                       info.japan && onRails(info)
-                        ? `<a class="transit-link" href="https://world.jorudan.co.jp/mln/en/" target="_blank" rel="noopener">${ico('train', '🚄')}<span>${_t('transit.zugverbindungenZwischenStationen.japanTransitPlannerJorudan')}</span></a>
-                    <a class="transit-link" href="https://japantravel.navitime.com/en/" target="_blank" rel="noopener">${ico('compass', '🧭')}<span>${_t('transit.zugverbindungenZwischenStationen.navitimeJapanTravel')}</span></a>`
+                        ? `<a class="transit-link" href="${getLanguage() === 'ja' ? 'https://www.jorudan.co.jp/' : 'https://world.jorudan.co.jp/mln/en/'}" target="_blank" rel="noopener">${ico('train', '🚄')}<span>${_t('transit.zugverbindungenZwischenStationen.japanTransitPlannerJorudan')}</span></a>
+                    <a class="transit-link" href="${getLanguage() === 'ja' ? 'https://www.navitime.co.jp/' : 'https://japantravel.navitime.com/en/'}" target="_blank" rel="noopener">${ico('compass', '🧭')}<span>${_t('transit.zugverbindungenZwischenStationen.navitimeJapanTravel')}</span></a>`
                         : ''
                     }
                 </div>

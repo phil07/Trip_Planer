@@ -61,6 +61,7 @@
         const pos = parseCod(x.cod);
         if (pos) Object.assign(q, pos);
         if (clean1(x.en_anm)) q.name = clean1(x.en_anm);
+        if (clean1(x.anm)) q.nameJa = clean1(x.anm);
         const mag = parseFloat(x.mag);
         if (Number.isFinite(mag)) q.mag = mag;
         if (RANK[x.maxi]) Object.assign(q, { rank: RANK[x.maxi], maxi: String(x.maxi) });
@@ -299,7 +300,17 @@
       : ref.name
         ? _t('quake.kmVon', { km, name: ref.name })
         : _t('quake.kmVonDir', { km });
-  const hazTitle = (h) => _t('quake.typ' + h.type) + (h.name ? ' ' + h.name : '');
+  // Wirbelsturm: Eigenname; sonst Länder in der App-Sprache (GDACS liefert sie nur englisch)
+  const hazTitle = (h) => {
+    const lands = h.type === 'TC' ? '' : h.cc.map((c) => regionName(c, getLanguage())).filter(Boolean).slice(0, 4).join(', '); // prettier-ignore
+    const name = lands || h.name;
+    return _t('quake.typ' + h.type) + (name ? ' ' + name : '');
+  };
+  // Japanische Skala: „5-“/„5+“ heißen auf Japanisch 5弱/5強
+  const shindo = (m) =>
+    _t('quake.shindo', {
+      maxi: getLanguage() === 'ja' ? m.replace('-', '弱').replace('+', '強') : m,
+    });
   const hidden = () => readJsonKey(HIDE_KEY, Array.isArray, []);
 
   function renderHome() {
@@ -331,8 +342,8 @@
           title: _t('quake.bannerTitel', { mag: magText(q), ago: ago(q.at) }),
           sub: [
             whereText(q.km, ref) +
-              (q.maxi ? ', ' + _t('quake.shindo', { maxi: q.maxi }) : '') +
-              '.',
+              (q.maxi ? _t('rest2.modB.komma') + shindo(q.maxi) : '') +
+              _t('rest2.modB.punkt'),
             _t('quake.nachbeben'),
             // Außerhalb Japans hat die App keine Tsunami-Warnungen – bei starken Beben allgemeiner Rat
             !inJapan() && q.mag >= 6.5 ? _t('quake.kuesteTun') : '',
@@ -352,7 +363,7 @@
             cls: '',
             ic: icon(...KIND[h.type]),
             title: hazTitle(h),
-            sub: `${_t('quake.stufe' + h.level)} · ${whereText(h.km, ref)}. ${_t('quake.behoerden')}`,
+            sub: `${_t('quake.stufe' + h.level)} · ${whereText(h.km, ref)}${_t('rest2.modB.punktLeer')}${_t('quake.behoerden')}`,
             old: oldNote(hazFresh(), haz.t),
           }),
         );
@@ -417,12 +428,8 @@
               .map((q) =>
                 rowHtml(
                   icon('pulse', '〰️'),
-                  q.name || _t('quake.beben'),
-                  [
-                    ago(q.at),
-                    q.maxi ? _t('quake.shindo', { maxi: q.maxi }) : '',
-                    whereText(q.km, ref),
-                  ],
+                  (getLanguage() === 'ja' && q.nameJa) || q.name || _t('quake.beben'),
+                  [ago(q.at), q.maxi ? shindo(q.maxi) : '', whereText(q.km, ref)],
                   Number.isFinite(q.mag)
                     ? 'M ' + q.mag.toFixed(1).replace('.', _t('quake.komma'))
                     : '',
@@ -436,7 +443,7 @@
     if (!haz)
       return `<div class="em-hint">${_t(hazFailed ? 'quake.fehlerGefahren' : 'quake.laedt')}</div>`;
     const rows = hazardsFor(haz.list, ref, countryCode()).slice(0, 5);
-    return `${hazFresh() ? '' : `<div class="em-hint">${_t('quake.fehlerGefahren')} ${_t('quake.standAlt', { ago: ago(haz.t) })}.</div>`}${
+    return `${hazFresh() ? '' : `<div class="em-hint">${_t('quake.fehlerGefahren')} ${_t('quake.standAlt', { ago: ago(haz.t) })}${_t('rest2.modB.punkt')}</div>`}${
       rows.length
         ? rows
             .map((h) =>
@@ -462,7 +469,7 @@
     const jma = inJapan();
     const ref = refPoint();
     const link = (url, key) =>
-      `<a href="${url}" target="_blank" rel="noopener">${_t('quake.' + key)}</a>`;
+      `<a href="${getLanguage() === 'ja' ? url.replace('lang=en', 'lang=jp') : url}" target="_blank" rel="noopener">${_t('quake.' + key)}</a>`;
     return `<div class="em-card-head"><div class="home-card-title">${_t('quake.titel')}</div>
       <button type="button" class="em-edit-btn" data-qk-reload>${icon('arrow-clockwise', '↻')} ${_t('quake.aktualisieren')}</button></div>
       <div class="qk-sub">${_t(jma ? 'quake.kopfJapan' : 'quake.kopfBeben')}</div>${quakesHtml(ref)}

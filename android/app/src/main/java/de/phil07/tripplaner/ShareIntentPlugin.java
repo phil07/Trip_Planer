@@ -65,7 +65,7 @@ public class ShareIntentPlugin extends Plugin {
                     byte[] bytes = read(uri);
                     if (bytes == null) data.put("error", "too-large");
                     else {
-                        data.put("name", name != null ? name : "Geteilt");
+                        data.put("name", name != null ? name : "");
                         data.put("mime", mime != null ? mime : "");
                         data.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP));
                     }

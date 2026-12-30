@@ -108,6 +108,7 @@
     'imgTried',
     'titleDe',
     'titleJa',
+    'titleEn',
     'descEn',
     'descEnTried',
     'descJa',
@@ -121,6 +122,7 @@
     'srcV',
     'descFix',
     'badges',
+    'badgesL',
     'rating',
     'ratingTried',
     'ideas',
@@ -204,7 +206,7 @@
     } catch (e) {
       window.softErr?.(e);
     }
-    if (hadPlaces) savePreImportBackup(current, 'Automatische Sicherung vor Cloud-Abgleich');
+    if (hadPlaces) savePreImportBackup(current, _t('rest.sicherungCloud'));
     if (!writeTripData(data, current)) return false;
     try {
       localStorage.setItem('tp_onboarded', '1');
@@ -261,7 +263,8 @@
     if (!window.Capacitor?.isNativePlatform?.())
       throw new NeedsLogin(_t('sync.general.googleAnmeldungAbgelaufenBitteJetzt'));
     await loadNativeLogin();
-    if (!window.tpNativeLogin.silentToken) throw new NeedsLogin('Anmeldung abgelaufen');
+    if (!window.tpNativeLogin.silentToken)
+      throw new NeedsLogin(_t('sync.general.googleAnmeldungAbgelaufenBitteJetzt'));
     const timeout = new Promise((_, reject) =>
       setTimeout(() => reject(new Error(_t('sync.general.stilleAnmeldungKeineAntwort'))), 25000),
     );
@@ -313,7 +316,7 @@
         window.tpNativeLogin.accessToken(SCOPE, TP_SYNC_CLIENT_ID),
         timeout,
       ]);
-      say('Anmeldung: Zugriff erhalten');
+      say(_t('rest2.dict.anmeldungZugriff'));
       setToken(token, 3600);
       return token;
     }
@@ -330,7 +333,7 @@
             reject(new Error(resp?.error || _t('sync.general.authFehlgeschlagen')));
           }
         },
-        error_callback: (e) => reject(new Error(e?.type || 'Auth abgebrochen')),
+        error_callback: (e) => reject(new Error(e?.type || _t('rest2.sync.anmeldungAbgebrochen'))),
       });
       client.requestAccessToken({ prompt: '' });
     });
@@ -350,7 +353,9 @@
       try {
         r = await fetch(url, opts);
       } catch (e) {
-        if (!safe || attempt >= 3 || navigator.onLine === false) throw e;
+        // Meldung des Browsers („Failed to fetch“) durch einen Text in der App-Sprache ersetzen; bleibt ein TypeError (transient)
+        if (!safe || attempt >= 3 || navigator.onLine === false)
+          throw e instanceof TypeError ? new TypeError(_t('rest2.kern.keineVerbindung')) : e;
         await sleep(retryBaseMs * 2 ** attempt);
         continue;
       }
@@ -407,7 +412,7 @@
   async function findFile(name) {
     const q = encodeURIComponent(`name='${name}' and trashed=false`);
     const r = await drive(`${API}?q=${q}&spaces=appDataFolder&fields=files(id,name,modifiedTime)`);
-    if (!r.ok) throw await driveError(r, 'Drive abfrage');
+    if (!r.ok) throw await driveError(r, _t('rest2.sync.driveAbfragen'));
     const j = await r.json();
     return j.files && j.files[0] ? j.files[0] : null;
   }
@@ -415,7 +420,7 @@
   // Änderungszeit einer Datei
   async function fileModified(fileId) {
     const r = await drive(`${METADATA}${fileId}?fields=modifiedTime`);
-    if (!r.ok) throw await driveError(r, 'Drive abfrage');
+    if (!r.ok) throw await driveError(r, _t('rest2.sync.driveAbfragen'));
     return (await r.json()).modifiedTime;
   }
 
@@ -467,7 +472,7 @@
   // Rohinhalt einer Datei (leer = null, z. B. wenn ein früherer Upload abgebrochen ist)
   async function downloadBytes(fileId) {
     const r = await drive(`${METADATA}${fileId}?alt=media`);
-    if (!r.ok) throw await driveError(r, 'Download');
+    if (!r.ok) throw await driveError(r, _t('rest2.sync.herunterladen'));
     const buf = new Uint8Array(await r.arrayBuffer());
     return buf.length ? buf : null;
   }
@@ -494,7 +499,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, parents: ['appDataFolder'] }),
       });
-      if (!r.ok) throw await driveError(r, 'Erstellen');
+      if (!r.ok) throw await driveError(r, _t('rest2.sync.erstellen'));
       fileId = (await r.json()).id;
     }
     const r = await drive(`${UPLOAD}/${fileId}?uploadType=media&fields=id,modifiedTime`, {
@@ -502,7 +507,7 @@
       headers: { 'Content-Type': type },
       body,
     });
-    if (!r.ok) throw await driveError(r, 'Hochladen');
+    if (!r.ok) throw await driveError(r, _t('rest2.sync.hochladen'));
     return await r.json();
   }
   async function writeFile(tripId, payload, fileId) {
@@ -525,7 +530,7 @@
       const r = await drive(
         `${API}?q=${q}&spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime)${page ? '&pageToken=' + encodeURIComponent(page) : ''}`,
       );
-      if (!r.ok) throw await driveError(r, 'Drive abfrage');
+      if (!r.ok) throw await driveError(r, _t('rest2.sync.driveAbfragen'));
       const j = await r.json();
       out.push(...(j.files || []));
       page = j.nextPageToken || '';
@@ -577,7 +582,7 @@
       setMeta(
         e instanceof NeedsLogin
           ? { authExpired: true }
-          : { lastError: String(e.message || e).slice(0, 160) },
+          : { lastError: String(e.message || e).slice(0, 160), lastErrorLang: getLanguage() },
       );
       throw e;
     } finally {
@@ -1145,7 +1150,12 @@
     if (meta.lastError)
       return {
         state: 'error',
-        text: 'Fehlgeschlagen: ' + meta.lastError + (last ? ' · zuletzt erfolgreich ' + last : ''),
+        text: _t('rest2.dict.syncFehlgeschlagen', {
+          // gespeicherter Fehlertext nur, wenn er in der jetzigen App-Sprache steht
+          fehler:
+            (meta.lastErrorLang || 'de') === getLanguage() ? meta.lastError : _t('rest.syncFehler'),
+          p: last ? _t('rest2.dict.zuletztErfolgreich', { last }) : '',
+        }),
       };
     if (!meta.lastSync)
       return { state: 'pending', text: _t('sync.general.ausstehendNochNichtSynchronisiert') };

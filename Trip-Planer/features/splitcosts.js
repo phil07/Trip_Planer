@@ -159,7 +159,7 @@
       head +
       `<div class="sc-people">${rows}</div>
         <div class="sc-sub-title">${_t('splitcosts.kostenAufteilen.ausgleichszahlungen')}</div><ul class="sc-txs">${tx}</ul>
-        ${unassigned ? `<div class="budget-sub">${_t('splitcosts.kostenAufteilen.unassignedAusgabe', { unassigned })}${unassigned === 1 ? '' : _t('app.plural.n')} ${_t('splitcosts.kostenAufteilen.ohneZahlerNichtInDer')}</div>` : ''}`;
+        ${unassigned ? `<div class="budget-sub">${_t(unassigned === 1 ? 'rest2.modB.ohneZahlerEine' : 'rest2.modB.ohneZahler', { n: unassigned })}</div>` : ''}`;
     topCont.appendChild(card);
   }
 
@@ -284,7 +284,7 @@
     if (!e || !travelers().length) return;
     editId = id;
     document.getElementById('sc-edit-desc').textContent =
-      `${e.desc || e.cat} · ${fmtEuro(e.amount)}`;
+      `${e.desc || dataText(e.cat)} · ${fmtEuro(e.amount)}`;
     fillForm(document.getElementById('sc-edit-form'), e);
     editDlg.showModal();
   }

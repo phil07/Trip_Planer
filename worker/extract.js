@@ -103,8 +103,39 @@ const str = (v, n) =>
         .trim()
         .slice(0, n)
     : '';
-function clean(kind, d) {
+// Texte, die als Notiz, Sitz und Fahrzeug direkt in der App stehen – in der App-Sprache (body.lang)
+const RENTAL_TEXT = {
+  de: {
+    back: (x) => `Rückgabe: ${x}`,
+    car: 'Mietwagen',
+    date: (d) => d.split('-').reverse().join('.'),
+    time: (t) => `${t} Uhr`,
+  },
+  en: {
+    back: (x) => `Return: ${x}`,
+    car: 'Rental car',
+    date: (d) =>
+      new Date(d + 'T12:00Z').toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }),
+    time: (t) => t,
+  },
+  ja: {
+    back: (x) => `返却：${x}`,
+    car: 'レンタカー',
+    date: (d) => d.split('-').map(Number).join('/'),
+    time: (t) => t,
+  },
+};
+// Feste Kennung: features/transit.js erkennt an „Nr. “ die Buchungsnummer und zeigt sie in der App-Sprache
+const bookingNo = (x) => `Nr. ${x}`;
+const langOf = (v) => (v === 'en' || v === 'ja' ? v : 'de');
+function clean(kind, d, lang = 'de') {
   if (!d || typeof d !== 'object') return null;
+  const tx = RENTAL_TEXT[lang];
   if (kind === 'vision') {
     const k = /^(flight|train|bus|ferry|rental|hotel|other)$/.test(d.kind) ? d.kind : 'other';
     if (k === 'hotel')
@@ -122,15 +153,16 @@ function clean(kind, d) {
       to: d.arrival_place,
       terminal: d.terminal,
       gate: d.gate,
-      seat: k === 'rental' ? (d.booking_number ? `Nr. ${str(d.booking_number, 30)}` : '') : d.seat,
+      seat:
+        k === 'rental' ? (d.booking_number ? bookingNo(str(d.booking_number, 30)) : '') : d.seat,
     });
     if (!out) return null;
     out.kind = k === 'rental' ? 'rental' : '';
     out.note = str(d.note, 200);
     // Mietwagen: Rückgabeort steht oft nur in arrival_place – Notiz daraus vollständig machen
     if (k === 'rental' && out.to && !out.note.includes(out.to))
-      out.note = `Rückgabe: ${out.to}${out.note ? `, ${out.note}` : ''}`.slice(0, 200);
-    if (k === 'rental') out.seat = d.booking_number ? `Nr. ${str(d.booking_number, 30)}` : '';
+      out.note = tx.back(`${out.to}${out.note ? `, ${out.note}` : ''}`).slice(0, 200);
+    if (k === 'rental') out.seat = d.booking_number ? bookingNo(str(d.booking_number, 30)) : '';
     if (d.hotel) out.hotel = str(d.hotel, 80);
     return out;
   }
@@ -140,12 +172,12 @@ function clean(kind, d) {
       backT = timeOf(d.return_time),
       until = isoDate(d.return_date);
     const back = str(d.return_place, 80);
-    const when = [until ? until.split('-').reverse().join('.') : '', backT ? `${backT} Uhr` : '']
+    const when = [until ? tx.date(until) : '', backT ? tx.time(backT) : '']
       .filter(Boolean)
       .join(' ');
     const o = {
       kind: 'rental',
-      number: str(d.vehicle, 60) || 'Mietwagen',
+      number: str(d.vehicle, 60) || tx.car,
       dep,
       arr: '',
       date: isoDate(d.departure_date),
@@ -153,8 +185,8 @@ function clean(kind, d) {
       to: back.slice(0, 60),
       terminal: '',
       gate: '',
-      seat: d.booking_number ? `Nr. ${str(d.booking_number, 30)}` : '',
-      note: back ? `Rückgabe: ${back}${when ? `, ${when}` : ''}`.slice(0, 200) : '',
+      seat: d.booking_number ? bookingNo(str(d.booking_number, 30)) : '',
+      note: back ? tx.back(`${back}${when ? `, ${when}` : ''}`).slice(0, 200) : '',
       start: isoDate(d.departure_date),
       until,
     };
@@ -219,7 +251,8 @@ export async function handleExtract(request, env, url) {
   } catch (e) {
     return json({ error: 'Ungültige Daten' }, 400, request);
   }
-  if (typeof body?.image === 'string') return extractFromImage(body.image, body.mode, env, request);
+  if (typeof body?.image === 'string')
+    return extractFromImage(body.image, body.mode, env, request, langOf(body.lang));
   if (raw.length > MAX_CHARS * 2) return json({ error: 'Zu groß' }, 413, request);
   const kind = body?.kind === 'hotel' ? 'hotel' : body?.kind === 'transit' ? 'transit' : null;
   const text = redact(typeof body?.text === 'string' ? body.text : '')
@@ -247,7 +280,7 @@ export async function handleExtract(request, env, url) {
         const m = d.match(/\{[\s\S]*\}/);
         d = m ? JSON.parse(m[0]) : null;
       }
-      const out = clean(kind, d);
+      const out = clean(kind, d, langOf(body.lang));
       // m: antwortendes Modell (Kurzname) – hilft bei der Fehlersuche, enthält keine Nutzerdaten
       return json(
         {
@@ -267,8 +300,10 @@ export async function handleExtract(request, env, url) {
 }
 
 // Bild einer Bestätigung → Felder. Das Bild wird nur an das Modell gegeben und nicht gespeichert.
-async function extractFromImage(image, mode, env, request) {
-  const prompt = globalThis.TripExtractPrompt.visionPrompt(String(mode || 'any'));
+async function extractFromImage(image, mode, env, request, lang) {
+  const prompt =
+    globalThis.TripExtractPrompt.visionPrompt(String(mode || 'any')) +
+    (lang === 'de' ? '' : ` Schreibe "note" auf ${lang === 'ja' ? 'Japanisch' : 'Englisch'}.`);
   if (
     !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) ||
     image.length > MAX_IMAGE
@@ -296,7 +331,7 @@ async function extractFromImage(image, mode, env, request) {
         d = m ? JSON.parse(m[0]) : null;
       }
       return json(
-        { data: clean('vision', d) || null, m: model.split('/').pop(), e: errs },
+        { data: clean('vision', d, lang) || null, m: model.split('/').pop(), e: errs },
         200,
         request,
       );

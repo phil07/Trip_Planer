@@ -225,7 +225,7 @@
       localISO(t) === todayISO()
         ? ''
         : t.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' }) + ' ';
-    return `${_t('weather.misc.stand', { t: esc(day + hm) })}${!navigator.onLine ? ' · offline' : !isFresh(f) ? _t('weather.misc.veraltet') : ''}`;
+    return `${_t('weather.misc.stand', { t: esc(day + hm) })}${!navigator.onLine ? _t('rest2.modB.offline') : !isFresh(f) ? _t('weather.misc.veraltet') : ''}`;
   }
   const rainHint = (txt, snow) =>
     `<div class="wx-rain-hint" role="note">${snow ? ico('snowflake', '❄️') : ico('umbrella', '☔')}<span>${esc(txt)}</span></div>`;

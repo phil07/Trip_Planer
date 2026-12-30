@@ -1,11 +1,13 @@
 package de.phil07.tripplaner;
 
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Message;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -32,6 +34,19 @@ public class PopupChromeClient extends BridgeWebChromeClient {
         if (host == null) return false;
         host = host.toLowerCase();
         return host.equals("puter.com") || host.endsWith(".puter.com") || host.endsWith(".puter.site") || host.endsWith(".puter.app");
+    }
+
+    // Rückfragen (confirm) mit „Abbrechen“ in der App-Sprache; Capacitor zeigt sonst immer „Cancel“
+    @Override
+    public boolean onJsConfirm(WebView view, String url, String message, final JsResult result) {
+        if (bridge.getActivity().isFinishing()) return true;
+        new AlertDialog.Builder(view.getContext())
+            .setMessage(message)
+            .setPositiveButton("OK", (d, which) -> result.confirm())
+            .setNegativeButton(AppPermissionsPlugin.text(view.getContext(), R.string.dlg_cancel), (d, which) -> result.cancel())
+            .setOnCancelListener(d -> result.cancel())
+            .show();
+        return true;
     }
 
     @Override

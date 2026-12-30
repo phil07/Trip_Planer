@@ -425,7 +425,7 @@ async function directPlaces(op, p) {
               includedPrimaryTypes: ['restaurant'],
               maxResultCount: 20,
               rankPreference: 'DISTANCE',
-              languageCode: 'de',
+              languageCode: getLanguage() === I18N_DEFAULT ? 'de' : 'en',
               locationRestriction: circle(p.lat, p.lng, p.radius),
             },
           )
@@ -494,7 +494,7 @@ async function directPlaces(op, p) {
                             ]
                           : op === 'ta.details'
                             ? [
-                                `https://api.content.tripadvisor.com/api/v1/location/${enc(p.id)}/details?key=${enc(key)}&language=de&currency=EUR`,
+                                `https://api.content.tripadvisor.com/api/v1/location/${enc(p.id)}/details?key=${enc(key)}&language=${getLanguage()}&currency=EUR`,
                                 { headers: { accept: 'application/json' } },
                               ]
                             : null;
@@ -535,6 +535,10 @@ function serverProviders() {
   return serverProvP;
 }
 async function serverPlaces(op, params) {
+  // Namen auf Japanisch englisch anfragen, damit Doppelte aus anderen Quellen erkannt werden
+  const ui = getLanguage();
+  if (op === 'google.nearby') params = { ...params, lang: ui === I18N_DEFAULT ? 'de' : 'en' };
+  if (op === 'ta.details') params = { ...params, lang: ui };
   const own = await directPlaces(op, params);
   if (own !== undefined) return own;
   const provider = op.split('.')[0];
@@ -654,15 +658,26 @@ const normImgWeb = (w) =>
     : undefined;
 // Website, von der das gezeigte Bild stammt ('' = andere Quelle)
 const imgSite = (a) => (a?.imgUrl && a.imgWeb?.url === a.imgUrl ? a.imgWeb.site : '');
+// Bis v504 speicherte „Aktivität hinzufügen“ auf Englisch/Japanisch die übersetzte Art („🏯 Sight“): Filter und Symbole
+// kennen nur die deutschen Werte – am Symbol wiedererkennen
+const ACT_TYPES = ['🏯 Sehenswürdigkeit', '🍣 Restaurant', '🏔️ Ausflug', '🛍️ Shopping'];
+function normActType(v) {
+  const s = String(v ?? '');
+  if (ACT_TYPES.includes(s)) return s;
+  const foreign = /^(sights?|restaurants?|day trips?|excursions?|shopping)$|[\u3040-\u9fff]/i;
+  const [sym, ...rest] = s.split(' ');
+  return (foreign.test(rest.join(' ')) && ACT_TYPES.find((t) => t.startsWith(sym + ' '))) || s;
+}
 function normAct(a, i) {
   return {
     ...a,
     id: finiteOr(a.id, Date.now() + i),
     topPlace: String(a.topPlace ?? ''),
-    type: String(a.type ?? ''),
+    type: normActType(a.type),
     title: String(a.title ?? ''),
     titleDe: typeof a.titleDe === 'string' ? a.titleDe.slice(0, 160) : undefined,
     titleJa: typeof a.titleJa === 'string' ? a.titleJa.slice(0, 160) : undefined,
+    titleEn: typeof a.titleEn === 'string' ? a.titleEn.slice(0, 160) : undefined,
     desc: a.desc == null ? '' : String(a.desc),
     lat: finiteOr(a.lat, null),
     lng: finiteOr(a.lng, null),
@@ -1568,7 +1583,10 @@ async function improveActDesc(id) {
       info.texts.push({ src: 'bisherige Kurzinfo', text: a.desc });
     if (!info.texts.length && !info.facts.length) throw new Error('kein Quelltext');
     if (info.qid) a.wikidata = info.qid;
-    if (info.badges?.length) a.badges = info.badges;
+    if (info.badges?.length) {
+      a.badges = info.badges;
+      a.badgesL = info.badgesL;
+    }
     a.desc = await puterSummary(window.actSources.sourceText(info, 4000), actTitle(a), a.topPlace);
     a.descDe = true;
     a.descPuter = true;
@@ -1609,7 +1627,9 @@ async function renderKeySettings() {
 const KEY_TEST = {
   google: {
     field: 'key-google',
-    empty: _t('app.kurzinfosMitPuter.ohneEigenenSchluesselNutztDie'),
+    get empty() {
+      return _t('app.kurzinfosMitPuter.ohneEigenenSchluesselNutztDie');
+    },
     async run(key) {
       const res = await fetchWithTimeout(
         'https://places.googleapis.com/v1/places:searchText',
@@ -1621,7 +1641,11 @@ const KEY_TEST = {
             'X-Goog-Api-Key': key,
             'X-Goog-FieldMask': 'places.displayName,places.rating,places.userRatingCount',
           },
-          body: JSON.stringify({ textQuery: 'Tokyo Tower', languageCode: 'de', maxResultCount: 1 }),
+          body: JSON.stringify({
+            textQuery: 'Tokyo Tower',
+            languageCode: getLanguage(),
+            maxResultCount: 1,
+          }),
         },
       );
       const d = await res.json().catch(() => ({}));
@@ -1642,7 +1666,9 @@ const KEY_TEST = {
   },
   mapbox: {
     field: 'key-mapbox',
-    empty: _t('app.kurzinfosMitPuter.ohneEigenenTokenNutztDie'),
+    get empty() {
+      return _t('app.kurzinfosMitPuter.ohneEigenenTokenNutztDie');
+    },
     async run(key) {
       const res = await fetchWithTimeout(
         `https://api.mapbox.com/search/searchbox/v1/category/museum?proximity=139.745,35.658&limit=1&access_token=${encodeURIComponent(key)}`,
@@ -1674,7 +1700,7 @@ function googleKeyError(status, msg) {
   if (/invalid|not valid/i.test(msg) || status === 400)
     return _t('app.kurzinfosMitPuter.schluesselUngueltig');
   if (/billing/i.test(msg)) return _t('app.kurzinfosMitPuter.fuerDasGoogleProjektIst');
-  return `Abgelehnt (${status})${msg ? `: ${msg.slice(0, 140)}` : ''}`;
+  return _t('rest2.app1.abgelehnt', { status, msg: msg ? `: ${msg.slice(0, 140)}` : '' });
 }
 async function testSourceKey(kind) {
   const t = KEY_TEST[kind];
@@ -1944,12 +1970,14 @@ async function dropWrongPlaces() {
       a.imgV = 1;
       for (const k of [
         'badges',
+        'badgesL',
         'site',
         'descEn',
         'descEnTried',
         'descJa',
         'descJaTried',
         'titleJa',
+        'titleEn',
         'srcV',
         'imgTried',
         'wdOk',
@@ -1996,7 +2024,10 @@ function enrichActs() {
           const de = info.nameDe || '';
           a.titleDe = de && de.toLowerCase() !== a.title.toLowerCase() ? de : '';
         }
-        if (info.badges.length) a.badges = info.badges;
+        if (info.badges.length) {
+          a.badges = info.badges;
+          a.badgesL = info.badgesL;
+        }
         // Wikidata sagt „Universität“, „Bahnhof“ … und kein Denkmalschutz: keine Sehenswürdigkeit
         if (
           a.type === '🏯 Sehenswürdigkeit' &&
@@ -2098,29 +2129,45 @@ async function descToUi(text) {
   } catch (e) {
     softErr(e);
   }
-  try {
-    const res = await fetchWithTimeout(
-      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=' +
-        lang +
-        '&dt=t&q=' +
-        encodeURIComponent(t.slice(0, 1500)),
-      8000,
-    );
-    if (!res.ok) throw new Error('Google: HTTP ' + res.status);
-    const d = await res.json();
-    const out = (d?.[0] || [])
-      .map((x) => x[0])
-      .join('')
-      .trim();
-    if (out && !badTranslation(out, t)) {
-      enCache.set(ck, out);
-      aiCacheSet(skey, out);
-      return out;
-    }
-  } catch (e) {
-    /* offline/gesperrt: deutscher Text bleibt */
+  if (navigator.onLine === false) return null;
+  const out = await queueUiDesc(t.slice(0, 1500), lang);
+  if (!out) return null; // alle Anbieter gescheitert: deutscher Text bleibt
+  enCache.set(ck, out);
+  aiCacheSet(skey, out);
+  return out;
+}
+// Gespeicherte Kurzinfos sind deutsch, auch kurze Sätze, die isProbablyGerman() nicht erkennt. Selten blieb ein Text in
+// der Originalsprache (Übersetzung beim Laden gescheitert): '' = Sprache erkennen lassen
+const storedLang = (t) =>
+  !isProbablyGerman(t) && (guessLang(t) !== 'en' || /\b(the|and|of|is)\b/i.test(t)) ? '' : 'de';
+// Alle Beschreibungen, die beim Zeichnen gleichzeitig gebraucht werden, in einer Anfrage übersetzen
+const uiDescQueue = new Map();
+function queueUiDesc(t, lang) {
+  const k = lang + '|' + t;
+  if (!uiDescQueue.has(k)) {
+    let done;
+    const promise = new Promise((r) => (done = r));
+    uiDescQueue.set(k, { t, lang, done, promise });
+    if (uiDescQueue.size === 1) setTimeout(flushUiDescs, 60);
   }
-  return null;
+  return uiDescQueue.get(k).promise;
+}
+async function flushUiDescs() {
+  const jobs = [...uiDescQueue.values()];
+  uiDescQueue.clear();
+  for (const key of new Set(jobs.map((x) => x.lang + '|' + storedLang(x.t)))) {
+    const [lang, sl] = key.split('|');
+    const list = jobs.filter((x) => x.lang + '|' + storedLang(x.t) === key);
+    for (let k = 0; k < list.length; k += 8) {
+      const part = list.slice(k, k + 8);
+      const out = await translateMany(
+        part.map((x) => x.t),
+        lang,
+        sl,
+      ).catch(() => []);
+      part.forEach((x, i) => x.done(out[i] || null));
+    }
+  }
 }
 // Fassung in der App-Sprache direkt aus den Quellen (Wikipedia dieser Sprache, bei Englisch auch Wikivoyage) – ohne
 // Übersetzung. Gespeichert als a.descEn bzw. a.descJa.
@@ -2195,20 +2242,27 @@ function fillUiDescs() {
   });
   return descEnJob;
 }
-// Beschreibung in ein Element setzen: Deutsch direkt, sonst aus der Quelle in der App-Sprache (descEn/descJa),
-// sonst übersetzt sobald verfügbar.
+// Beschreibung in der App-Sprache an show() geben: Deutsch direkt, sonst die Fassung der Quelle (descEn/descJa), sonst
+// übersetzt, sobald verfügbar. Bis dahin (oder offline) steht bei automatischen Texten „Art · Ort“ statt Deutsch;
+// selbst Geschriebenes bleibt sichtbar.
+function withUiDesc(a, show) {
+  const lang = getLanguage(),
+    text = String(a.desc ?? ''),
+    ui = descText(text);
+  if (lang === I18N_DEFAULT) return show(ui);
+  if (a[descKey()]) return show(a[descKey()]);
+  const open = ui === text && !!text && !isShortInfo(text) && !a.descEdited;
+  const auto = open && !a.manual && storedLang(text) === 'de';
+  show(auto ? [typeText(a.type), a.topPlace].filter(Boolean).join(' · ') : ui);
+  if (open)
+    descToUi(text).then((out) => {
+      if (out && getLanguage() === lang) show(out);
+    });
+}
 function fillDesc(el, a) {
   if (!el) return;
-  const text = a.desc;
-  el.textContent = descText(text);
-  if (getLanguage() === I18N_DEFAULT) return;
-  if (a[descKey()]) {
-    el.textContent = a[descKey()];
-    return;
-  }
-  const lang = getLanguage();
-  descToUi(text).then((out) => {
-    if (out && getLanguage() === lang && el.isConnected !== false) el.textContent = out;
+  withUiDesc(a, (text) => {
+    if (el.isConnected !== false || !el.textContent) el.textContent = text;
   });
 }
 async function toGerman(text, fallback) {
@@ -2235,7 +2289,7 @@ async function toGerman(text, fallback) {
   return t;
 }
 
-// ─── Übersetzungs-Kette nach Deutsch ────────────────────────────────────────
+// ─── Übersetzungs-Kette ────────────────────────────────────────
 // 1. Google Translate (gtx, ohne Schlüssel), mehrere Texte zeilenweise in einer Anfrage
 // 2. Cloudflare Workers AI über den eigenen Worker (/api/translate, m2m100)
 // 3. MyMemory (ohne Schlüssel, ca. 5.000 Zeichen pro Tag, max. 500 Zeichen pro Text)
@@ -2251,6 +2305,8 @@ function guessLang(t) {
   if (/[\u0e00-\u0e7f]/.test(t)) return 'th';
   return isProbablyGerman(t) ? 'de' : 'en';
 }
+// Google-Kürzel, die anders heißen als im Rest der Welt
+const GOOGLE_TO_ISO = { iw: 'he', jw: 'jv' };
 let myMemoryBlockedUntil = 0;
 // Erkennt kaputte Maschinen-Übersetzungen: dasselbe Wort mehrfach hintereinander
 // ("Tokyo-Tokyo-Tokyo-…", ein bekannter Fehler von m2m100) oder ein Ergebnis, das ein
@@ -2263,7 +2319,9 @@ function badTranslation(out, src) {
     return true;
   return false;
 }
-async function translateManyToGerman(texts) {
+const translateManyToGerman = (texts) => translateMany(texts, 'de');
+// tl: Zielsprache, sl: Sprache der Texte (leer = je Text erkennen)
+async function translateMany(texts, tl, sl = '') {
   const out = texts.map(() => null);
   // Ergebnisse nur übernehmen, wenn sie plausibel sind – sonst bleibt der Text offen
   // und die nächste Stufe (bzw. die KI-Zusammenfassung) ist dran.
@@ -2279,7 +2337,11 @@ async function translateManyToGerman(texts) {
     const src = idx.map((i) => texts[i].replace(/\s*\n\s*/g, ' ').trim());
     try {
       const res = await fetchWithTimeout(
-        'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=de&dt=t&q=' +
+        'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' +
+          (sl || 'auto') +
+          '&tl=' +
+          encodeURIComponent(tl) +
+          '&dt=t&q=' +
           encodeURIComponent(src.join('\n')),
         8000,
       );
@@ -2288,6 +2350,7 @@ async function translateManyToGerman(texts) {
       const lines = (d?.[0] || [])
         .map((x) => x[0])
         .join('')
+        .trim()
         .split('\n')
         .map((x) => x.trim());
       if (lines.length === src.length) idx.forEach((i, j) => put(i, lines[j]));
@@ -2297,16 +2360,23 @@ async function translateManyToGerman(texts) {
     } // gesperrt/offline: restliche Blöcke gleich an die nächste Stufe
   }
   // 2) Cloudflare Workers AI über den eigenen Worker
-  let rest = open();
-  for (let k = 0; k < rest.length; k += 20) {
-    const idx = rest.slice(k, k + 20);
+  const short = GOOGLE_TO_ISO[tl] || tl.slice(0, 2);
+  const srcOf = (i) => sl || guessLang(texts[i]);
+  let rest = open().filter((i) => srcOf(i) !== short);
+  while (rest.length) {
+    // höchstens 20 Texte und 5.500 Zeichen je Anfrage (Grenze des Workers: 6.000)
+    let n = 1,
+      sum = texts[rest[0]].length;
+    while (n < rest.length && n < 20 && (sum += texts[rest[n]].length) <= 5500) n++;
+    const idx = rest.splice(0, n);
     try {
       const res = await fetchWithTimeout(TRANSLATE_API, 20000, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           texts: idx.map((i) => texts[i]),
-          sources: idx.map((i) => guessLang(texts[i])),
+          sources: idx.map(srcOf),
+          target: short,
         }),
       });
       if (!res.ok) throw new Error('Cloudflare: HTTP ' + res.status);
@@ -2325,15 +2395,16 @@ async function translateManyToGerman(texts) {
   rest = open().filter((i) => texts[i].length <= 500);
   for (const i of rest.slice(0, 25)) {
     if (Date.now() < myMemoryBlockedUntil) break;
-    const src = guessLang(texts[i]);
-    if (src === 'de') continue;
+    const src = srcOf(i);
+    if (src === short) continue;
     try {
       const res = await fetchWithTimeout(
         'https://api.mymemory.translated.net/get?q=' +
           encodeURIComponent(texts[i]) +
           '&langpair=' +
           src +
-          '|de',
+          '|' +
+          short,
         8000,
       );
       const d = await res.json();
@@ -2363,8 +2434,13 @@ function actTitle(a) {
   const lang = getLanguage();
   if (a.manual || lang === 'de')
     return (isBusiness(a) && !a.manual ? a.title : a.titleDe || a.title) || '';
-  if (lang === 'ja') return a.titleJa || (/[぀-ヿ]/.test(a.orig || '') ? a.orig : a.title) || '';
-  return a.title || '';
+  if (lang === 'ja') {
+    // Nur Kanji („名古屋城“) ist erst mit Reiseland Japan sicher Japanisch
+    const ja =
+      /[぀-ヿ]/.test(a.orig || '') || (tripCountry === 'Japan' && CJK_RE.test(a.orig || ''));
+    return a.titleJa || (ja ? a.orig : a.title) || '';
+  }
+  return a.titleEn || a.title || '';
 }
 // ─── Doppelte Aktivitäten zusammenführen ──────────────────────────────────
 // Verschiedene Quellen liefern denselben Ort unter anderem Namen („Nagoya Castle“, „名古屋城“,
@@ -2440,7 +2516,10 @@ function dedupeActs() {
           'rating',
         ])
           if (!keep[k] && lose[k]) keep[k] = lose[k];
-        if (!keep.badges?.length && lose.badges?.length) keep.badges = lose.badges;
+        if (!keep.badges?.length && lose.badges?.length) {
+          keep.badges = lose.badges;
+          keep.badgesL = lose.badgesL;
+        }
         drop.add(lose);
         acts.forEach((c) => {
           if (c.tripOf === lose.id) c.tripOf = keep.id;
@@ -2462,8 +2541,8 @@ let titleJob = null,
 // Orte ohne Wikidata-ID bekommen ihren deutschen Namen beim Anreichern (enrichActs).
 function translateActTitles() {
   if (titleJob || navigator.onLine === false || !window.actSources?.germanNames) return titleJob;
-  const ja = getLanguage() === 'ja',
-    key = ja ? 'titleJa' : 'titleDe';
+  const lang = getLanguage(),
+    key = { en: 'titleEn', ja: 'titleJa' }[lang] || 'titleDe';
   titleJob = (async () => {
     const todo = acts.filter(
       (a) => a[key] === undefined && a.wikidata && !a.manual && !isBusiness(a),
@@ -2471,7 +2550,7 @@ function translateActTitles() {
     if (!todo.length) return;
     const names = await window.actSources.germanNames(
       [...new Set(todo.map((a) => a.wikidata))],
-      ja ? 'ja' : 'de',
+      lang,
     );
     if (!names) return; // nicht erreichbar: beim nächsten Mal erneut
     let changed = 0;
@@ -2790,6 +2869,19 @@ function dataText(v) {
   const tr = i18nDicts[lang]?.data?.[m[2]];
   return tr ? m[1] + tr : s;
 }
+// Auszeichnungen einer Aktivität in der App-Sprache: aus Wikidata (badgesL), bei älteren Einträgen über das
+// Wörterbuch, sonst einmal übersetzt. Bis dahin lieber weglassen als deutsch zeigen.
+function badgeTexts(a) {
+  const list = Array.isArray(a.badges) ? a.badges.slice(0, 2).map(String) : [];
+  const lang = getLanguage();
+  if (lang === I18N_DEFAULT) return list;
+  return list
+    .map((b, i) => {
+      const l = a.badgesL?.[i];
+      return i18nDicts[lang]?.data?.[b] || l?.[lang] || l?.en || badgeText(b);
+    })
+    .filter((x) => typeof x === 'string' && x);
+}
 // Art ohne Emoji für Chips, Karten und Tagesplan
 const typeText = (type) => dataText(String(type || '').replace(/^[^\p{L}]+/u, ''));
 // Kurzinfo „Restaurant · Ramen · Chūō-ku“: bekannte Teile übersetzen, Rest bleibt
@@ -2799,6 +2891,9 @@ function descText(d) {
   // Platzhalter „Sehenswürdigkeit in der Region Asahikawa.“
   const m = /^(Sehenswürdigkeit|Geschäft|Restaurant) in der Region (.+?)\.$/.exec(s);
   if (m) return _t('rest.region', { x: dataText(m[1]), ort: m[2] });
+  const g = /^Ursprüngliches Ziel – ca\. (\d+) km von (.+)\.$/.exec(s);
+  if (g)
+    return _t('app.hotelGeoLookup.urspruenglichesZielCaTripkmKm', { tripKm: g[1], town: g[2] });
   return s.split(' · ').map(dataText).join(' · ');
 }
 // Währungs-, Länder- und Sprachnamen auf Englisch über Intl.DisplayNames; Deutsch bleibt die eigene Liste.
@@ -3368,7 +3463,11 @@ async function osmRestoQuery(lat, lng, radius) {
           const t = e.tags || {},
             la = e.lat ?? e.center?.lat,
             lo = e.lon ?? e.center?.lon;
-          const title = t['name:de'] || t['name:en'] || t['name:latin'] || t.name;
+          const title =
+            (getLanguage() === I18N_DEFAULT && t['name:de']) ||
+            t['name:en'] ||
+            t['name:latin'] ||
+            t.name;
           const address =
             [t['addr:street'], t['addr:housenumber'], t['addr:city']].filter(Boolean).join(' ') ||
             null;
@@ -3851,6 +3950,9 @@ async function loadCategory(
         topPlace: cityKey,
         type: cat.t,
         title: p.title,
+        ...((p.nameJa || p.origTitle || p.title) !== p.title
+          ? { orig: String(p.nameJa || p.origTitle).slice(0, 160) }
+          : {}),
         desc: det.desc,
         imgUrl: det.imgUrl,
         lat: p.lat,
@@ -4104,7 +4206,7 @@ function ratingHtmlFor(a) {
   const q = encodeURIComponent(`${a.title} ${a.topPlace} ${tripCountry}`);
   if (a.rating?.stars)
     return `<div class="act-rating">${starsHtml(a.rating.stars)} <b style="color:var(--label)">${Number(a.rating.stars).toFixed(1)}</b>${a.rating.count && /Google|Tripadvisor/.test(a.rating.source) ? ` <span style="opacity:.8">(${Number(a.rating.count) || 0})</span>` : ''} <span style="opacity:.75;font-size:11px">${a.rating.url ? `<a target="_blank" rel="noopener" href="${esc(a.rating.url)}">${_t('app.weitereQuellenUeber.bewertungVonSource', { source: esc(a.rating.source) })}</a>` : _t('app.weitereQuellenUeber.bewertungVonSource', { source: esc(a.rating.source) })}</span></div>`;
-  return `<div class="act-rating act-rating-none"><a target="_blank" rel="noopener" href="https://www.google.de/maps/search/${q}">${ico('star')}<span>${_t('app.weitereQuellenUeber.bewertungenAufGoogleMaps')}</span></a></div>`;
+  return `<div class="act-rating act-rating-none"><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">${ico('star')}<span>${_t('app.weitereQuellenUeber.bewertungenAufGoogleMaps')}</span></a></div>`;
 }
 // Garantierte Mindestanzahl: wenn echte Quellen unter 5 Treffer liefern, ergänzen
 // wir generische Kategorie-Tipps (ohne Fake-Daten/Bewertungen). Nicht für Restaurants –
@@ -4322,7 +4424,7 @@ function actOrigin(city) {
 }
 function formatDistance(km) {
   return km < 1
-    ? `${Math.round(km * 1000)} m entfernt`
+    ? _t('app.misc.mVonDir', { d: Math.round(km * 1000) })
     : _t('app.misc.kmVonDir', { d: fmtDec(km, km < 10 ? 1 : 0) });
 }
 function requestUserLocation() {
@@ -4577,8 +4679,10 @@ function renderHome() {
   if (eb) {
     const nm = (tripName || '').trim(),
       ct = (tripCountry || '').trim();
-    const hasCountry = !!ct && nm.toLowerCase().includes(ct.toLowerCase());
-    const label = !nm ? ct : hasCountry || !ct ? nm : `${ct} · ${nm}`;
+    const hasCountry =
+      !!ct && [ct, countryText(ct)].some((c) => nm.toLowerCase().includes(c.toLowerCase()));
+    const ctText = countryText(ct);
+    const label = !nm ? ctText : hasCountry || !ct ? nm : `${ctText} · ${nm}`;
     let range = '';
     if (places.length) {
       const s0 = parseISODate(startDate),
@@ -4625,7 +4729,12 @@ function renderHome() {
                   month: 'long',
                 }),
               })
-            : `${places.length} ${places.length === 1 ? _t('app.homeDashboard.station') : _t('app.homeDashboard.stationen')}${tripCountry ? _t('app.homeDashboard.inCountry', { tripCountry: countryText(tripCountry) }) : ''}`;
+            : _t(places.length === 1 ? 'rest2.app1.stationN' : 'rest2.app1.stationenN', {
+                n: places.length,
+                land: tripCountry
+                  ? _t('rest2.app1.stationenLand', { land: countryText(tripCountry) })
+                  : '',
+              });
   }
   const next = document.getElementById('homeNext');
   if (next) {
@@ -4658,7 +4767,7 @@ function renderHome() {
       next.classList.toggle('is-current', current);
       next.innerHTML = `<div class="dates-badge${current ? ' is-now' : ''}">${tag}</div>
                 <div class="home-card-title">${esc(displayNameText(p.name, idx))}</div>
-                <div class="home-card-meta">${meta} · ${n} ${nightsWord(n)}</div>
+                <div class="home-card-meta">${meta} · ${_t('rest2.dict.nWort', { n, w: nightsWord(n) })}</div>
                 ${p.hotel ? `<div class="home-next-btns"><button type="button" class="home-route-btn${current && !homeHasNext() ? ' primary' : ''}" data-click="navigateToHotel(${Number(p.id)})">${ico('navigation-arrow')} ${_t('app.homeDashboard.route')}</button></div>` : ''}`;
       window.taxiCard?.homeHook(next);
     } else if (!tripName && !tripCountry) {
@@ -5372,7 +5481,7 @@ function renderBudget() {
                     <span class="budget-cat-spent${pl && spentBy(c) > pl ? ' over-text' : ''}">${budgetCatText(c)}</span>
                 </button>
                 <label class="budget-cat-budget" ${openBudgetCats.has(c) ? '' : 'hidden'}>
-                    <input type="number" value="${pl || ''}" step="1" min="0" inputmode="numeric" aria-label="${_t('app.waehrungsrechner.budgetFuerCInEuro', { c })}" data-cat="${c}" data-input="setCatBudget(this.dataset.cat, this.value)" data-change="setCatBudget(this.dataset.cat, this.value)">
+                    <input type="number" value="${pl || ''}" step="1" min="0" inputmode="numeric" aria-label="${_t('app.waehrungsrechner.budgetFuerCInEuro', { c: dataText(c) })}" data-cat="${c}" data-input="setCatBudget(this.dataset.cat, this.value)" data-change="setCatBudget(this.dataset.cat, this.value)">
                     <span>${_t('app.waehrungsrechner.budget')}</span>
                 </label>
             </div>`;
@@ -5513,12 +5622,12 @@ function dailyBudgetInner() {
   return `
         <button type="button" class="budget-cat-top budget-cat-toggle" data-cat="__daily" aria-expanded="${openBudgetCats.has('__daily')}" data-click="toggleBudgetCat(this.dataset.cat, this)" aria-label="${_t('app.waehrungsrechner.tagesbudgetAendern')}">
             <span class="budget-cat-name">${ico('calendar-blank', '📅')} ${_t('app.waehrungsrechner.proTag')}</span>
-            <span class="budget-cat-spent">Ø ${fmtEuro(avg)} ${ico('pencil-simple')}</span>
+            <span class="budget-cat-spent">${_t('rest2.app2.durchschnitt', { x: fmtEuro(avg) })} ${ico('pencil-simple')}</span>
         </button>
         ${
           daily
             ? `<div class="budget-progress"><div class="budget-progress-fill${today > daily ? ' over' : ''}" style="width:${Math.max(pct, 2)}%"></div></div>
-        <div class="budget-sub">${_t('app.waehrungsrechner.heute')} <b>${fmtEuro(today)}</b> ${_t('app.waehrungsrechner.vonDaily', { daily: fmtEuro(daily) })} ${avg > daily ? `<b class="over-text">${_t('app.waehrungsrechner.ueber')}</b>` : _t('app.waehrungsrechner.im')} ${_t('app.waehrungsrechner.tagesbudget')}</div>`
+        <div class="budget-sub">${_t('app.waehrungsrechner.heute')} <b>${fmtEuro(today)}</b> ${_t('app.waehrungsrechner.vonDaily', { daily: fmtEuro(daily) })} ${avg > daily ? `<b class="over-text">${_t('rest2.dict.ueberTagesbudget')}</b>` : _t('rest2.dict.imTagesbudget')}</div>`
             : ''
         }
         <label class="budget-cat-budget" ${openBudgetCats.has('__daily') ? '' : 'hidden'}>
@@ -5628,6 +5737,7 @@ function openBudgetModal(id) {
   document.getElementById('b-date').value = old ? old.date : todayISO();
   window.taxfree?.resetModal(!!old?.taxFree);
   const amt = document.getElementById('b-amount');
+  amt.placeholder = fmtDec(0, 2);
   amt.value = old
     ? String(old.cur === 'EUR' ? old.amount : old.origAmount).replace(
         '.',
@@ -5878,6 +5988,18 @@ async function getActivePhrases() {
       return null;
     }
   });
+  // Lehnt Google ab, springen die Ersatzanbieter ein
+  const missing = translated.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+  if (missing.length && navigator.onLine !== false) {
+    const alt = await translateMany(
+      missing.map((i) => flat[i].de),
+      tripLangCode,
+      'de',
+    ).catch(() => []);
+    missing.forEach((i, k) => {
+      if (alt[k]) translated[i] = alt[k];
+    });
+  }
   const result = JA_PHRASES.map((grp, gi) => ({
     g: grp.g,
     items: grp.items.map((it, ii) => {
@@ -5905,7 +6027,12 @@ function phraseText(de) {
   const k = /^Ich spreche kein (.+)$/.exec(de);
   if (k) return _t('app.extra.ichSprecheKein', { lang: intlName('language', tripLangCode, k[1]) });
   const n = /^(\d{1,3}(?:\.\d{3})+) (.+)$/.exec(de);
-  if (n) return `${n[1].replace(/\./g, ',')} ${n[2]}`;
+  if (n) {
+    const x = n[1].replace(/\./g, ',');
+    if (n[2] === 'Yen') return _t('rest2.app2.nYen', { n: x });
+    if (n[2] === 'Euro') return _t('rest2.app2.nEuro', { n: x });
+    return `${x} ${n[2]}`;
+  }
   return dataText(de);
 }
 async function renderPhrases() {
@@ -5973,7 +6100,7 @@ async function renderPhrases() {
             <div class="phrase-row">
                 <button class="phrase-speak" data-text="${esc(native)}" data-click="speakPhrase(this.dataset.text)" aria-label="${esc(_t('app.extra.tVorlesen', { t: phraseText(de) }))}">${ico('speaker-high', '🔊')}</button>
                 <div class="phrase-text">
-                    <div class="phrase-jp">${esc(native)}</div>
+                    <div class="phrase-jp">${esc(phrasesPartial && native === de && tripLangCode !== 'de' ? phraseText(de) : native)}</div>
                     ${ro ? `<div class="phrase-ro">${esc(ro)}</div>` : ''}
                     <div class="phrase-de">${esc(phraseText(de))}</div>
                 </div>
@@ -6179,7 +6306,27 @@ function translateLive() {
       ttCache.set(cacheKey, r);
       showTrans(r);
     })
-    .catch(() => {
+    .catch(async () => {
+      // Google lehnt ab: Ersatzanbieter (ohne Umschrift)
+      const back = ttRev || guessLang(inp) === targetLang.slice(0, 2);
+      const [alt] = await translateMany(
+        [inp.slice(0, 400)],
+        back ? ui : targetLang,
+        back
+          ? targetLang.slice(0, 2)
+          : guessLang(inp) === 'en' && ui !== 'ja'
+            ? ui
+            : guessLang(inp),
+      ).catch(() => []);
+      if (my !== ttSeq) return;
+      if (alt) {
+        const r = back
+          ? { native: inp, translit: '', de: alt, dir: uiLangName(), toDe: true }
+          : { native: alt, translit: '', de: inp, dir: ttTargetName() };
+        ttCache.set(cacheKey, r);
+        showTrans(r);
+        return;
+      }
       if (my === ttSeq) {
         out.hidden = false;
         document.getElementById('ttJa').textContent = '';
@@ -6188,7 +6335,7 @@ function translateLive() {
         document.getElementById('ttDe').textContent = _t(
           'app.liveUebersetzer.keineVerbindungZumUebersetzer',
         );
-        document.getElementById('ttDir').textContent = 'offline';
+        document.getElementById('ttDir').textContent = _t('rest2.app2.offline');
       }
     });
 }
@@ -6594,8 +6741,8 @@ function renderPackLists(store) {
     box.innerHTML = `<form class="pack-list-form" id="packListForm" autocomplete="off">
             <div class="pack-list-form-row">
                 <input type="text" id="packListName" maxlength="${PACK_NAME_MAX}" required enterkeyhint="done"
-                    placeholder="${isNew ? _t('app.packlisteMehrereListen.nameZBPhilipp') : _t('app.packlisteMehrereListen.neuerName')}" aria-label="${isNew ? _t('app.packlisteMehrereListen.nameDerNeuenListe') : _t('app.packlisteMehrereListen.neuerNameFuerName', { name: esc(cur.name) })}"
-                    value="${isNew ? '' : esc(cur.name)}">
+                    placeholder="${isNew ? _t('app.packlisteMehrereListen.nameZBPhilipp') : _t('app.packlisteMehrereListen.neuerName')}" aria-label="${isNew ? _t('app.packlisteMehrereListen.nameDerNeuenListe') : _t('app.packlisteMehrereListen.neuerNameFuerName', { name: esc(dataText(cur.name)) })}"
+                    value="${isNew ? '' : esc(dataText(cur.name))}">
                 <button type="submit" class="pack-list-ok" aria-label="${isNew ? _t('app.packlisteMehrereListen.listeAnlegen') : _t('app.packlisteMehrereListen.namenSpeichern')}">${ico('check', '✓')}</button>
                 <button type="button" class="pack-list-cancel" aria-label="${_t('app.packlisteMehrereListen.abbrechen')}">${ico('x', '✕')}</button>
             </div>
@@ -6626,15 +6773,15 @@ function renderPackLists(store) {
     .map((l) => {
       const d = l.items.filter((x) => x.done).length;
       return `<button type="button" class="pack-list-chip${l.id === cur.id ? ' active' : ''}" data-list="${esc(l.id)}"
-                aria-pressed="${l.id === cur.id}"><span class="pack-list-name">${esc(l.name)}</span><span class="pack-list-n">${d}/${l.items.length}</span></button>`;
+                aria-pressed="${l.id === cur.id}"><span class="pack-list-name">${esc(dataText(l.name))}</span><span class="pack-list-n">${d}/${l.items.length}</span></button>`;
     })
     .join('')}${
     store.lists.length < PACK_LISTS_MAX
       ? `<button type="button" class="pack-list-chip pack-list-new" aria-label="${_t('app.packlisteMehrereListen.neueListeAnlegen')}">${ico('plus', '+')}<span>${_t('app.packlisteMehrereListen.liste')}</span></button>`
       : ''
   }</div>
-        <button type="button" class="pack-list-act pack-list-rename" aria-label="${_t('app.packlisteMehrereListen.listeNameUmbenennen', { name: esc(cur.name) })}" title="${_t('app.packlisteMehrereListen.umbenennen')}">${ico('pencil-simple', '✎')}</button>
-        ${multi ? `<button type="button" class="pack-list-act pack-list-del" aria-label="${_t('app.packlisteMehrereListen.listeNameLoeschen', { name: esc(cur.name) })}" title="${_t('app.packlisteMehrereListen.listeLoeschen')}">${ico('trash', '🗑')}</button>` : ''}`;
+        <button type="button" class="pack-list-act pack-list-rename" aria-label="${_t('app.packlisteMehrereListen.listeNameUmbenennen', { name: esc(dataText(cur.name)) })}" title="${_t('app.packlisteMehrereListen.umbenennen')}">${ico('pencil-simple', '✎')}</button>
+        ${multi ? `<button type="button" class="pack-list-act pack-list-del" aria-label="${_t('app.packlisteMehrereListen.listeNameLoeschen', { name: esc(dataText(cur.name)) })}" title="${_t('app.packlisteMehrereListen.listeLoeschen')}">${ico('trash', '🗑')}</button>` : ''}`;
   // Nur die Tab-Leiste horizontal scrollen – scrollIntoView würde auch den App-Container verschieben,
   // solange das Sheet unterhalb des Bildschirms liegt (Kopfzeile/Menü rutschen sonst aus dem Bild).
   const tabs = box.querySelector('.pack-list-tabs'),
@@ -6677,7 +6824,7 @@ function renderPack() {
   if (hCount) {
     hCount.textContent = txt;
     hCount.title = _t('app.packlisteMehrereListen.nameDoneVonNGepackt', {
-      name: list.name,
+      name: dataText(list.name),
       done,
       n: items.length,
     });
@@ -6686,7 +6833,7 @@ function renderPack() {
   if (hLabel)
     hLabel.textContent =
       store.lists.length > 1
-        ? _t('app.packlisteMehrereListen.packlisteName', { name: list.name })
+        ? _t('app.packlisteMehrereListen.packlisteName', { name: dataText(list.name) })
         : _t('app.packlisteMehrereListen.packliste');
 }
 // Bereinigt eine Eingabe; beginnt sie mit einem Emoji, wird es als Symbol verwendet.
@@ -6745,7 +6892,8 @@ function packSubmitListForm() {
     cur = packList(store);
   const taken = store.lists.some(
     (l) =>
-      l.name.toLowerCase() === name.toLowerCase() && (packListMode === 'new' || l.id !== cur.id),
+      [l.name, dataText(l.name)].some((x) => x.toLowerCase() === name.toLowerCase()) &&
+      (packListMode === 'new' || l.id !== cur.id),
   );
   if (taken) {
     showToast(_t('app.packlisteMehrereListen.dieseListeGibtEsSchon'));
@@ -6762,7 +6910,7 @@ function packSubmitListForm() {
     const id = packUid('l');
     store.lists.push({ id, name, items: withDefaults ? packDefaults() : [] });
     store.active = id;
-  } else cur.name = name;
+  } else if (name !== dataText(cur.name)) cur.name = name; // unverändert: deutscher Standardname bleibt gespeichert
   packListMode = null;
   savePackStore(store);
   haptic(12);
@@ -6778,14 +6926,17 @@ function deletePackList() {
   savePackStore(store);
   haptic(10);
   renderPack();
-  showUndoToast(_t('app.packlisteMehrereListen.listeNameGeloescht', { name: removed.name }), () => {
-    const cur = loadPackStore();
-    if (cur.lists.some((l) => l.id === removed.id) || cur.lists.length >= PACK_LISTS_MAX) return;
-    cur.lists.splice(Math.min(idx, cur.lists.length), 0, removed);
-    cur.active = removed.id;
-    savePackStore(cur);
-    renderPack();
-  });
+  showUndoToast(
+    _t('app.packlisteMehrereListen.listeNameGeloescht', { name: dataText(removed.name) }),
+    () => {
+      const cur = loadPackStore();
+      if (cur.lists.some((l) => l.id === removed.id) || cur.lists.length >= PACK_LISTS_MAX) return;
+      cur.lists.splice(Math.min(idx, cur.lists.length), 0, removed);
+      cur.active = removed.id;
+      savePackStore(cur);
+      renderPack();
+    },
+  );
 }
 document.addEventListener('submit', (e) => {
   if (e.target.id !== 'packListForm') return;
@@ -6839,7 +6990,7 @@ document.addEventListener('click', (e) => {
     const [removed] = items.splice(idx, 1);
     savePack(items, listId);
     renderPack();
-    showUndoToast(_t('app.packlisteMehrereListen.tEntfernt', { t: removed.t }), () => {
+    showUndoToast(_t('app.packlisteMehrereListen.tEntfernt', { t: dataText(removed.t) }), () => {
       const store = loadPackStore(),
         list = packList(store, listId);
       if (!list || list.items.some((x) => x.id === removed.id)) return;
@@ -6875,9 +7026,12 @@ function startPackRename(btn) {
   inp.type = 'text';
   inp.className = 'pack-edit-input';
   inp.maxLength = 90;
-  inp.value = item.t;
+  inp.value = dataText(item.t);
   inp.enterKeyHint = 'done';
-  inp.setAttribute('aria-label', _t('app.packlisteMehrereListen.neuerNameFuerT', { t: item.t }));
+  inp.setAttribute(
+    'aria-label',
+    _t('app.packlisteMehrereListen.neuerNameFuerT', { t: dataText(item.t) }),
+  );
   btn.replaceWith(inp);
   inp.focus();
   inp.select();
@@ -6886,6 +7040,7 @@ function startPackRename(btn) {
     if (finished) return;
     finished = true;
     const p = save && parsePackText(inp.value);
+    if (p && p.t === dataText(item.t)) p.t = item.t; // unverändert: deutscher Standardwert bleibt gespeichert
     if (p) {
       const items = loadPack();
       const it = items.find((x) => x.id === id);
@@ -7424,8 +7579,8 @@ async function setupVaultUi() {
 }
 function renderFullBackupBox() {
   const box = document.getElementById('fullBackupBox');
-  if (!box || box.dataset.ready || !window.tripVault?.supported()) return;
-  box.dataset.ready = '1';
+  if (!box || box.dataset.ready === getLanguage() || !window.tripVault?.supported()) return;
+  box.dataset.ready = getLanguage();
   document.getElementById('set-row-full')?.removeAttribute('hidden');
   document.getElementById('set-p-full')?.removeAttribute('hidden');
   box.innerHTML = `<p class="settings-hint">${_t('app.syncUi.vollstaendigesBackupAlleReisenMit')}</p>
@@ -7453,7 +7608,17 @@ function syncNowUi() {
   window.TripPlannerSync.syncNow({ interactive: true })
     .then((r) => {
       updateSyncUI();
-      showToast(_t('app.syncUi.synchronisiertAction', { action: r.action }));
+      showToast(
+        _t('app.syncUi.synchronisiertAction', {
+          action: _t(
+            {
+              pulled: 'rest2.app2.syncGeladen',
+              pushed: 'rest2.app2.syncGesichert',
+              created: 'rest2.app2.syncAngelegt',
+            }[r.action] || 'rest2.app2.syncUnveraendert',
+          ),
+        }),
+      );
       return window.TripPlannerSync.syncDocs().then(updateSyncUI);
     })
     .catch((e) => {
@@ -7644,10 +7809,10 @@ async function exportTripData() {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const slug =
-    (payload.label || 'reise')
+    payload.label
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'reise';
+      .replace(/^-+|-+$/g, '') || _t('rest2.app2.dateiname');
   const a = document.createElement('a');
   a.href = url;
   a.download = `trip-planer-${slug}-${todayISO()}.json`;
@@ -7703,7 +7868,7 @@ const photoTx = (db, mode, fn) =>
     const tx = db.transaction('photos', mode),
       req = fn(tx.objectStore('photos'));
     tx.oncomplete = () => resolve(req ? req.result : undefined);
-    tx.onabort = tx.onerror = () => reject(tx.error || new Error('Fotospeicher'));
+    tx.onabort = tx.onerror = () => reject(tx.error || new Error(_t('rest2.app2.fotospeicher')));
   });
 // Alle Fotos einer Reise mit Prüfsumme; broken = Datensätze ohne lesbares Bild.
 async function readTripPhotos(tripId) {
@@ -7931,7 +8096,7 @@ async function exportFullBackup() {
     return;
   const pw = await v.askPassword({
     title: _t('app.exportImport.backupPasswort'),
-    action: 'Backup erstellen',
+    action: _t('rest2.app2.backupErstellen'),
     confirm: true,
     bio: false,
     hint: _t('app.exportImport.mitDiesemPasswortWirdDie'),
@@ -7980,7 +8145,7 @@ async function exportFullBackup() {
       label
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'reise';
+        .replace(/^-+|-+$/g, '') || _t('rest2.app2.dateiname');
     const a = document.createElement('a');
     a.href = url;
     a.download = `trip-planer-${slug}-${todayISO()}.tpbackup`;
@@ -8133,7 +8298,7 @@ async function importFullBackup(bytes) {
   const label =
     typeof res.payload.label === 'string' && res.payload.label
       ? quoted(res.payload.label.slice(0, 80))
-      : 'dieses Backup';
+      : _t('rest2.app2.diesesBackup');
   if (!confirm(_t('app.exportImport.aktuelleReiseDatenDurchLabel', { label, n: res.docs.length })))
     return;
   let failed = 0;
@@ -8152,7 +8317,7 @@ async function importFullBackup(bytes) {
     );
   replaceTripData(
     data,
-    'Automatische Sicherung vor Import',
+    _t('rest.sicherungImport'),
     _t('app.exportImport.backupImportiertAppWirdNeu'),
   );
 }
@@ -8303,7 +8468,7 @@ async function importFullBackupV2(res, api) {
   // 4. Aktive Reise: gleiche ID → ersetzen; neues, leeres Gerät → die im Backup aktive Reise öffnen
   const same = plan.trips.find((t) => t.id === localActive);
   if (same) {
-    replaceTripData(same.data, 'Automatische Sicherung vor Import', summary);
+    replaceTripData(same.data, _t('rest.sicherungImport'), summary);
     return;
   }
   const target = idMap[plan.active];
@@ -8492,11 +8657,11 @@ function importTripData(file) {
     const label =
       typeof payload.label === 'string' && payload.label
         ? quoted(payload.label.slice(0, 80))
-        : 'dieses Backup';
+        : _t('rest2.app2.diesesBackup');
     if (!confirm(_t('app.exportImport.aktuelleReiseDatenDurchLabel2', { label }))) return;
     replaceTripData(
       data,
-      'Automatische Sicherung vor Import',
+      _t('rest.sicherungImport'),
       _t('app.exportImport.backupImportiertAppWirdNeu'),
     );
   };
@@ -8520,7 +8685,7 @@ function restorePreImportBackup() {
   if (!confirm(_t('app.exportImport.aktuelleReiseDatenDurchDen'))) return;
   replaceTripData(
     data,
-    'Automatische Sicherung vor Wiederherstellung',
+    _t('rest.sicherungWieder'),
     _t('app.exportImport.vorherigerStandWiederhergestelltAppWird'),
   );
 }
@@ -8591,8 +8756,8 @@ function clearTripForCountryChange(newCountry) {
         next: countryText(next),
         n: places.length,
         n2: acts.length,
-        tripCountry2: tripCountry,
-        next2: next,
+        tripCountry2: countryText(tripCountry),
+        next2: countryText(next),
       }),
     )
   )
@@ -8761,7 +8926,7 @@ async function adaptStationToHotel(placeId) {
   let town = '';
   try {
     const r = await nominatimFetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${p.hotelLat}&lon=${p.hotelLng}&zoom=10&addressdetails=1&accept-language=de,en`,
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${p.hotelLat}&lon=${p.hotelLng}&zoom=10&addressdetails=1&accept-language=${getLanguage() === 'de' ? 'de,en' : 'en'}`,
     );
     town = townFromAddress((await r.json())?.address);
   } catch (e) {
@@ -8799,10 +8964,8 @@ async function adaptStationToHotel(placeId) {
         topPlace: town,
         type: TRIP_TYPE,
         title: oldName,
-        desc: _t('app.hotelGeoLookup.urspruenglichesZielCaTripkmKm', {
-          tripKm: Math.round(tripKm),
-          town,
-        }),
+        // Gespeichert deutsch; descText() übersetzt bei der Anzeige
+        desc: `Ursprüngliches Ziel – ca. ${Math.round(tripKm)} km von ${town}.`,
         lat: before.lat,
         lng: before.lng,
         favorite: true,
@@ -9088,7 +9251,10 @@ document.addEventListener('tp:langchange', (e) => {
   updateLegalLinks(lang);
   if (lang === renderedLang) return;
   renderedLang = lang;
+  webCache.clear(); // Treffer der allgemeinen Suche sind in der alten Sprache
   try {
+    document.getElementById('homeNotifyAsk')?.remove(); // wird nur einmal gebaut: in der neuen Sprache neu
+    renderPuterSettings();
     calculateDates();
     renderPlaces();
     renderActs();
@@ -9096,10 +9262,19 @@ document.addEventListener('tp:langchange', (e) => {
     renderJournal();
     renderTripHeader();
     renderDayPlan();
+    packListMode = null; // offenes Listen-Formular wäre sonst in der alten Sprache stehen geblieben
     renderPack();
     renderMapRoute();
+    if (map) {
+      mapControlTexts();
+      if (currentBaseType === 'standard' && currentBaseLayer) {
+        map.removeLayer(currentBaseLayer);
+        currentBaseLayer = BASE_LAYERS.standard().addTo(map); // Quellenangabe in der neuen Sprache
+      }
+    }
     updateSyncUI();
     renderTtHead();
+    if (document.getElementById('ttInput')?.value.trim()) translateLive();
     // Module: sichtbare Bereiche neu zeichnen, geschlossene Dialoge beim nächsten Öffnen neu bauen
     window.reminders?.renderSettings();
     window.offlineCheck?.renderSettingsLine();
@@ -9114,9 +9289,13 @@ document.addEventListener('tp:langchange', (e) => {
       const c = FX_CURRENCIES.find(([k]) => k === o.value);
       if (c) o.textContent = `${c[0]} – ${intlName('currency', c[0], c[1])}`;
     });
-    if (fxRates) renderFxMeta();
-    if (fxHistoryPts) drawFxHistory(fxHistoryPts);
+    renderFxChips();
+    // aria-busy="false" = Kurs konnte nicht geladen werden
+    renderFxMeta(document.getElementById('fxMeta')?.getAttribute('aria-busy') === 'false');
+    refreshFxHistory();
     for (const id of [
+      'modal-actday',
+      'modal-asktext',
       'modal-booking-review',
       'modal-calendar',
       'modal-taxi',
@@ -9403,8 +9582,9 @@ setInterval(() => {
 }, 1000);
 function jumpToActivities() {
   const raw = document.getElementById('bs-title').innerText;
+  const p = places[Number(document.getElementById('bs-title').dataset.i)];
   switchView('view-activities', 'Aktivitäten');
-  currentFilter = clean(raw.split('. ').slice(1).join('. ') || raw);
+  currentFilter = clean(p?.name || raw.split('. ').slice(1).join('. ') || raw);
   rememberActsFilter();
   renderActs();
 }
@@ -9537,7 +9717,7 @@ function tileLayerCached(url, opts) {
 const BASE_LAYERS = {
   standard: () =>
     tileLayerCached('https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap-Mitwirkende',
+      attribution: `&copy; ${_t('rest2.app2.osmMitwirkende')}`,
       maxZoom: 19,
       subdomains: 'abc',
     }),
@@ -9570,11 +9750,29 @@ function setMapType(type) {
   });
 }
 
+// Leaflet beschriftet Zoom- und Schließen-Knöpfe fest auf Englisch
+function mapControlTexts() {
+  for (const [cls, text] of [
+    ['in', _t('rest2.app2.vergroessern')],
+    ['out', _t('rest2.app2.verkleinern')],
+  ]) {
+    const b = document.querySelector(`#map .leaflet-control-zoom-${cls}`);
+    b?.setAttribute('title', text);
+    b?.setAttribute('aria-label', text);
+  }
+}
 function initMap() {
   // Neutrale Weltkarten-Ansicht als Default – sobald Stationen existieren,
   // zoomt drawMap() per fitBounds() automatisch auf die eigene Route.
   map = L.map('map', { zoomControl: false }).setView([20, 10], 2);
   L.control.zoom({ position: 'topright' }).addTo(map);
+  mapControlTexts();
+  map.on('popupopen', (e) =>
+    e.popup
+      .getElement()
+      ?.querySelector('.leaflet-popup-close-button')
+      ?.setAttribute('aria-label', _t('app.mehrereReisen.schliessen')),
+  );
   currentBaseLayer = BASE_LAYERS.standard().addTo(map);
   layerGroup = L.layerGroup().addTo(map);
   map.on('click', () => bottomSheet.classList.remove('open'));
@@ -9640,7 +9838,7 @@ function drawMap(keepView = false) {
     });
     L.marker([userLocation.lat, userLocation.lng], { icon: meIcon, zIndexOffset: 1000 })
       .addTo(layerGroup)
-      .bindPopup('Dein Standort');
+      .bindPopup(() => _t('rest2.app2.deinStandort'));
   }
 
   if (ll.length && !keepView) map.fitBounds(L.polyline(ll).getBounds(), { padding: [30, 30] });
@@ -9659,11 +9857,12 @@ function openPlaceSheet(i) {
   document.getElementById('bs-place').style.display = 'block';
   document.getElementById('bs-act').hidden = true;
   document.getElementById('bs-dates').innerText =
-    `${cd.strStart} – ${cd.strEnd} (${clampNights(p.nights)} ${nightsWord(clampNights(p.nights))})`;
+    `${cd.strStart} – ${cd.strEnd} (${_t('rest2.dict.nWort', { n: clampNights(p.nights), w: nightsWord(clampNights(p.nights)) })})`;
   document.getElementById('bs-title').innerText = `${i + 1}. ${displayNameText(p.name, i)}`;
+  document.getElementById('bs-title').dataset.i = i;
   document.getElementById('bs-hotel').innerText = p.hotel || '–';
   document.getElementById('bs-transport').innerText =
-    (transportInto(i) !== 'Ausstehend' && transportInto(i)) || '–';
+    (transportInto(i) !== 'Ausstehend' && transportText(transportInto(i))) || '–';
   bottomSheet.classList.add('open');
   map.setView([p.lat, p.lng], 7, { animate: true });
 }
@@ -9689,7 +9888,7 @@ function renderMapRoute() {
   let km = 0;
   for (let i = 1; i < places.length; i++)
     km += distanceKm(places[i - 1].lat, places[i - 1].lng, places[i].lat, places[i].lng);
-  const sum = `${places.length} ${places.length === 1 ? _t('app.misc.station') : _t('app.misc.stationen')}${km ? ` · ${_t('app.misc.ca')} ${Math.round(km).toLocaleString(uiLocale())} km` : ''}`;
+  const sum = `${places.length === 1 ? _t('rest2.app2.eineStation') : _t('rest2.app2.nStationen', { n: places.length })}${km ? ` · ${_t('app.misc.ca')} ${Math.round(km).toLocaleString(uiLocale())} km` : ''}`;
   const rows = places
     .map((p, i) => {
       const cd = computedData[i] || {};
@@ -9817,7 +10016,8 @@ async function showOnMap(lat, lng, title, desc, actId) {
 }
 
 // Google-Suche mit deutscher Oberfläche (hl=de); Treffer in allen Sprachen.
-const googleSearchDe = (text) => `https://www.google.de/search?hl=de&q=${encodeURIComponent(text)}`;
+const googleSearchDe = (text) =>
+  `https://www.google.${getLanguage() === 'de' ? 'de' : 'com'}/search?hl=${getLanguage()}&q=${encodeURIComponent(text)}`;
 
 // Einstiegshilfe auf der Startseite: drei Schritte, die sich selbst abhaken; verschwindet, wenn alles erledigt ist.
 function renderHomeSteps() {
@@ -9912,7 +10112,7 @@ function renderPlaces() {
     const tot = places.reduce((n, p) => n + clampNights(p.nights), 0);
     sum.textContent =
       places.length && first && last
-        ? `${first.strStart} – ${last.strEnd} · ${tot} ${tot === 1 ? _t('app.places.nacht') : _t('app.places.naechte')}`
+        ? `${first.strStart} – ${last.strEnd} · ${_t('rest2.dict.nWort', { n: tot, w: nightsWord(tot) })}`
         : '';
   }
   if (!places.length) {
@@ -9990,7 +10190,7 @@ function renderPlaces() {
           : '';
     const role =
       i === 0 ? _t('app.extra.ankunft') : i === places.length - 1 ? _t('app.extra.abreise') : '';
-    const dates = `${cd.strStart} – ${cd.strEnd} · ${nights} ${nights === 1 ? _t('app.places.nacht') : _t('app.places.naechte')}`;
+    const dates = `${cd.strStart} – ${cd.strEnd} · ${_t('rest2.dict.nWort', { n: nights, w: nightsWord(nights) })}`;
     card.dataset.pid = pid;
     card.classList.toggle('is-open', isOpen);
     card.classList.toggle('is-current', i === curIdx);
@@ -10011,7 +10211,7 @@ function renderPlaces() {
                         <span class="station-name" role="heading" aria-level="2">${escHtml(clean(p.name))}${role ? ` <em class="station-role">${role}</em>` : ''}</span>
                         <span class="place-dates">${dates}${isPast && p.hotel ? ` · ${escHtml(p.hotel)}` : ''}</span>
                         ${here ? stayBarHtml(here, cd) : ''}
-                        <span class="station-sub">${ico('bed', '🛏')}<span${p.hotel ? '' : ' class="is-open"'}>${escHtml(p.hotel) || _t('app.places.unterkunftOffen')}</span>${nDocs ? `<span class="station-count">${nDocs} ${nDocs === 1 ? _t('app.places.dokument') : _t('app.places.dokumente')}</span>` : ''}${p.notes ? `<span class="station-count">${_t('app.places.notiz')}</span>` : ''}</span>
+                        <span class="station-sub">${ico('bed', '🛏')}<span${p.hotel ? '' : ' class="is-open"'}>${escHtml(p.hotel) || _t('app.places.unterkunftOffen')}</span>${nDocs ? `<span class="station-count">${_t('app.exportImport.statusDocs', { n: nDocs, p: nDocs === 1 ? '' : _t('app.plural.e') })}</span>` : ''}${p.notes ? `<span class="station-count">${_t('app.places.notiz')}</span>` : ''}</span>
                     </span>
                     ${ico('caret-down')}
                 </button>
@@ -10019,13 +10219,13 @@ function renderPlaces() {
                     <div class="st-group st-nights">
                         <div class="nights-row">
                             <button class="nights-btn" data-click="changeNights(${i},-1)" aria-label="${_t('app.places.wenigerNaechte')}">−</button>
-                            <button type="button" class="nights-val" data-i="${i}" data-click="editNights(+this.dataset.i, this)" aria-label="${_t('app.places.naechteDirektEingeben')}">${nights} ${nights === 1 ? _t('app.places.nacht') : _t('app.places.naechte')}</button>
+                            <button type="button" class="nights-val" data-i="${i}" data-click="editNights(+this.dataset.i, this)" aria-label="${_t('app.places.naechteDirektEingeben')}">${_t('rest2.dict.nWort', { n: nights, w: nightsWord(nights) })}</button>
                             <button class="nights-btn" data-click="changeNights(${i},1)" aria-label="${_t('app.places.mehrNaechte')}">+</button>
                         </div>
                     </div>
                     <section class="st-group" aria-label="${_t('app.places.unterkunft')}">
                         <h4 class="st-title" aria-level="3">${_t('app.places.unterkunft')}</h4>
-                        <button type="button" class="hotel-row hotel-row-btn" data-click="toggleHotelEdit(${pid})" aria-label="${_t('app.places.unterkunft')} ${p.hotel ? _t('app.places.aendern') : _t('app.places.eintragen')}">
+                        <button type="button" class="hotel-row hotel-row-btn" data-click="toggleHotelEdit(${pid})" aria-label="${p.hotel ? _t('rest2.app2.unterkunftAendern') : _t('app.places.unterkunftEintragen')}">
                             <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel) || _t('app.places.unterkunftEintragen')}</span>${p.hotelAddress ? `<span class="hotel-addr">${escHtml(p.hotelAddress)}</span>` : ''}${markerHint}</span></span>${ico('pencil-simple', '✏️')}
                         </button>
                         <div class="hotel-input-wrap${hotelOpen ? ' open' : ''}" id="${editId}">
@@ -10125,7 +10325,9 @@ function scrollToCurrentStation() {
 function stayBarHtml(here, cd) {
   const wd = (iso) => {
     const d = parseISODate(iso);
-    return `${d.toLocaleDateString(uiLocale(), { weekday: 'short' }).replace('.', '')}, ${d.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' })}`;
+    const wdy = d.toLocaleDateString(uiLocale(), { weekday: 'short' }).replace('.', ''),
+      dm = d.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' });
+    return getLanguage() === 'ja' ? `${dm}(${wdy})` : `${wdy}, ${dm}`;
   };
   const segs = Array.from({ length: here.days }, (_, k) => {
     const f = Math.min(1, Math.max(0, here.frac * here.days - k));
@@ -10193,7 +10395,7 @@ function attachHtml(ref, cat, title) {
   // Jede Bestätigung ist eine Pille: Tipp auf den Titel öffnet sie, „⋯“ bietet Neu lesen und Entfernen.
   const pill = (d) =>
     `<span class="att-pill">` +
-    `<button type="button" class="att-part att-open" data-att-open="${escHtml(d.id)}" aria-label="${escHtml(d.title)} ${_t('app.places.oeffnen')}">${ico(d.kind === 'pdf' ? 'file-pdf' : 'image', '📎')}<span>${escHtml(d.title)}</span></button>` +
+    `<button type="button" class="att-part att-open" data-att-open="${escHtml(d.id)}" aria-label="${escHtml(_t('documents.reisedokumente.titleOeffnen', { title: d.title }))}">${ico(d.kind === 'pdf' ? 'file-pdf' : 'image', '📎')}<span>${escHtml(d.title)}</span></button>` +
     `<details class="att-more"><summary class="att-part att-menu" aria-label="${escHtml(d.title)}${_t('app.places.weitereAktionen')}">${ico('dots-three', '⋯')}</summary><div class="att-menu-list">` +
     `<button type="button" class="att-refresh" data-att-scan="${escHtml(ref)}" data-att-doc="${escHtml(d.id)}">${ico('arrows-clockwise', '↻')}<span>${_t('app.places.neuLesen')}</span></button>` +
     `<button type="button" class="att-del danger" data-att-del="${escHtml(d.id)}">${ico('trash', '✕')}<span>${_t('app.places.entfernen')}</span></button>` +
@@ -10281,14 +10483,17 @@ function buildLegButton(target, isArrival, from) {
       : _t('app.extra.transportmittelNach', { name });
   leg.setAttribute(
     'aria-label',
-    _t('app.places.whatPAendern', { what, p: set ? tr : _t('app.places.nochNichtFestgelegt') }),
+    _t('app.places.whatPAendern', {
+      what,
+      p: set ? transportText(tr) : _t('app.places.nochNichtFestgelegt'),
+    }),
   );
   const text = set
     ? isArrival
-      ? _t('app.places.anreiseTr', { tr })
+      ? _t('app.places.anreiseTr', { tr: transportText(tr) })
       : isReturn
-        ? _t('app.places.rueckreiseTr', { tr })
-        : tr
+        ? _t('app.places.rueckreiseTr', { tr: transportText(tr) })
+        : transportText(tr)
     : isArrival
       ? _t('app.places.anreiseNachNameFestlegen', { name })
       : isReturn
@@ -10581,7 +10786,9 @@ function delPlace(id) {
     _t('app.places.keyGeloeschtP', {
       key,
       p: n
-        ? ` (+ ${n} ${n === 1 ? _t('app.places.aktivitaet') : _t('app.places.aktivitaeten')})`
+        ? n === 1
+          ? _t('rest2.app2.plusEineAktivitaet')
+          : _t('rest2.app2.plusNAktivitaeten', { n })
         : '',
     }),
     () => {
@@ -10896,7 +11103,15 @@ async function runCrawler() {
   const totalMs = performance.now() - t0;
   console.log(`⏱️ Crawler fertig: ${(totalMs / 1000).toFixed(1)}s für ${cities.length} Orte`);
   // Nur melden, wenn wirklich etwas Neues da ist (früher auch „geladen (0.0s)“ ganz ohne Station)
-  if (crawlerAdded) showToast(_t('app.crawler.crawleraddedNeueTippsFuerDeine', { crawlerAdded }));
+  if (crawlerAdded)
+    showToast(
+      _t(
+        crawlerAdded === 1
+          ? 'rest2.app3.einNeuerTipp'
+          : 'app.crawler.crawleraddedNeueTippsFuerDeine',
+        { crawlerAdded },
+      ),
+    );
   persist();
   renderActs();
 }
@@ -10989,10 +11204,11 @@ function actCardSig(a, meta, typeLabel) {
     a.type,
     a.topPlace,
     a.cuisine,
-    a.badges,
+    badgeTexts(a),
     a.aiTip,
     a.blog,
     a.desc,
+    a[descKey()],
     a.notes,
     ideasHtml(a),
     a.descSrc,
@@ -11186,6 +11402,8 @@ function renderActsNow() {
         ' ' +
         (a.titleJa || '') +
         ' ' +
+        (a.titleEn || '') +
+        ' ' +
         a.desc +
         ' ' +
         (a.notes || '')
@@ -11243,7 +11461,9 @@ function renderActsNow() {
               ? _t('app.aktivitaetskartenNurNeu.standortNichtVerfuegbarBitteDie')
               : _t('app.aktivitaetskartenNurNeu.standortWirdErmittelt')
           : catBusy
-            ? _t('app.aktivitaetskartenNurNeu.currenttypefilterWirdGeladen', { currentTypeFilter })
+            ? _t('app.aktivitaetskartenNurNeu.currenttypefilterWirdGeladen', {
+                currentTypeFilter: esc(dataText(currentTypeFilter)),
+              })
             : crawlerDone
               ? _t('app.aktivitaetskartenNurNeu.keineAktivitaetenGefunden')
               : _t('app.extra.wirdGeladen');
@@ -11292,7 +11512,11 @@ function renderActsNow() {
         ? _t('app.extra.anfahrt', { t: fmtTripTime(((dKm * 1.3) / 55) * 60) })
         : '';
     const meta = [
-      a.tripTitle ? _t('app.extra.ausflugT', { t: a.tripTitle }) : '',
+      a.tripTitle
+        ? _t('app.extra.ausflugT', {
+            t: actTitle(acts.find((x) => x.id === a.tripOf)) || a.tripTitle,
+          })
+        : '',
       festLabel(a),
       currentFilter === a.topPlace ? '' : a.topPlace,
       liveDistance,
@@ -11321,10 +11545,10 @@ function renderActsNow() {
                 <h3 class="act-title" aria-level="2"><button type="button" class="act-open" data-id="${Number(a.id)}" data-click="poiSheet.openAct(+this.dataset.id)">${escHtml(actTitle(a))}</button></h3>
                 ${a.type === '🍣 Restaurant' && a.cuisine?.length ? `<div class="act-cuisine">${ico('fork-knife')}<span>${a.cuisine.map((c) => escHtml(dataText(c))).join(' · ')}</span></div>` : ''}
                 ${
-                  a.aiTip || a.blog || (Array.isArray(a.badges) && a.badges.length)
+                  a.aiTip || a.blog || badgeTexts(a).length
                     ? `<div class="act-badges">${[
                         ...(a.aiTip || a.blog ? [_t('app.kiTipp')] : []),
-                        ...(Array.isArray(a.badges) ? a.badges.slice(0, 2) : []),
+                        ...badgeTexts(a),
                       ]
                         .map((b) => `<span class="act-badge">${escHtml(String(b))}</span>`)
                         .join('')}</div>`
@@ -11343,7 +11567,7 @@ function renderActsNow() {
                     <button class="btn-icon btn-nav-act" title="${_t('app.aktivitaetskartenNurNeu.navigationAbAktuellemStandortGoogle')}">${ico('navigation-arrow')}<span>${_t('app.aktivitaetskartenNurNeu.route')}</span></button>
                     <button class="btn-icon btn-plan-act${a.day ? ' is-planned' : ''}" aria-label="${a.day ? _t('app.aktivitaetskartenNurNeu.eingeplantTagAendern') : _t('app.aktivitaetskartenNurNeu.einemTagZuordnen')}">${ico(a.day ? 'check-circle' : 'plus', '🗓️')}<span>${a.day ? escHtml(parseISODate(a.day).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric' })) : _t('app.aktivitaetskartenNurNeu.einplanen')}</span></button>
                     <details class="act-more place-more">
-                        <summary class="btn-icon act-btn-round" aria-label="${_t('app.aktivitaetskartenNurNeu.weitereAktionenFuer')} ${escHtml(actTitle(a))}">${ico('dots-three', '⋯')}</summary>
+                        <summary class="btn-icon act-btn-round" aria-label="${_t('app.dayPlan.weitereAktionenFuerSafetitle', { safeTitle: escHtml(actTitle(a)) })}">${ico('dots-three', '⋯')}</summary>
                         <div class="att-menu-list">
                             ${a.lat && a.lng ? `<button type="button" class="btn-map-act" aria-label="${_t('app.aktivitaetskartenNurNeu.aufDerKarteZeigen')}">${ico('map-trifold')}<span>${_t('app.aktivitaetskartenNurNeu.aufDerKarte')}</span></button>` : ''}
                             <button type="button" class="btn-taxi-act" data-click="taxiCard.openAct(${Number(a.id)})">${ico('taxi', '🚕')}<span>${_t('app.aktivitaetskartenNurNeu.taxiKarte')}</span></button>
@@ -11356,28 +11580,33 @@ function renderActsNow() {
             </div>`;
 
     const descEl = div.querySelector('.act-desc');
-    if (a.desc) fillDesc(descEl, a);
     const toggleEl = div.querySelector('.act-desc-toggle');
     // Zugeklappt: die ersten 3 Sätze; „Mehr anzeigen“ nur, wenn danach noch etwas kommt.
     // Aufgeklappt bleibt aufgeklappt, auch wenn die Liste im Hintergrund neu aufgebaut wird
     // (nachgeladene Bilder, Kurzinfos, Bewertungen) – zu nur über „Weniger anzeigen“.
-    const descKey = String(a.id),
-      fullDesc = a.desc || '',
+    const openKey = String(a.id);
+    let fullDesc = '',
+      shortDesc = '';
+    const show = (open) => {
+      descEl.textContent = open ? fullDesc : shortDesc;
+      toggleEl.textContent = open
+        ? _t('app.aktivitaetskartenNurNeu.wenigerAnzeigen')
+        : _t('app.aktivitaetskartenNurNeu.mehrAnzeigen');
+    };
+    const useDesc = (text) => {
+      fullDesc = text;
       shortDesc = firstSentences(fullDesc, 3);
-    if (shortDesc.length < fullDesc.length) {
-      const show = (open) => {
-        descEl.textContent = open ? fullDesc : shortDesc;
-        toggleEl.textContent = open
-          ? _t('app.aktivitaetskartenNurNeu.wenigerAnzeigen')
-          : _t('app.aktivitaetskartenNurNeu.mehrAnzeigen');
-      };
-      show(descOpen.has(descKey));
-      toggleEl.style.display = 'inline-block';
+      const more = shortDesc.length < fullDesc.length;
+      toggleEl.style.display = more ? 'inline-block' : 'none';
+      show(!more || descOpen.has(openKey));
+    };
+    if (a.desc) {
+      withUiDesc(a, useDesc);
       toggleEl.addEventListener('click', () => {
         // Text wächst sichtbar auf/zu, statt hart umzuspringen
         const from = descEl.getBoundingClientRect().height;
-        const open = !descOpen.has(descKey);
-        open ? descOpen.add(descKey) : descOpen.delete(descKey);
+        const open = !descOpen.has(openKey);
+        open ? descOpen.add(openKey) : descOpen.delete(openKey);
         show(open);
         const to = descEl.getBoundingClientRect().height;
         if (
@@ -11413,7 +11642,10 @@ function renderActsNow() {
     div
       .querySelector('.btn-web-act')
       .addEventListener('click', () =>
-        window.open(googleSearchDe(`${a.title} ${a.topPlace} ${tripCountry}`), '_blank'),
+        window.open(
+          googleSearchDe(`${a.title} ${a.topPlace} ${countryText(tripCountry)}`),
+          '_blank',
+        ),
       );
     div.querySelector('.btn-plan-act').addEventListener('click', () => openActDayPicker(a.id));
     div
@@ -11668,7 +11900,10 @@ async function loadIdeas(a) {
     if (idx.length) {
       const out = await translateManyToGerman(idx.map((i) => ideas[i].d)).catch(() => []);
       idx.forEach((i, k) => {
-        if (out?.[k]) ideas[i].d = out[k];
+        if (out?.[k]) {
+          ideas[i].dEn = ideas[i].d; // Original (en-Wikipedia/-Wikivoyage) für die englische Oberfläche
+          ideas[i].d = out[k];
+        }
       });
     }
     a.ideasTried = Date.now();
@@ -11683,6 +11918,30 @@ async function loadIdeas(a) {
 }
 // Ohne Reiseführer-Seite stammen die Ideen aus dem Umkreis. Zwei Ausflüge dicht beieinander (zwei
 // Wasserfälle an derselben Straße) zeigten dadurch dieselbe Liste: Sie steht nur beim ersten.
+// Deutsch gespeicherter Kurztext (Ausflugsziel, Schutzstatus) in der App-Sprache: bekannte Werte sofort, sonst einmal
+// je Sitzung übersetzen und danach done() aufrufen; bis dahin (oder offline) lieber nichts als Deutsch.
+const uiTextAsked = new Set();
+function uiText(text, done) {
+  const s = String(text ?? '').trim();
+  if (!s || getLanguage() === I18N_DEFAULT) return s;
+  const known = dataText(s);
+  if (known !== s) return known;
+  const key = getLanguage() + '|' + s;
+  if (enCache.has(key)) return enCache.get(key);
+  if (!uiTextAsked.has(key)) {
+    uiTextAsked.add(key);
+    descToUi(s).then((tr) => tr && done());
+  }
+  return getLanguage() === 'ja' || storedLang(s) === 'de' ? '' : s;
+}
+const badgeText = (b) =>
+  uiText(b, () => {
+    clearTimeout(badgeText.t);
+    badgeText.t = setTimeout(() => renderActs(), 300);
+  });
+// Ziele englischer Quellen haben den Originaltext dabei (dEn)
+const ideaText = (a, x) =>
+  (getLanguage() === 'en' && x.dEn) || uiText(x.d, () => renderIdeasInto(a));
 const ideasAround = (a) =>
   Array.isArray(a.ideas) && a.ideas.length > 0 && a.ideas.every((x) => x.src === 'Wikipedia');
 function ideasTwin(a) {
@@ -11713,10 +11972,10 @@ function ideasHtml(a) {
   const item = (x, i) => {
     const nav = navUrl(x.lat, x.lng, `${x.n}, ${a.title}`);
     return `<li class="act-idea">
-            <div class="act-idea-text"><b>${escHtml(x.n)}</b>${x.d ? `<span>${escHtml(x.d)}</span>` : ''}</div>
+            <div class="act-idea-text"><b>${escHtml(x.n)}</b>${x.d ? `<span>${escHtml(ideaText(a, x))}</span>` : ''}</div>
             <a class="act-idea-nav" href="${escHtml(nav)}" target="_blank" rel="noopener" aria-label="${_t('app.ausflugWasEs.routeZu')} ${escHtml(x.n)}" title="${_t('app.ausflugWasEs.routeGoogleMaps')}">${ico('navigation-arrow')}</a>
             <button type="button" class="act-idea-fav" data-trip="${escHtml(String(a.id))}" data-i="${i}" aria-pressed="${!!ideaAct(a, x)?.day}"
-                aria-label="${escHtml(x.n)} einplanen" title="${_t('app.ausflugWasEs.einplanen')}">${ico(ideaAct(a, x)?.day ? 'calendar-check' : 'calendar-plus', '🗓️')}</button>
+                aria-label="${escHtml(_t('app.dayPlan.tEinplanen', { t: x.n }))}" title="${_t('app.ausflugWasEs.einplanen')}">${ico(ideaAct(a, x)?.day ? 'calendar-check' : 'calendar-plus', '🗓️')}</button>
         </li>`;
   };
   // Aufklappbar; der Zustand übersteht das Neuzeichnen der Liste (z. B. nach dem Favorisieren).
@@ -12101,9 +12360,9 @@ function dayEntryHtml(e, inDay, entries, i) {
     : '';
   return `
         <div class="dayplan-item${e.done ? ' is-done' : ''}">
-            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} data-change="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${safeTitle} ${e.done ? _t('app.dayPlan.wiederOeffnen') : _t('app.dayPlan.abhaken')}"></label>` : ''}
+            ${inDay ? `<label class="plan-check-hit"><input type="checkbox" class="plan-check" data-kind="${e.kind}" data-id="${id}" ${e.done ? 'checked' : ''} data-change="toggleDayDone(this.dataset.kind, +this.dataset.id, this.checked)" aria-label="${e.done ? _t('rest2.app3.tWiederOeffnen', { t: safeTitle }) : _t('rest2.app3.tAbhaken', { t: safeTitle })}"></label>` : ''}
             ${thumb}
-            <div class="dayplan-item-text"${a ? ` role="button" tabindex="0" data-id="${id}" data-click="poiSheet.openAct(+this.dataset.id)" data-enter-space="poiSheet.openAct(+this.dataset.id)" aria-label="${safeTitle} – Details"` : ''}>
+            <div class="dayplan-item-text"${a ? ` role="button" tabindex="0" data-id="${id}" data-click="poiSheet.openAct(+this.dataset.id)" data-enter-space="poiSheet.openAct(+this.dataset.id)" aria-label="${_t('app.allgemeineSuche.titleDetails', { title: safeTitle })}"` : ''}>
                 <div class="dayplan-item-title">${safeTitle}</div>
                 <div class="dayplan-item-type">${sub}${a ? window.ratings?.html(a, 'row') || '' : ''}</div>
             </div>
@@ -12472,7 +12731,7 @@ function renderDayPlanNow() {
           const dt = parseISODate(d),
             n = dayEntries(d).length;
           const wd = dt.toLocaleDateString(uiLocale(), { weekday: 'short' }).replace('.', '');
-          return `<button type="button" role="tab" class="dp-d${d < today ? ' past' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-day="${d}" aria-selected="${d === sel}" aria-label="${escHtml(fmtDayLong(d))}${n ? _t('app.dayPlan.nPunkte', { n }) : ''}">
+          return `<button type="button" role="tab" class="dp-d${d < today ? ' past' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-day="${d}" aria-selected="${d === sel}" aria-label="${escHtml(fmtDayLong(d))}${n ? _t(n === 1 ? 'rest2.app3.einPunkt' : 'app.dayPlan.nPunkte', { n }) : ''}">
                 <span class="dp-wd">${escHtml(wd)}</span><span class="dp-n">${dt.getDate()}</span><span class="dp-dot${n ? ' on' : ''}"></span></button>`;
         })
         .join('');
@@ -12559,7 +12818,7 @@ function renderDayPlanNow() {
       box.className = 'dp-sugg';
       box.innerHTML = `<p class="dayplan-section">${_t('app.dayPlan.vorschlagInDerNaehe')}</p>
                 <div class="dp-sugg-card">${dayThumbHtml(best)}
-                <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(typeText(best.type))} ${_t('app.dayPlan.bestKmVon', { best: fmtKm(km(best)) })} ${escHtml(actTitle(anchor) || anchor.text || '')}</small></span>
+                <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(_t('rest2.app3.vorschlagKmVon', { t: typeText(best.type), km: fmtKm(km(best)), o: actTitle(anchor) || anchor.text || '' }))}</small></span>
                 <button type="button" class="dp-sugg-btn"  aria-label="${escHtml(_t('app.dayPlan.tEinplanen', { t: actTitle(best) }))}" data-click="openActDayPicker(${Number(best.id)})">${ico('calendar-plus')}</button></div>`;
       list.appendChild(box);
     }
@@ -13476,7 +13735,12 @@ async function loadMoreActs(
     if (!silent)
       showToast(
         added
-          ? _t('app.echteFahrstreckeFuer.addedNeueAktivitaetenFuerCity', { added, city })
+          ? _t(
+              added === 1
+                ? 'rest2.app3.eineNeueAktivitaet'
+                : 'app.echteFahrstreckeFuer.addedNeueAktivitaetenFuerCity',
+              { added, city },
+            )
           : _t('app.echteFahrstreckeFuer.keineWeiterenNeuenAktivitaetenGefunden'),
       );
   }
@@ -13536,7 +13800,12 @@ async function refreshActivities() {
   fillMissingDescs();
   showToast(
     total
-      ? _t('app.echteFahrstreckeFuer.totalAktivitaetenNeuGeladen', { total })
+      ? _t(
+          total === 1
+            ? 'rest2.app3.eineAktivitaetGeladen'
+            : 'app.echteFahrstreckeFuer.totalAktivitaetenNeuGeladen',
+          { total },
+        )
       : _t('app.echteFahrstreckeFuer.keineAktivitaetenGefundenOffline'),
   );
 }
@@ -13604,7 +13873,7 @@ const GSEARCH_KEY = 'tp_gsearch_v1',
 function gsearchCache() {
   return readJsonKey(GSEARCH_KEY, (v) => v && typeof v === 'object' && !Array.isArray(v), {});
 }
-async function webGoogle(q, lang = 'de') {
+async function webGoogle(q, lang = getLanguage()) {
   const cc = (langForCountry(tripCountry).cc || '').toUpperCase();
   const box = (stationsBox() || []).map((n) => n.toFixed(1)).join(',');
   const ck = [q.trim().toLowerCase(), lang, cc, box].join('|');
@@ -13670,6 +13939,10 @@ async function webLocalQuery(q) {
   } catch (e) {
     /* ohne Übersetzung weiter */
   }
+  if (!out) {
+    const [t] = await translateMany([q], lang, 'en').catch(() => []);
+    if (t && !isLatinTitle(t) && t.length <= 60) out = t;
+  }
   webLocalCache.set(q, out);
   return out;
 }
@@ -13714,7 +13987,7 @@ async function webOsm(q, limit = 8) {
       ? `&viewbox=${b[1].toFixed(3)},${b[2].toFixed(3)},${b[3].toFixed(3)},${b[0].toFixed(3)}`
       : '';
     const res = await nominatimFetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&addressdetails=1&extratags=1&namedetails=1&accept-language=de${vb}&q=${encodeURIComponent(q)}`,
+      `https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&addressdetails=1&extratags=1&namedetails=1&accept-language=${placeLangs()}${vb}&q=${encodeURIComponent(q)}`,
     );
     const d = await res.json();
     return (Array.isArray(d) ? d : [])
@@ -13729,7 +14002,14 @@ async function webOsm(q, limit = 8) {
           a = x.address || {};
         const orig = n.name || x.name || String(x.display_name || '').split(',')[0];
         // Lesbarer Name, wo OSM einen hat (Godaidō statt 五大堂); den Namen vor Ort zusätzlich zeigen
-        const title = n['name:de'] || n['name:en'] || n['name:ja-Latn'] || n['name:ja_rm'] || orig;
+        const latin = n['name:en'] || n['name:ja-Latn'] || n['name:ja_rm'];
+        const title =
+          { en: latin, ja: n['name:ja'] || (isLatinTitle(orig) ? '' : orig) || latin }[
+            getLanguage()
+          ] ||
+          n['name:de'] ||
+          latin ||
+          orig;
         // Ort statt Straße: Stadt/Gemeinde und Präfektur/Bundesland
         const addr =
           [a.city || a.town || a.village || a.municipality || a.county, a.state || a.province]
@@ -13761,15 +14041,18 @@ async function webOsm(q, limit = 8) {
 async function runWebSearch(q) {
   const key = webNorm(q);
   const local = await webLocalQuery(q),
+    ui = getLanguage(),
     lang = langForCountry(tripCountry).lang;
+  // Als Titel lesbar: auf Japanisch die japanische Schreibweise, sonst die lateinische
+  const readable = (s) => isLatinTitle(s) === (ui !== 'ja');
   // Google wie in Google Maps: lesbarer Name (Godaidō (Pavilion of the Five Masters)) und der Name vor Ort
   // (立石寺 五大堂) – dafür die Suche in der Landessprache einmal auf Deutsch und einmal in der Landessprache
   const lists = await Promise.all([
     webGoogle(q).catch(() => []),
     local ? webGoogle(local).catch(() => []) : [],
-    local ? webGoogle(local, lang).catch(() => []) : [],
+    local && lang !== ui ? webGoogle(local, lang).catch(() => []) : [],
     webWiki(q, 'en'),
-    webWiki(q, 'de'),
+    ui === 'en' ? [] : webWiki(q, ui),
     local ? webWiki(local, lang) : [],
     webOsm(q),
     local ? webOsm(local, 15) : [],
@@ -13789,8 +14072,8 @@ async function runWebSearch(q) {
       );
       if (dup) {
         // Lesbarer Name als Titel, der Name vor Ort darunter
-        const lat = isLatinTitle(dup.title),
-          rl = isLatinTitle(r.title);
+        const lat = readable(dup.title),
+          rl = readable(r.title);
         if (!lat && rl) {
           dup.orig = dup.orig || dup.title;
           dup.title = r.title;
@@ -13883,7 +14166,7 @@ function webSlotHtml() {
           : ns.km < 1
             ? _t('app.misc.inStation', { st })
             : _t('app.misc.kmVonStation', { km: kmTxt(ns.km), st });
-      const typ = ns && ns.km >= TRIP_MIN_KM ? 'Tagesausflug' : r.type.replace(/^[^\p{L}]+/u, '');
+      const typ = ns && ns.km >= TRIP_MIN_KM ? dataText('Tagesausflug') : typeText(r.type);
       const open = webMapOpen === webMapKey(r);
       return `<div class="web-item${open ? ' map-open' : ''}" data-i="${i}">
             <div class="web-main" role="button" tabindex="0" aria-label="${_t('app.allgemeineSuche.titleDetails', { title: esc(r.title) })}"><div class="web-title">${esc(r.title)}</div>${r.orig ? `<div class="web-orig" lang="${esc(langForCountry(tripCountry).lang || '')}">${esc(r.orig)}</div>` : ''}
@@ -13943,7 +14226,7 @@ function mountWebMap() {
       fillOpacity: 1,
     })
       .addTo(m)
-      .bindTooltip('Du');
+      .bindTooltip(_t('rest2.app3.du'));
     // Liegt man in der Nähe: beides zeigen, sonst nur den Ort
     if (distanceKm(userLocation.lat, userLocation.lng, r.lat, r.lng) < 30)
       m.fitBounds(
@@ -14259,7 +14542,7 @@ function renderCuisineFilter(list) {
   bar.innerHTML =
     chip('', _t('app.allgemeineSuche.alleKuechen'), 0) +
     [...counts.entries()]
-      .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'de'))
+      .sort((x, y) => y[1] - x[1] || dataText(x[0]).localeCompare(dataText(y[0]), uiLocale()))
       .map(([c, n]) => chip(c, dataText(c), n))
       .join('');
 }
@@ -14286,12 +14569,13 @@ function delAct(id) {
   });
 }
 let actEditId = null,
+  actDescShown = '', // Kurzinfo, wie der Dialog sie beim Öffnen zeigte (ggf. Übersetzung)
   actLoc = null;
 function renderActLocStatus() {
   const st = document.getElementById('a-loc-status');
   if (!st) return;
   st.innerHTML = actLoc
-    ? `📍 ${esc(actLoc.label || 'Standort gesetzt')} <button type="button" class="link-btn" data-click="clearActivityLocation()">${_t('app.allgemeineSuche.entfernen')}</button>`
+    ? `📍 ${esc(actLoc.label || _t('rest2.app3.standortGesetzt'))} <button type="button" class="link-btn" data-click="clearActivityLocation()">${_t('app.allgemeineSuche.entfernen')}</button>`
     : _t('app.allgemeineSuche.ohneStandortKarteUndRoute');
 }
 function clearActivityLocation() {
@@ -14318,14 +14602,22 @@ function openActivityDialog(a) {
   document.getElementById('a-noplaces').hidden = !!cities.length;
   const typeSel = document.getElementById('a-type');
   if (a && a.type && ![...typeSel.options].some((o) => o.value === a.type))
-    typeSel.add(new Option(a.type, a.type));
+    typeSel.add(new Option(dataText(a.type), a.type));
   typeSel.value = a
     ? a.type
     : currentTypeFilter !== 'Alle'
       ? currentTypeFilter
       : typeSel.options[0].value;
   document.getElementById('a-title').value = a ? actTitle(a) : '';
-  document.getElementById('a-desc').value = a ? a.desc : '';
+  // Automatisch geladene Kurzinfos in der App-Sprache zeigen; Eigenes unverändert
+  actDescShown = !a
+    ? ''
+    : getLanguage() === I18N_DEFAULT || a.manual || a.descEdited
+      ? a.desc
+      : a[descKey()] ||
+        enCache.get(`${getLanguage()}|${String(a.desc || '').trim()}`) ||
+        descText(a.desc);
+  document.getElementById('a-desc').value = actDescShown;
   document.getElementById('a-notes').value = a ? a.notes || '' : '';
   document.getElementById('a-loc').value = '';
   document.getElementById('a-loc-results').innerHTML = '';
@@ -14353,7 +14645,7 @@ async function searchActivityLocation() {
   try {
     const d = await (
       await nominatimFetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=4&q=${encodeURIComponent([q, city, tripCountry].filter(Boolean).join(', '))}`,
+        `https://nominatim.openstreetmap.org/search?format=json&limit=4&accept-language=${placeLangs()}&q=${encodeURIComponent([q, city, tripCountry].filter(Boolean).join(', '))}`,
       )
     ).json();
     box.innerHTML = '';
@@ -14405,8 +14697,10 @@ function saveActivityManual() {
     if (existing.topPlace !== city) existing.day = '';
     // Unveränderter (deutscher) Titel: Original für Links/Bilder behalten. Geänderter Titel ist der eigene.
     if (title === actTitle(existing)) delete fields.title;
-    else fields.titleDe = '';
-    if (fields.desc !== (existing.desc || '')) {
+    else fields.titleDe = fields.titleEn = fields.titleJa = '';
+    if (fields.desc === actDescShown.trim())
+      delete fields.desc; // unverändert (evtl. nur übersetzt angezeigt)
+    else if (fields.desc !== (existing.desc || '')) {
       fields.descEdited = true;
       fields.descEn = fields.descJa = ''; // eigener Text: keine fremde Fassung daneben
     } // eigene Kurzinfo nie automatisch überschreiben
@@ -14437,7 +14731,7 @@ async function searchPlace() {
     // sonst könnten Orte in anderen Ländern derselben Reise nicht gefunden werden.
     const d = await (
       await nominatimFetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}`,
+        `https://nominatim.openstreetmap.org/search?format=json&namedetails=1&accept-language=${placeLangs()}&q=${encodeURIComponent(q)}`,
       )
     ).json();
     box.innerHTML = '';
@@ -14459,6 +14753,7 @@ async function searchPlace() {
       div.innerText = item.display_name;
       div.onclick = () => {
         document.getElementById('p-name').value = item.name || item.display_name.split(',')[0];
+        document.getElementById('p-name').dataset.lat = latinName(item);
         document.getElementById('p-lat').value = item.lat;
         document.getElementById('p-lng').value = item.lon;
         document.getElementById('p-name').dataset.q = document
@@ -14516,6 +14811,141 @@ const ROUTE_NAMES_EN = {
   Kapstadt: 'Cape Town',
   Moskau: 'Moscow',
   'Sankt Petersburg': 'Saint Petersburg',
+};
+// Japanische Schreibweise; der englische Name wird als nameLat mitgegeben
+const ROUTE_NAMES_JA = {
+  Tokio: '東京',
+  Kyoto: '京都',
+  Osaka: '大阪',
+  Rom: 'ローマ',
+  Florenz: 'フィレンツェ',
+  Venedig: 'ヴェネツィア',
+  Paris: 'パリ',
+  Lyon: 'リヨン',
+  Nizza: 'ニース',
+  Madrid: 'マドリード',
+  Barcelona: 'バルセロナ',
+  Sevilla: 'セビリア',
+  Lissabon: 'リスボン',
+  Porto: 'ポルト',
+  Faro: 'ファロ',
+  Athen: 'アテネ',
+  Santorin: 'サントリーニ島',
+  'Heraklion (Kreta)': 'イラクリオン（クレタ島）',
+  Istanbul: 'イスタンブール',
+  'Göreme (Kappadokien)': 'ギョレメ（カッパドキア）',
+  Antalya: 'アンタルヤ',
+  Zagreb: 'ザグレブ',
+  Split: 'スプリト',
+  Dubrovnik: 'ドゥブロヴニク',
+  Amsterdam: 'アムステルダム',
+  Rotterdam: 'ロッテルダム',
+  Utrecht: 'ユトレヒト',
+  Wien: 'ウィーン',
+  Salzburg: 'ザルツブルク',
+  Innsbruck: 'インスブルック',
+  Zürich: 'チューリッヒ',
+  Luzern: 'ルツェルン',
+  Genf: 'ジュネーブ',
+  Berlin: 'ベルリン',
+  München: 'ミュンヘン',
+  Hamburg: 'ハンブルク',
+  Warschau: 'ワルシャワ',
+  Krakau: 'クラクフ',
+  Danzig: 'グダニスク',
+  Prag: 'プラハ',
+  Brünn: 'ブルノ',
+  'Český Krumlov': 'チェスキー・クルムロフ',
+  Budapest: 'ブダペスト',
+  Eger: 'エゲル',
+  Pécs: 'ペーチ',
+  Stockholm: 'ストックホルム',
+  Göteborg: 'ヨーテボリ',
+  Malmö: 'マルメ',
+  Oslo: 'オスロ',
+  Bergen: 'ベルゲン',
+  Tromsø: 'トロムソ',
+  Kopenhagen: 'コペンハーゲン',
+  Aarhus: 'オーフス',
+  Odense: 'オーデンセ',
+  Helsinki: 'ヘルシンキ',
+  Tampere: 'タンペレ',
+  Rovaniemi: 'ロヴァニエミ',
+  Reykjavik: 'レイキャビク',
+  Vík: 'ヴィーク',
+  Akureyri: 'アークレイリ',
+  London: 'ロンドン',
+  Edinburgh: 'エディンバラ',
+  Manchester: 'マンチェスター',
+  'New York': 'ニューヨーク',
+  'Los Angeles': 'ロサンゼルス',
+  'Las Vegas': 'ラスベガス',
+  Toronto: 'トロント',
+  Vancouver: 'バンクーバー',
+  Montreal: 'モントリオール',
+  'Mexiko-Stadt': 'メキシコシティ',
+  Oaxaca: 'オアハカ',
+  Cancún: 'カンクン',
+  'Rio de Janeiro': 'リオデジャネイロ',
+  'São Paulo': 'サンパウロ',
+  Salvador: 'サルヴァドール',
+  'Buenos Aires': 'ブエノスアイレス',
+  Mendoza: 'メンドーサ',
+  Bariloche: 'バリローチェ',
+  Lima: 'リマ',
+  Cusco: 'クスコ',
+  Arequipa: 'アレキパ',
+  Peking: '北京',
+  "Xi'an": '西安',
+  Shanghai: '上海',
+  Seoul: 'ソウル',
+  Busan: '釜山',
+  Jeju: '済州',
+  Taipeh: '台北',
+  Taichung: '台中',
+  Kaohsiung: '高雄',
+  Bangkok: 'バンコク',
+  'Chiang Mai': 'チェンマイ',
+  Phuket: 'プーケット',
+  Hanoi: 'ハノイ',
+  'Da Nang': 'ダナン',
+  'Ho-Chi-Minh-Stadt': 'ホーチミン',
+  Jakarta: 'ジャカルタ',
+  Yogyakarta: 'ジョグジャカルタ',
+  'Denpasar (Bali)': 'デンパサール（バリ島）',
+  'Kuala Lumpur': 'クアラルンプール',
+  Penang: 'ペナン',
+  Malakka: 'マラッカ',
+  Manila: 'マニラ',
+  Cebu: 'セブ',
+  'Puerto Princesa (Palawan)': 'プエルト・プリンセサ（パラワン島）',
+  Delhi: 'デリー',
+  Jaipur: 'ジャイプル',
+  Agra: 'アグラ',
+  Dubai: 'ドバイ',
+  'Abu Dhabi': 'アブダビ',
+  Sharjah: 'シャルジャ',
+  Kairo: 'カイロ',
+  Luxor: 'ルクソール',
+  Assuan: 'アスワン',
+  Marrakesch: 'マラケシュ',
+  Fès: 'フェズ',
+  Chefchaouen: 'シャウエン',
+  'Tel Aviv': 'テルアビブ',
+  Jerusalem: 'エルサレム',
+  Eilat: 'エイラート',
+  Kapstadt: 'ケープタウン',
+  Johannesburg: 'ヨハネスブルグ',
+  Durban: 'ダーバン',
+  Sydney: 'シドニー',
+  Melbourne: 'メルボルン',
+  Cairns: 'ケアンズ',
+  Auckland: 'オークランド',
+  Wellington: 'ウェリントン',
+  Queenstown: 'クイーンズタウン',
+  Moskau: 'モスクワ',
+  'Sankt Petersburg': 'サンクトペテルブルク',
+  Kazan: 'カザン',
 };
 const ROUTE_SUGGESTIONS = {
   Japan: [
@@ -14957,6 +15387,14 @@ async function pollinationsStopsProvider(model, system, prompt, targetStops) {
 // nur per postMessage mit Herkunftsprüfung, und nur der Text der Routen-Anfrage.
 // Ist die Brücke nicht erreichbar, fällt Puter im Rennen einfach still raus.
 const PUTER_BRIDGE_ORIGIN = 'https://japan-ki.iphilipp07-869.workers.dev';
+const puterBridgeUrl = () =>
+  `${PUTER_BRIDGE_ORIGIN}/#theme=${document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'}&lang=${getLanguage()}`;
+// Sprachwechsel: nur der Teil hinter „#“ ändert sich, die Brücke lädt nicht neu
+document.addEventListener('tp:langchange', () => {
+  if (!puterFrame) return;
+  puterFrame.src = puterBridgeUrl();
+  puterFrame.title = _t('app.multiProviderKi.puterAnmeldung');
+});
 let puterBridgeFailed = false,
   puterFrame = null,
   puterReadyPromise = null,
@@ -15046,8 +15484,7 @@ function puterBridgeReady(retry = false) {
       },
       { once: true },
     );
-    const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    puterFrame.src = `${PUTER_BRIDGE_ORIGIN}/#theme=${theme}`;
+    puterFrame.src = puterBridgeUrl();
     host.appendChild(puterFrame);
   });
   // Fehlschlag merken (kein erneuter 10-s-Versuch bei jeder Routenerstellung dieser Sitzung).
@@ -15581,7 +16018,16 @@ async function submitRouteWizard() {
   if (!finalStops) {
     unlockLogsMenu(); // KI nach allen Versuchen nicht erreichbar -> Diagnose-Logs direkt zugänglich machen
     const allStops = (ROUTE_SUGGESTIONS[tripCountry] || []).map((s) =>
-      getLanguage() === 'de' ? s : { ...s, name: ROUTE_NAMES_EN[s.name] || s.name },
+      getLanguage() === 'de'
+        ? s
+        : {
+            ...s,
+            name:
+              (getLanguage() === 'ja' && ROUTE_NAMES_JA[s.name]) ||
+              ROUTE_NAMES_EN[s.name] ||
+              s.name,
+            en: ROUTE_NAMES_EN[s.name] || s.name,
+          },
     );
     if (allStops.length) {
       const stops = allStops.slice(
@@ -15594,6 +16040,7 @@ async function submitRouteWizard() {
         lat: s.lat,
         lng: s.lng,
         nights: nightsPerStop[i],
+        en: s.en,
       }));
     }
   }
@@ -15862,9 +16309,14 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(
       () =>
         showToast(
-          _t('app.init.todosrescuedTodosWiederhergestellt', {
-            __todosRescued: window.__todosRescued,
-          }),
+          _t(
+            window.__todosRescued === 1
+              ? 'rest2.app3.einTodo'
+              : 'app.init.todosrescuedTodosWiederhergestellt',
+            {
+              __todosRescued: window.__todosRescued,
+            },
+          ),
           5000,
         ),
       900,

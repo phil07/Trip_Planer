@@ -129,7 +129,7 @@
                         </div>
                     </details>
                 </div>
-                ${sug ? `<button type="button" class="poi-hint" data-click="poiSheet.planSuggested()">${ico('calendar-plus')}<span>${_t('poisheet.einOrtEin.passtZu')} <b>${_t('poisheet.einOrtEin.tagNo', { no: sug.no })} ${escHtml(fmtDayShort(sug.day))}</b> – ${sug.day === todayISO() ? _t('poisheet.einOrtEin.heuteBistDu') : _t('poisheet.einOrtEin.anDemTagBistDu')} ${_t('app.extra.inOrt', { st: escHtml(d.city) })}${sug.n ? _t('poisheet.einOrtEin.nPGeplant', { n: sug.n, p: sug.n === 1 ? _t('poisheet.einOrtEin.punkt') : _t('poisheet.einOrtEin.punkte') }) : _t('poisheet.einOrtEin.nochNichtsGeplant')}.</span></button>` : ''}
+                ${sug ? `<button type="button" class="poi-hint" data-click="poiSheet.planSuggested()">${ico('calendar-plus')}<span>${_t(sug.day === todayISO() ? 'rest2.modB.passtHeute' : 'rest2.modB.passtTag', { tag: `<b>${_t('poisheet.einOrtEin.tagNo', { no: sug.no })} ${escHtml(fmtDayShort(sug.day))}</b>`, ort: escHtml(d.city), plan: sug.n ? _t('poisheet.einOrtEin.nPGeplant', { n: sug.n, p: sug.n === 1 ? _t('poisheet.einOrtEin.punkt') : _t('poisheet.einOrtEin.punkte') }) : _t('poisheet.einOrtEin.nochNichtsGeplant') })}</span></button>` : ''}
                 ${a ? window.openingHours?.warnHtml(a) || '' : ''}
                 ${d.desc ? `<p class="poi-desc">${escHtml(descText(d.desc))}</p>` : ''}
                 ${d.notes ? `<p class="poi-notes">${escHtml(d.notes)}</p>` : ''}
@@ -243,8 +243,10 @@
       return;
     }
     const box = document.getElementById('bs-act');
-    if (onMap() && box && !box.hidden && bottomSheet.classList.contains('open'))
+    if (onMap() && box && !box.hidden && bottomSheet.classList.contains('open')) {
       box.innerHTML = html();
+      localizeDesc(box);
+    }
   }
   function close() {
     if (dlg?.open) dlg.close();
@@ -326,7 +328,8 @@
   }
   function web() {
     const d = data();
-    if (d) window.open(googleSearchDe(`${d.title} ${d.city} ${tripCountry}`), '_blank');
+    if (d)
+      window.open(googleSearchDe(`${d.title} ${d.city} ${countryText(tripCountry)}`), '_blank');
   }
   function del() {
     const a = curAct();

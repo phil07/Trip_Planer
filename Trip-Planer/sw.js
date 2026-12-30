@@ -114,6 +114,7 @@ const SW_TEXT = {
     now: 'Jetzt aktualisieren',
     later: 'Später',
     msg: 'Neue Nachricht',
+    rem: 'Trip Planer – Erinnerung',
   },
   en: {
     title: 'Trip Planer – update available',
@@ -121,6 +122,7 @@ const SW_TEXT = {
     now: 'Update now',
     later: 'Later',
     msg: 'New message',
+    rem: 'Trip Planer – reminder',
   },
   ja: {
     title: 'Trip Planer – アップデートがあります',
@@ -128,6 +130,7 @@ const SW_TEXT = {
     now: '今すぐ更新',
     later: '後で',
     msg: '新しいメッセージ',
+    rem: 'Trip Planer – リマインダー',
   },
 };
 async function swText() {

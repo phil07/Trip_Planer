@@ -10,7 +10,8 @@ window.tpNativeLogin = {
     await init(webClientId);
     const res = await SocialLogin.login({ provider: 'google', options: { scopes: [scope] } });
     const token = res?.result?.accessToken?.token;
-    if (!token) throw new Error('Kein Zugriffstoken von Google');
+    if (!token)
+      throw new Error(window._t?.('rest2.kern.keinToken') || 'Kein Zugriffstoken von Google');
     return token;
   },
   // Ohne Kontoauswahl: abgelaufenes Token mit dem bereits freigegebenen Konto still erneuern.

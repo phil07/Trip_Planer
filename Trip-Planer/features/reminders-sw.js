@@ -64,7 +64,7 @@
           body = text(ev.body, 240);
         if (!key || !body || sent[key] || !(now >= Number(ev.from) && now <= Number(ev.to)))
           continue;
-        await self.registration.showNotification('Trip Planer – Erinnerung', {
+        await self.registration.showNotification(text(sched.title, 80) || 'Trip Planer', {
           body,
           tag: 'trip-planer-rem-' + key.slice(0, 60),
           icon: './icons/icon-192-v2.png',

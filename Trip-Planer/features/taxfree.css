@@ -53,3 +53,8 @@
   line-height: 1.4;
   color: var(--muted);
 }
+
+/* Umbrochener Tagesbudget-Text (Englisch, Japanisch) klebt sonst an der Karte */
+#taxfreeCard {
+  margin-top: 12px;
+}

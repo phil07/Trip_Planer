@@ -52,6 +52,8 @@ export function googleSearchBody(p) {
 }
 
 // Pro Abfrage: Dienst, geprüfte Parameter, Aufruf beim Anbieter und wie lange das Ergebnis gilt.
+// App-Sprache; ältere App-Fassungen schicken keine (dann Deutsch)
+const uiLang = (q) => (/^(de|en|ja)$/.test(q.get('lang') || '') ? q.get('lang') : 'de');
 const OPS = {
   'otm.radius': {
     provider: 'otm',
@@ -142,16 +144,21 @@ const OPS = {
   'ta.details': {
     provider: 'ta',
     ttl: 7 * DAY,
-    params: (q) => ({ id: str(q.get('id'), /^\d{1,12}$/, 12) }),
+    params: (q) => ({ id: str(q.get('id'), /^\d{1,12}$/, 12), lang: uiLang(q) }),
     req: (p, k, origin) => ({
-      url: `https://api.content.tripadvisor.com/api/v1/location/${p.id}/details?key=${encodeURIComponent(k)}&language=de&currency=EUR`,
+      url: `https://api.content.tripadvisor.com/api/v1/location/${p.id}/details?key=${encodeURIComponent(k)}&language=${p.lang}&currency=EUR`,
       headers: { accept: 'application/json', referer: origin + '/' },
     }),
   },
   'google.nearby': {
     provider: 'google',
     ttl: DAY,
-    params: (q) => ({ lat: lat(q), lng: lng(q), radius: num(q.get('radius'), 100, 50000) }),
+    params: (q) => ({
+      lat: lat(q),
+      lng: lng(q),
+      radius: num(q.get('radius'), 100, 50000),
+      lang: uiLang(q),
+    }),
     req: (p, k) => ({
       url: 'https://places.googleapis.com/v1/places:searchNearby',
       method: 'POST',
@@ -165,7 +172,7 @@ const OPS = {
         includedPrimaryTypes: ['restaurant'],
         maxResultCount: 20,
         rankPreference: 'DISTANCE',
-        languageCode: 'de',
+        languageCode: p.lang,
         locationRestriction: {
           circle: { center: { latitude: p.lat, longitude: p.lng }, radius: p.radius },
         },

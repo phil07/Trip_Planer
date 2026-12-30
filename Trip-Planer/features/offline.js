@@ -130,7 +130,7 @@
     const ok = (cloud && Date.now() - cloud < 2 * DAY) || (file && Date.now() - file < 14 * DAY);
     const parts = [
       cloud
-        ? `Google Drive ${ago(cloud)}`
+        ? _t('rest2.modB.driveStand', { t: ago(cloud) })
         : meta.enabled
           ? _t('offline.misc.driveVerbunden')
           : _t('offline.misc.driveAus'),
@@ -158,7 +158,7 @@
     rows.push({
       id: 'app',
       icon: 'device-mobile',
-      title: 'App',
+      title: _t('rest2.modB.app'),
       ok: appOk,
       text: appOk
         ? _t('offline.misc.startetOhneNetz')
@@ -274,6 +274,11 @@
     if (dlg && !dlg.open) {
       dlg.remove();
       dlg = null;
+    }
+    // Karte auf der Startseite in der neuen Sprache neu anlegen
+    if (document.getElementById('homeOffline')) {
+      document.getElementById('homeOffline').remove();
+      renderHome();
     }
   });
   function ensureDialog() {

@@ -154,6 +154,10 @@
     committed = false;
   const $ = (id) => document.getElementById(id);
 
+  // Sprachwechsel: Foto-Bereich verwerfen, beim nächsten Öffnen neu in der aktiven Sprache.
+  document.addEventListener('tp:langchange', () => {
+    if (!$('modal-journal')?.open) $('jp-photos-group')?.remove();
+  });
   function ensureModalUi() {
     if ($('jp-photos-group')) return;
     const textGroup = $('j-text')?.closest('.form-group');
@@ -610,7 +614,7 @@
   function stationForDate(iso) {
     if (!iso || typeof computedData === 'undefined') return '';
     const i = computedData.findIndex((c) => c && c.isoStart <= iso && iso < c.isoEnd);
-    return i >= 0 && places[i] ? displayName(places[i].name, i) : '';
+    return i >= 0 && places[i] ? displayNameText(places[i].name, i) : '';
   }
   function tripDayNo(iso) {
     if (!iso || typeof startDate === 'undefined') return null;
@@ -649,7 +653,17 @@
     const nPhotos = sorted.reduce((s, e) => s + (e.photos || []).length, 0);
     const body = review.querySelector('#jp-review-body');
     body.innerHTML =
-      `<p class="jp-review-sum">${esc(sorted.length)} ${sorted.length === 1 ? _t('journalplus.tagebuchFotosOrt.eintrag') : _t('journalplus.tagebuchFotosOrt.eintraege')} ${_t('journalplus.tagebuchFotosOrt.nTag', { n: esc(days.length) })}${days.length === 1 ? '' : 'e'} ${_t('journalplus.tagebuchFotosOrt.nphotosFoto', { nPhotos: esc(nPhotos) })}${nPhotos === 1 ? '' : 's'}</p>` +
+      `<p class="jp-review-sum">${[
+        sorted.length === 1
+          ? _t('rest2.modA.einEintrag', { n: 1 })
+          : _t('rest2.modA.nEintraege', { n: sorted.length }),
+        days.length === 1
+          ? _t('rest2.modA.einTag', { n: 1 })
+          : _t('rest2.modA.nTage', { n: days.length }),
+        nPhotos === 1
+          ? _t('rest2.modA.einFoto', { n: 1 })
+          : _t('rest2.modA.nFotos', { n: nPhotos }),
+      ].join(' · ')}</p>` +
       days
         .map((d) => {
           const no = tripDayNo(d.date),
@@ -660,7 +674,7 @@
                     ${d.items
                       .map(
                         (e) => `<article class="jp-rv-entry">
-                        ${e.place ? `<span class="journal-place">${esc(e.place)}</span>` : ''}
+                        ${e.place ? `<span class="journal-place">${esc(placeLabelText(e.place))}</span>` : ''}
                         <div class="journal-text">${esc(e.text)}</div>
                         ${(e.photos || []).length ? `<div class="jp-rv-photos jp-n${Math.min(3, e.photos.length)}">${e.photos.map((id, k) => `<button type="button" class="jp-rv-photo" data-jid="${esc(e.id)}" data-k="${k}" aria-label="${_t('journalplus.tagebuchFotosOrt.fotoPImVollbild', { p: k + 1 })}"><img data-pid="${esc(id)}" alt=""></button>`).join('')}</div>` : ''}
                     </article>`,
@@ -699,7 +713,7 @@
     const first = String(e.text || '')
       .split('\n')[0]
       .trim();
-    return e.place || excerpt(first, 40) || _t('journalplus.misc.tagebuch');
+    return placeLabelText(e.place) || excerpt(first, 40) || _t('journalplus.misc.tagebuch');
   }
   function refreshMapLayer() {
     if (!jLayer || !window.L) return;

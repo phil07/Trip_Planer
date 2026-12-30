@@ -75,8 +75,11 @@
     if (days === 0) return tr('today');
     if (days === 1) return tr('tomorrow');
     if (days === -1) return tr('yesterday');
-    const [y, m, d] = due.split('-');
-    return `${d}.${m}.${y !== t.slice(0, 4) ? y.slice(2) : ''}`;
+    return parseISODate(due).toLocaleDateString(uiLocale(), {
+      day: '2-digit',
+      month: '2-digit',
+      ...(due.slice(0, 4) !== t.slice(0, 4) && { year: '2-digit' }),
+    });
   }
   const nowHHMM = () => {
     const d = new Date();
@@ -95,7 +98,7 @@
             <label class="todo-check"><input type="checkbox" data-todo-toggle="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="${esc(tr(x.done ? 'reopenLabel' : 'checkLabel', { task: x.t }))}"></label>
             <button type="button" class="todo-main" data-todo-edit="${esc(x.id)}" aria-label="${esc(tr('editLabel', { task: x.t }))}">
                 <span class="todo-text">${esc(x.t)}</span>
-                ${dueTxt || x.note ? `<span class="todo-meta">${dueTxt ? `<span class="todo-due${!x.done ? ' open' : ''}${overdue ? ' overdue' : ''}">${icon('calendar-blank', '📅')} ${esc(tr(overdue ? 'overdue' : 'dueBy', { due: dueTxt }))}</span>` : ''}${x.note ? `<span class="todo-note">${icon('note-pencil', '')} ${esc(x.note.split('\n')[0])}</span>` : ''}</span>` : ''}
+                ${dueTxt || x.note ? `<span class="todo-meta">${dueTxt ? `<span class="todo-due${!x.done ? ' open' : ''}${overdue ? ' overdue' : ''}">${icon('calendar-blank', '📅')} ${esc(tr(overdue ? 'overdue' : 'dueBy', { due: getLanguage() === 'en' ? dueTxt.replace(/^(Today|Tomorrow|Yesterday)/, (s) => s.toLowerCase()) : dueTxt }))}</span>` : ''}${x.note ? `<span class="todo-note">${icon('note-pencil', '')} ${esc(x.note.split('\n')[0])}</span>` : ''}</span>` : ''}
             </button>
             <button type="button" class="todo-del" data-todo-del="${esc(x.id)}" aria-label="${esc(tr('removeLabel', { task: x.t }))}">${icon('x', '✕')}</button>
         </div>`;
@@ -103,13 +106,14 @@
 
   // Vorschläge für die leere Seite: nur, was zur Reise passt und noch nicht erledigt ist
   let suggesting = false; // nach dem ersten Tipp bleiben die übrigen stehen, bis man die Seite verlässt
-  const dm = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : '');
+  const dm = (iso) => fmtDate(iso);
   function suggestions(items) {
     const out = [];
     const add = (ic, t, sub = '') => out.push({ ic, t: oneLine(t, TEXT_MAX), sub });
     const started = typeof startDate === 'string' && startDate <= today();
     const country = typeof tripCountry === 'string' ? tripCountry : '';
-    if (!started && country) add('identification-card', tr('vorschlag.einreise'), country);
+    if (!started && country)
+      add('identification-card', tr('vorschlag.einreise'), countryText(country));
     const isCar = (x) => /mietwagen/i.test(String(x || ''));
     const car = isCar(arrivalTransport)
       ? 0

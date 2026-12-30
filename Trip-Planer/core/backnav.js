@@ -29,7 +29,10 @@
     else if (menuOpen()) window.setMenuOpen(false);
     else if (trail.length) {
       const v = trail.pop();
-      window.switchView(v.id, v.title, true);
+      // Der Titel des Sprachführers steht nicht in VIEW_TITLE_KEYS: aktuell lesen, sonst käme er nach einem
+      // Sprachwechsel in der alten Sprache zurück
+      const title = (v.id === 'view-phrases' && window.textOf?.('menu-phrases-label')) || v.title;
+      window.switchView(v.id, title, true);
     } else return false;
     return true;
   }

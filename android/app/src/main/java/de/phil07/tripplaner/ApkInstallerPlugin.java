@@ -34,7 +34,7 @@ public class ApkInstallerPlugin extends Plugin {
     public void download(PluginCall call) {
         String url = call.getString("url");
         if (url == null || !url.startsWith("https://")) {
-            call.reject(getContext().getString(R.string.err_bad_url));
+            call.reject(AppPermissionsPlugin.text(getContext(), R.string.err_bad_url));
             return;
         }
         new Thread(() -> {
@@ -50,7 +50,7 @@ public class ApkInstallerPlugin extends Plugin {
                 }
                 File dir = new File(getContext().getCacheDir(), "update");
                 if (!dir.exists() && !dir.mkdirs()) {
-                    call.reject(getContext().getString(R.string.err_folder));
+                    call.reject(AppPermissionsPlugin.text(getContext(), R.string.err_folder));
                     return;
                 }
                 File apk = new File(dir, "app-update.apk");
@@ -74,7 +74,7 @@ public class ApkInstallerPlugin extends Plugin {
                 getContext().startActivity(intent);
                 call.resolve();
             } catch (Exception e) {
-                call.reject(getContext().getString(R.string.err_download) + ": " + e.getMessage());
+                call.reject(AppPermissionsPlugin.text(getContext(), R.string.err_download) + ": " + e.getMessage());
             }
         }).start();
     }

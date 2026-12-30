@@ -368,7 +368,7 @@
       payload.label
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'reise';
+        .replace(/^-+|-+$/g, '') || 'trip';
     const name = `trip-planer-${slug}-${todayISO()}.json`;
     let file = null;
     try {
@@ -475,11 +475,11 @@
         <div class="dialog-body">
             <p class="share-import-name">${esc(quoted(label))}</p>
             <ul class="share-import-list">
-                ${start ? row('calendar-blank', 'Start: ' + start) : ''}
+                ${start ? row('calendar-blank', _t('rest2.modB.start', { d: start })) : ''}
                 ${row('map-pin', places + (places === 1 ? _t('share.reiseTeilen.station') : _t('share.reiseTeilen.stationen')))}
                 ${row('star', acts + (acts === 1 ? _t('share.reiseTeilen.aktivitaet') : _t('share.reiseTeilen.aktivitaeten')))}
                 ${row('wallet', costs + (costs === 1 ? _t('share.reiseTeilen.ausgabe') : _t('share.reiseTeilen.ausgaben')))}
-                ${journal === null ? row('notebook', _t('share.reiseTeilen.ohneTagebuchDeinEigenesBleibt')) : row('notebook', _t('share.reiseTeilen.journalTagebuchEintraege', { journal }))}
+                ${journal === null ? row('notebook', _t('share.reiseTeilen.ohneTagebuchDeinEigenesBleibt')) : row('notebook', _t(journal === 1 ? 'rest2.modB.tagebuchEiner' : 'share.reiseTeilen.journalTagebuchEintraege', { journal }))}
             </ul>
             <p class="share-note">${_t('share.reiseTeilen.deineAktuellenReisedatenWerdenErsetzt')}</p>
         </div>
