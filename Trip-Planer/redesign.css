@@ -2385,3 +2385,19 @@ body .fab svg {
   word-break: auto-phrase;
   line-break: strict;
 }
+
+/* Vektorkarte (features/basemap.js): das Nötige aus maplibre-gl.css */
+.leaflet-gl-layer.maplibregl-map {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+}
+.leaflet-gl-layer .maplibregl-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.leaflet-gl-layer .maplibregl-control-container {
+  display: none;
+}

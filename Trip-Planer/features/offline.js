@@ -37,9 +37,11 @@
   };
 
   // ── Kartenkacheln: welche braucht man für die Stationen? ──
+  // Englisch/Japanisch: Vektorkarte mit eigenen Kacheln (features/basemap.js)
+  const vector = () => (window.baseMap?.usable() ? window.baseMap.offline : null);
   function tilesFor(lat, lng) {
     const out = [];
-    for (const [zs, km] of Object.entries(ZOOM_KM)) {
+    for (const [zs, km] of Object.entries(vector()?.ZOOM_KM || ZOOM_KM)) {
       const z = +zs,
         n = 2 ** z,
         dLat = km / 111,
@@ -55,7 +57,8 @@
     return out;
   }
   function neededTiles() {
-    const seen = new Map();
+    const seen = new Map(),
+      keyOf = vector()?.key || ((z, x, y) => tileKey(TILE_URL('a', z, x, y)));
     (typeof places !== 'undefined' ? places : []).forEach((p) => {
       const pts = [
         [p.lat, p.lng],
@@ -63,7 +66,7 @@
       ].filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
       pts.forEach(([a, b]) =>
         tilesFor(a, b).forEach(([z, x, y]) => {
-          const key = tileKey(TILE_URL('a', z, x, y));
+          const key = keyOf(z, x, y);
           if (!seen.has(key)) seen.set(key, [z, x, y]);
         }),
       );
@@ -72,6 +75,7 @@
   }
   async function missingTiles() {
     const need = neededTiles();
+    if (vector() && need.size) return vector().missing(need);
     if (!window.caches) return { need: need.size, missing: [] };
     const c = await caches.open(TILE_CACHE),
       missing = [];
@@ -79,6 +83,7 @@
     return { need: need.size, missing };
   }
   async function downloadTiles(missing, onProgress) {
+    if (vector()) return vector().download(missing, onProgress);
     const c = await caches.open(TILE_CACHE);
     let done = 0,
       failed = 0,
@@ -179,7 +184,7 @@
           ? _t('offline.offlineCheckUnd.haveVonNeedKartenstueckenUm', {
               have,
               need: t.need,
-              max: Math.max(1, Math.round((t.missing.length * 25) / 1024)),
+              max: Math.max(1, Math.round(t.missing.length * (vector()?.MB_PER_TILE || 25 / 1024))),
             })
           : _t('offline.offlineCheckUnd.rundUmAlleStationenUnd'),
       fix: t.missing.length ? 'tiles' : null,

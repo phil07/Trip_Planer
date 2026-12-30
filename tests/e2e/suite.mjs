@@ -212,7 +212,10 @@ before(async () => {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}/`;
-  browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  browser = await chromium.launch({
+    executablePath: chrome,
+    args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
+  }); // Software-WebGL für die Vektorkarte
 });
 after(async () => {
   await browser?.close();
@@ -11052,5 +11055,174 @@ t(
     await page.waitForFunction(() => localStorage.getItem('tp_ratings') === '{}');
     assert.equal(sets.at(-1).stars, null);
     assert.deepEqual(new Set(sets.map((x) => x.user)).size, 1);
+  },
+);
+
+// ─── Standardkarte auf Englisch/Japanisch (features/basemap.js) ────────────
+const OFM_STYLE = {
+  version: 8,
+  sources: {
+    ne2_shaded: { type: 'raster', tiles: ['https://tiles.openfreemap.org/ne/{z}/{x}/{y}.png'] },
+    openmaptiles: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
+  },
+  sprite: 'https://tiles.openfreemap.org/sprites/x/ofm',
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  layers: [
+    { id: 'bg', type: 'background', paint: { 'background-color': '#eee' } },
+    { id: 'shade', type: 'raster', source: 'ne2_shaded' },
+    {
+      id: 'city',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'place',
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'] },
+    },
+    {
+      id: 'shield',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'road',
+      layout: { 'text-field': ['to-string', ['get', 'ref']], 'text-font': ['Noto Sans Regular'] },
+    },
+  ],
+};
+// Nachgestellter Dienst; tiles: false = Kacheln fallen aus. Zählt Abrufe je Art.
+async function fakeOfm(p, { tiles = true } = {}) {
+  const n = { style: 0, tile: 0, osm: 0, max: 0 };
+  let busy = 0;
+  const headers = { 'access-control-allow-origin': '*' };
+  await p.route(/tile\.openstreetmap\.de/, (r) => (n.osm++, r.abort()));
+  await p.route(/tiles\.openfreemap\.org/, async (r) => {
+    const u = r.request().url();
+    if (/styles\/liberty/.test(u)) return (n.style++, r.fulfill({ headers, json: OFM_STYLE }));
+    if (/\/planet$/.test(u))
+      return r.fulfill({
+        headers,
+        json: { tiles: ['https://tiles.openfreemap.org/planet/20260101_pt/{z}/{x}/{y}.pbf'] },
+      });
+    if (/\/planet\/2026/.test(u)) {
+      n.tile++;
+      if (!tiles) return r.abort();
+      n.max = Math.max(n.max, ++busy);
+      await new Promise((f) => setTimeout(f, 15));
+      busy--;
+    }
+    if (/ofm(@2x)?\.json/.test(u)) return r.fulfill({ headers, json: {} });
+    if (/ofm(@2x)?\.png/.test(u))
+      return r.fulfill({
+        headers,
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      });
+    return r.fulfill({ headers, contentType: 'application/octet-stream', body: '' });
+  });
+  return n;
+}
+const openMapIn = async (lang, opts) => {
+  let n;
+  const seed = FIXTURE();
+  seed.tp_lang = lang;
+  await open(seed, { beforeGoto: async (p) => (n = await fakeOfm(p, opts)) });
+  await go('view-map', '');
+  return n;
+};
+const glCanvas = () => page.locator('#map .maplibregl-canvas');
+
+t('Karte: Deutsch bleibt bei openstreetmap.de und lädt MapLibre nicht', async () => {
+  const n = await openMapIn('de');
+  await page.waitForFunction(() => document.querySelector('#map .leaflet-tile-pane img'));
+  assert.ok(n.osm > 0);
+  assert.equal(n.style + n.tile, 0);
+  assert.equal(await page.evaluate(() => typeof window.maplibregl), 'undefined');
+  assert.deepEqual(errors, []);
+});
+
+t(
+  'Karte: Englisch und Japanisch zeigen Ortsnamen der App-Sprache, Wechsel ohne Neustart',
+  async () => {
+    const n = await openMapIn('en');
+    await glCanvas().waitFor({ state: 'attached' });
+    await page.waitForFunction(() => map.getMaxZoom() === 19);
+    assert.equal(n.osm, 0, 'keine deutsch beschrifteten Kartenbilder');
+    assert.match(await page.locator('#map .leaflet-control-attribution').innerText(), /OpenFreeMap.*OpenMapTiles.*OpenStreetMap/); // prettier-ignore
+    const label = () =>
+      page.evaluate(() => {
+        const gl = currentBaseLayer.getLayers()[0].getMaplibreMap();
+        return [JSON.stringify(gl.getStyle().layers.find((l) => l.id === 'city').layout['text-field']), gl.getStyle().layers.map((l) => l.id)]; // prettier-ignore
+      });
+    await page.waitForFunction(() =>
+      currentBaseLayer.getLayers()[0].getMaplibreMap().isStyleLoaded(),
+    );
+    const [en, ids] = await label();
+    assert.match(en, /name:en/);
+    assert.deepEqual(ids, ['bg', 'city', 'shield'], 'ohne Schummerung');
+    await page.evaluate(() => setLanguage('ja'));
+    await page.waitForFunction(() => currentBaseLayer.getLayers?.()[0]?.getMaplibreMap?.()?.isStyleLoaded()); // prettier-ignore
+    assert.match((await label())[0], /name:ja/);
+    assert.equal(await glCanvas().count(), 1);
+    // Kartentyp wechseln und zurück, dann Deutsch: keine Reste
+    await page.evaluate(() => (setMapType('satellite'), setMapType('standard')));
+    await glCanvas().waitFor({ state: 'attached' });
+    await page.evaluate(() => (setMapType('satellite'), setMapType('standard'), setLanguage('de')));
+    await page.waitForFunction(() => document.querySelector('#map .leaflet-tile-pane img'));
+    await page.waitForTimeout(300);
+    assert.equal(await glCanvas().count(), 0);
+    assert.deepEqual(errors, []);
+  },
+);
+
+t('Karte: fällt OpenFreeMap aus, erscheint die bisherige Karte', async () => {
+  // Kacheln fallen aus, Stil kommt
+  let n = await openMapIn('en', { tiles: false });
+  await page.waitForFunction(() => document.querySelector('#map .leaflet-tile-pane img'));
+  for (let i = 0; i < 50 && !n.osm; i++) await page.waitForTimeout(50); // Bildabruf folgt dem Element
+  assert.ok(n.tile >= 2 && n.osm > 0, JSON.stringify(n));
+  assert.equal(await glCanvas().count(), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // Dienst ganz weg (Netz im Test gesperrt)
+  const seed = FIXTURE();
+  seed.tp_lang = 'ja';
+  await open(seed);
+  await go('view-map', '');
+  await page.waitForFunction(() => document.querySelector('#map .leaflet-tile-pane img'));
+  assert.equal(await glCanvas().count(), 0);
+  assert.equal(await page.evaluate(() => map.getMaxZoom()), 19);
+  assert.deepEqual(errors, []);
+});
+
+t(
+  'Karte: Offline-Check lädt auf Englisch Vektorkacheln, Stil und Schriften, höchstens 4 gleichzeitig',
+  async () => {
+    const n = await openMapIn('en');
+    await glCanvas().waitFor({ state: 'attached' });
+    await page.waitForTimeout(500);
+    n.max = 0;
+    await page.evaluate(() => offlineCheck.open());
+    await page.waitForSelector('#offline-list [data-row="map"].is-miss');
+    await page.evaluate(() => offlineCheck.fix());
+    await page.waitForSelector('#offline-list [data-row="map"].is-ok');
+    assert.ok(n.max <= 4, `gleichzeitig: ${n.max}`);
+    const r = await page.evaluate(async () => {
+      const keys = async (c) => (await (await caches.open(c)).keys()).map((k) => k.url);
+      return { map: await keys('trip-planer-map'), vt: await keys('trip-planer-vtiles'), need: [...offlineCheck.neededTiles().keys()] }; // prettier-ignore
+    });
+    assert.deepEqual(
+      r.need.filter((k) => !r.vt.includes(k)),
+      [],
+    );
+    for (const x of ['styles/liberty', 'planet', 'Noto%20Sans%20Regular/0-255.pbf', 'maplibre-gl.js', 'maplibre-gl-worker.js'])
+    assert.ok(r.map.some((u) => u.endsWith(x)), x); // prettier-ignore
+    // Gespeicherte Kachel kommt unverändert und ohne Netz zurück
+    const before = n.tile;
+    await page.evaluate(
+      () => (map.setView([35.6762, 139.6503], 16), map.setView([35.0116, 135.7681], 16)),
+    );
+    await page.waitForTimeout(500);
+    assert.equal(n.tile, before);
+    assert.deepEqual(errors, []);
   },
 );

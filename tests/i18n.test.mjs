@@ -341,7 +341,9 @@ test('i18n: jeder Rechtstext hat eine englische Fassung mit gleichem Aufbau und 
     assert.ok(deHtml.includes(`href="${enFile}"`), `${deFile} → ${enFile}`);
     assert.match(enHtml, /Only the[\s\S]*?legally binding/, enFile);
     // gleicher Stand, gleiche Kontaktadresse
-    assert.ok(deHtml.includes('13. Dezember 2026') && enHtml.includes('13 December 2026'), enFile);
+    const day = /Stand: (\d+)\. Dezember 2026/.exec(deHtml)?.[1];
+    assert.ok(day && enHtml.includes(`Last updated: ${day} December 2026`), enFile);
+    assert.ok(read(enFile.replace('.html', '-ja.html')).includes(`2026年12月${day}日`), enFile);
     for (const m of deHtml.match(/mailto:[^"]+/g)) assert.ok(enHtml.includes(m), enFile);
     // Links aus der englischen Fassung zeigen auf vorhandene Seiten
     for (const [, href] of enHtml.matchAll(/href="([\w-]+\.html)"/g)) assert.ok(read(href), href);

@@ -90,6 +90,7 @@ const PRECACHE = [
   './features/taxfree.js',
   './features/taxfree.css',
   './redesign.css',
+  './features/basemap.js',
   './features/actsources.js',
   './features/placesdata.js',
   './datenschutz',
@@ -105,6 +106,9 @@ const PRECACHE = [
   './manifest.ja.json',
 ];
 const TILE_CACHE = 'trip-planer-tiles';
+// Karte auf Englisch/Japanisch (features/basemap.js): MapLibre, Stil und Schriften bzw. Vektorkacheln
+const MAP_CACHE = 'trip-planer-map',
+  VT_CACHE = 'trip-planer-vtiles';
 // App-Sprache für Benachrichtigungen; core/i18n.js legt sie hier ab (localStorage gibt es im Service Worker nicht)
 const LANG_CACHE = 'trip-planer-lang';
 const SW_TEXT = {
@@ -259,7 +263,7 @@ self.addEventListener('activate', (e) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== CACHE && k !== TILE_CACHE && k !== LANG_CACHE)
+            .filter((k) => ![CACHE, TILE_CACHE, LANG_CACHE, MAP_CACHE, VT_CACHE].includes(k))
             .map((k) => caches.delete(k)),
         ),
       ),
@@ -447,6 +451,23 @@ self.addEventListener('fetch', (e) => {
             .catch(() => new Response('', { status: 503 }));
         }),
       ),
+    );
+    return;
+  }
+
+  // Kacheln und Stil speichert die App selbst (features/basemap.js)
+  if (url.hostname === 'tiles.openfreemap.org') return;
+  // MapLibre: groß und nur für Englisch/Japanisch nötig – beim ersten Gebrauch laden, bleibt über Updates hinweg
+  // (die Version steht im Pfad)
+  if (url.origin === self.location.origin && url.pathname.includes('/vendor/maplibre-')) {
+    e.respondWith(
+      caches.open(MAP_CACHE).then(async (c) => {
+        const hit = await c.match(e.request.url);
+        if (hit) return hit;
+        const resp = await fetch(e.request);
+        if (resp.ok && !resp.redirected) e.waitUntil(c.put(e.request.url, resp.clone()));
+        return resp;
+      }),
     );
     return;
   }

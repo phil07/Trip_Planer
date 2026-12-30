@@ -9598,6 +9598,7 @@ let map, layerGroup, tempMarker;
 const LAZY_CSS = ['vendor/leaflet/leaflet.css'];
 const LAZY_SCRIPTS = [
   'vendor/leaflet/leaflet.js',
+  'features/basemap.js',
   'features/actsources.js',
   'features/placesdata.js',
   'features/calendar.js',
@@ -9714,13 +9715,16 @@ function tileLayerCached(url, opts) {
   });
   return new Layer(url, opts);
 }
+// Kartenbilder mit fest deutscher Beschriftung
+const osmDeLayer = () =>
+  tileLayerCached('https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png', {
+    attribution: `&copy; ${_t('rest2.app2.osmMitwirkende')}`,
+    maxZoom: 19,
+    subdomains: 'abc',
+  });
 const BASE_LAYERS = {
-  standard: () =>
-    tileLayerCached('https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png', {
-      attribution: `&copy; ${_t('rest2.app2.osmMitwirkende')}`,
-      maxZoom: 19,
-      subdomains: 'abc',
-    }),
+  // Englisch/Japanisch: Karte mit Ortsnamen in der App-Sprache (features/basemap.js), sonst und als Rückfall osmDeLayer
+  standard: () => (window.baseMap?.usable() ? window.baseMap.layer(osmDeLayer) : osmDeLayer()),
   satellite: () =>
     L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',

@@ -85,6 +85,9 @@ App mit der echten CSP und schlägt bei Verstößen fehl.
   (`pushLog` in `core/logging.js`).
 - Drive-Abgleich: Konflikte werden nicht still überschrieben; ein Fehler bei einem einzelnen
   Dokument führt nie zur Meldung „vollständig synchronisiert“ (siehe `docs/BACKUP.md`).
+- Karte auf Englisch/Japanisch (`features/basemap.js`): MapLibre liegt fest in `Trip-Planer/vendor/` (kein CDN, keine
+  CSP-Ausnahme). Von OpenFreeMap kommen nur Daten (Stil, Schriften, Kacheln), kein Code; Kachel-Adressen gelten nur,
+  wenn sie auf `tiles.openfreemap.org` zeigen.
 - Vorschaubilder offizieller Websites (`worker/siteimage.js`): Der Worker ruft dafür fremde Seiten ab. Die App
   schickt keine Adresse, nur die Kennung eines OpenStreetMap-Eintrags; die Website liest der Worker selbst
   daraus. Erlaubt sind nur https und öffentliche Namen (keine IP-Adressen, internen Endungen, anderen Ports oder
