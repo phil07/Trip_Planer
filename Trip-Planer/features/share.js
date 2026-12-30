@@ -109,7 +109,8 @@
       app: 'trip-planer',
       version: APP_VERSION,
       exportedAt: new Date().toISOString(),
-      label: (typeof tripName === 'string' && tripName.trim()) || 'Reise',
+      label:
+        (typeof tripName === 'string' && tripName.trim()) || _t('app.packlisteBottomSheet.reise'),
       shared: true,
       data,
     };
@@ -305,7 +306,7 @@
     linkBtns.forEach((b) => {
       b.disabled = false;
     });
-    const len = link.length.toLocaleString('de-DE');
+    const len = link.length.toLocaleString(uiLocale());
     if (link.length > QR_MAX_LEN) {
       info.textContent = _t('share.reiseTeilen.kurzlinkNichtVerfuegbarOfflineDer', { len });
       return;
@@ -452,7 +453,7 @@
     const label =
       typeof payload.label === 'string' && payload.label.trim()
         ? payload.label.trim().slice(0, 80)
-        : 'Geteilte Reise';
+        : _t('rest.geteilteReise');
     const places = countJson(data.tp_places),
       acts = countJson(data.tp_acts),
       costs = countJson(data.tp_budget, (b) => b && b.entries),
@@ -472,7 +473,7 @@
     importDlg.innerHTML = `
         <h3 id="modal-share-import-title">${_t('share.reiseTeilen.geteilteReiseUebernehmen')}</h3>
         <div class="dialog-body">
-            <p class="share-import-name">„${esc(label)}“</p>
+            <p class="share-import-name">${esc(quoted(label))}</p>
             <ul class="share-import-list">
                 ${start ? row('calendar-blank', 'Start: ' + start) : ''}
                 ${row('map-pin', places + (places === 1 ? _t('share.reiseTeilen.station') : _t('share.reiseTeilen.stationen')))}
@@ -503,7 +504,7 @@
       });
       replaceTripData(
         merged,
-        'Automatische Sicherung vor geteilter Reise',
+        _t('rest.sicherungTeilen'),
         _t('share.reiseTeilen.geteilteReiseUebernommenAppWird'),
       );
     };

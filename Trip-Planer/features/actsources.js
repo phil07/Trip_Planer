@@ -271,19 +271,19 @@
 
   // Deutscher Name eines Orts: Titel des deutschen Wikipedia-Artikels, sonst deutsche Wikidata-
   // Bezeichnung – nie eine wörtliche Maschinenübersetzung („Park Dome von Kumamoto“).
-  function germanName(e) {
-    const t = (e?.sitelinks?.dewiki?.title || e?.labels?.de?.value || '')
-      .replace(/\s*\([^)]*\)\s*$/, '')
+  function germanName(e, lang = 'de') {
+    const t = (e?.sitelinks?.[lang + 'wiki']?.title || e?.labels?.[lang]?.value || '')
+      .replace(/\s*[(（][^)）]*[)）]\s*$/, '')
       .trim();
     return t.length > 1 && t.length < 120 ? t : '';
   }
-  // Für viele Orte auf einmal (z. B. alle mit bekannter Wikidata-ID): { Q…: 'Name' }
-  async function germanNames(qids) {
+  // Für viele Orte auf einmal (z. B. alle mit bekannter Wikidata-ID): { Q…: 'Name' } – Deutsch oder Japanisch
+  async function germanNames(qids, lang = 'de') {
     const out = {};
     for (let i = 0; i < qids.length; i += 50) {
       const ents = await entities(qids.slice(i, i + 50), 'sitelinks|labels').catch(() => null);
       if (!ents) return null;
-      for (const [id, e] of Object.entries(ents)) out[id] = germanName(e);
+      for (const [id, e] of Object.entries(ents)) out[id] = germanName(e, lang);
     }
     return out;
   }
@@ -1778,7 +1778,7 @@
 
   // ── Alles zusammen ────────────────────────────────────────────────
   async function gather(a, opts = {}) {
-    const key = `${a.id}|${a.title}|${a.wikidata || ''}`;
+    const key = `${a.id}|${a.title}|${a.wikidata || ''}|${typeof getLanguage === 'function' ? getLanguage() : ''}`;
     if (!opts.fresh && memo.has(key)) return memo.get(key);
     const run = (async () => {
       const before = reached;
@@ -1800,7 +1800,8 @@
         ent = (await entities([qid], 'claims|sitelinks|labels').catch(() => ({})))[qid] || null;
       const links = ent?.sitelinks || {};
       const local = ent ? siteLang(ent) : '';
-      const langs = ['de', 'en', local].filter((l, i, arr) => l && arr.indexOf(l) === i);
+      const ui = typeof getLanguage === 'function' && getLanguage() === 'ja' ? 'ja' : ''; // für die Anzeige auf Japanisch
+      const langs = ['de', 'en', local, ui].filter((l, i, arr) => l && arr.indexOf(l) === i);
       const texts = [];
       let img = null;
       const wp = await Promise.all(

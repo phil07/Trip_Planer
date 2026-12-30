@@ -119,7 +119,7 @@
     const places = Array.isArray(data?.places) ? data.places : [];
     const acts = Array.isArray(data?.acts) ? data.acts : [];
     const start = isIsoDate(data?.startDate) ? data.startDate : null;
-    const tripName = String(data?.tripName || '').trim() || 'Reise';
+    const tripName = String(data?.tripName || '').trim() || _t('rest.reise');
     const events = [];
     const cityRanges = {}; // Stadtname → Liste gültiger Tage (für die Aktivitäten-Prüfung)
 
@@ -151,7 +151,7 @@
             Number.isFinite(p?.hotelLat) && Number.isFinite(p?.hotelLng)
               ? { lat: p.hotelLat, lng: p.hotelLng }
               : { lat: Number(p?.lat), lng: Number(p?.lng) },
-          categories: 'Reise',
+          categories: _t('rest.reise'),
         });
         cur = end;
       });
@@ -303,7 +303,10 @@
         try {
           const file = new File([blob], filename, { type: 'text/calendar' });
           if (navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: currentData().tripName || 'Reise' });
+            await navigator.share({
+              files: [file],
+              title: currentData().tripName || _t('rest.reise'),
+            });
             showToast(_t('calendar.kalenderExport.kalenderGeteiltLabel', { label }));
             return;
           }

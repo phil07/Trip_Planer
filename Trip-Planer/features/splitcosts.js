@@ -175,7 +175,7 @@
         : _t('splitcosts.kostenAufteilen.fuerJoin', { join: ids.map(nameOf).join(', ') });
     return (
       `<button type="button" class="sc-entry-chip${payer ? '' : ' sc-missing'}" data-id="${esc(e.id)}" data-click="splitcosts.editEntry(this.dataset.id)" aria-label="${_t('splitcosts.kostenAufteilen.aufteilungBearbeiten')}">` +
-      (payer ? `👤 ${esc(payer)} · ${esc(forWho)}` : '👤 Zahler zuordnen') +
+      (payer ? `👤 ${esc(payer)} · ${esc(forWho)}` : '👤 ' + _t('rest.zahlerZuordnen')) +
       '</button>'
     );
   }

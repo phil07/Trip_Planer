@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="shortcut_dayplan_short">予定</string>
+    <string name="shortcut_dayplan_long">1日の予定</string>
+    <string name="shortcut_expense_short">支出</string>
+    <string name="shortcut_expense_long">支出を追加</string>
+    <string name="shortcut_journal_short">日記</string>
+    <string name="shortcut_journal_long">日記を書く</string>
+    <string name="shortcut_phrases_short">フレーズ</string>
+    <string name="shortcut_phrases_long">フレーズ集</string>
+    <string name="err_bad_url">アップデートのアドレスが無効です</string>
+    <string name="err_folder">アップデート用フォルダーを作成できませんでした</string>
+    <string name="err_download">ダウンロードに失敗しました</string>
+    <string name="err_empty">内容がありません</string>
+    <string name="err_no_key">指紋用のキーを作成できませんでした</string>
+    <string name="err_not_saved">保存されていません</string>
+    <string name="err_key_missing">キーがありません</string>
+    <string name="err_changed">指紋が変更されました – パスワードを一度入力してください</string>
+    <string name="err_unlock">解除に失敗しました</string>
+    <string name="bio_save">指紋で保護</string>
+    <string name="bio_unlock">指紋で解除</string>
+    <string name="bio_subtitle">Trip Planer – 同期パスワード</string>
+    <string name="bio_cancel">パスワードを使う</string>
+    <string name="err_no_speech_input">この端末では音声入力を利用できません</string>
+    <string name="err_no_speech_output">読み上げを利用できません</string>
+    <string name="err_no_text">テキストがありません</string>
+    <string name="err_no_voice">対応する音声がありません:</string>
+    <string name="err_speak">読み上げに失敗しました</string>
+</resources>

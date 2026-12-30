@@ -4,7 +4,8 @@
       "label": "Language",
       "de": "Deutsch",
       "en": "English",
-      "hint": "Applies to the menu, settings and dialogs. More texts will follow step by step."
+      "hint": "Applies to the whole app: menu, settings, dialogs, cards and messages.",
+      "ja": "日本語"
     },
     "aktivitaetskartenNurNeu": {
       "alleArten": "All types",
@@ -285,7 +286,7 @@
       "fehlerStatus": "Error {status}"
     },
     "liveUebersetzer": {
-      "deutsch": "German",
+      "deutsch": "English",
       "kopierenNichtMoeglich": "Copying not possible",
       "kopiert": "Copied",
       "spracheingabeAufDiesemGeraetNicht": "Voice input not available on this device",
@@ -469,7 +470,8 @@
       "notizenZuBearbeiten": "Edit notes for {name}",
       "anreiseTr": "Arrival: {tr}",
       "anreiseNachNameFestlegen": "Set journey to {name}",
-      "transportNachNameFestlegen": "Set transport to {name}"
+      "transportNachNameFestlegen": "Set transport to {name}",
+      "eintragen": "add"
     },
     "plural": {
       "e": "s",
@@ -707,7 +709,8 @@
       "tEntfernen": "Remove {t}",
       "naechteGesamt": "{n} {w} in total",
       "tVorlesen": "Read {t} aloud",
-      "ichSprecheKein": "I don't speak {lang}"
+      "ichSprecheKein": "I don't speak {lang}",
+      "inOrt": "in {st}"
     }
   },
   "todos": {
@@ -1416,6 +1419,13 @@
       "schwach": "Weak, easy to guess. Better: four random words or 12 mixed characters.",
       "mittel": "OK. Longer is safer.",
       "stark": "Strong."
+    },
+    "bio": {
+      "entsperren": "Unlock with fingerprint",
+      "freigeben": "Approve with fingerprint",
+      "untertitel": "Trip Planer – sync password",
+      "passwort": "Use password",
+      "aktion": "Unlock"
     }
   },
   "journalplus": {
@@ -1658,7 +1668,8 @@
     },
     "misc": {
       "unterkunftName": "Accommodation · {name}",
-      "adressePh": "e.g. 東京都新宿区…"
+      "adressePh": "e.g. 東京都新宿区…",
+      "satz": "Please take me to this address."
     }
   },
   "reminders": {
@@ -2081,7 +2092,8 @@
     "Ich habe eine Allergie gegen Sesam.": "I am allergic to sesame.",
     "allergen:Sesam": "Sesame",
     "Ich habe eine Allergie gegen Penicillin.": "I am allergic to penicillin.",
-    "allergen:Penicillin": "Penicillin"
+    "allergen:Penicillin": "Penicillin",
+    "Geschäft": "Shop"
   },
   "quake": {
     "titel": "Natural hazards",
@@ -2246,5 +2258,22 @@
     "website": "Photo: {site}",
     "beispiel": "Example photo",
     "luftbild": "Aerial view"
+  },
+  "rest": {
+    "reise": "Trip",
+    "meineReise": "My trip",
+    "reiseAusDrive": "Trip from Drive",
+    "loeschen": "Deleting",
+    "rueckgabe": "Return: {x}",
+    "nichtGefunden": "not found",
+    "dokument": "Document",
+    "buchungDatei": "Booking.txt",
+    "buchung": "Booking {x}",
+    "geteilteReise": "Shared trip",
+    "sicherungTeilen": "Automatic backup before a shared trip",
+    "sicherungLand": "Automatic backup before changing country {a} → {b}",
+    "zahlerZuordnen": "Assign payer",
+    "blockiert": "Notifications are blocked – allow them in the browser or system settings.",
+    "region": "{x} in the {ort} area."
   }
 }

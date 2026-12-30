@@ -115,7 +115,7 @@
             </div>
             <div class="taxi-card">
                 <p class="taxi-phrase-local" id="taxi-phrase-local" lang="ja"></p>
-                <p class="taxi-phrase-de" id="taxi-phrase-de">${esc(PHRASE_DE)}</p>
+                <p class="taxi-phrase-de" id="taxi-phrase-de">${esc(_t('taxicard.misc.satz'))}</p>
                 <div class="taxi-dest" id="taxi-dest" lang="ja"></div>
                 <div class="taxi-orig" id="taxi-orig"></div>
                 <div class="taxi-status" id="taxi-status" role="status"></div>

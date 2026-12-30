@@ -4,7 +4,8 @@
       "label": "Sprache",
       "de": "Deutsch",
       "en": "English",
-      "hint": "Gilt für Menü, Einstellungen und Dialoge. Weitere Texte folgen schrittweise."
+      "hint": "Gilt für die ganze App: Menü, Einstellungen, Dialoge, Karten und Hinweise.",
+      "ja": "日本語"
     },
     "aktivitaetskartenNurNeu": {
       "alleArten": "Alle Arten",
@@ -469,7 +470,8 @@
       "notizenZuBearbeiten": "Notizen zu {name} bearbeiten",
       "anreiseTr": "Anreise: {tr}",
       "anreiseNachNameFestlegen": "Anreise nach {name} festlegen",
-      "transportNachNameFestlegen": "Transport nach {name} festlegen"
+      "transportNachNameFestlegen": "Transport nach {name} festlegen",
+      "eintragen": "eintragen"
     },
     "plural": {
       "e": "e",
@@ -707,7 +709,8 @@
       "tEntfernen": "{t} entfernen",
       "naechteGesamt": "{n} {w} gesamt",
       "tVorlesen": "{t} vorlesen",
-      "ichSprecheKein": "Ich spreche kein {lang}"
+      "ichSprecheKein": "Ich spreche kein {lang}",
+      "inOrt": "in {st}"
     }
   },
   "todos": {
@@ -1416,6 +1419,13 @@
       "schwach": "Schwach, leicht zu erraten. Besser: vier zufällige Wörter oder 12 gemischte Zeichen.",
       "mittel": "Geht. Länger ist sicherer.",
       "stark": "Stark."
+    },
+    "bio": {
+      "entsperren": "Mit Fingerabdruck entsperren",
+      "freigeben": "Mit Fingerabdruck freigeben",
+      "untertitel": "Trip Planer – Sync-Passwort",
+      "passwort": "Passwort verwenden",
+      "aktion": "Entsperren"
     }
   },
   "journalplus": {
@@ -1658,7 +1668,8 @@
     },
     "misc": {
       "unterkunftName": "Unterkunft · {name}",
-      "adressePh": "z. B. 東京都新宿区…"
+      "adressePh": "z. B. 東京都新宿区…",
+      "satz": "Bitte bringen Sie mich zu dieser Adresse."
     }
   },
   "reminders": {
@@ -2081,7 +2092,8 @@
     "Ich habe eine Allergie gegen Sesam.": "Ich habe eine Allergie gegen Sesam.",
     "allergen:Sesam": "Sesam",
     "Ich habe eine Allergie gegen Penicillin.": "Ich habe eine Allergie gegen Penicillin.",
-    "allergen:Penicillin": "Penicillin"
+    "allergen:Penicillin": "Penicillin",
+    "Geschäft": "Geschäft"
   },
   "quake": {
     "titel": "Naturgefahren",
@@ -2246,5 +2258,22 @@
     "website": "Bild: {site}",
     "beispiel": "Beispielbild",
     "luftbild": "Luftbild"
+  },
+  "rest": {
+    "reise": "Reise",
+    "meineReise": "Meine Reise",
+    "reiseAusDrive": "Reise aus Drive",
+    "loeschen": "Löschen",
+    "rueckgabe": "Rückgabe: {x}",
+    "nichtGefunden": "nicht gefunden",
+    "dokument": "Dokument",
+    "buchungDatei": "Buchung.txt",
+    "buchung": "Buchung {x}",
+    "geteilteReise": "Geteilte Reise",
+    "sicherungTeilen": "Automatische Sicherung vor geteilter Reise",
+    "sicherungLand": "Automatische Sicherung vor Länderwechsel {a} → {b}",
+    "zahlerZuordnen": "Zahler zuordnen",
+    "blockiert": "Benachrichtigungen sind blockiert – in den Browser- bzw. Systemeinstellungen erlauben.",
+    "region": "{x} in der Region {ort}."
   }
 }

@@ -19,10 +19,8 @@
   });
 
   const kmTxt = (km) =>
-    km < 1
-      ? `${Math.round(km * 1000)} m`
-      : `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`;
-  const typeLabel = (t) => String(t || '').replace(/^[^\p{L}]+/u, '');
+    km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? fmtDec(km) : Math.round(km)} km`;
+  const typeLabel = (t) => typeText(t);
   const curAct = () => (cur?.kind === 'act' ? acts.find((a) => a.id === cur.id) || null : null);
   const onMap = () => document.getElementById('view-map')?.classList.contains('active');
 
@@ -90,7 +88,7 @@
         ? distanceKm(userLocation.lat, userLocation.lng, d.lat, d.lng)
         : null;
     const stars = d.rating?.stars
-      ? `<span class="poi-stars">${ico('star')} ${Number(d.rating.stars).toFixed(1).replace('.', ',')}</span>${d.rating.count ? ` (${Number(d.rating.count).toLocaleString('de-DE')})` : ''}`
+      ? `<span class="poi-stars">${ico('star')} ${fmtDec(d.rating.stars)}</span>${d.rating.count ? ` (${Number(d.rating.count).toLocaleString(uiLocale())})` : ''}`
       : '';
     const meta1 = [
       stars,
@@ -131,7 +129,7 @@
                         </div>
                     </details>
                 </div>
-                ${sug ? `<button type="button" class="poi-hint" data-click="poiSheet.planSuggested()">${ico('calendar-plus')}<span>${_t('poisheet.einOrtEin.passtZu')} <b>${_t('poisheet.einOrtEin.tagNo', { no: sug.no })} ${escHtml(fmtDayShort(sug.day))}</b> – ${sug.day === todayISO() ? _t('poisheet.einOrtEin.heuteBistDu') : _t('poisheet.einOrtEin.anDemTagBistDu')} in ${escHtml(d.city)}${sug.n ? _t('poisheet.einOrtEin.nPGeplant', { n: sug.n, p: sug.n === 1 ? _t('poisheet.einOrtEin.punkt') : _t('poisheet.einOrtEin.punkte') }) : _t('poisheet.einOrtEin.nochNichtsGeplant')}.</span></button>` : ''}
+                ${sug ? `<button type="button" class="poi-hint" data-click="poiSheet.planSuggested()">${ico('calendar-plus')}<span>${_t('poisheet.einOrtEin.passtZu')} <b>${_t('poisheet.einOrtEin.tagNo', { no: sug.no })} ${escHtml(fmtDayShort(sug.day))}</b> – ${sug.day === todayISO() ? _t('poisheet.einOrtEin.heuteBistDu') : _t('poisheet.einOrtEin.anDemTagBistDu')} ${_t('app.extra.inOrt', { st: escHtml(d.city) })}${sug.n ? _t('poisheet.einOrtEin.nPGeplant', { n: sug.n, p: sug.n === 1 ? _t('poisheet.einOrtEin.punkt') : _t('poisheet.einOrtEin.punkte') }) : _t('poisheet.einOrtEin.nochNichtsGeplant')}.</span></button>` : ''}
                 ${a ? window.openingHours?.warnHtml(a) || '' : ''}
                 ${d.desc ? `<p class="poi-desc">${escHtml(descText(d.desc))}</p>` : ''}
                 ${d.notes ? `<p class="poi-notes">${escHtml(d.notes)}</p>` : ''}

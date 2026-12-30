@@ -71,7 +71,7 @@ test('Zwischendateien (Kamerafotos, Updates) werden beim Start aufgeräumt', () 
   assert.match(main, /new File\(getCacheDir\(\), "update"\)/);
 });
 
-test('App-Symbol lange drücken: jedes Ziel gibt es in der App, Texte auf Deutsch und Englisch', () => {
+test('App-Symbol lange drücken: jedes Ziel gibt es in der App, Texte auf Deutsch, Englisch und Japanisch', () => {
   assert.match(
     manifest,
     /android:name="android\.app\.shortcuts"\s+android:resource="@xml\/shortcuts"/,
@@ -93,18 +93,27 @@ test('App-Symbol lange drücken: jedes Ziel gibt es in der App, Texte auf Deutsc
   const plugin = readFileSync(A + 'java/de/phil07/tripplaner/LaunchActionPlugin.java', 'utf8');
   const action = /ACTION = "([^"]+)"/.exec(plugin)[1];
   assert.equal(xml.split(`android:action="${action}"`).length - 1, targets.length);
-  const de = read('res/values/strings.xml'),
-    en = read('res/values-en/strings.xml');
+  // Standard ist Englisch, dazu Deutsch und Japanisch
+  const texts = ['', '-de', '-ja'].map((l) => read(`res/values${l}/strings.xml`));
   for (const [, name] of xml.matchAll(/@string\/(\w+)/g))
-    for (const x of [de, en]) assert.ok(x.includes(`name="${name}"`), name);
+    for (const x of texts) assert.ok(x.includes(`name="${name}"`), name);
   for (const [, name] of xml.matchAll(/@drawable\/(\w+)/g))
     assert.ok(existsSync(`${A}res/drawable/${name}.xml`), name);
-  // Web-App: gleiche vier Ziele
-  const web = JSON.parse(readFileSync('Trip-Planer/manifest.json', 'utf8')).shortcuts;
-  assert.deepEqual(
-    web.map((x) => x.url.split('=')[1]),
-    targets,
-  );
+  for (const plugin of ['ApkInstaller', 'BiometricVault', 'SpeechInput', 'SpeechOutput'])
+    for (const [, name] of readFileSync(
+      A + `java/de/phil07/tripplaner/${plugin}Plugin.java`,
+      'utf8',
+    ).matchAll(/R\.string\.(\w+)/g))
+      // prettier-ignore
+      for (const x of texts) assert.ok(x.includes(`name="${name}"`), `${plugin}: ${name}`);
+  // Web-App: gleiche vier Ziele in jeder Sprache
+  for (const l of ['', '.en', '.ja']) {
+    const web = JSON.parse(readFileSync(`Trip-Planer/manifest${l}.json`, 'utf8')).shortcuts;
+    assert.deepEqual(
+      web.map((x) => x.url.split('=')[1]),
+      targets,
+    );
+  }
 });
 
 test('Zurück fragt zuerst die Web-Oberfläche', () => {

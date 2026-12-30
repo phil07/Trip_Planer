@@ -49,14 +49,32 @@
   window.addEventListener('orientationchange', setVh);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', setVh);
 })();
-// Andere Sprache als Deutsch gewählt: ihr Wörterbuch noch vor core/i18n.js laden, damit schon der erste
-// Bildaufbau übersetzt ist. document.write, weil nur so ein defer-Skript seinen Platz vor den Skripten am
-// Seitenende bekommt; deutsche Nutzer laden die zweite Sprache gar nicht erst.
+// Sprache festlegen, bevor irgendetwas gezeichnet wird. Neue Nutzer starten auf Englisch. Wer die App schon benutzt
+// hat (es gibt gespeicherte Daten, aber noch keine gewählte Sprache), behält Deutsch wie bisher. Ändern lässt sich
+// die Sprache in den Einstellungen.
 (function () {
+  var LANGS = ['de', 'en', 'ja'],
+    lang = 'en';
   try {
-    if (localStorage.getItem('tp_lang') === 'en')
-      document.write('<script src="i18n/en.js" defer></script>');
+    var saved = localStorage.getItem('tp_lang');
+    if (LANGS.indexOf(saved) >= 0) lang = saved;
+    else {
+      for (var i = 0; i < localStorage.length; i++)
+        if (/^(tp_|jp26)/.test(localStorage.key(i))) lang = 'de';
+      localStorage.setItem('tp_lang', lang);
+    }
   } catch (e) {
     window.softErr?.(e);
   }
+  window.tpLang = lang;
+  document.documentElement.lang = lang;
+  if (lang === 'de') return;
+  // Wörterbuch noch vor core/i18n.js laden, damit schon der erste Bildaufbau übersetzt ist. document.write, weil nur so
+  // ein defer-Skript seinen Platz vor den Skripten am Seitenende bekommt; deutsche Nutzer laden es gar nicht erst.
+  document.write('<script src="i18n/' + lang + '.js" defer></script>');
+  // Name und Kurzbefehle der installierten App in der eigenen Sprache
+  document.addEventListener('DOMContentLoaded', function () {
+    var m = document.querySelector('link[rel="manifest"]');
+    if (m) m.setAttribute('href', 'manifest.' + lang + '.json');
+  });
 })();

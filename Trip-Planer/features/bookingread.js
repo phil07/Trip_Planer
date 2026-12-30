@@ -9,6 +9,9 @@
 // deshalb wird ein bereits eingetragener, abweichender Name nur nach Rückfrage ersetzt.
 (function () {
   'use strict';
+  // Notiz „Rückgabe: Flughafen“ in der App-Sprache (die Auswertung läuft in Tests auch ohne Wörterbuch)
+  const returnNote = (x) =>
+    typeof _t === 'function' ? _t('rest.rueckgabe', { x }) : `Rückgabe: ${x}`;
   const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
   const PDFJS_SRI = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
   const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -585,7 +588,7 @@
       .split(/\s*\(/)[0]
       .trim()
       .slice(0, 60);
-    const note = back ? `Rückgabe: ${back}${backWhen ? `, ${backWhen}` : ''}`.slice(0, 200) : '';
+    const note = back ? returnNote(back + (backWhen ? `, ${backWhen}` : '')).slice(0, 200) : '';
     if (!from && !dep && !shortCar) return null;
     // Mietzeitraum als Datum: damit der Wagen in alle Etappen bis zur Rückgabe kommt
     const start = parseDateText(periodParts[0] || '') || parseDateText(pickTime);
@@ -1367,7 +1370,7 @@
           start: ldDate(r.pickupTime),
           until,
           seat: nr ? `Nr. ${nr}`.slice(0, 40) : '',
-          note: back ? `Rückgabe: ${back}${when ? `, ${when}` : ''}`.slice(0, 200) : '',
+          note: back ? returnNote(back + (when ? `, ${when}` : '')).slice(0, 200) : '',
         };
       }
       if (/FlightReservation/.test(t)) {
@@ -1569,7 +1572,7 @@
       kind: k === 'other' ? '' : k,
     };
     if (k === 'rental' && o.to && !o.note.includes(o.to))
-      o.note = `Rückgabe: ${o.to}${o.note ? `, ${o.note}` : ''}`.slice(0, 200);
+      o.note = returnNote(o.to + (o.note ? `, ${o.note}` : '')).slice(0, 200);
     return o.number || o.dep ? o : null;
   }
   function canvasToJpeg(canvas) {
@@ -1638,7 +1641,7 @@
       const field = (id, label, v, attrs = '') => {
         const empty = !String(v || '').trim();
         if (empty) missing.push(label);
-        return `<div class="form-group${empty ? ' br-missing' : ''}"><label for="${id}">${label}</label><input id="${id}" value="${esc(v || '')}" autocomplete="off" ${empty && !/type="time"/.test(attrs) ? 'placeholder="nicht gefunden"' : ''} ${attrs}></div>`;
+        return `<div class="form-group${empty ? ' br-missing' : ''}"><label for="${id}">${label}</label><input id="${id}" value="${esc(v || '')}" autocomplete="off" ${empty && !/type="time"/.test(attrs) ? `placeholder="${_t('rest.nichtGefunden')}"` : ''} ${attrs}></div>`;
       };
       const route = value.to
         ? _t('bookingread.misc.nachZiel', {

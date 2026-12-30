@@ -35,7 +35,7 @@ public class SpeechInputPlugin extends Plugin {
         try {
             startActivityForResult(call, intent, "onSpeechResult");
         } catch (ActivityNotFoundException e) {
-            call.reject("Keine Spracheingabe auf diesem Gerät", "UNAVAILABLE");
+            call.reject(getContext().getString(R.string.err_no_speech_input), "UNAVAILABLE");
         }
     }
 

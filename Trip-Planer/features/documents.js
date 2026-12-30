@@ -360,7 +360,7 @@
       return null;
     return {
       id: d.id.slice(0, 60),
-      title: cleanTitle(d.title) || 'Dokument',
+      title: cleanTitle(d.title) || _t('rest.dokument'),
       cat: CAT_IDS.has(d.cat) ? d.cat : 'other',
       kind: d.kind === 'pdf' ? 'pdf' : d.kind === 'mail' ? 'mail' : 'image',
       created: Number.isFinite(d.created) ? d.created : 0,
@@ -570,7 +570,7 @@
     b >= 1024 ** 3
       ? Math.round(b / 1024 ** 3) + ' GB'
       : b >= 1024 * 1024
-        ? (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB'
+        ? fmtDec(b / 1024 / 1024) + ' MB'
         : Math.max(1, Math.round(b / 1024)) + ' KB';
   async function updateStorageInfo() {
     const el = document.getElementById('docStorageInfo');
@@ -841,7 +841,7 @@
         kind === 'mail'
           ? `<span class="doc-thumb doc-thumb-pdf">${icon('envelope-simple', '✉️')}<span>${_t('documents.reisedokumente.mail')}</span></span>`
           : `<span class="doc-thumb doc-thumb-pdf">${icon('file-pdf', '📄')}<span>PDF</span></span>`;
-    box.innerHTML = `${prev}<span class="doc-text"><span class="doc-title">${esc(file.name || 'Foto')}</span><span class="doc-meta">${esc(fmtSize(file.size))}</span></span>`;
+    box.innerHTML = `${prev}<span class="doc-text"><span class="doc-title">${esc(file.name || _t('journalplus.tagebuchFotosOrt.foto'))}</span><span class="doc-meta">${esc(fmtSize(file.size))}</span></span>`;
     box.hidden = false;
     const t = document.getElementById('doc-title');
     if (!t.value.trim())
@@ -1037,7 +1037,7 @@
         const pasted = document.getElementById('docPasteText');
         if (!pending && pasted && pasted.value.trim())
           pending = {
-            file: new File([pasted.value], 'Buchung.txt', {
+            file: new File([pasted.value], _t('rest.buchungDatei'), {
               type: 'text/plain',
             }),
             kind: 'mail',

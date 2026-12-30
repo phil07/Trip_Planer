@@ -450,7 +450,7 @@
     const firstNum = hotlines.find((h) => h.urgent)?.show || '112';
     const intro = c.ja
       ? `<strong>${_t('emergency.notfallInfos.imNotfallInJapan')}</strong><br>${_t('emergency.notfallInfos.notrufe110119SindKostenlos')}`
-      : `<strong>${_t('emergency.notfallInfos.imNotfall')} ${c.country ? 'in ' + esc(where) : _t('emergency.notfallInfos.imAusland')}</strong><br>${
+      : `<strong>${_t('emergency.notfallInfos.imNotfall')} ${c.country ? _t('app.extra.inOrt', { st: esc(where) }) : _t('emergency.notfallInfos.imAusland')}</strong><br>${
           known
             ? _t('emergency.notfallInfos.notrufeSindKostenlosTippeAuf')
             : _t('emergency.notfallInfos.fuerDiesesReiselandSindKeine')

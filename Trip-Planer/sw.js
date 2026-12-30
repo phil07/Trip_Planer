@@ -21,6 +21,7 @@ const PRECACHE = [
   './i18n/en.json',
   './i18n/dicts.js',
   './i18n/en.js',
+  './i18n/ja.js',
   './app.js',
   './sync.js',
   './version.js',
@@ -97,8 +98,46 @@ const PRECACHE = [
   './privacy',
   './terms',
   './legal-notice',
+  './privacy-ja',
+  './terms-ja',
+  './legal-notice-ja',
+  './manifest.en.json',
+  './manifest.ja.json',
 ];
 const TILE_CACHE = 'trip-planer-tiles';
+// App-Sprache für Benachrichtigungen; core/i18n.js legt sie hier ab (localStorage gibt es im Service Worker nicht)
+const LANG_CACHE = 'trip-planer-lang';
+const SW_TEXT = {
+  de: {
+    title: 'Trip Planer – Update verfügbar',
+    body: 'Version {v} ist verfügbar. Tippe zum Aktualisieren.',
+    now: 'Jetzt aktualisieren',
+    later: 'Später',
+    msg: 'Neue Nachricht',
+  },
+  en: {
+    title: 'Trip Planer – update available',
+    body: 'Version {v} is available. Tap to update.',
+    now: 'Update now',
+    later: 'Later',
+    msg: 'New message',
+  },
+  ja: {
+    title: 'Trip Planer – アップデートがあります',
+    body: 'バージョン{v}を利用できます。タップして更新してください。',
+    now: '今すぐ更新',
+    later: '後で',
+    msg: '新しいメッセージ',
+  },
+};
+async function swText() {
+  try {
+    const r = await (await caches.open(LANG_CACHE)).match('./__lang');
+    return SW_TEXT[r ? await r.text() : 'de'] || SW_TEXT.de;
+  } catch (e) {
+    return SW_TEXT.de;
+  }
+}
 
 // ─── GETEILTE DATEI (Web Share Target) ────────────────────────────────────────
 // Die Datei bleibt nur im Arbeitsspeicher, bis die Seite sie abholt (höchstens 2 Minuten) – sie wird nie
@@ -216,7 +255,9 @@ self.addEventListener('activate', (e) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE && k !== TILE_CACHE).map((k) => caches.delete(k)),
+          keys
+            .filter((k) => k !== CACHE && k !== TILE_CACHE && k !== LANG_CACHE)
+            .map((k) => caches.delete(k)),
         ),
       ),
   );
@@ -245,16 +286,17 @@ async function checkForUpdates() {
     const serverVersion = m[1];
     if (serverVersion !== self.APP_VERSION) {
       // Neue Version verfügbar → Push-Benachrichtigung anzeigen
-      await self.registration.showNotification('Trip Planer – Update verfügbar', {
-        body: 'Version ' + serverVersion + ' ist verfügbar. Tippe zum Aktualisieren.',
+      const tx = await swText();
+      await self.registration.showNotification(tx.title, {
+        body: tx.body.replace('{v}', serverVersion),
         icon: './icons/icon-192-v2.png',
         badge: './icons/icon-192-v2.png',
         tag: 'app-update',
         renotify: false,
         data: { url: './?action=update', version: serverVersion },
         actions: [
-          { action: 'update', title: 'Jetzt aktualisieren' },
-          { action: 'dismiss', title: 'Später' },
+          { action: 'update', title: tx.now },
+          { action: 'dismiss', title: tx.later },
         ],
       });
     }
@@ -286,18 +328,19 @@ self.addEventListener('push', (e) => {
   if (!raw || typeof raw !== 'object') raw = {};
   const data = {
     title: pushText(raw.title, 'Trip Planer', 80),
-    body: pushText(raw.body, 'Neue Nachricht', 240),
+    body: pushText(raw.body, '', 240),
     tag: pushText(raw.tag, 'push', 40),
     url: safeAppUrl(raw.url),
   };
   e.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: './icons/icon-192-v2.png',
-      badge: './icons/icon-192-v2.png',
-      tag: data.tag,
-      data: { url: data.url },
-    }),
+    (async () =>
+      self.registration.showNotification(data.title, {
+        body: data.body || (await swText()).msg,
+        icon: './icons/icon-192-v2.png',
+        badge: './icons/icon-192-v2.png',
+        tag: data.tag,
+        data: { url: data.url },
+      }))(),
   );
 });
 

@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="shortcut_dayplan_short">Tagesplan</string>
+    <string name="shortcut_dayplan_long">Tagesplan</string>
+    <string name="shortcut_expense_short">Ausgabe</string>
+    <string name="shortcut_expense_long">Neue Ausgabe</string>
+    <string name="shortcut_journal_short">Tagebuch</string>
+    <string name="shortcut_journal_long">Tagebuch-Eintrag</string>
+    <string name="shortcut_phrases_short">Sprache</string>
+    <string name="shortcut_phrases_long">Sprachführer</string>
+    <string name="err_bad_url">Ungültige Update-Adresse</string>
+    <string name="err_folder">Ordner für das Update konnte nicht angelegt werden</string>
+    <string name="err_download">Download fehlgeschlagen</string>
+    <string name="err_empty">Kein Inhalt</string>
+    <string name="err_no_key">Fingerabdruck-Schlüssel konnte nicht angelegt werden</string>
+    <string name="err_not_saved">Nichts gespeichert</string>
+    <string name="err_key_missing">Schlüssel fehlt</string>
+    <string name="err_changed">Fingerabdrücke wurden geändert – bitte einmal das Passwort eingeben</string>
+    <string name="err_unlock">Entsperren fehlgeschlagen</string>
+    <string name="bio_save">Mit Fingerabdruck sichern</string>
+    <string name="bio_unlock">Mit Fingerabdruck entsperren</string>
+    <string name="bio_subtitle">Trip Planer – Sync-Passwort</string>
+    <string name="bio_cancel">Passwort verwenden</string>
+    <string name="err_no_speech_input">Keine Spracheingabe auf diesem Gerät</string>
+    <string name="err_no_speech_output">Sprachausgabe nicht verfügbar</string>
+    <string name="err_no_text">Kein Text</string>
+    <string name="err_no_voice">Keine Stimme für</string>
+    <string name="err_speak">Vorlesen fehlgeschlagen</string>
+</resources>

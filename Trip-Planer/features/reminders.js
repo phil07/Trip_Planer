@@ -508,8 +508,7 @@
         'reminders.erinnerungenVorStationswechseln.benachrichtigungenWerdenInDiesemBrowser',
       );
     if (Notification.permission === 'granted') return _t('reminders.misc.erlaubt');
-    if (Notification.permission === 'denied')
-      return 'Benachrichtigungen sind blockiert – in den Browser- bzw. Systemeinstellungen erlauben.';
+    if (Notification.permission === 'denied') return _t('rest.blockiert');
     return _t('reminders.erinnerungenVorStationswechseln.benachrichtigungenSindNochNichtErlaubt');
   }
   const BG_TEXT = {

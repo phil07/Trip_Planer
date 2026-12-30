@@ -302,10 +302,25 @@ for (const [cc, de, en, lang, name, cur] of window.tpCountries || []) {
   else COUNTRY_LANG[de] = { cc, lang, name, cur };
   COUNTRY_ALIASES[en.toLowerCase()] = COUNTRY_ALIASES[en.toLowerCase()] || de;
 }
+const regionNames = {};
+function regionName(cc, lang) {
+  try {
+    regionNames[lang] ??= new Intl.DisplayNames([lang], { type: 'region', fallback: 'none' });
+    return regionNames[lang].of(cc.toUpperCase()) || '';
+  } catch {
+    return '';
+  }
+}
+// Eingabe auf Japanisch („日本“, „イタリア“) ebenfalls erkennen
+for (const [de, v] of Object.entries(COUNTRY_LANG)) {
+  const ja = v.cc && regionName(v.cc, 'ja');
+  if (ja) COUNTRY_ALIASES[ja.toLowerCase()] = COUNTRY_ALIASES[ja.toLowerCase()] || de;
+}
 // Ländername in der App-Sprache; gespeichert bleibt immer der deutsche Name (Schlüssel in COUNTRY_LANG).
 function countryText(country) {
   if (typeof getLanguage !== 'function' || getLanguage() === 'de') return country;
   const cc = COUNTRY_LANG[country]?.cc;
+  if (cc && getLanguage() === 'ja') return regionName(cc, 'ja') || country;
   return (cc && (window.tpCountries || []).find((c) => c[0] === cc)?.[2]) || country;
 }
 // Reiseland aus einer OpenStreetMap-Adresse: über das Länderkürzel, denn die Namen weichen ab
@@ -647,6 +662,7 @@ function normAct(a, i) {
     type: String(a.type ?? ''),
     title: String(a.title ?? ''),
     titleDe: typeof a.titleDe === 'string' ? a.titleDe.slice(0, 160) : undefined,
+    titleJa: typeof a.titleJa === 'string' ? a.titleJa.slice(0, 160) : undefined,
     desc: a.desc == null ? '' : String(a.desc),
     lat: finiteOr(a.lat, null),
     lng: finiteOr(a.lng, null),
@@ -1484,6 +1500,8 @@ function clearAiCaches() {
         k &&
         (k.startsWith('tp_aisum_') ||
           k.startsWith('tp_de_') ||
+          k.startsWith('tp_en_') ||
+          k.startsWith('tp_ja_') ||
           k === AI_CACHE_IDX ||
           k.endsWith('_corrupt_backup'))
       ) {
@@ -1554,8 +1572,7 @@ async function improveActDesc(id) {
     a.desc = await puterSummary(window.actSources.sourceText(info, 4000), actTitle(a), a.topPlace);
     a.descDe = true;
     a.descPuter = true;
-    const enNew = englishDescFromInfo(info);
-    if (enNew) a.descEn = enNew;
+    takeUiDescs(a, info);
     a.descSrc = info.sources;
     a.srcV = window.actSources?.SRC_VERSION || 0;
     persist();
@@ -1615,7 +1632,7 @@ const KEY_TEST = {
             p: p.displayName?.text || _t('app.kurzinfosMitPuter.tokyoTower'),
             p2: p.rating
               ? _t('app.kurzinfosMitPuter.replacePBewertungen', {
-                  replace: String(p.rating).replace('.', ','),
+                  replace: fmtDec(p.rating),
                   p: p.userRatingCount || 0,
                 })
               : '',
@@ -1868,7 +1885,7 @@ function watchSeen(card, a) {
           enrichActs();
           fillMissingDescs();
         }
-        if (getLanguage() !== I18N_DEFAULT && needsDescEn(en.target._act)) fillEnglishDescs();
+        if (getLanguage() !== I18N_DEFAULT && needsUiDesc(en.target._act)) fillUiDescs();
       }),
     { rootMargin: '200px 0px' },
   );
@@ -1925,7 +1942,18 @@ async function dropWrongPlaces() {
       a.wikidata = '';
       a.titleDe = '';
       a.imgV = 1;
-      for (const k of ['badges', 'site', 'descEn', 'descEnTried', 'srcV', 'imgTried', 'wdOk'])
+      for (const k of [
+        'badges',
+        'site',
+        'descEn',
+        'descEnTried',
+        'descJa',
+        'descJaTried',
+        'titleJa',
+        'srcV',
+        'imgTried',
+        'wdOk',
+      ])
         delete a[k];
       if (!a.imgPick && WIKIMEDIA_IMG_RE.test(a.imgUrl || '')) a.imgUrl = null;
       if (!a.descEdited) {
@@ -1991,8 +2019,7 @@ function enrichActs() {
           a.descDe = true;
           a.descSrc = info.sources;
         }
-        const en = englishDescFromInfo(info);
-        if (en) a.descEn = en;
+        takeUiDescs(a, info);
         a.srcV = window.actSources.SRC_VERSION;
         changed++;
       } catch (e) {
@@ -2050,20 +2077,22 @@ async function aiSummarizeGerman(text) {
     return summarizeText(t);
   }
 }
-// Englische Oberfläche: Beschreibungen sind deutsch gespeichert (Quellen werden beim Laden nach Deutsch
-// gebracht). Angezeigt wird eine Übersetzung nach Englisch, einmal angefragt und lokal zwischengespeichert;
+// Englische und japanische Oberfläche: Beschreibungen sind deutsch gespeichert (Quellen werden beim Laden nach
+// Deutsch gebracht). Angezeigt wird eine Übersetzung in die App-Sprache, einmal angefragt und lokal zwischengespeichert;
 // bis sie da ist (oder offline), steht der deutsche Text. Gespeichert wird nichts davon in der Reise.
 const enCache = new Map();
 const isShortInfo = (t) => /^[^.]{0,200} · /.test(t) && !/[.!?]\s/.test(t);
-async function descToEnglish(text) {
-  const t = String(text || '').trim();
-  if (!t || isShortInfo(t)) return null;
-  if (enCache.has(t)) return enCache.get(t);
-  const skey = 'tp_en_' + hashText(t);
+async function descToUi(text) {
+  const t = String(text || '').trim(),
+    lang = getLanguage(),
+    ck = lang + '|' + t;
+  if (!t || lang === I18N_DEFAULT || isShortInfo(t)) return null;
+  if (enCache.has(ck)) return enCache.get(ck);
+  const skey = `tp_${lang}_` + hashText(t);
   try {
     const c = localStorage.getItem(skey);
     if (c) {
-      enCache.set(t, c);
+      enCache.set(ck, c);
       return c;
     }
   } catch (e) {
@@ -2071,7 +2100,9 @@ async function descToEnglish(text) {
   }
   try {
     const res = await fetchWithTimeout(
-      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=en&dt=t&q=' +
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=' +
+        lang +
+        '&dt=t&q=' +
         encodeURIComponent(t.slice(0, 1500)),
       8000,
     );
@@ -2082,7 +2113,7 @@ async function descToEnglish(text) {
       .join('')
       .trim();
     if (out && !badTranslation(out, t)) {
-      enCache.set(t, out);
+      enCache.set(ck, out);
       aiCacheSet(skey, out);
       return out;
     }
@@ -2091,43 +2122,63 @@ async function descToEnglish(text) {
   }
   return null;
 }
-// Englische Fassung aus den Quellen (englische Wikipedia, sonst Wikivoyage) – ohne Übersetzung.
-function englishDescFromInfo(info) {
-  const t =
-    info?.texts?.find((x) => x.src === 'Wikipedia (en)') ||
-    info?.texts?.find((x) => x.src === 'Wikivoyage (en)');
-  const out = t ? summarizeText(String(t.text).replace(/\s+/g, ' ').trim()) : '';
+// Fassung in der App-Sprache direkt aus den Quellen (Wikipedia dieser Sprache, bei Englisch auch Wikivoyage) – ohne
+// Übersetzung. Gespeichert als a.descEn bzw. a.descJa.
+function uiDescFromInfo(info, lang = getLanguage()) {
+  const from = (src) => info?.texts?.find((x) => x.src === `${src} (${lang})`);
+  const t = from('Wikipedia') || (lang === 'en' && from('Wikivoyage'));
+  const text = t ? String(t.text).replace(/\s+/g, ' ').trim() : '';
+  if (lang === 'ja') {
+    // Japanische Sätze enden mit „。“ ohne Leerzeichen: die ersten drei, höchstens 220 Zeichen
+    let out = '';
+    for (const s of text.match(/[^。]+。/g) || []) {
+      if (out && (out + s).length > 220) break;
+      out += s;
+      if (out.split('。').length > 3) break;
+    }
+    return out.length >= 12 ? out : '';
+  }
+  const out = text ? summarizeText(text) : '';
   return out.length >= 30 ? out : '';
 }
-const needsDescEn = (a) =>
-  !a.descEn &&
-  !a.descEnTried &&
+const descKey = (lang = getLanguage()) => (lang === 'ja' ? 'descJa' : 'descEn');
+// Aus einem Quellen-Lauf beide Fassungen mitnehmen, die er hergibt
+function takeUiDescs(a, info) {
+  let hit = false;
+  for (const l of ['en', 'ja']) {
+    const t = uiDescFromInfo(info, l);
+    if (t) {
+      a[descKey(l)] = t;
+      hit = hit || l === getLanguage();
+    }
+  }
+  return hit;
+}
+const needsUiDesc = (a) =>
+  !a[descKey()] &&
+  !a[descKey() + 'Tried'] &&
   a.desc &&
   !a.manual &&
   !a.descEdited &&
   a.type !== '🍣 Restaurant' &&
   !isShortInfo(a.desc);
-// Bestehende Aktivitäten (vor dieser Funktion angelegt): englischen Text einmal aus der englischen
-// Wikipedia nachholen. Ohne Treffer bleibt es bei der Übersetzung der deutschen Fassung.
+// Bestehende Aktivitäten (vor dieser Funktion angelegt): Text der App-Sprache einmal aus der Wikipedia dieser
+// Sprache nachholen. Ohne Treffer bleibt es bei der Übersetzung der deutschen Fassung.
 let descEnJob = null;
-function fillEnglishDescs() {
+function fillUiDescs() {
   if (descEnJob || !window.actSources || navigator.onLine === false) return descEnJob;
   if (getLanguage() === I18N_DEFAULT) return null;
   descEnJob = (async () => {
     let changed = 0;
     for (let n = 0; n < 400; n++) {
-      const a = acts.find(needsDescEn);
+      const a = acts.find(needsUiDesc);
       if (!a || getLanguage() === I18N_DEFAULT || navigator.onLine === false) break;
-      a.descEnTried = 1;
+      a[descKey() + 'Tried'] = 1;
       try {
         const info = await window.actSources.gather(a, { osm: false });
-        const en = englishDescFromInfo(info);
-        if (en) {
-          a.descEn = en;
-          changed++;
-        }
+        if (takeUiDescs(a, info)) changed++;
       } catch (e) {
-        softErr(e, 'Englische Kurzinfo');
+        softErr(e, 'Kurzinfo in der App-Sprache');
       }
       if (changed && changed % 5 === 0) {
         persist();
@@ -2144,19 +2195,20 @@ function fillEnglishDescs() {
   });
   return descEnJob;
 }
-// Beschreibung in ein Element setzen: Deutsch direkt, Englisch aus der englischen Quelle (descEn),
+// Beschreibung in ein Element setzen: Deutsch direkt, sonst aus der Quelle in der App-Sprache (descEn/descJa),
 // sonst übersetzt sobald verfügbar.
 function fillDesc(el, a) {
   if (!el) return;
   const text = a.desc;
   el.textContent = descText(text);
   if (getLanguage() === I18N_DEFAULT) return;
-  if (a.descEn) {
-    el.textContent = a.descEn;
+  if (a[descKey()]) {
+    el.textContent = a[descKey()];
     return;
   }
-  descToEnglish(text).then((out) => {
-    if (out && getLanguage() !== I18N_DEFAULT && el.isConnected !== false) el.textContent = out;
+  const lang = getLanguage();
+  descToUi(text).then((out) => {
+    if (out && getLanguage() === lang && el.isConnected !== false) el.textContent = out;
   });
 }
 async function toGerman(text, fallback) {
@@ -2305,7 +2357,15 @@ async function translateManyToGerman(texts) {
 // Restaurants und Geschäfte heißen, wie sie heißen – ihr Name wird nicht übersetzt
 // („管乃屋“ wurde sonst zu „Das Haushalt“).
 const isBusiness = (a) => a && (a.type === '🍣 Restaurant' || a.type === '🛍️ Shopping');
-const actTitle = (a) => (a && (isBusiness(a) && !a.manual ? a.title : a.titleDe || a.title)) || '';
+// Englisch zeigt den Originalnamen, Japanisch den Namen aus Wikidata bzw. den mitgespeicherten Namen vor Ort.
+function actTitle(a) {
+  if (!a) return '';
+  const lang = getLanguage();
+  if (a.manual || lang === 'de')
+    return (isBusiness(a) && !a.manual ? a.title : a.titleDe || a.title) || '';
+  if (lang === 'ja') return a.titleJa || (/[぀-ヿ]/.test(a.orig || '') ? a.orig : a.title) || '';
+  return a.title || '';
+}
 // ─── Doppelte Aktivitäten zusammenführen ──────────────────────────────────
 // Verschiedene Quellen liefern denselben Ort unter anderem Namen („Nagoya Castle“, „名古屋城“,
 // „Burg Nagoya“). Gleich sind Einträge eines Orts mit derselben Wikidata-ID, mit gleichem Namen
@@ -2402,18 +2462,23 @@ let titleJob = null,
 // Orte ohne Wikidata-ID bekommen ihren deutschen Namen beim Anreichern (enrichActs).
 function translateActTitles() {
   if (titleJob || navigator.onLine === false || !window.actSources?.germanNames) return titleJob;
+  const ja = getLanguage() === 'ja',
+    key = ja ? 'titleJa' : 'titleDe';
   titleJob = (async () => {
     const todo = acts.filter(
-      (a) => a.titleDe === undefined && a.wikidata && !a.manual && !isBusiness(a),
+      (a) => a[key] === undefined && a.wikidata && !a.manual && !isBusiness(a),
     );
     if (!todo.length) return;
-    const names = await window.actSources.germanNames([...new Set(todo.map((a) => a.wikidata))]);
+    const names = await window.actSources.germanNames(
+      [...new Set(todo.map((a) => a.wikidata))],
+      ja ? 'ja' : 'de',
+    );
     if (!names) return; // nicht erreichbar: beim nächsten Mal erneut
     let changed = 0;
     todo.forEach((a) => {
       const de = names[a.wikidata] || '';
-      a.titleDe = de && de.toLowerCase() !== a.title.toLowerCase() ? de : '';
-      if (a.titleDe) changed++;
+      a[key] = de && de.toLowerCase() !== a.title.toLowerCase() ? de : '';
+      if (a[key]) changed++;
     });
     persist();
     if (changed) {
@@ -2728,13 +2793,14 @@ function dataText(v) {
 // Art ohne Emoji für Chips, Karten und Tagesplan
 const typeText = (type) => dataText(String(type || '').replace(/^[^\p{L}]+/u, ''));
 // Kurzinfo „Restaurant · Ramen · Chūō-ku“: bekannte Teile übersetzen, Rest bleibt
-const descText = (d) =>
-  getLanguage() === I18N_DEFAULT
-    ? String(d ?? '')
-    : String(d ?? '')
-        .split(' · ')
-        .map(dataText)
-        .join(' · ');
+function descText(d) {
+  const s = String(d ?? '');
+  if (getLanguage() === I18N_DEFAULT) return s;
+  // Platzhalter „Sehenswürdigkeit in der Region Asahikawa.“
+  const m = /^(Sehenswürdigkeit|Geschäft|Restaurant) in der Region (.+?)\.$/.exec(s);
+  if (m) return _t('rest.region', { x: dataText(m[1]), ort: m[2] });
+  return s.split(' · ').map(dataText).join(' · ');
+}
 // Währungs-, Länder- und Sprachnamen auf Englisch über Intl.DisplayNames; Deutsch bleibt die eigene Liste.
 function intlName(type, code, fallback) {
   if (getLanguage() === I18N_DEFAULT || !code) return fallback;
@@ -3613,7 +3679,7 @@ async function loadCategory(
     runKey =
       fid + (wide ? '|wide' : '') + (extra ? '|extra' : '') + (center ? '|' + center.cell : '');
   const area = center || root, // Mittelpunkt und Ortsname für die Quellen
-    areaName = center?.name || cityKey;
+    areaName = center?.name || root.nameLat || cityKey;
   if (actsFill[runKey]) return actsFill[runKey];
   const gen = actsGen;
   const stale = () => gen !== actsGen || !places.some((p) => clean(p.name) === cityKey);
@@ -3902,7 +3968,12 @@ async function loadCategory(
               [
                 'Tagesausflüge',
                 window.actSources
-                  ? window.actSources.dayTrips(cityKey, root.lat, root.lng, tripCountry)
+                  ? window.actSources.dayTrips(
+                      root.nameLat || cityKey,
+                      root.lat,
+                      root.lng,
+                      tripCountry,
+                    )
                   : Promise.resolve([]),
               ],
             ]
@@ -4252,7 +4323,7 @@ function actOrigin(city) {
 function formatDistance(km) {
   return km < 1
     ? `${Math.round(km * 1000)} m entfernt`
-    : `${km.toFixed(km < 10 ? 1 : 0).replace('.', ',')} km entfernt`;
+    : _t('app.misc.kmVonDir', { d: fmtDec(km, km < 10 ? 1 : 0) });
 }
 function requestUserLocation() {
   if (locationRequested || !navigator.geolocation || !window.isSecureContext) return;
@@ -4514,7 +4585,7 @@ function renderHome() {
         e0 = parseISODate(startDate);
       e0.setDate(e0.getDate() + totalNights);
       range =
-        `${s0.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' })}${getLanguage() === 'en' ? '' : '.'} – ${e0.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' })}`.replace(
+        `${s0.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit' })}${getLanguage() === 'de' ? '.' : ''} – ${e0.toLocaleDateString(uiLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' })}`.replace(
           '.. –',
           '. –',
         );
@@ -4653,7 +4724,7 @@ function renderHomeToday(during) {
       km != null
         ? km < 1
           ? _t('app.misc.mVonDir', { d: Math.round(km * 1000) })
-          : _t('app.misc.kmVonDir', { d: km.toFixed(km < 10 ? 1 : 0).replace('.', ',') })
+          : _t('app.misc.kmVonDir', { d: fmtDec(km, km < 10 ? 1 : 0) })
         : '',
     ]
       .filter(Boolean)
@@ -4766,16 +4837,29 @@ function parseDeNumber(v) {
     ld = s.lastIndexOf('.');
   if (lc >= 0 && ld >= 0)
     s = lc > ld ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
-  else if (lc >= 0) s = s.split(',').length > 2 ? s.replace(/,/g, '') : s.replace(',', '.');
-  else if (ld >= 0 && (s.split('.').length > 2 || /^[+-]?\d{1,3}\.\d{3}$/.test(s)))
+  // Nur ein Trennzeichen mit genau drei Ziffern dahinter: „1.234“ ist auf Deutsch, „1,234“ auf Englisch und
+  // Japanisch die Tausenderstelle
+  else if (lc >= 0)
+    s =
+      s.split(',').length > 2 || (getLanguage() !== 'de' && /^[+-]?\d{1,3},\d{3}$/.test(s))
+        ? s.replace(/,/g, '')
+        : s.replace(',', '.');
+  else if (
+    ld >= 0 &&
+    (s.split('.').length > 2 || (getLanguage() === 'de' && /^[+-]?\d{1,3}\.\d{3}$/.test(s)))
+  )
     s = s.replace(/\./g, '');
   const n = Number(s);
   return Number.isFinite(n) && Math.abs(n) <= 1e7 ? n : NaN;
 }
 const fmtMoney = (n, cur) =>
-  Number(n || 0).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' ' + cur;
-const EUR_FMT = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
-const fmtEuro = (n) => EUR_FMT.format(Number(n || 0));
+  Number(n || 0).toLocaleString(uiLocale(), { maximumFractionDigits: 2 }) + ' ' + cur;
+const eurFmt = {};
+const fmtEuro = (n) =>
+  (eurFmt[uiLocale()] ??= new Intl.NumberFormat(uiLocale(), {
+    style: 'currency',
+    currency: 'EUR',
+  })).format(Number(n || 0));
 const fmtDateLong = (iso) =>
   iso
     ? new Date(iso + 'T00:00:00').toLocaleDateString(uiLocale(), {
@@ -4976,12 +5060,15 @@ function renderFxRateCard(rate) {
   }
   const sym = (c) => (c === 'EUR' ? '€' : c);
   const num = (v, d) =>
-    v.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) });
+    v.toLocaleString(uiLocale(), {
+      maximumFractionDigits: d,
+      minimumFractionDigits: Math.min(d, 2),
+    });
   const prec = (v) => (v < 0.0001 ? 8 : v < 0.01 ? 5 : v < 1 ? 4 : v < 100 ? 2 : 1);
   const amt = fxAmounts(fxFrom)[2];
   box.innerHTML = `<div class="home-card-title">${_t('app.waehrungsrechner.kurs')}</div>
         <div class="fx-rate-big">1 ${fxFrom} = ${num(rate, prec(rate))} ${sym(fxTo)}</div>
-        <div class="fx-rate-sub">${amt.toLocaleString('de-DE')} ${fxFrom} ≈ ${num(amt * rate, 2)} ${sym(fxTo)} · 1 ${fxTo} ≈ ${num(1 / rate, prec(1 / rate))} ${fxFrom}</div>`;
+        <div class="fx-rate-sub">${amt.toLocaleString(uiLocale())} ${fxFrom} ≈ ${num(amt * rate, 2)} ${sym(fxTo)} · 1 ${fxTo} ≈ ${num(1 / rate, prec(1 / rate))} ${fxFrom}</div>`;
   box.hidden = false;
 }
 function fxConvert(from) {
@@ -4993,7 +5080,7 @@ function fxConvert(from) {
   const out = (n) =>
     isNaN(n)
       ? ''
-      : (Math.round(n * 100) / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+      : (Math.round(n * 100) / 100).toLocaleString(uiLocale(), { maximumFractionDigits: 2 });
   if (from === 'from') toEl.value = out(parseDeNumber(fromEl.value) * rate);
   else fromEl.value = out(parseDeNumber(toEl.value) / rate);
 }
@@ -5010,7 +5097,7 @@ function renderFxChips() {
   el.innerHTML = amounts
     .map(
       (a) =>
-        `<button type="button" class="chip-sm" data-click="fxChip(${a})">${a.toLocaleString('de-DE')} ${fxFrom}</button>`,
+        `<button type="button" class="chip-sm" data-click="fxChip(${a})">${a.toLocaleString(uiLocale())} ${fxFrom}</button>`,
     )
     .join('');
 }
@@ -5034,9 +5121,14 @@ function loadFxHistory(key) {
 let fxHistoryPts = null;
 // Achsenbeschriftung: je nach Größenordnung passend viele Nachkommastellen (Yen ~160, Euro je Yen ~0,0063)
 const fxAxisFmt = (v) =>
-  v.toLocaleString('de-DE', { maximumFractionDigits: v >= 10 ? 0 : v >= 1 ? 2 : 4 });
-const fxDateShort = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
-const fxDateLong = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+  v.toLocaleString(uiLocale(), { maximumFractionDigits: v >= 10 ? 0 : v >= 1 ? 2 : 4 });
+const fxDateShort = (d) => fmtDate(d);
+const fxDateLong = (d) =>
+  new Date(d + 'T00:00:00').toLocaleDateString(uiLocale(), {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
 function drawFxHistory(points) {
   const box = document.getElementById('fxHistory'),
     chart = document.getElementById('fxHistoryChart'),
@@ -5099,7 +5191,7 @@ function drawFxHistory(points) {
     const c = cursor.querySelector('circle');
     c.setAttribute('cx', X(i).toFixed(1));
     c.setAttribute('cy', Y(vals[i]).toFixed(1));
-    readout.textContent = `${fxDateLong(points[i][0])}: 1 ${fxFrom} = ${vals[i].toLocaleString('de-DE', { maximumFractionDigits: 4 })} ${fxTo}`;
+    readout.textContent = `${fxDateLong(points[i][0])}: 1 ${fxFrom} = ${vals[i].toLocaleString(uiLocale(), { maximumFractionDigits: 4 })} ${fxTo}`;
   };
   svg.addEventListener('pointerdown', show);
   svg.addEventListener('pointermove', (e) => {
@@ -5536,7 +5628,12 @@ function openBudgetModal(id) {
   document.getElementById('b-date').value = old ? old.date : todayISO();
   window.taxfree?.resetModal(!!old?.taxFree);
   const amt = document.getElementById('b-amount');
-  amt.value = old ? String(old.cur === 'EUR' ? old.amount : old.origAmount).replace('.', ',') : '';
+  amt.value = old
+    ? String(old.cur === 'EUR' ? old.amount : old.origAmount).replace(
+        '.',
+        getLanguage() === 'de' ? ',' : '.',
+      )
+    : '';
   amt.onkeydown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -5937,8 +6034,26 @@ function nativeSpeak(text, lang, langName) {
   return true;
 }
 window.nativeSpeak = nativeSpeak;
-function speakGerman(text) {
-  if (nativeSpeak(text, 'de-DE', 'Deutsch')) return;
+// Eigene Seite des Übersetzers: die App-Sprache
+function uiLangName() {
+  return intlName('language', getLanguage(), 'Deutsch');
+}
+function uiSpeechLang() {
+  return TTS_LOCALES[getLanguage()] || 'de-DE';
+}
+// Andere Seite: die Sprache des Reiselands; ist das dieselbe (z. B. Japanisch in Japan), Englisch bzw. Deutsch
+function ttTarget() {
+  const base = (tripLangCode || 'en').split('-')[0],
+    ui = getLanguage();
+  return base !== ui ? base : ui === 'en' ? 'de' : 'en';
+}
+function ttTargetName() {
+  return ttTarget() === (tripLangCode || 'en').split('-')[0]
+    ? intlName('language', tripLangCode, tripLangName)
+    : intlName('language', ttTarget(), ttTarget() === 'en' ? 'Englisch' : 'Deutsch');
+}
+function speakUi(text) {
+  if (nativeSpeak(text, uiSpeechLang(), uiLangName())) return;
   try {
     if (!('speechSynthesis' in window)) {
       showToast(_t('app.sprachfuehrer.vorlesenWirdAufDiesemGeraet'));
@@ -5946,28 +6061,29 @@ function speakGerman(text) {
     }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'de-DE';
+    u.lang = uiSpeechLang();
     u.rate = 0.95;
     const v = window.speechSynthesis
       .getVoices()
-      .find((x) => x.lang.toLowerCase().replace('_', '-').startsWith('de'));
+      .find((x) => x.lang.toLowerCase().replace('_', '-').startsWith(getLanguage()));
     if (v) u.voice = v;
     window.speechSynthesis.speak(u);
   } catch (e) {
     showToast(_t('app.sprachfuehrer.vorlesenFehlgeschlagen'));
   }
 }
-function speakPhrase(text) {
+function speakPhrase(text, code = tripLangCode) {
   try {
-    const base = tripLangCode.split('-')[0].toLowerCase();
-    if (nativeSpeak(text, TTS_LOCALES[base] || tripLangCode, tripLangName)) return;
+    const base = code.split('-')[0].toLowerCase();
+    if (nativeSpeak(text, TTS_LOCALES[base] || code, intlName('language', code, tripLangName)))
+      return;
     if (!('speechSynthesis' in window)) {
       showToast(_t('app.sprachfuehrer.vorlesenWirdAufDiesemGeraet'));
       return;
     }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = TTS_LOCALES[base] || tripLangCode;
+    u.lang = TTS_LOCALES[base] || code;
     const prefixes = [
       base,
       u.lang.split('-')[0].toLowerCase(),
@@ -5977,7 +6093,12 @@ function speakPhrase(text) {
       .getVoices()
       .find((v) => prefixes.some((p) => v.lang.toLowerCase().replace('_', '-').startsWith(p)));
     if (voice) u.voice = voice;
-    else showToast(_t('app.sprachfuehrer.keineTriplangnameStimmeAufDiesem', { tripLangName }));
+    else
+      showToast(
+        _t('app.sprachfuehrer.keineTriplangnameStimmeAufDiesem', {
+          tripLangName: intlName('language', code, tripLangName),
+        }),
+      );
     window.speechSynthesis.speak(u);
   } catch (e) {
     console.warn('TTS speak failed:', e);
@@ -6006,17 +6127,14 @@ function translateLive() {
     if (h) h.hidden = false;
     return;
   }
-  const targetLang = (tripLangCode || 'en').split('-')[0];
-  const cacheKey = targetLang + '|' + (ttRev ? 'r|' : '') + inp;
+  const targetLang = ttTarget(),
+    ui = getLanguage();
+  const cacheKey = ui + '|' + targetLang + '|' + (ttRev ? 'r|' : '') + inp;
   if (ttCache.has(cacheKey)) {
     showTrans(ttCache.get(cacheKey));
     return;
   }
   const my = ++ttSeq;
-  if (targetLang === 'de') {
-    showTrans({ native: inp, de: inp, dir: 'Deutsch' });
-    return;
-  }
   // dt=rm fordert zusätzlich zur Übersetzung die Umschrift in lateinischen Buchstaben an
   // (z. B. Romaji bei Japanisch, Pinyin bei Chinesisch) – steht dann pro Satzabschnitt an
   // Index 2, direkt neben dem übersetzten Text an Index 0.
@@ -6038,8 +6156,8 @@ function translateLive() {
         .trim();
       let r;
       if (ttRev || (detected && detected === targetLang)) {
-        // Eingabe war bereits in der Zielsprache -> stattdessen nach Deutsch übersetzen
-        const url2 = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${targetLang}&tl=de&dt=t&dt=rm&q=${encodeURIComponent(inp.slice(0, 400))}`;
+        // Eingabe war bereits in der Zielsprache -> stattdessen in die App-Sprache übersetzen
+        const url2 = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${targetLang}&tl=${ui}&dt=t&dt=rm&q=${encodeURIComponent(inp.slice(0, 400))}`;
         const d2 = await (await fetchWithTimeout(url2, 6000)).json();
         const segs2 = d2?.[0] || [];
         const text2 = segs2
@@ -6054,9 +6172,9 @@ function translateLive() {
           .join(' ')
           .replace(/\s+/g, ' ')
           .trim();
-        r = { native: inp, translit: translit2, de: text2 || inp, dir: 'Deutsch', toDe: true };
+        r = { native: inp, translit: translit2, de: text2 || inp, dir: uiLangName(), toDe: true };
       } else {
-        r = { native: text || inp, translit, de: inp, dir: tripLangName };
+        r = { native: text || inp, translit, de: inp, dir: ttTargetName() };
       }
       ttCache.set(cacheKey, r);
       showTrans(r);
@@ -6090,7 +6208,7 @@ function showTrans(r) {
   deEl.textContent = '';
   deEl.style.display = 'none';
   document.getElementById('ttSpeak').onclick = () =>
-    r.toDe ? speakGerman(r.de) : speakPhrase(r.native);
+    r.toDe ? speakUi(r.de) : speakPhrase(r.native, ttTarget());
   document.getElementById('ttCopy').onclick = async () => {
     const txt = outText;
     try {
@@ -6109,9 +6227,10 @@ function renderTtHead() {
   const f = document.getElementById('ttFrom'),
     t = document.getElementById('ttTo');
   if (!f || !t) return;
-  const other = tripLangName || 'Japanisch';
-  f.textContent = ttRev ? other : _t('app.liveUebersetzer.deutsch');
-  t.textContent = ttRev ? _t('app.liveUebersetzer.deutsch') : other;
+  const other = ttTargetName(),
+    own = uiLangName();
+  f.textContent = ttRev ? other : own;
+  t.textContent = ttRev ? own : other;
 }
 function ttSwapDir() {
   ttRev = !ttRev;
@@ -6133,8 +6252,7 @@ const ttNative = () => {
 };
 let ttRecOn = null;
 function ttDictLang() {
-  const base = (tripLangCode || 'en').split('-')[0];
-  return ttRev ? TTS_LOCALES[base] || tripLangCode : 'de-DE';
+  return ttRev ? TTS_LOCALES[ttTarget()] || ttTarget() : uiSpeechLang();
 }
 function ttSetText(t) {
   const inp = document.getElementById('ttInput');
@@ -6149,7 +6267,10 @@ async function ttDictate() {
   if (nat) {
     btn?.classList.add('on');
     try {
-      const r = await nat.listen({ lang: ttDictLang(), prompt: ttRev ? tripLangName : 'Deutsch' });
+      const r = await nat.listen({
+        lang: ttDictLang(),
+        prompt: ttRev ? ttTargetName() : uiLangName(),
+      });
       if (r?.text) ttSetText(r.text);
     } catch (e) {
       showToast(_t('app.liveUebersetzer.spracheingabeAufDiesemGeraetNicht'));
@@ -6538,7 +6659,7 @@ function renderPack() {
     items = list.items;
   renderPackLists(store);
   const row = (x) => `<div class="pack-item${x.done ? ' done' : ''}" data-id="${esc(x.id)}">
-            <span class="pack-grip" data-id="${esc(x.id)}" role="button" tabindex="0" aria-label="${_t('app.packlisteMehrereListen.tVerschiebenPfeiltastenHochRunter', { t: esc(x.t) })}" title="${_t('app.packlisteMehrereListen.ziehenZumSortieren')}">≡</span>
+            <span class="pack-grip" data-id="${esc(x.id)}" role="button" tabindex="0" aria-label="${_t('app.packlisteMehrereListen.tVerschiebenPfeiltastenHochRunter', { t: esc(dataText(x.t)) })}" title="${_t('app.packlisteMehrereListen.ziehenZumSortieren')}">≡</span>
             <label class="pack-check"><input type="checkbox" data-id="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="${esc(dataText(x.t))}"></label>
             <span aria-hidden="true">${esc(x.e)}</span><button type="button" class="t pack-edit" data-id="${esc(x.id)}" aria-label="${esc(_t('app.extra.tUmbenennen', { t: dataText(x.t) }))}" title="${_t('app.packlisteMehrereListen.zumUmbenennenTippen')}">${esc(dataText(x.t))}</button>
             <button type="button" class="pack-del" data-id="${esc(x.id)}" aria-label="${esc(_t('app.extra.tEntfernen', { t: dataText(x.t) }))}">✕</button>
@@ -7173,7 +7294,7 @@ function appReset() {
   Object.keys(localStorage).forEach((k) => {
     // Eigene Bewertungen samt Kennung bleiben, sonst ließen sie sich nicht mehr ändern oder löschen.
     if (
-      ['tp_trips', 'tp_active_trip', 'tp_ratings', 'tp_rater'].includes(k) ||
+      ['tp_trips', 'tp_active_trip', 'tp_ratings', 'tp_rater', 'tp_lang'].includes(k) ||
       k.startsWith('tp_trip_data:')
     )
       keep[k] = localStorage.getItem(k);
@@ -7500,7 +7621,7 @@ function askText({
 const FULL_BACKUP_KEY = 'tp_last_full_backup',
   JSON_EXPORT_KEY = 'tp_last_json_export';
 async function exportTripData() {
-  const suggestion = tripName || 'Reise';
+  const suggestion = tripName || _t('rest.reise');
   const label = await askText({
     title: _t('app.exportImport.nurReisedatenExportieren'),
     label: _t('app.exportImport.nameDerDateiOhneDokumente'),
@@ -7716,7 +7837,7 @@ async function collectAllTrips(api) {
   const active = tripActiveId();
   let list = tripsLoad();
   if (!list.some((t) => t.id === active))
-    list = list.concat([{ id: active, name: tripName || 'Reise', created: '' }]);
+    list = list.concat([{ id: active, name: tripName || _t('rest.reise'), created: '' }]);
   const trips = [],
     docs = [],
     docTrips = [],
@@ -7818,7 +7939,7 @@ async function exportFullBackup() {
   if (!pw) return;
   try {
     showResultToast(_t('app.exportImport.backupWirdErstelltUndGeprueft'), 'ok');
-    const label = tripName || 'Reise';
+    const label = tripName || _t('rest.reise');
     const payload = {
       app: 'trip-planer',
       version: APP_VERSION,
@@ -7946,7 +8067,7 @@ function validateFullBackup(payload, docs, photos) {
     if (!data) return null;
     trips.push({
       id: t.id,
-      name: String(t.name || data.tp_tripname || 'Reise').slice(0, 80),
+      name: String(t.name || data.tp_tripname || _t('rest.reise')).slice(0, 80),
       created: typeof t.created === 'string' ? t.created : '',
       data,
     });
@@ -8011,7 +8132,7 @@ async function importFullBackup(bytes) {
   }
   const label =
     typeof res.payload.label === 'string' && res.payload.label
-      ? `„${res.payload.label.slice(0, 80)}"`
+      ? quoted(res.payload.label.slice(0, 80))
       : 'dieses Backup';
   if (!confirm(_t('app.exportImport.aktuelleReiseDatenDurchLabel', { label, n: res.docs.length })))
     return;
@@ -8370,7 +8491,7 @@ function importTripData(file) {
     }
     const label =
       typeof payload.label === 'string' && payload.label
-        ? `„${payload.label.slice(0, 80)}"`
+        ? quoted(payload.label.slice(0, 80))
         : 'dieses Backup';
     if (!confirm(_t('app.exportImport.aktuelleReiseDatenDurchLabel2', { label }))) return;
     replaceTripData(
@@ -8467,7 +8588,7 @@ function clearTripForCountryChange(newCountry) {
     !confirm(
       _t('app.exportImport.reiselandVonTripcountryAufNext', {
         tripCountry: countryText(tripCountry),
-        next,
+        next: countryText(next),
         n: places.length,
         n2: acts.length,
         tripCountry2: tripCountry,
@@ -8479,7 +8600,7 @@ function clearTripForCountryChange(newCountry) {
   if (
     !savePreImportBackup(
       snapshotTripData(),
-      `Automatische Sicherung vor Länderwechsel ${tripCountry} → ${next}`,
+      _t('rest.sicherungLand', { a: countryText(tripCountry), b: countryText(next) }),
     )
   ) {
     showToast(_t('app.exportImport.geraetespeicherVollLaenderwechselAbgebrochenNichts'), 5000);
@@ -8942,17 +9063,21 @@ const VIEW_TITLE_KEYS = {
   'view-budget': 'app.viewTitle.budget',
 };
 // Sprachwechsel: alle von app.js gezeichneten Texte neu aufbauen. Der erste
-// Rechtstexte: auf Englisch die übersetzten Seiten (verbindlich bleibt die deutsche Fassung).
-const LEGAL_PAGES = {
-  'datenschutz.html': 'privacy.html',
-  'nutzungsbedingungen.html': 'terms.html',
-  'impressum.html': 'legal-notice.html',
-};
+// Rechtstexte: auf Englisch und Japanisch die übersetzten Seiten (verbindlich bleibt die deutsche Fassung).
+const LEGAL_PAGES = [
+  { de: 'datenschutz.html', en: 'privacy.html', ja: 'privacy-ja.html' },
+  { de: 'nutzungsbedingungen.html', en: 'terms.html', ja: 'terms-ja.html' },
+  { de: 'impressum.html', en: 'legal-notice.html', ja: 'legal-notice-ja.html' },
+];
 function updateLegalLinks(lang = getLanguage()) {
-  for (const [de, en] of Object.entries(LEGAL_PAGES))
+  for (const page of LEGAL_PAGES)
     document
-      .querySelectorAll(`#set-p-legal a[href="${de}"], #set-p-legal a[href="${en}"]`)
-      .forEach((a) => a.setAttribute('href', lang === 'en' ? en : de));
+      .querySelectorAll(
+        Object.values(page)
+          .map((h) => `#set-p-legal a[href="${h}"]`)
+          .join(', '),
+      )
+      .forEach((a) => a.setAttribute('href', page[lang] || page.de));
 }
 updateLegalLinks();
 
@@ -8974,13 +9099,15 @@ document.addEventListener('tp:langchange', (e) => {
     renderPack();
     renderMapRoute();
     updateSyncUI();
+    renderTtHead();
     // Module: sichtbare Bereiche neu zeichnen, geschlossene Dialoge beim nächsten Öffnen neu bauen
     window.reminders?.renderSettings();
     window.offlineCheck?.renderSettingsLine();
     window.emergency?.render();
     window.documentsFeature?.render();
     window.weatherFeature?.renderHome();
-    fillEnglishDescs();
+    fillUiDescs();
+    translateActTitles();
     window.weatherFeature?.renderDayPlan();
     // Währungsrechner: Namen in der Auswahl, Kurszeile und Verlauf (Beträge bleiben stehen)
     document.querySelectorAll('#fxFromCcy option, #fxToCcy option').forEach((o) => {
@@ -9562,7 +9689,7 @@ function renderMapRoute() {
   let km = 0;
   for (let i = 1; i < places.length; i++)
     km += distanceKm(places[i - 1].lat, places[i - 1].lng, places[i].lat, places[i].lng);
-  const sum = `${places.length} ${places.length === 1 ? _t('app.misc.station') : _t('app.misc.stationen')}${km ? ` · ${_t('app.misc.ca')} ${Math.round(km).toLocaleString('de-DE')} km` : ''}`;
+  const sum = `${places.length} ${places.length === 1 ? _t('app.misc.station') : _t('app.misc.stationen')}${km ? ` · ${_t('app.misc.ca')} ${Math.round(km).toLocaleString(uiLocale())} km` : ''}`;
   const rows = places
     .map((p, i) => {
       const cd = computedData[i] || {};
@@ -9658,7 +9785,7 @@ function swipeSheet(sheet, grab, done, follow = true) {
 }
 
 async function showOnMap(lat, lng, title, desc, actId) {
-  switchView('view-map', 'Karte & Route');
+  switchView('view-map', _t('app.viewTitle.map'));
   await ensureMap();
   const shown = actTitle(actId != null ? acts.find((a) => a.id === actId) : null) || title;
   try {
@@ -9898,7 +10025,7 @@ function renderPlaces() {
                     </div>
                     <section class="st-group" aria-label="${_t('app.places.unterkunft')}">
                         <h4 class="st-title" aria-level="3">${_t('app.places.unterkunft')}</h4>
-                        <button type="button" class="hotel-row hotel-row-btn" data-click="toggleHotelEdit(${pid})" aria-label="${_t('app.places.unterkunft')} ${p.hotel ? _t('app.places.aendern') : 'eintragen'}">
+                        <button type="button" class="hotel-row hotel-row-btn" data-click="toggleHotelEdit(${pid})" aria-label="${_t('app.places.unterkunft')} ${p.hotel ? _t('app.places.aendern') : _t('app.places.eintragen')}">
                             <span class="hotel-name">${ico(p.hotelLat ? 'map-pin' : 'bed')}<span class="hotel-text"><span>${escHtml(p.hotel) || _t('app.places.unterkunftEintragen')}</span>${p.hotelAddress ? `<span class="hotel-addr">${escHtml(p.hotelAddress)}</span>` : ''}${markerHint}</span></span>${ico('pencil-simple', '✏️')}
                         </button>
                         <div class="hotel-input-wrap${hotelOpen ? ' open' : ''}" id="${editId}">
@@ -9916,7 +10043,7 @@ function renderPlaces() {
                     </section>
                     <section class="st-group" aria-label="${_t('app.places.buchungen')}">
                         <h4 class="st-title" aria-level="3">${_t('app.places.buchungen')}</h4>
-                        ${attachHtml(`hotel:${pid}`, 'hotel', `Buchung ${p.hotel || clean(p.name)}`)}
+                        ${attachHtml(`hotel:${pid}`, 'hotel', _t('rest.buchung', { x: p.hotel || clean(p.name) }))}
                     </section>
                     <section class="st-group" aria-label="${_t('app.places.notiz')}">
                         <h4 class="st-title" aria-level="3">${_t('app.places.notiz')}</h4>
@@ -11052,7 +11179,17 @@ function renderActsNow() {
   const sq = actSearch.trim().toLowerCase();
   if (sq)
     filtered = filtered.filter((a) =>
-      (a.title + ' ' + (a.titleDe || '') + ' ' + a.desc + ' ' + (a.notes || ''))
+      (
+        a.title +
+        ' ' +
+        (a.titleDe || '') +
+        ' ' +
+        (a.titleJa || '') +
+        ' ' +
+        a.desc +
+        ' ' +
+        (a.notes || '')
+      )
         .toLowerCase()
         .includes(sq),
     );
@@ -11145,9 +11282,7 @@ function renderActsNow() {
           ? _t('app.misc.vomHotel')
           : _t('app.misc.vomZentrum');
     const liveDistance = isFinite(dKm)
-      ? (dKm < 1
-          ? `${Math.round(dKm * 1000)} m`
-          : `${dKm.toFixed(dKm < 10 ? 1 : 0).replace('.', ',')} km`) + fromWhat
+      ? (dKm < 1 ? `${Math.round(dKm * 1000)} m` : `${fmtDec(dKm, dKm < 10 ? 1 : 0)} km`) + fromWhat
       : '';
     // Kopfzeile kurz halten: Art ohne Emoji, Ort nur in der Gesamtansicht, dann die Entfernung.
     const typeLabel = a.type === TRIP_TYPE ? dataText('Tagesausflug') : typeText(a.type);
@@ -12424,7 +12559,7 @@ function renderDayPlanNow() {
       box.className = 'dp-sugg';
       box.innerHTML = `<p class="dayplan-section">${_t('app.dayPlan.vorschlagInDerNaehe')}</p>
                 <div class="dp-sugg-card">${dayThumbHtml(best)}
-                <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(String(best.type || '').replace(/^[^\p{L}]+/u, ''))} ${_t('app.dayPlan.bestKmVon', { best: fmtKm(km(best)) })} ${escHtml(actTitle(anchor) || anchor.text || '')}</small></span>
+                <span class="dp-sugg-t"><b>${escHtml(actTitle(best))}</b><small>${escHtml(typeText(best.type))} ${_t('app.dayPlan.bestKmVon', { best: fmtKm(km(best)) })} ${escHtml(actTitle(anchor) || anchor.text || '')}</small></span>
                 <button type="button" class="dp-sugg-btn"  aria-label="${escHtml(_t('app.dayPlan.tEinplanen', { t: actTitle(best) }))}" data-click="openActDayPicker(${Number(best.id)})">${ico('calendar-plus')}</button></div>`;
       list.appendChild(box);
     }
@@ -13129,7 +13264,7 @@ function applyShortestDayOrder(day) {
     },
   };
 }
-const fmtKm = (km) => (km >= 10 ? String(Math.round(km)) : km.toFixed(1).replace('.', ','));
+const fmtKm = (km) => (km >= 10 ? String(Math.round(km)) : fmtDec(km));
 // Reihenfolge immer automatisch: Beim Zeichnen eines Tages die offenen Punkte nach dem kürzesten
 // Weg sortieren – aber nur, wenn sich die offenen Punkte geändert haben (neu, entfernt, abgehakt,
 // Standort gefunden). Sonst würde die Liste beim Gehen mit jedem neuen Standort umspringen.
@@ -13734,9 +13869,7 @@ function webSlotHtml() {
   if (!c.items.length)
     return `<p class="web-hint">${_t('app.allgemeineSuche.auchSonstNichtsGefunden')}</p>`;
   const kmTxt = (km) =>
-    km < 1
-      ? `${Math.round(km * 1000)} m`
-      : `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`;
+    km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? fmtDec(km) : Math.round(km)} km`;
   return webSorted(c.items)
     .map(({ r, i, km }) => {
       const ns = nearestStation(r.lat, r.lng),
@@ -14275,7 +14408,7 @@ function saveActivityManual() {
     else fields.titleDe = '';
     if (fields.desc !== (existing.desc || '')) {
       fields.descEdited = true;
-      fields.descEn = ''; // eigener Text: keine fremde englische Fassung daneben
+      fields.descEn = fields.descJa = ''; // eigener Text: keine fremde Fassung daneben
     } // eigene Kurzinfo nie automatisch überschreiben
     Object.assign(existing, fields);
   } else {
@@ -14346,6 +14479,44 @@ async function searchPlace() {
 // verteilt. Ersetzt keine echte Reiseplanung, sondern liefert nur einen
 // bearbeitbaren Ausgangspunkt (Namen/Orte/Nächte lassen sich wie jede andere
 // Station danach frei anpassen, verschieben oder löschen).
+// Englische Schreibweise, wo sie von der deutschen abweicht
+const ROUTE_NAMES_EN = {
+  Tokio: 'Tokyo',
+  Rom: 'Rome',
+  Florenz: 'Florence',
+  Venedig: 'Venice',
+  Nizza: 'Nice',
+  Sevilla: 'Seville',
+  Lissabon: 'Lisbon',
+  Athen: 'Athens',
+  Santorin: 'Santorini',
+  'Heraklion (Kreta)': 'Heraklion (Crete)',
+  'Göreme (Kappadokien)': 'Göreme (Cappadocia)',
+  Wien: 'Vienna',
+  Zürich: 'Zurich',
+  Luzern: 'Lucerne',
+  Genf: 'Geneva',
+  München: 'Munich',
+  Warschau: 'Warsaw',
+  Krakau: 'Krakow',
+  Danzig: 'Gdansk',
+  Prag: 'Prague',
+  Brünn: 'Brno',
+  Göteborg: 'Gothenburg',
+  Kopenhagen: 'Copenhagen',
+  'Mexiko-Stadt': 'Mexico City',
+  Peking: 'Beijing',
+  Taipeh: 'Taipei',
+  'Ho-Chi-Minh-Stadt': 'Ho Chi Minh City',
+  Malakka: 'Malacca',
+  Kairo: 'Cairo',
+  Assuan: 'Aswan',
+  Marrakesch: 'Marrakesh',
+  Fès: 'Fez',
+  Kapstadt: 'Cape Town',
+  Moskau: 'Moscow',
+  'Sankt Petersburg': 'Saint Petersburg',
+};
 const ROUTE_SUGGESTIONS = {
   Japan: [
     { name: 'Tokio', lat: 35.6828, lng: 139.759 },
@@ -14727,6 +14898,7 @@ function parseAiStopsResponse(raw, targetStops) {
             .slice(0, 80),
           nights: Math.round(Number(s.nights)),
           stay: typeof s.stay === 'string' ? s.stay.trim().slice(0, 80) : '',
+          ...(typeof s.en === 'string' && s.en.trim() ? { en: s.en.trim().slice(0, 80) } : {}),
         }))
     : [];
   if (!stops.length)
@@ -14994,6 +15166,11 @@ async function aiSuggestStops(country, totalNights, wishes, maxStops, current) {
     'Du bist ein präziser Reiseplaner-Assistent. Antworte AUSSCHLIESSLICH mit einem einzigen validen ' +
     'JSON-Objekt, ohne Markdown-Codeblock, ohne Erklärung, ohne Text davor oder danach. Exaktes Format: ' +
     '{"stops":[{"name":"Ortsname","nights":Zahl,"stay":"kurzer Unterkunfts-Vorschlag"},...]}. ' +
+    {
+      en: 'Schreibe "name" und "stay" auf Englisch. ',
+      ja: 'Schreibe "name" und "stay" auf Japanisch und ergänze je Station "en" mit dem englischen Ortsnamen. ',
+      de: '',
+    }[getLanguage()] +
     `Reiseland: ${country}. Alle Stationen sind real existierende, auf einer Landkarte auffindbare Orte (Stadt/Ort) in ${country}. ` +
     `Gesamt-Nächte: genau ${totalNights} – die Summe aller "nights" (positive ganze Zahlen) muss exakt ${totalNights} ergeben. ` +
     `Höchstens ${maxStops} Stationen, in sinnvoller Anzahl passend zu Dauer und Wünschen; Reihenfolge = Reisereihenfolge, ` +
@@ -15354,7 +15531,7 @@ async function submitRouteWizard() {
       return {
         ...s,
         old,
-        geo: old ? { lat: old.lat, lng: old.lng } : await geocodeCity(s.name, tripCountry),
+        geo: old ? { lat: old.lat, lng: old.lng } : await geocodeCity(s.en || s.name, tripCountry),
       };
     });
     if (stale()) return;
@@ -15373,6 +15550,7 @@ async function submitRouteWizard() {
       lng: s.geo.lng,
       nights: nights[i],
       stay: s.stay,
+      en: s.en,
       old: s.old,
     }));
     usedAi = true;
@@ -15402,7 +15580,9 @@ async function submitRouteWizard() {
   }
   if (!finalStops) {
     unlockLogsMenu(); // KI nach allen Versuchen nicht erreichbar -> Diagnose-Logs direkt zugänglich machen
-    const allStops = ROUTE_SUGGESTIONS[tripCountry] || [];
+    const allStops = (ROUTE_SUGGESTIONS[tripCountry] || []).map((s) =>
+      getLanguage() === 'de' ? s : { ...s, name: ROUTE_NAMES_EN[s.name] || s.name },
+    );
     if (allStops.length) {
       const stops = allStops.slice(
         0,
@@ -15468,6 +15648,7 @@ async function submitRouteWizard() {
           hotelLat: null,
           hotelLng: null,
           ...(s.stay ? { stayHint: s.stay } : {}),
+          ...(s.en && !isLatinTitle(s.name) ? { nameLat: s.en } : {}),
           transport: 'Ausstehend',
         },
   );
@@ -15504,13 +15685,19 @@ async function submitRouteWizard() {
   );
 }
 // Ort aus dem Suchtext: erstes passendes Ergebnis (Orte vor Regionen), wenn keins angetippt wurde.
+const placeLangs = () => ({ en: 'en', ja: 'ja,en' })[getLanguage()] || 'de,en';
+// Zu einem japanisch geschriebenen Stationsnamen den englischen merken: Reiseführer und Umkreissuche brauchen ihn
+function latinName(r) {
+  const n = r?.namedetails?.['name:en'] || '';
+  return n && !isLatinTitle(r.name || '') ? n.slice(0, 80) : '';
+}
 async function resolveTypedPlace() {
   const q = document.getElementById('p-search').value.trim();
   if (!q) return false;
   try {
     const d = await (
       await nominatimFetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}`,
+        `https://nominatim.openstreetmap.org/search?format=json&namedetails=1&accept-language=${placeLangs()}&q=${encodeURIComponent(q)}`,
       )
     ).json();
     if (!Array.isArray(d) || !d.length) return false;
@@ -15522,6 +15709,7 @@ async function resolveTypedPlace() {
           : 1;
     const item = d.slice().sort((a, b) => rank(a) - rank(b))[0];
     document.getElementById('p-name').value = item.name || item.display_name.split(',')[0];
+    document.getElementById('p-name').dataset.lat = latinName(item);
     document.getElementById('p-lat').value = item.lat;
     document.getElementById('p-lng').value = item.lon;
     return true;
@@ -15564,7 +15752,11 @@ async function savePlace() {
     hotelLat: null,
     hotelLng: null,
     transport: 'Ausstehend',
+    ...(!isLatinTitle(n) && document.getElementById('p-name').dataset.lat
+      ? { nameLat: document.getElementById('p-name').dataset.lat }
+      : {}),
   });
+  delete document.getElementById('p-name').dataset.lat;
   saveData();
   document.getElementById('modal-place').close();
   for (const id of ['p-name', 'p-lat', 'p-lng', 'p-search']) document.getElementById(id).value = '';
@@ -15752,7 +15944,7 @@ function tripSnapshotLoad(id) {
 // Einmalig: bestehende Daten werden die Reise 'main'.
 function tripsMigrate() {
   if (tripsLoad().length) return;
-  const name = localStorage.getItem('tp_tripname') || 'Meine Reise';
+  const name = localStorage.getItem('tp_tripname') || _t('rest.meineReise');
   tripsSave([{ id: 'main', name, created: new Date().toISOString() }]);
   localStorage.setItem(TRIP_ACTIVE_KEY, 'main');
 }
@@ -15878,7 +16070,7 @@ function tripsOpenRender() {
     list = [
       {
         id: active,
-        name: (localStorage.getItem('tp_tripname') || '').trim() || 'Meine Reise',
+        name: (localStorage.getItem('tp_tripname') || '').trim() || _t('rest.meineReise'),
         created: new Date().toISOString(),
       },
     ];

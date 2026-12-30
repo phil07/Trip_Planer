@@ -6,6 +6,7 @@ import { renderDicts } from '../scripts/build-i18n.mjs';
 
 const de = JSON.parse(read('i18n/de.json'));
 const en = JSON.parse(read('i18n/en.json'));
+const ja = JSON.parse(read('i18n/ja.json'));
 
 const leaves = (o, p = '') =>
   Object.entries(o).flatMap(([k, v]) =>
@@ -23,16 +24,49 @@ const loadI18n = (storage = {}) => {
   return o;
 };
 
-test('i18n: de.json und en.json haben dieselben Schlüssel', () => {
-  const a = leaves(de).map(([k]) => k);
-  const b = leaves(en).map(([k]) => k);
-  assert.deepEqual([...b].sort(), [...a].sort());
-  for (const [k, v] of leaves(en)) assert.ok(v.trim(), `leere Übersetzung: ${k}`);
+test('i18n: Deutsch, Englisch und Japanisch haben dieselben Schlüssel und Platzhalter', () => {
+  const holders = (v) => [...new Set(v.match(/\{\w+\}/g) || [])].sort();
+  const src = new Map(leaves(de));
+  for (const [lang, dict] of Object.entries({ en, ja })) {
+    assert.deepEqual(leaves(dict).map(([k]) => k).sort(), [...src.keys()].sort(), lang); // prettier-ignore
+    for (const [k, v] of leaves(dict)) {
+      // Mehrzahl-Endungen gibt es im Japanischen nicht
+      if (!(lang === 'ja' && k.startsWith('app.plural.')))
+        assert.ok(v.trim(), `leere Übersetzung (${lang}): ${k}`);
+      assert.deepEqual(holders(v), holders(src.get(k)), `${lang}: ${k}`);
+    }
+  }
+});
+test('i18n: im Japanischen steht kein deutscher Text', () => {
+  for (const [k, v] of leaves(ja))
+    if (k !== 'app.language.de')
+      assert.doesNotMatch(v, /[äöüßÄÖÜ]|\b(und|der|die|das|nicht|bitte)\b/, `${k}: ${v}`);
+});
+
+// boot.js legt die Sprache fest, bevor gezeichnet wird
+function boot(storage) {
+  const wrote = [];
+  const doc = { documentElement: { classList: { add() {}, remove() {} }, setAttribute() {}, style: { setProperty() {} } }, write: (x) => wrote.push(x), addEventListener() {} }; // prettier-ignore
+  const keys = () => Object.keys(storage);
+  const localStorage = { getItem: (k) => storage[k] ?? null, setItem: (k, v) => (storage[k] = String(v)), key: (i) => keys()[i], get length() { return keys().length; } }; // prettier-ignore
+  const window = { addEventListener() {}, innerHeight: 800 };
+  runFiles(['boot.js'], '', { window, document: doc, localStorage, requestAnimationFrame() {}, setTimeout() {} }); // prettier-ignore
+  return { lang: storage.tp_lang, html: doc.documentElement.lang, wrote: wrote.join() };
+}
+test('Sprache beim Start: neue Nutzer Englisch, wer die App schon hat, behält Deutsch', () => {
+  assert.deepEqual(boot({}), { lang: 'en', html: 'en', wrote: '<script src="i18n/en.js" defer></script>' }); // prettier-ignore
+  assert.deepEqual(boot({ tp_places: '[]' }), { lang: 'de', html: 'de', wrote: '' });
+  assert.equal(boot({ tp_places: '[]', tp_lang: 'en' }).lang, 'en');
+  const j = boot({ tp_lang: 'ja' });
+  assert.equal(j.html, 'ja');
+  assert.match(j.wrote, /i18n\/ja\.js/);
+  assert.equal(boot({ fremd: '1' }).lang, 'en'); // Daten anderer Seiten zählen nicht
 });
 
 test('i18n: i18n/dicts.js und en.js passen zu den JSON-Dateien (sonst: node scripts/build-i18n.mjs)', () => {
   assert.equal(read('i18n/dicts.js'), renderDicts());
   assert.equal(read('i18n/en.js'), renderDicts('en'));
+  assert.equal(read('i18n/ja.js'), renderDicts('ja'));
 });
 
 test('i18n: mit dicts.js stehen die Texte sofort bereit, _t ist ein Alias von t', () => {
@@ -54,7 +88,7 @@ test('i18n: alle html.*-Texte stehen so im Markup von index.html', () => {
   }
 });
 
-test('i18n: Standard ist Deutsch, t() liefert den deutschen Text', () => {
+test('i18n: ohne boot.js gilt Deutsch, t() liefert den deutschen Text', () => {
   const { t, getLanguage } = loadI18n();
   assert.equal(getLanguage(), 'de');
   assert.equal(t('app.language.label'), 'Sprache');

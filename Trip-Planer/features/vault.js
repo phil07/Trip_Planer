@@ -247,6 +247,10 @@
   });
   // Fingerabdruck abfragen; bei Abbruch („Passwort verwenden“) oder geänderten Fingerabdrücken
   // ersatzweise das Passwort. Mehrere gleichzeitige Anfragen teilen sich eine Abfrage.
+  const bioText = () => ({
+    subtitle: _t('vault.bio.untertitel'),
+    cancel: _t('vault.bio.passwort'),
+  });
   function unlockBio() {
     if (bioP) return bioP;
     bioP = (async () => {
@@ -257,7 +261,9 @@
         reason = '';
       if (P) {
         try {
-          pw = (await P.load({ id: 'sync', title: 'Mit Fingerabdruck entsperren' })).secret || null;
+          pw =
+            (await P.load({ id: 'sync', title: _t('vault.bio.entsperren'), ...bioText() }))
+              .secret || null;
         } catch (e) {
           reason = (e && (e.code || e.message)) || '';
         }
@@ -277,7 +283,7 @@
       for (;;) {
         const typed = await askPassword({
           title: _t('vault.tresorVerschluesselungFuer.syncPasswortEingeben'),
-          action: 'Entsperren',
+          action: _t('vault.bio.aktion'),
           bio: false,
           hint: /INVALIDATED/.test(reason)
             ? _t('vault.tresorVerschluesselungFuer.dieFingerabdrueckeAufDiesemGeraet')
@@ -291,6 +297,7 @@
               id: 'sync',
               secret: typed,
               title: _t('vault.tresorVerschluesselungFuer.fingerabdruckNeuHinterlegen'),
+              ...bioText(),
             }).catch(() => {});
           return k;
         } catch (e) {
@@ -315,6 +322,7 @@
       id: 'sync',
       secret: password,
       title: _t('vault.tresorVerschluesselungFuer.fingerabdruckFuerDieVerschluesselung'),
+      ...bioText(),
     });
     const rec = { id: 'bio', iter: meta.iter, salt: meta.salt, iv: meta.iv, check: meta.check };
     if (meta.privCt)
@@ -351,7 +359,10 @@
     const P = bioPlugin();
     if (!P || !(await bioEnabled())) return null;
     try {
-      return (await P.load({ id: 'sync', title: 'Mit Fingerabdruck freigeben' })).secret || null;
+      return (
+        (await P.load({ id: 'sync', title: _t('vault.bio.freigeben'), ...bioText() })).secret ||
+        null
+      );
     } catch (e) {
       return null;
     }

@@ -71,6 +71,7 @@ export default [
       'coverage/**',
       'Trip-Planer/i18n/dicts.js',
       'Trip-Planer/i18n/en.js',
+      'Trip-Planer/i18n/ja.js',
       'android/**',
       '.wrangler/**',
       '.claude/**',

@@ -866,7 +866,7 @@ t('Reise teilen: Kurzlink (verschlüsselt) mit QR-Code, Empfänger sieht die Rei
   await page.waitForFunction(() => document.getElementById('modal-share-import')?.open);
   assert.match(
     await page.locator('#modal-share-import').innerText(),
-    /Japan im Herbst[\s\S]*3 Stationen/,
+    /“Japan im Herbst”[\s\S]*3 stops/,
   );
   assert.deepEqual(errors, []);
 });
@@ -10132,6 +10132,61 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+t('Sprache: neue Nutzer starten auf Englisch, wer schon Daten hat, behält Deutsch', async () => {
+  await open({});
+  assert.equal(await page.evaluate(() => localStorage.tp_lang), 'en');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  assert.equal(await page.getAttribute('link[rel="manifest"]', 'href'), 'manifest.en.json');
+  await go('view-settings', '');
+  assert.equal(await page.locator('#set-lang').innerText(), 'Language');
+  assert.deepEqual(await page.locator('#langSwitcher button').allInnerTexts(), ['Deutsch', 'English', '日本語']); // prettier-ignore
+  assert.equal(await page.getAttribute('[data-lang="en"]', 'aria-pressed'), 'true');
+  await ctx.close();
+  await open(); // vorhandene Reisedaten, noch keine Sprache gewählt
+  assert.equal(await page.evaluate(() => localStorage.tp_lang), 'de');
+  await go('view-settings', '');
+  assert.equal(await page.locator('#set-lang').innerText(), 'Sprache');
+  assert.deepEqual(errors, []);
+});
+
+t('Sprache: Japanisch in den Einstellungen, bleibt nach Neuladen und Zurücksetzen', async () => {
+  const seed = FIXTURE();
+  seed.tp_acts = JSON.stringify([{ id: 1, topPlace: 'Tokio', type: '🏯 Sehenswürdigkeit', title: 'Senso-ji', titleDe: 'Sensō-ji-Tempel', titleJa: '浅草寺', desc: 'Der älteste Tempel der Stadt.', descJa: '東京都内最古の寺です。', descDe: true, lat: 35.71, lng: 139.79, favorite: true, imgTried: Date.now() }]); // prettier-ignore
+  await open(seed);
+  await go('view-settings', '');
+  await page.locator('#langSwitcher [data-lang="ja"]').click();
+  await page.waitForFunction(() => document.getElementById('set-lang').textContent === '言語');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'ja');
+  const text = () => page.evaluate(() => document.querySelector('.view.active').innerText);
+  await go('view-places', '');
+  assert.match(await text(), /泊/);
+  assert.doesNotMatch(await text(), /Nächte|Unterkunft|nights/);
+  await go('view-activities', '');
+  await page.evaluate(() => setFilter('Tokio'));
+  assert.match(await text(), /浅草寺/);
+  assert.match(await text(), /東京都内最古の寺です。/);
+  assert.match(await text(), /観光スポット/);
+  assert.equal(await page.evaluate(() => countryText('Italien')), 'イタリア');
+  assert.equal(await page.evaluate(() => canonCountry('日本')), 'Japan');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#set-p-legal a')].map((a) => a.getAttribute('href'))), ['privacy-ja.html', 'terms-ja.html', 'legal-notice-ja.html']); // prettier-ignore
+  // Übersetzer: in Japan auf Japanisch hilft Englisch als zweite Sprache
+  assert.deepEqual(await page.evaluate(() => [ttTarget(), document.getElementById('ttFrom').textContent]), ['en', '日本語']); // prettier-ignore
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('set-lang')?.textContent === '言語');
+  page.on('dialog', (d) => d.accept());
+  await page.evaluate(() => appReset());
+  assert.equal(await page.evaluate(() => localStorage.tp_lang), 'ja');
+  assert.deepEqual(errors, []);
+});
+
+t('Zahlen: Anzeige und Eingabe folgen der Sprache', async () => {
+  await open();
+  const run = () => page.evaluate(() => [fmtEuro(1234.5).replace(/\u00a0/g, ' '), parseDeNumber('1.234'), parseDeNumber('1,234'), parseDeNumber('1,234.50'), parseDeNumber('12,5')]); // prettier-ignore
+  assert.deepEqual(await run(), ['1.234,50 €', 1234, 1.234, 1234.5, 12.5]);
+  await page.evaluate(() => setLanguage('en'));
+  assert.deepEqual(await run(), ['€1,234.50', 1.234, 1234, 1234.5, 12.5]);
+});
 
 t(
   'Zurück: schließt zuerst Fenster und Menü, dann die vorige Ansicht, zuletzt die App',

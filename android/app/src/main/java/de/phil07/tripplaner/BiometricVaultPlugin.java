@@ -68,13 +68,13 @@ public class BiometricVaultPlugin extends Plugin {
     public void save(PluginCall call) {
         String id = call.getString("id", "sync");
         String secret = call.getString("secret");
-        if (secret == null || secret.isEmpty()) { call.reject("Kein Inhalt", "EMPTY"); return; }
+        if (secret == null || secret.isEmpty()) { call.reject(getContext().getString(R.string.err_empty), "EMPTY"); return; }
         try {
             deleteKey(id);
             SecretKey key = createKey(id);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key);
-            prompt(call, cipher, call.getString("title", "Mit Fingerabdruck sichern"), result -> {
+            prompt(call, cipher, call.getString("title", getContext().getString(R.string.bio_save)), result -> {
                 Cipher c = result.getCryptoObject().getCipher();
                 byte[] ct = c.doFinal(secret.getBytes(StandardCharsets.UTF_8));
                 prefs().edit()
@@ -86,7 +86,7 @@ public class BiometricVaultPlugin extends Plugin {
                 call.resolve(ret);
             });
         } catch (Exception e) {
-            call.reject("Fingerabdruck-Schlüssel konnte nicht angelegt werden: " + e.getMessage(), "ERROR");
+            call.reject(getContext().getString(R.string.err_no_key) + ": " + e.getMessage(), "ERROR");
         }
     }
 
@@ -94,15 +94,15 @@ public class BiometricVaultPlugin extends Plugin {
     public void load(PluginCall call) {
         String id = call.getString("id", "sync");
         String iv = prefs().getString(id + ".iv", null), ct = prefs().getString(id + ".ct", null);
-        if (iv == null || ct == null) { call.reject("Nichts gespeichert", "NOT_FOUND"); return; }
+        if (iv == null || ct == null) { call.reject(getContext().getString(R.string.err_not_saved), "NOT_FOUND"); return; }
         try {
             KeyStore ks = KeyStore.getInstance(KEYSTORE);
             ks.load(null);
             SecretKey key = (SecretKey) ks.getKey(alias(id), null);
-            if (key == null) { clear(id); call.reject("Schlüssel fehlt", "INVALIDATED"); return; }
+            if (key == null) { clear(id); call.reject(getContext().getString(R.string.err_key_missing), "INVALIDATED"); return; }
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
-            prompt(call, cipher, call.getString("title", "Mit Fingerabdruck entsperren"), result -> {
+            prompt(call, cipher, call.getString("title", getContext().getString(R.string.bio_unlock)), result -> {
                 byte[] plain = result.getCryptoObject().getCipher().doFinal(Base64.decode(ct, Base64.NO_WRAP));
                 JSObject ret = new JSObject();
                 ret.put("secret", new String(plain, StandardCharsets.UTF_8));
@@ -110,9 +110,9 @@ public class BiometricVaultPlugin extends Plugin {
             });
         } catch (KeyPermanentlyInvalidatedException e) {
             clear(id);
-            call.reject("Fingerabdrücke wurden geändert – bitte einmal das Passwort eingeben", "INVALIDATED");
+            call.reject(getContext().getString(R.string.err_changed), "INVALIDATED");
         } catch (Exception e) {
-            call.reject("Entsperren fehlgeschlagen: " + e.getMessage(), "ERROR");
+            call.reject(getContext().getString(R.string.err_unlock) + ": " + e.getMessage(), "ERROR");
         }
     }
 
@@ -155,7 +155,7 @@ public class BiometricVaultPlugin extends Plugin {
                 @Override
                 public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                     try { onAuth.run(result); }
-                    catch (Exception e) { call.reject("Fingerabdruck-Vorgang fehlgeschlagen: " + e.getMessage(), "ERROR"); }
+                    catch (Exception e) { call.reject(getContext().getString(R.string.err_unlock) + ": " + e.getMessage(), "ERROR"); }
                 }
                 @Override
                 public void onAuthenticationError(int code, @NonNull CharSequence msg) {
@@ -165,8 +165,8 @@ public class BiometricVaultPlugin extends Plugin {
             });
             BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
-                .setSubtitle("Trip Planer – Sync-Passwort")
-                .setNegativeButtonText("Passwort verwenden")
+                .setSubtitle(call.getString("subtitle", getContext().getString(R.string.bio_subtitle)))
+                .setNegativeButtonText(call.getString("cancel", getContext().getString(R.string.bio_cancel)))
                 .setAllowedAuthenticators(AUTH)
                 .build();
             bp.authenticate(info, new BiometricPrompt.CryptoObject(cipher));

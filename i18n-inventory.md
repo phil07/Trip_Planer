@@ -1,13 +1,15 @@
 # i18n-Inventar
 
-Stand: v455 (App, Module und Rechtstexte übersetzt). Sprachdateien: `Trip-Planer/i18n/de.json` und
-`Trip-Planer/i18n/en.json`, verschachtelte Schlüssel. Laufzeit: `Trip-Planer/core/i18n.js`.
+Stand: v504 (Deutsch, Englisch, Japanisch). Sprachdateien: `Trip-Planer/i18n/de.json`, `en.json` und
+`ja.json`, verschachtelte Schlüssel. Laufzeit: `Trip-Planer/core/i18n.js`.
 
 ## So funktioniert es
 
 - `t('bereich.schluessel', { name: … })` liefert den Text der aktiven Sprache. Fehlt er dort, kommt
   der deutsche Text, fehlt auch der, der Schlüssel selbst. Platzhalter schreibt man als `{name}`.
-- Deutsch ist Standard. Die Wahl liegt in `localStorage` unter `tp_lang`, `<html lang>` wird gesetzt.
+- `boot.js` legt die Sprache beim ersten Start fest: Neue Nutzer bekommen Englisch, wer schon App-Daten auf dem
+  Gerät hat, behält Deutsch. Die Wahl liegt in `localStorage` unter `tp_lang`, `<html lang>` wird gesetzt.
+- Deutsch bleibt die Ausgangssprache im Code und der Rückfall für fehlende Texte.
 - Sprachwechsel in den Einstellungen (Abschnitt „Sprache“) wirkt sofort, ohne Neuladen. Danach
   kommt das Ereignis `tp:langchange`, auf das dynamische Ansichten neu zeichnen.
 - **Statisches HTML** (`index.html`) bleibt im Markup deutsch. Dadurch steht der erste Bildaufbau
@@ -16,48 +18,48 @@ Stand: v455 (App, Module und Rechtstexte übersetzt). Sprachdateien: `Trip-Plane
   und `alt`. Elemente mit `translate="no"` bleiben unverändert, z. B. die Sprachknöpfe selbst.
 - **Dynamische Texte** (per JavaScript erzeugt) holen ihren Text über `t()`. Module mit eigenem
   Aufbau warten auf `i18nReady`, damit kein Schlüssel kurz sichtbar wird.
-- Tests: `tests/i18n.test.mjs`. Er prüft, dass beide Sprachen dieselben Schlüssel haben und
+- Tests: `tests/i18n.test.mjs`. Er prüft, dass alle Sprachen dieselben Schlüssel und Platzhalter haben und
   dass jeder `html.*`-Text so in `index.html` steht. Außerdem testet er Rückfall, Platzhalter und
   den Wechsel im DOM. Der Browser-Test „Sprache: …“ schaltet in der echten App um.
 
 ## Stand der Extraktion
 
-| Bereich                                                          | Schlüssel | Status                                                         |
-| ---------------------------------------------------------------- | --------: | -------------------------------------------------------------- |
-| `index.html` (statisch)                                          |       187 | erledigt (`html.*`)                                            |
-| `app.js` inkl. Sprachschalter                                    |       581 | erledigt (`app.*`), Ausnahmen siehe unten                      |
-| `features/todos.js`                                              |        32 | erledigt (`todos.*`)                                           |
-| `sync.js`                                                        |        51 | erledigt (`sync.*`)                                            |
-| `pwa.js`                                                         |        28 | erledigt (`pwa.*`)                                             |
-| `features/emergency.js`                                          |        61 | erledigt (`emergency.*`), Notfall-Sätze bleiben deutsch        |
-| `features/bookingread.js`                                        |        57 | erledigt (`bookingread.*`)                                     |
-| `features/documents.js`                                          |        71 | erledigt (`documents.*`)                                       |
-| `features/share.js`                                              |        50 | erledigt (`share.*`)                                           |
-| `features/vault.js`                                              |        30 | erledigt (`vault.*`)                                           |
-| `features/journalplus.js`                                        |        41 | erledigt (`journalplus.*`)                                     |
-| `features/offline.js`                                            |        59 | erledigt (`offline.*`)                                         |
-| `features/transit.js`                                            |        86 | erledigt (`transit.*`)                                         |
-| `features/taxicard.js`                                           |        25 | erledigt (`taxicard.*`), Taxi-Satz bleibt deutsch              |
-| `features/reminders.js`                                          |        35 | erledigt (`reminders.*`)                                       |
-| `features/weather.js`                                            |        30 | erledigt (`weather.*`)                                         |
-| `features/calendar.js`                                           |        21 | erledigt (`calendar.*`)                                        |
-| `features/splitcosts.js`                                         |        32 | erledigt (`splitcosts.*`)                                      |
-| `features/openinghours.js`                                       |        29 | erledigt (`openinghours.*`)                                    |
-| `features/poisheet.js`                                           |        21 | erledigt (`poisheet.*`)                                        |
-| `features/actsources.js`                                         |         – | **nicht übersetzen** – Prompts und Fakten für die KI           |
-| `features/extract-prompt.js`                                     |         – | **nicht übersetzen** – Prompt für die KI, kein UI-Text         |
-| `datenschutz.html`, `impressum.html`, `nutzungsbedingungen.html` |         – | englisch als `privacy.html`, `legal-notice.html`, `terms.html` |
+| Bereich                                                          | Schlüssel | Status                                                                              |
+| ---------------------------------------------------------------- | --------: | ----------------------------------------------------------------------------------- |
+| `index.html` (statisch)                                          |       187 | erledigt (`html.*`)                                                                 |
+| `app.js` inkl. Sprachschalter                                    |       581 | erledigt (`app.*`), Ausnahmen siehe unten                                           |
+| `features/todos.js`                                              |        32 | erledigt (`todos.*`)                                                                |
+| `sync.js`                                                        |        51 | erledigt (`sync.*`)                                                                 |
+| `pwa.js`                                                         |        28 | erledigt (`pwa.*`)                                                                  |
+| `features/emergency.js`                                          |        61 | erledigt (`emergency.*`), Notfall-Sätze bleiben deutsch                             |
+| `features/bookingread.js`                                        |        57 | erledigt (`bookingread.*`)                                                          |
+| `features/documents.js`                                          |        71 | erledigt (`documents.*`)                                                            |
+| `features/share.js`                                              |        50 | erledigt (`share.*`)                                                                |
+| `features/vault.js`                                              |        30 | erledigt (`vault.*`)                                                                |
+| `features/journalplus.js`                                        |        41 | erledigt (`journalplus.*`)                                                          |
+| `features/offline.js`                                            |        59 | erledigt (`offline.*`)                                                              |
+| `features/transit.js`                                            |        86 | erledigt (`transit.*`)                                                              |
+| `features/taxicard.js`                                           |        25 | erledigt (`taxicard.*`), Taxi-Satz bleibt deutsch                                   |
+| `features/reminders.js`                                          |        35 | erledigt (`reminders.*`)                                                            |
+| `features/weather.js`                                            |        30 | erledigt (`weather.*`)                                                              |
+| `features/calendar.js`                                           |        21 | erledigt (`calendar.*`)                                                             |
+| `features/splitcosts.js`                                         |        32 | erledigt (`splitcosts.*`)                                                           |
+| `features/openinghours.js`                                       |        29 | erledigt (`openinghours.*`)                                                         |
+| `features/poisheet.js`                                           |        21 | erledigt (`poisheet.*`)                                                             |
+| `features/actsources.js`                                         |         – | **nicht übersetzen** – Prompts und Fakten für die KI                                |
+| `features/extract-prompt.js`                                     |         – | **nicht übersetzen** – Prompt für die KI, kein UI-Text                              |
+| `datenschutz.html`, `impressum.html`, `nutzungsbedingungen.html` |         – | englisch als `privacy.html`, `legal-notice.html`, `terms.html`, japanisch mit `-ja` |
 
 ## Vorgehen für neue Texte
 
-1. Eine Datei pro Commit. Texte unter einem eigenen Bereich in **beide** JSON-Dateien eintragen
+1. Eine Datei pro Commit. Texte unter einem eigenen Bereich in **alle drei** JSON-Dateien eintragen
    (z. B. `sync.*`) und im Code `t('sync.…')` verwenden.
 2. Bei Aufbau beim Start erst nach `i18nReady` zeichnen und auf `tp:langchange` neu zeichnen.
-3. Tests, die deutsche Texte prüfen, laufen weiter, weil Deutsch Standard bleibt. Unit-Tests, die
+3. Tests, die deutsche Texte prüfen, laufen weiter, weil sie mit vorhandenen Daten starten und damit Deutsch behalten. Unit-Tests, die
    Code ohne Wörterbuch in der vm laden, müssen die Wörterbücher in `i18nDicts` setzen (siehe
    `tests/i18n.test.mjs`).
-4. Datumsformate: Wochentage und Monatsnamen folgen der Sprache (`uiLocale()` in `app.js`,
-   Englisch = `en-GB`). Zahlen, Beträge und rein numerische Daten bleiben deutsch formatiert.
+4. Datum, Zahlen und Beträge folgen der Sprache (`uiLocale()`, `fmtDec()`, `quoted()` in `core/i18n.js`;
+   Englisch = `en-GB`, Japanisch = `ja-JP`).
 
 ## app.js: Technik und Ausnahmen
 

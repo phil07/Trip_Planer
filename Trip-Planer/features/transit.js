@@ -138,7 +138,7 @@
       ? _t('transit.misc.stunden', { h }) + (r ? ' ' + _t('transit.misc.minuten', { m: r }) : '')
       : _t('transit.misc.minuten', { m: r });
   }
-  const fmtKm = (km) => `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`;
+  const fmtKm = (km) => `${km < 10 ? fmtDec(km) : Math.round(km)} km`;
 
   // ─── Echte Straßenroute (OSRM, OpenStreetMap) ─────────────────────────
   // Für Mietwagen, Bus und Fußwege fragt die App einmal pro Etappe einen freien Routendienst

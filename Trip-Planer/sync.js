@@ -107,6 +107,13 @@
     'imgUrl',
     'imgTried',
     'titleDe',
+    'titleJa',
+    'descEn',
+    'descEnTried',
+    'descJa',
+    'descJaTried',
+    'known',
+    'imgWeb',
     'descDe',
     'descSrc',
     'descPuter',
@@ -122,7 +129,7 @@
     'cuisineTried',
   ];
   const ACT_CRAWLED = ['desc', 'hours', 'voyage', 'site', 'type'];
-  const PLACE_AUTO = ['notable', 'wikidata', 'stayHint'];
+  const PLACE_AUTO = ['notable', 'wikidata', 'stayHint', 'nameLat'];
   const omit = (o, keys) => {
     const r = Object.assign({}, o);
     keys.forEach((k) => delete r[k]);
@@ -674,7 +681,7 @@
         if (e.code !== 'need-password' && e.code !== 'bad-key') throw e;
       }
       if (!remote || remote.app !== 'trip-planer' || !remote.data) continue;
-      const name = (remote.data.tp_tripname || '').trim() || 'Reise aus Drive';
+      const name = (remote.data.tp_tripname || '').trim() || _t('rest.reiseAusDrive');
       trips.push({ id: tripId, name, created: remote.exportedAt || new Date().toISOString() });
       // Der Stand aus Drive wird der gespeicherte Stand dieser Reise
       localStorage.setItem(SNAP_PREFIX + tripId, JSON.stringify(remote.data));
@@ -693,7 +700,7 @@
     const fileId = (m.fileIds || {})[tripId];
     if (!fileId) return;
     const r = await drive(`${METADATA}${fileId}`, { method: 'DELETE' });
-    if (!r.ok && r.status !== 404) throw await driveError(r, 'Löschen');
+    if (!r.ok && r.status !== 404) throw await driveError(r, _t('rest.loeschen'));
     const fileIds = Object.assign({}, m.fileIds);
     const remoteSeen = Object.assign({}, m.remoteSeen);
     const syncedHash = Object.assign({}, m.syncedHash),
@@ -855,10 +862,10 @@
     }
     const out = list
       .filter((t) => t && typeof t.id === 'string')
-      .map((t) => ({ id: t.id, name: String(t.name || 'Reise') }));
+      .map((t) => ({ id: t.id, name: String(t.name || _t('rest.reise')) }));
     const active = activeTripId();
     if (!out.some((t) => t.id === active))
-      out.unshift({ id: active, name: localStorage.getItem('tp_tripname') || 'Reise' });
+      out.unshift({ id: active, name: localStorage.getItem('tp_tripname') || _t('rest.reise') });
     return out;
   }
   let docsRunning = null,
@@ -1032,7 +1039,7 @@
           if (b && !unsure && b.m === f.modifiedTime) {
             // hier gelöscht, in der Cloud unverändert → dort löschen
             const r = await drive(`${METADATA}${f.id}`, { method: 'DELETE' });
-            if (!r.ok && r.status !== 404) throw await driveError(r, 'Löschen');
+            if (!r.ok && r.status !== 404) throw await driveError(r, _t('rest.loeschen'));
             delete next[id];
           } else if (b && unsure) {
             res.pending++;
@@ -1041,7 +1048,7 @@
             // neu in der Cloud oder dort geändert → übernehmen
             if (!b) {
               const r = await drive(`${METADATA}${f.id}`, { method: 'DELETE' });
-              if (!r.ok && r.status !== 404) throw await driveError(r, 'Löschen');
+              if (!r.ok && r.status !== 404) throw await driveError(r, _t('rest.loeschen'));
             } // leere Datei aufräumen
           }
         } else if (has && f) {

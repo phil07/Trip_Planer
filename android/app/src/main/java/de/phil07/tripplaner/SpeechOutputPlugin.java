@@ -29,14 +29,14 @@ public class SpeechOutputPlugin extends Plugin {
             List<PluginCall> calls = new ArrayList<>(pending);
             pending.clear();
             for (PluginCall c : calls) {
-                if (ready) doSpeak(c); else c.reject("Sprachausgabe nicht verfügbar", "UNAVAILABLE");
+                if (ready) doSpeak(c); else c.reject(getContext().getString(R.string.err_no_speech_output), "UNAVAILABLE");
             }
         });
     }
 
     @PluginMethod
     public void speak(PluginCall call) {
-        if (call.getString("text", "").isEmpty()) { call.reject("Kein Text", "EMPTY"); return; }
+        if (call.getString("text", "").isEmpty()) { call.reject(getContext().getString(R.string.err_no_text), "EMPTY"); return; }
         ensure();
         if (ready) doSpeak(call); else pending.add(call);
     }
@@ -47,13 +47,13 @@ public class SpeechOutputPlugin extends Plugin {
         Locale loc = Locale.forLanguageTag(lang);
         int res = tts.setLanguage(loc);
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-            call.reject("Keine Stimme für " + lang, "NO_VOICE");
+            call.reject(getContext().getString(R.string.err_no_voice) + " " + lang, "NO_VOICE");
             return;
         }
         Float rate = call.getFloat("rate", 0.9f);
         tts.setSpeechRate(rate == null ? 0.9f : rate);
         int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), "tp-" + System.currentTimeMillis());
-        if (r == TextToSpeech.ERROR) { call.reject("Vorlesen fehlgeschlagen", "ERROR"); return; }
+        if (r == TextToSpeech.ERROR) { call.reject(getContext().getString(R.string.err_speak), "ERROR"); return; }
         JSObject ret = new JSObject();
         ret.put("ok", true);
         call.resolve(ret);

@@ -2379,3 +2379,9 @@ body .fab svg {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Japanisch: an Wortgruppen umbrechen, nicht mitten im Wort */
+:lang(ja) {
+  word-break: auto-phrase;
+  line-break: strict;
+}

@@ -22,7 +22,9 @@ test('jede Datei im Offline-Speicher existiert', () => {
     .filter(
       (u) =>
         u !== './' &&
-        !/^\.\/(datenschutz|nutzungsbedingungen|impressum|privacy|terms|legal-notice)$/.test(u),
+        !/^\.\/(datenschutz|nutzungsbedingungen|impressum|privacy|terms|legal-notice)(-ja)?$/.test(
+          u,
+        ),
     )
     .filter((u) => !existsSync(new URL(u.slice(2), dir)));
   assert.deepEqual(missing, []);

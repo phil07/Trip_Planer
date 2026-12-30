@@ -1,7 +1,8 @@
 // ─── Sprache / Übersetzungen ─────────────────────────────────────────────────
 // Wörterbücher liegen als verschachteltes JSON in i18n/<sprache>.json (Schlüssel z. B. "app.language.label").
-// Deutsch ist Standard und Rückfall: Fehlt ein Schlüssel in der gewählten Sprache, gilt der deutsche Text,
-// fehlt er auch dort, der Schlüssel selbst.
+// Deutsch ist die Ausgangssprache und der Rückfall: Fehlt ein Schlüssel in der gewählten Sprache, gilt der deutsche
+// Text, fehlt er auch dort, der Schlüssel selbst. Welche Sprache beim ersten Start gilt, legt boot.js fest:
+// neue Nutzer Englisch, wer die App schon hatte, behält Deutsch.
 //
 // Statisches HTML (index.html) bleibt auf Deutsch im Markup – so ist der erste Bildaufbau sofort fertig und
 // offline ohne Wörterbuch lesbar. Die Texte unter "html.*" in de.json sind genau diese Markup-Texte; beim
@@ -10,11 +11,11 @@
 // her. Elemente mit translate="no" bleiben unverändert.
 //
 // Dynamisch erzeugte Texte holen ihren Text über t(key, params); Platzhalter: {name}.
-const I18N_LANGS = ['de', 'en'];
+const I18N_LANGS = ['de', 'en', 'ja'];
 const I18N_DEFAULT = 'de';
 const I18N_STORE = 'tp_lang';
 const I18N_ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
-// Wörterbücher: Deutsch aus i18n/dicts.js, Englisch bei Bedarf aus i18n/en.js (siehe boot.js; beide generiert aus
+// Wörterbücher: Deutsch aus i18n/dicts.js, Englisch und Japanisch bei Bedarf aus i18n/en.js bzw. ja.js (siehe boot.js; beide generiert aus
 // den JSON-Dateien) – damit stehen die Texte schon beim ersten Bildaufbau synchron bereit. Ohne dicts.js (z. B. in Tests) werden die JSON-Dateien geladen.
 const i18nDicts = { ...(typeof self !== 'undefined' && self.I18N_DICTS) };
 let i18nLang = I18N_DEFAULT;
@@ -22,7 +23,8 @@ try {
   const saved = localStorage.getItem(I18N_STORE);
   if (I18N_LANGS.includes(saved)) i18nLang = saved;
 } catch {
-  // Speicher gesperrt (z. B. privater Modus) → Standard
+  // Speicher gesperrt (z. B. privater Modus): für diese Sitzung die Wahl aus boot.js
+  if (typeof self !== 'undefined' && I18N_LANGS.includes(self.tpLang)) i18nLang = self.tpLang;
 }
 
 const i18nNorm = (s) => String(s).replace(/\s+/g, ' ').trim();
@@ -49,9 +51,21 @@ function getLanguage() {
   return i18nLang;
 }
 
-// Datums-Locale für Wochentage und Monatsnamen; Zahlen und Beträge bleiben deutsch formatiert.
+// Locale für Datum, Zahlen und Beträge
 function uiLocale() {
-  return i18nLang === 'en' ? 'en-GB' : 'de-DE';
+  return { en: 'en-GB', ja: 'ja-JP' }[i18nLang] || 'de-DE';
+}
+// Text in Anführungszeichen der App-Sprache
+function quoted(s) {
+  const [a, b] = { en: '“”', ja: '「」' }[i18nLang] || '„“';
+  return a + s + b;
+}
+// Zahl mit fester Zahl von Nachkommastellen: 4,5 (de) bzw. 4.5 (en, ja)
+function fmtDec(n, digits = 1) {
+  return Number(n).toLocaleString(uiLocale(), {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 }
 
 function i18nLoad(lang) {
@@ -152,6 +166,15 @@ function i18nMarkSwitcher() {
   });
 }
 
+// Der Service Worker hat keinen Zugriff auf localStorage: Sprache für seine Benachrichtigungen im Cache ablegen
+function i18nTellWorker(lang) {
+  if (typeof caches === 'undefined' || typeof Response === 'undefined') return;
+  caches
+    .open('trip-planer-lang')
+    .then((c) => c.put('./__lang', new Response(lang)))
+    .catch(() => {});
+}
+
 // Sprache setzen: speichert die Wahl, setzt <html lang>, übersetzt die Oberfläche (ohne Neuladen) und meldet
 // "tp:langchange", damit dynamische Ansichten neu zeichnen können.
 function setLanguage(lang) {
@@ -164,6 +187,7 @@ function setLanguage(lang) {
   }
   if (typeof document !== 'undefined' && document.documentElement)
     document.documentElement.lang = lang;
+  i18nTellWorker(lang);
   return Promise.all([i18nLoad(I18N_DEFAULT), i18nLoad(lang)]).then(() => {
     applyI18n();
     i18nMarkSwitcher();
