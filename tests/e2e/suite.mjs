@@ -599,6 +599,40 @@ t('Währungsrechner: 250 EUR → 40.000 JPY mit gestubbtem Kurs, Rückrichtung',
   );
 });
 
+t(
+  'Große Beträge: Rechner zeigt auch 798 Millionen Yen, Ausgabe über 10 Millionen Dong geht',
+  async () => {
+    await open();
+    await go('view-currency', 'Währungsrechner');
+    await page.waitForFunction(() => !/lädt/i.test(document.getElementById('fxMeta').textContent));
+    await page.fill('#fxFromAmt', '798000000'); // 160 Yen je Euro
+    assert.equal(await page.inputValue('#fxToAmt'), '4.987.500');
+    await page.fill('#fxToAmt', '20000000');
+    assert.equal(await page.inputValue('#fxFromAmt'), '3.200.000.000');
+    await go('view-budget', 'Reisekosten');
+    const add = (amount, cur) =>
+      page.evaluate(
+        ([a, c]) => {
+          fxRates.VND = 25000;
+          openBudgetModal();
+          const sel = document.getElementById('b-cur');
+          if (![...sel.options].some((o) => o.value === c)) sel.add(new Option(c, c));
+          sel.value = c;
+          document.getElementById('b-amount').value = a;
+          const n = budget.entries.length;
+          addBudgetEntry();
+          document.getElementById('modal-budget').close();
+          return budget.entries.length > n ? budget.entries.at(-1).amount : null;
+        },
+        [amount, cur],
+      );
+    assert.equal(await add('12500000', 'VND'), 500);
+    assert.equal(await add('999000000000', 'JPY'), null); // mehr als 10 Millionen Euro bleibt ungültig
+    assert.equal(await add('12500000', 'EUR'), null);
+    assert.deepEqual(errors, []);
+  },
+);
+
 t('Reisekosten: Summe aus den Ausgaben, Kostenaufteilung nennt Ausgleich', async () => {
   await open();
   await go('view-budget', 'Reisekosten');

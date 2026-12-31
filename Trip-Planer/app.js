@@ -4952,8 +4952,9 @@ const catIco = (c) => {
 const catOf = (v) => String(v).replace(/^\S+\s/, '');
 // esc() ist bereits weiter oben (Zeile ~1999) definiert – hier nicht erneut deklarieren
 // (führte zu "Identifier 'esc' has already been declared" und einem kompletten App-Crash).
-// Akzeptiert "1.234,56", "12,5", "12.5", "1,234.56"; NaN bei Unsinn oder > 1e7.
-function parseDeNumber(v) {
+// Akzeptiert "1.234,56", "12,5", "12.5", "1,234.56"; NaN bei Unsinn oder über `max`.
+// Die Voreinstellung gilt für Euro-Beträge; Fremdwährungen brauchen mehr (10 Millionen Dong ≈ 350 €).
+function parseDeNumber(v, max = 1e7) {
   let s = String(v ?? '')
     .trim()
     .replace(/[\s'\u00a0]/g, '');
@@ -4975,7 +4976,7 @@ function parseDeNumber(v) {
   )
     s = s.replace(/\./g, '');
   const n = Number(s);
-  return Number.isFinite(n) && Math.abs(n) <= 1e7 ? n : NaN;
+  return Number.isFinite(n) && Math.abs(n) <= max ? n : NaN;
 }
 const fmtMoney = (n, cur) =>
   Number(n || 0).toLocaleString(uiLocale(), { maximumFractionDigits: 2 }) + ' ' + cur;
@@ -5206,8 +5207,8 @@ function fxConvert(from) {
     isNaN(n)
       ? ''
       : (Math.round(n * 100) / 100).toLocaleString(uiLocale(), { maximumFractionDigits: 2 });
-  if (from === 'from') toEl.value = out(parseDeNumber(fromEl.value) * rate);
-  else fromEl.value = out(parseDeNumber(toEl.value) / rate);
+  if (from === 'from') toEl.value = out(parseDeNumber(fromEl.value, 1e15) * rate);
+  else fromEl.value = out(parseDeNumber(toEl.value, 1e15) / rate);
 }
 // Schnellbeträge passend zur Größenordnung der Währung: 10–500 €, 1.000–50.000 ¥, 100.000–5.000.000 ₫
 function fxAmounts(cur) {
@@ -5797,7 +5798,8 @@ function openBudgetModal(id) {
   setTimeout(() => document.getElementById('b-amount')?.focus(), 60);
 }
 function addBudgetEntry() {
-  const orig = parseDeNumber(document.getElementById('b-amount').value);
+  const cur = document.getElementById('b-cur').value || 'EUR';
+  const orig = parseDeNumber(document.getElementById('b-amount').value, cur === 'EUR' ? 1e7 : 1e12);
   if (!(orig > 0)) {
     showToast(_t('app.waehrungsrechner.bitteEinenGueltigenBetragEingeben'));
     return;
@@ -5806,7 +5808,6 @@ function addBudgetEntry() {
     ? window.splitcosts.readModal(document.getElementById('b-split'))
     : {};
   if (!split) return;
-  const cur = document.getElementById('b-cur').value || 'EUR';
   let amount = orig;
   const old = budgetEditId ? budget.entries.find((e) => e.id === budgetEditId) : null;
   // Betrag unverändert: den damals gerechneten Euro-Wert behalten, nicht zum heutigen Kurs neu rechnen
@@ -5818,6 +5819,10 @@ function addBudgetEntry() {
       return;
     }
     amount = Math.round((orig / rates[cur]) * 100) / 100;
+    if (amount > 1e7) {
+      showToast(_t('app.waehrungsrechner.bitteEinenGueltigenBetragEingeben'));
+      return;
+    }
   }
   const cat = catOf(document.getElementById('b-cat').value);
   const values = {
