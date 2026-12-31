@@ -55,6 +55,8 @@ function makeEnv(initial = {}, failWhen = () => false) {
     tripName: '',
     tripCountry: '',
     tripCountryManual: false,
+    searchCity: null,
+    persistSearchCity: () => {},
     clean: (x) => x,
     console: { error() {} },
     softErr: () => {},

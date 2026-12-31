@@ -2547,5 +2547,15 @@
     "kern": {
       "keineVerbindung": "インターネットに接続できません"
     }
+  },
+  "citySearch": {
+    "titel": "都市を検索",
+    "stadt": "都市・町",
+    "beispiel": "例：日光",
+    "suchen": "検索",
+    "hinweis": "この都市のアクティビティを表示します。旅行の内容は変わりません。",
+    "entfernen": "{name}をバーから削除",
+    "nichtsGefunden": "「{q}」という場所は見つかりませんでした。",
+    "offline": "オフラインです。検索にはインターネット接続が必要です。"
   }
 }

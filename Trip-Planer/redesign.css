@@ -2401,3 +2401,39 @@ body .fab svg {
 .leaflet-gl-layer .maplibregl-control-container {
   display: none;
 }
+
+/* Aktivitäten: Lupe „Stadt suchen“ und Chip der gesuchten Stadt mit × */
+#view-activities .filter-bar .chip-search {
+  padding-inline: 12px;
+}
+#view-activities .filter-bar .chip-search i.ph,
+#view-activities .filter-bar .chip-x i.ph {
+  margin-right: 0;
+}
+.chip-pair {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+#view-activities .filter-bar .chip-pair .chip:first-child {
+  border-radius: 16px 0 0 16px;
+  padding-right: 6px;
+}
+#view-activities .filter-bar .chip-pair .chip-x {
+  border-radius: 0 16px 16px 0;
+  padding: 9px 12px 9px 8px;
+}
+#modal-city .search-item {
+  display: block;
+  width: 100%;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+#modal-city .settings-hint {
+  margin-top: 10px;
+}
+#modal-city .city-msg {
+  margin: 8px 0 0;
+}

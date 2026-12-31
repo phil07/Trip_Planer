@@ -3228,9 +3228,9 @@ t('Aktivitäten: Standort an einer Station wählt diese, sonst „Mein Standort�
   const active = () => page.locator('#activityFilters .chip.active').innerText();
   await setGeo(35.66, 139.7); // in Tokio
   await go('view-activities', 'Aktivitäten');
-  const chips = (await page.locator('#activityFilters .chip').allInnerTexts()).map((x) =>
-    x.replace(/\s+\d+$/, '').trim(),
-  );
+  const chips = (
+    await page.locator('#activityFilters .chip:not(.chip-search)').allInnerTexts()
+  ).map((x) => x.replace(/\s+\d+$/, '').trim());
   assert.deepEqual(chips, ['Mein Standort', 'Kyoto', 'Osaka', 'Tokio']); // aktuelle, folgende, dann die besuchten
   await page.waitForFunction(() =>
     /Tokio/.test(document.querySelector('#activityFilters .chip.active')?.innerText || ''),
@@ -5753,7 +5753,7 @@ t(
     await go('view-activities', 'Aktivitäten');
     const chips = () =>
       page
-        .locator('#activityFilters .chip')
+        .locator('#activityFilters .chip:not(.chip-search)')
         .evaluateAll((els) => els.map((e) => e.dataset.city || e.textContent.trim()));
     assert.deepEqual(await chips(), ['Mein Standort', 'Tokio', 'Kyoto', 'Osaka']);
     // Unterwegs in Kyoto (Tokio liegt hinter uns): Kyoto, Osaka, dann Tokio
@@ -11223,6 +11223,154 @@ t(
     );
     await page.waitForTimeout(500);
     assert.equal(n.tile, before);
+    assert.deepEqual(errors, []);
+  },
+);
+
+// ─── Aktivitäten: Stadt suchen (Lupe in der Ortsleiste) ───────────────────
+const NIKKO = {
+  name: 'Nikko',
+  lat: '36.7199',
+  lon: '139.6982',
+  addresstype: 'city',
+  display_name: 'Nikko, Tochigi, Japan',
+  address: { country: 'Japan', country_code: 'jp' },
+};
+// Ortssuche und Quellen nachstellen; hits = Antwort der Ortssuche
+async function openCitySearchTest(hits, seed = FIXTURE()) {
+  await open(seed);
+  await stubCity(hits);
+  await go('view-activities', 'Aktivitäten');
+}
+const stubCity = (hits) =>
+  page.evaluate((list) => {
+    window.__near = [];
+    nominatimFetch = async (u) => ({
+      ok: true,
+      json: async () => (/search\?/.test(u) ? list : {}),
+    });
+    wikiCatQuery = async (l, lat, lng, cat) => {
+      window.__near.push(+lat.toFixed(1));
+      return l === 'en' && cat.t === '🏯 Sehenswürdigkeit' && Math.abs(lat - 36.72) < 0.1
+        ? [
+            { title: 'Toshogu Shrine', lat: 36.7581, lng: 139.5989 },
+            { title: 'Shinkyo Bridge', lat: 36.7533, lng: 139.6041 },
+          ]
+        : [];
+    };
+    fetchPOIDetails = async (p, city) => ({ desc: `${p.title} in ${city}`, imgUrl: null });
+    sightNotable = async (p) => (p.notable = true);
+  }, hits);
+const actsText = () => page.locator('#activitiesList').innerText();
+async function searchFor(q) {
+  await page.locator('#activityFilters .chip-search').click();
+  await page.fill('#city-input', q);
+  await page.press('#city-input', 'Enter');
+}
+
+t(
+  'Stadt suchen: Lupe ganz links, zeigt Aktivitäten der Stadt, ohne die Reise zu ändern',
+  async () => {
+    await openCitySearchTest([NIKKO]);
+    const first = page.locator('#activityFilters > *').first();
+    assert.equal(await first.getAttribute('aria-label'), 'Stadt suchen');
+    await searchFor('Nikko');
+    await page.waitForFunction(() => !document.querySelector('#modal-city[open]'));
+    assert.match(await page.locator('#activityFilters .chip.active').first().innerText(), /^Nikko/);
+    await page.waitForFunction(() => /Shinkyo/.test(document.getElementById('activitiesList').innerText)); // prettier-ignore
+    assert.match(await actsText(), /Toshogu/);
+    assert.match(await actsText(), /km vom Zentrum/);
+    // Reise und das, was gesichert und abgeglichen wird, bleiben unberührt
+    const r = await page.evaluate(() => (persist(), { places: places.length, acts: localStorage.tp_acts, own: JSON.parse(localStorage.tp_acts_city), exported: EXPORT_KEYS.includes('tp_acts_city') })); // prettier-ignore
+    assert.equal(r.places, 3);
+    assert.doesNotMatch(r.acts, /Toshogu/);
+    assert.equal(r.own.acts.length, 2);
+    assert.equal(r.exported, false);
+    // Neustart: Stadt, Treffer und Auswahl sind noch da
+    await page.reload();
+    await page.waitForFunction(() => window.lazyLoaded === true);
+    await go('view-activities', 'Aktivitäten');
+    assert.match(await page.locator('#activityFilters .chip.active').first().innerText(), /^Nikko/);
+    assert.match(await actsText(), /Toshogu/);
+    // × entfernt sie samt Treffern
+    assert.equal(
+      await page.evaluate(() => document.getElementById('activityFilters').scrollLeft),
+      0,
+    ); // Lupe bleibt sichtbar
+    await page.locator('#activityFilters .chip-x').click();
+    assert.equal(await page.locator('#activityFilters [data-city="Nikko"]').count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('tp_acts_city')), null);
+    assert.ok(await page.evaluate(() => !acts.some((a) => /Toshogu/.test(a.title)) && acts.length >= 3)); // prettier-ignore
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Stadt suchen: Einplanen geht an jedem Reisetag und gehört zur Station dieses Tages',
+  async () => {
+    await openCitySearchTest([NIKKO]);
+    await searchFor('Nikko');
+    await page.waitForFunction(() => /Toshogu/.test(document.getElementById('activitiesList').innerText)); // prettier-ignore
+    const id = await page.evaluate(() => acts.find((a) => a.title === 'Toshogu Shrine').id);
+    await page.evaluate((x) => openActDayPicker(x), id);
+    const days = page.locator('#actday-days [data-day]');
+    assert.equal(await days.count(), await page.evaluate(() => tripDays().length));
+    assert.match(await days.first().innerText(), /· Tokio/);
+    await days.nth(1).click();
+    await page.locator('#actday-save').click();
+    const get = () => page.evaluate((x) => { const a = acts.find((y) => y.id === x); return { city: a.topPlace, day: a.day, saved: /Toshogu/.test(localStorage.tp_acts) }; }, id); // prettier-ignore
+    assert.deepEqual(await get(), { city: 'Tokio', day: day(3), saved: true });
+    // Bleibt in der Liste der gesuchten Stadt sichtbar und steht im Tagesplan
+    assert.match(await actsText(), /Toshogu/);
+    assert.ok(await page.evaluate((d) => dayEntries(d).some((e) => e.ref?.title === 'Toshogu Shrine'), day(3))); // prettier-ignore
+    // Verschieben auf einen Tag in Osaka, dann wieder ausplanen
+    await page.evaluate((x) => openActDayPicker(x), id);
+    await days.last().click();
+    await page.locator('#actday-save').click();
+    assert.equal((await get()).city, 'Osaka');
+    await page.evaluate((x) => unplanAct(x), id);
+    assert.deepEqual(await get(), { city: 'Nikko', day: '', saved: false });
+    assert.deepEqual(errors, []);
+  },
+);
+
+t(
+  'Stadt suchen: mehrere Orte zur Auswahl, Station springt direkt, Fehler werden gesagt',
+  async () => {
+    const place = (name, state, lat, country) => ({ ...NIKKO, name, lat: String(lat), display_name: `${name}, ${state}, ${country}`, address: { country } }); // prettier-ignore
+    await openCitySearchTest([
+      place('Fuchu', 'Tokio', 35.67, 'Japan'),
+      place('Fuchu', 'Hiroshima', 34.39, 'Japan'),
+      { ...place('Japan', '', 36, 'Japan'), addresstype: 'country' },
+    ]);
+    await searchFor('Fuchu');
+    const items = page.locator('#city-results .search-item');
+    await items.first().waitFor();
+    assert.deepEqual(await items.allInnerTexts(), [
+      'Fuchu, Tokio, Japan',
+      'Fuchu, Hiroshima, Japan',
+    ]);
+    await items.nth(1).click();
+    assert.equal(await page.evaluate(() => searchCity.lat), 34.39);
+    // Eigene Station: ohne Suche dorthin
+    await searchFor('kyoto');
+    assert.match(await page.locator('#activityFilters .chip.active').first().innerText(), /^Kyoto/);
+    // Kurzname einer Großstadt: Weiler gleichen Namens zählen nicht, die Stadt steckt in der Adresse des Bahnhofs
+    const kanazawa = await page.evaluate(
+      () =>
+    cityHits([
+      { name: '金沢', lat: '36.578', lon: '136.647', addresstype: 'railway', importance: 0.5, display_name: '金沢, 金沢市', address: { city: '金沢市', province: '石川県', country: 'Japan' } }, // prettier-ignore
+      { name: '金沢', lat: '35.49', lon: '134.12', addresstype: 'quarter', importance: 0.13, display_name: '金沢, 鳥取市', address: { country: 'Japan' } }, // prettier-ignore
+    ], '金沢').map((h) => h.label), // prettier-ignore
+    );
+    assert.deepEqual(kanazawa, ['金沢市, 石川県, Japan']);
+    // Nichts gefunden, dann ohne Netz
+    await stubCity([]);
+    await searchFor('Xyzstadt');
+    await page.waitForFunction(() => /Keinen Ort namens „Xyzstadt“/.test(document.getElementById('city-results').innerText)); // prettier-ignore
+    await ctx.setOffline(true);
+    await page.press('#city-input', 'Enter');
+    assert.match(await page.locator('#city-results').innerText(), /Kein Netz/);
     assert.deepEqual(errors, []);
   },
 );

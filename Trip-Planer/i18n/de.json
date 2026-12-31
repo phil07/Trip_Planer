@@ -2547,5 +2547,15 @@
     "kern": {
       "keineVerbindung": "keine Internetverbindung"
     }
+  },
+  "citySearch": {
+    "titel": "Stadt suchen",
+    "stadt": "Stadt oder Ort",
+    "beispiel": "z. B. Nikko",
+    "suchen": "Suchen",
+    "hinweis": "Zeigt Aktivitäten dieser Stadt. Deine Reise ändert sich dadurch nicht.",
+    "entfernen": "{name} aus der Leiste entfernen",
+    "nichtsGefunden": "Keinen Ort namens „{q}“ gefunden.",
+    "offline": "Kein Netz – die Suche braucht Internet."
   }
 }

@@ -156,6 +156,8 @@ let places = [],
   currentFilter = 'Alle',
   currentTypeFilter = 'Alle',
   currentCuisine = '';
+// Gesuchte Stadt in den Aktivitäten (Lupe): verhält sich dort wie eine Station, gehört aber nicht zur Reise
+let searchCity = null; // { trip, name, lat, lng, nameLat }
 // Reisename frei wählbar (Anzeige im Menü); Reiseland steuert Suchanfragen-Zusatz,
 // Nominatim-Ländereinschränkung und Sprachführer/Sprachausgabe. Beides leer, bis die
 // Person ihre eigene Reise in den Einstellungen anlegt – die App ist auf kein
@@ -955,6 +957,7 @@ function loadState() {
   const validPlaces = (p || []).filter(isObj).map(normPlace);
   places = validPlaces.length ? validPlaces : JSON.parse(JSON.stringify(INITIAL_PLACES));
   acts = readJsonKey('tp_acts', Array.isArray, []).filter(isObj).map(normAct);
+  loadSearchCity();
   planPoints = readJsonKey('tp_plan', Array.isArray, [])
     .filter(isObj)
     .map(normPlanPoint)
@@ -2841,7 +2844,10 @@ function stayRange(city) {
   return from ? { from, to } : null;
 }
 function festInStay(city, when) {
-  const r = stayRange(city);
+  // Gesuchte Stadt: kein fester Aufenthalt, es zählt die ganze Reise
+  const r = isSearchCity(city)
+    ? computedData[0]?.isoStart && { from: tripDays()[0], to: tripDays().at(-1) }
+    : stayRange(city);
   if (!r || !when) return !r; // ohne Reisedaten nichts aussortieren; ohne Datum: nicht im Zeitraum belegbar
   const days = [];
   for (
@@ -3772,7 +3778,8 @@ async function loadCategory(
   center = null,
   extra = false, // auch die große Overture-Datei fragen (nur auf Tippen)
 ) {
-  const root = places.find((p) => clean(p.name) === cityKey);
+  const root = stationOf(cityKey),
+    searched = searchCity;
   if (!root) return 0;
   const fid = (center ? '__here__' : cityKey) + '|' + cat.t,
     runKey =
@@ -3781,7 +3788,9 @@ async function loadCategory(
     areaName = center?.name || root.nameLat || cityKey;
   if (actsFill[runKey]) return actsFill[runKey];
   const gen = actsGen;
-  const stale = () => gen !== actsGen || !places.some((p) => clean(p.name) === cityKey);
+  // Gesuchte Stadt inzwischen gewechselt oder entfernt: Ergebnisse verwerfen
+  const stale = () =>
+    gen !== actsGen || !stationOf(cityKey) || (root === searched && searchCity !== searched);
   actsFill[runKey] = (async () => {
     let added = 0;
     catsLoading.add(fid);
@@ -3797,7 +3806,7 @@ async function loadCategory(
         a.type === cat.t &&
         (center
           ? a.lat != null && distanceKm(center.lat, center.lng, a.lat, a.lng) <= HERE_RADIUS_KM
-          : a.topPlace === cityKey),
+          : inCity(a, cityKey)),
     ).length;
     const cap = wide || (center && limit == null) ? existingCount + WIDE_BATCH : cap0;
     const seen = new Set(); // in diesem Lauf bereits versuchte Titel (normalisiert)
@@ -3852,7 +3861,7 @@ async function loadCategory(
     const inActs = (p) =>
       acts.some(
         (a) =>
-          a.topPlace === cityKey &&
+          inCity(a, cityKey) &&
           (a.title === p.title ||
             normTitle(a.title) === normTitle(p.title) ||
             (dupNorm(a.title) &&
@@ -4396,7 +4405,8 @@ function fmtTripTime(min) {
     : _t('app.extra.dauerM', { m: r });
 }
 const actMaxKm = (type) => (type === TRIP_TYPE ? TRIP_MAX_KM : ACT_MAX_KM);
-const stationOf = (city) => places.find((p) => clean(p.name) === city);
+const stationOf = (city) =>
+  places.find((p) => clean(p.name) === city) || (isSearchCity(city) ? searchCity : undefined);
 // Entfernung eines Orts zur Station: zur Stationsmitte oder zum Hotel, je nachdem was näher ist.
 // Große Gemeinden (Semboku reicht vom Ortskern Kakunodate bis an den Tazawa-See) zählen so auch
 // rund um die Unterkunft als „bei der Station“.
@@ -7326,9 +7336,10 @@ function writeJson(key, obj) {
 }
 function persist() {
   places.forEach((p) => (p.name = clean(p.name)));
+  persistSearchCity();
   const values = {
     tp_places: JSON.stringify(places),
-    tp_acts: JSON.stringify(acts),
+    tp_acts: JSON.stringify(searchCity ? acts.filter((a) => !isSearchCity(a.topPlace)) : acts),
     tp_plan: JSON.stringify(planPoints),
     tp_start: startDate,
     tp_tripname: tripName,
@@ -7459,6 +7470,7 @@ function appReset() {
   Object.keys(keep).forEach((k) => localStorage.setItem(k, keep[k]));
   places = JSON.parse(JSON.stringify(INITIAL_PLACES));
   acts = [];
+  searchCity = null;
   planPoints = [];
   startDate = defaultStartDate();
   crawlerDone = false;
@@ -8774,6 +8786,7 @@ function clearTripForCountryChange(newCountry) {
   updateUndoImportBtn();
   places = [];
   acts = [];
+  searchCity = null;
   planPoints = [];
   returnTransport = '';
   arrivalTransport = '';
@@ -9296,6 +9309,7 @@ document.addEventListener('tp:langchange', (e) => {
     for (const id of [
       'modal-actday',
       'modal-asktext',
+      'modal-city',
       'modal-booking-review',
       'modal-calendar',
       'modal-taxi',
@@ -11269,7 +11283,9 @@ function renderActsNow() {
   }
   const cities = [...new Set(places.map((p) => clean(p.name)))];
   if (
-    (isCityFilter(currentFilter) && !cities.includes(currentFilter)) ||
+    (isCityFilter(currentFilter) &&
+      !cities.includes(currentFilter) &&
+      !isSearchCity(currentFilter)) ||
     currentFilter === '__favs__' ||
     currentFilter === 'Alle'
   )
@@ -11278,6 +11294,7 @@ function renderActsNow() {
   // Reihenfolge: Mein Standort, die Station, an der man laut Plan gerade ist, die folgenden, dann die schon besuchten.
   // (Kein Favoriten-Filter mehr – gemerkte Aktivitäten verwaltet der Tagesplan.)
   const fBarHtml = [
+    citySearchChips(),
     `<button class="chip chip-here ${currentFilter === '__here__' ? 'active' : ''}" aria-pressed="${currentFilter === '__here__'}" data-click="setFilter('__here__')">${ico('navigation-arrow')} ${_t('app.aktivitaetskartenNurNeu.meinStandort')}</button>`,
   ].join('');
   // Stationen wie die Reise: aktuelle, dann die folgenden, zuletzt die schon besuchten (vor/nach der Reise: Reihenfolge der Route)
@@ -11294,7 +11311,9 @@ function renderActsNow() {
     fBar.dataset.shown = currentFilter;
     requestAnimationFrame(() => {
       const a = fBar.querySelector('.chip.active');
-      if (a)
+      if (a?.closest('.chip-pair'))
+        fBar.scrollLeft = 0; // gesuchte Stadt: Lupe daneben sichtbar lassen
+      else if (a)
         fBar.scrollLeft = Math.max(
           0,
           fBar.scrollLeft + a.getBoundingClientRect().left - fBar.getBoundingClientRect().left - 16,
@@ -11337,7 +11356,7 @@ function renderActsNow() {
         ? acts.filter((a) => a.favorite)
         : currentFilter === '__here__'
           ? acts.filter(nearMe)
-          : acts.filter((a) => a.topPlace === currentFilter);
+          : acts.filter((a) => inCity(a, currentFilter));
 
   const catBase = isCityFilter(currentFilter) ? currentFilter : null;
   if (hereIsAway()) loadHereActs();
@@ -11355,7 +11374,7 @@ function renderActsNow() {
         catsLoading.has((catBase || '__here__') + '|' + cat.t);
       if (busy) catBusyAny = true;
       const cnt = catBase
-        ? acts.filter((a) => a.topPlace === catBase && a.type === cat.t).length
+        ? acts.filter((a) => inCity(a, catBase) && a.type === cat.t).length
         : currentFilter === '__favs__'
           ? acts.filter((a) => a.favorite && a.type === cat.t).length
           : currentFilter === '__here__'
@@ -11376,12 +11395,15 @@ function renderActsNow() {
     : currentFilter === '__here__'
       ? filterCity()
       : null;
-  if (bootCity && places.some((p) => clean(p.name) === bootCity) && !cityBooted[bootCity]) {
+  if (bootCity && stationOf(bootCity) && !cityBooted[bootCity]) {
     cityBooted[bootCity] = true;
     // Erstes Laden bewusst klein (5 pro Kategorie) – schnell nutzbar, Rest kommt
     // per "Weitere Aktivitäten laden" / automatisch beim Scrollen.
+    // Gesuchte Stadt: gleich mehr – ihre bekannten Orte liegen oft nicht nahe der Ortsmitte (Tōshō-gū in Nikkō)
+    const limitOf = (cat) =>
+      !isSearchCity(bootCity) ? firstLimit(cat) : cat.t === '🏯 Sehenswürdigkeit' ? 30 : 10;
     CATS.forEach((cat) =>
-      loadCategory(bootCity, cat, true, firstLimit(cat)).catch((e) => {
+      loadCategory(bootCity, cat, true, limitOf(cat)).catch((e) => {
         if (!navigator.onLine || bgLoadWarned) return; // offline: nicht pro Kategorie loggen
         bgLoadWarned = true;
         console.warn('Background category load failed:', cat.t || cat, e?.message || e);
@@ -11425,18 +11447,21 @@ function renderActsNow() {
     const c = clean(p.name);
     if (!(c in stIndex)) stIndex[c] = i;
   });
+  const inSearch = isSearchCity(currentFilter); // auch nahe Einträge anderer Stationen ab dieser Stadt messen
+  const homeOf = (a) => (inSearch ? currentFilter : a.topPlace);
   const distOf = (a) => {
     if (currentFilter === '__here__')
       return distanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng);
-    if (!(a.topPlace in origins)) origins[a.topPlace] = actOrigin(a.topPlace);
-    const o = origins[a.topPlace];
+    const city = homeOf(a);
+    if (!(city in origins)) origins[city] = actOrigin(city);
+    const o = origins[city];
     return o && a.lat != null && a.lng != null ? distanceKm(o.lat, o.lng, a.lat, a.lng) : Infinity;
   };
   filtered = filtered
     .map((a) => ({
       a,
       d: distOf(a),
-      i: currentFilter === '__here__' ? 0 : (stIndex[a.topPlace] ?? 1e9),
+      i: currentFilter === '__here__' || inSearch ? 0 : (stIndex[a.topPlace] ?? 1e9),
     }))
     .sort((x, y) => x.i - y.i || x.d - y.d)
     .map((x) => x.a);
@@ -11497,12 +11522,12 @@ function renderActsNow() {
   const addCard = (a) => {
     // Entfernung zum selben Bezugspunkt wie die Sortierung: Standort vor Ort, sonst Hotel, sonst Stationsmitte.
     const dKm = distOf(a),
-      o = currentFilter === '__here__' ? userLocation : origins[a.topPlace];
+      o = currentFilter === '__here__' ? userLocation : origins[homeOf(a)];
     const fromWhat = !o
       ? ''
       : o === userLocation
         ? _t('app.misc.vonDir')
-        : stationOf(a.topPlace)?.hotelLat != null
+        : stationOf(homeOf(a))?.hotelLat != null
           ? _t('app.misc.vomHotel')
           : _t('app.misc.vomZentrum');
     const liveDistance = isFinite(dKm)
@@ -12277,6 +12302,17 @@ function placeDays(city) {
   });
   return days.sort();
 }
+// Alle Tage der Reise und die Station, an der man an einem Tag ist (am Wechseltag die nähere)
+const tripDays = () => [...new Set(places.flatMap((p) => placeDays(clean(p.name))))].sort();
+function stationOnDay(day, near) {
+  const st = places.filter((p) => placeDays(clean(p.name)).includes(day));
+  const km = (p) => (near?.lat != null ? distanceKm(p.lat, p.lng, near.lat, near.lng) : 0);
+  st.sort((x, y) => km(x) - km(y));
+  return st[0] ? clean(st[0].name) : '';
+}
+// Aus der gesuchten Stadt (auch schon eingeplant): nicht an die Tage einer bestimmten Station gebunden
+const needsAnyDay = (a) =>
+  isSearchCity(a.topPlace) || (nearSearchCity(a) && !a.tripOf && actTooFar(a));
 const fmtDayLong = (iso) =>
   parseISODate(iso).toLocaleDateString(uiLocale(), {
     weekday: 'long',
@@ -12880,7 +12916,9 @@ function nearbyUnplanned(a) {
 function openActDayPicker(id) {
   const a = acts.find((x) => x.id === id);
   if (!a) return;
-  const days = placeDays(a.topPlace);
+  // Aus einer gesuchten Stadt: jeder Reisetag passt (Tagesausflug), dazu steht, wo man an dem Tag ist
+  const anyDay = needsAnyDay(a);
+  const days = anyDay ? tripDays() : placeDays(a.topPlace);
   let dlg = document.getElementById('modal-actday');
   if (!dlg) {
     dlg = document.createElement('dialog');
@@ -12916,7 +12954,7 @@ function openActDayPicker(id) {
     ? days
         .map(
           (d) =>
-            `<button type="button" class="chip chip-sm${d === pick ? ' active' : ''}" role="radio" aria-checked="${d === pick}" data-day="${d}">${escHtml(fmtDayShort(d))}</button>`,
+            `<button type="button" class="chip chip-sm${d === pick ? ' active' : ''}" role="radio" aria-checked="${d === pick}" data-day="${d}">${escHtml(fmtDayShort(d) + (anyDay ? ` · ${stationOnDay(d, a) || ''}` : ''))}</button>`,
         )
         .join('')
     : `<p class="settings-hint">${_t('app.dayPlan.fuerDieseStationGibtEs')}</p>`;
@@ -12946,6 +12984,7 @@ function openActDayPicker(id) {
       '#actday-days [data-day].active, #actday-days [data-day][aria-checked="true"]',
     );
     const day = sel ? sel.dataset.day : '';
+    if (day && anyDay) a.topPlace = stationOnDay(day, a) || a.topPlace;
     a.favorite = !!day; // „Favorit“ heißt intern nur noch: steht im Tagesplan
     setActDay(a.id, day);
     const extra = day
@@ -12954,6 +12993,7 @@ function openActDayPicker(id) {
           .filter(Boolean)
       : [];
     extra.forEach((x) => {
+      if (anyDay) x.topPlace = a.topPlace;
       x.favorite = true;
       setActDay(x.id, day);
     });
@@ -12999,6 +13039,8 @@ function unplanAct(id) {
   if (!a) return;
   a.favorite = false;
   a.dayDone = false;
+  // Kam aus der gesuchten Stadt: dorthin zurück statt als ferner Eintrag bei der Station zu bleiben
+  if (searchCity && actTooFar(a) && nearSearchCity(a)) a.topPlace = searchCity.name;
   setActDay(id, '');
   renderActs();
   drawMap();
@@ -13704,13 +13746,7 @@ async function loadMoreActs(
   userAsked = false,
   extra = false,
 ) {
-  if (
-    !city ||
-    city === 'Alle' ||
-    city === '__favs__' ||
-    activityLoadInProgress ||
-    !places.some((p) => clean(p.name) === city)
-  )
+  if (!city || city === 'Alle' || city === '__favs__' || activityLoadInProgress || !stationOf(city))
     return 0;
 
   activityLoadInProgress = true;
@@ -14351,6 +14387,234 @@ function setFilter(c, remember = true) {
   window.showActsTop?.();
   renderActs();
 }
+// ─── STADT SUCHEN (Lupe links in der Ortsleiste) ───────────────────────────
+// Zeigt Aktivitäten einer beliebigen Stadt, ohne sie als Station anzulegen. Gemerkt wird sie samt Treffern nur auf
+// diesem Gerät (nicht in Sync, Backup oder geteilter Reise). Eingeplantes gehört zur Station des gewählten Tages.
+const SEARCH_CITY_KEY = 'tp_acts_city'; // { trip, name, lat, lng, nameLat, acts }
+function isSearchCity(c) {
+  return !!searchCity && c === searchCity.name && !places.some((p) => clean(p.name) === c);
+}
+function nearSearchCity(a) {
+  return (
+    !!searchCity &&
+    a.lat != null &&
+    distanceKm(searchCity.lat, searchCity.lng, a.lat, a.lng) <= HERE_RADIUS_KM
+  );
+}
+// Gehört die Aktivität in die Liste dieses Orts? Bei der gesuchten Stadt auch schon Vorhandenes im Umkreis.
+function inCity(a, city) {
+  return a.topPlace === city || (isSearchCity(city) && a.type !== TRIP_TYPE && nearSearchCity(a));
+}
+function loadSearchCity() {
+  searchCity = null;
+  const v = readJsonKey(SEARCH_CITY_KEY, isObj, {});
+  if (v.trip !== tripActiveId() || typeof v.name !== 'string' || !v.name) return;
+  if (!Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return;
+  searchCity = {
+    trip: v.trip,
+    name: v.name.slice(0, 80),
+    lat: v.lat,
+    lng: v.lng,
+    ...(typeof v.nameLat === 'string' && v.nameLat ? { nameLat: v.nameLat.slice(0, 80) } : {}),
+  };
+  if (Array.isArray(v.acts))
+    acts.push(...v.acts.filter((a) => isObj(a) && a.topPlace === searchCity.name).map(normAct));
+}
+function persistSearchCity() {
+  try {
+    if (!searchCity) localStorage.removeItem(SEARCH_CITY_KEY);
+    else
+      localStorage.setItem(
+        SEARCH_CITY_KEY,
+        JSON.stringify({
+          ...searchCity,
+          acts: isSearchCity(searchCity.name)
+            ? acts.filter((a) => a.topPlace === searchCity.name)
+            : [],
+        }),
+      );
+  } catch (e) {
+    softErr(e); // Speicher voll: die Treffer lassen sich jederzeit neu suchen
+  }
+}
+// Treffer der bisherigen Stadt verwerfen; mit eigener Notiz oder Ähnlichem bleiben sie bei der nächsten Station
+function dropSearchCity() {
+  if (!searchCity) return;
+  const { name } = searchCity;
+  if (isSearchCity(name)) {
+    acts = acts.filter((a) => {
+      if (a.topPlace !== name) return true;
+      const st =
+        (a.manual || a.favorite || a.day || a.descEdited || (a.notes || '').trim()) &&
+        a.lat != null &&
+        nearestStation(a.lat, a.lng)?.st;
+      if (!st) return false;
+      a.topPlace = clean(st.name);
+      a.wide = true;
+      return true;
+    });
+    forgetCity(name);
+  }
+  searchCity = null;
+}
+function clearSearchCity() {
+  haptic();
+  const was = isSearchCity(currentFilter);
+  dropSearchCity();
+  persist();
+  if (was) setFilter(defaultActsFilter());
+  else renderActs();
+  document.querySelector('#activityFilters .chip-search')?.focus({ preventScroll: true });
+}
+function setSearchCity(c) {
+  // Schon eine Station: einfach dorthin wechseln
+  const st = places.find(
+    (p) => clean(p.name) === c.name || distanceKm(p.lat, p.lng, c.lat, c.lng) <= 3,
+  );
+  if (st) return setFilter(clean(st.name));
+  dropSearchCity();
+  searchCity = { trip: tripActiveId(), ...c };
+  forgetCity(c.name);
+  persist();
+  currentTypeFilter = 'Alle';
+  currentCuisine = '';
+  setFilter(c.name);
+}
+function citySearchChips() {
+  const chip = `<button type="button" class="chip chip-search" aria-label="${_t('citySearch.titel')}" title="${_t('citySearch.titel')}" aria-haspopup="dialog" data-click="openCitySearch()">${ico('magnifying-glass', '🔍')}</button>`;
+  if (!searchCity || !isSearchCity(searchCity.name)) return chip;
+  const { name } = searchCity,
+    on = currentFilter === name,
+    n = acts.filter((a) => inCity(a, name)).length;
+  return `${chip}<span class="chip-pair${on ? ' active' : ''}"><button type="button" class="chip ${on ? 'active' : ''}" aria-pressed="${on}" data-city="${esc(name)}" data-click="setFilter(this.dataset.city)">${escHtml(name)}${n ? ` <b style="opacity:.8">${n}</b>` : ''}</button><button type="button" class="chip chip-x ${on ? 'active' : ''}" aria-label="${esc(_t('citySearch.entfernen', { name }))}" data-click="clearSearchCity()">${ico('x', '✕')}</button></span>`;
+}
+function openCitySearch() {
+  haptic();
+  let d = document.getElementById('modal-city');
+  if (!d) {
+    d = document.createElement('dialog');
+    d.id = 'modal-city';
+    d.setAttribute('aria-labelledby', 'city-title');
+    d.innerHTML = `<h3 id="city-title">${_t('citySearch.titel')}</h3>
+            <div class="dialog-body"><div class="form-group">
+                <label for="city-input">${_t('citySearch.stadt')}</label>
+                <div class="input-row"><input type="search" id="city-input" enterkeyhint="search" autocomplete="off" maxlength="80" placeholder="${_t('citySearch.beispiel')}" aria-describedby="city-hint"><button type="button" class="btn btn-inline" id="city-go" aria-label="${_t('citySearch.suchen')}">${ico('magnifying-glass', '🔍')}</button></div>
+                <div id="city-results" role="status"></div>
+                <p class="settings-hint" id="city-hint">${_t('citySearch.hinweis')}</p>
+            </div></div>
+            <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-click="closeDialog(this)">${_t('app.exportImport.abbrechen')}</button></div>`;
+    document.getElementById('app').appendChild(d);
+    d.querySelector('#city-go').addEventListener('click', runCitySearch);
+    d.querySelector('#city-input').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return; // Japanische Eingabe: Enter bestätigt nur das Wort
+      e.preventDefault();
+      runCitySearch();
+    });
+  }
+  d.querySelector('#city-input').value = '';
+  d.querySelector('#city-results').replaceChildren();
+  d.showModal();
+  d.querySelector('#city-input').focus();
+}
+let citySearchSeq = 0;
+async function runCitySearch() {
+  const d = document.getElementById('modal-city'),
+    box = d.querySelector('#city-results'),
+    q = d.querySelector('#city-input').value.trim();
+  if (!q) return d.querySelector('#city-input').focus();
+  const my = ++citySearchSeq;
+  const say = (text) => {
+    const p = document.createElement('p');
+    p.className = 'city-msg';
+    p.textContent = text;
+    box.replaceChildren(p);
+  };
+  // Schon eine Station? Dann ohne Netz dorthin
+  const own = places.find((p) => clean(p.name).toLowerCase() === q.toLowerCase());
+  if (own) {
+    d.close();
+    return setFilter(clean(own.name));
+  }
+  if (navigator.onLine === false) return say(_t('citySearch.offline'));
+  say(_t('app.placeSearch.sucht'));
+  let hits;
+  try {
+    const res = await nominatimFetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=10&addressdetails=1&namedetails=1&accept-language=${placeLangs()}&q=${encodeURIComponent(q)}`,
+    );
+    if (!res.ok) throw new Error('Nominatim: HTTP ' + res.status);
+    hits = cityHits(await res.json(), q);
+  } catch (e) {
+    softErr(e, 'Stadt suchen');
+    if (my === citySearchSeq) say(_t('app.placeSearch.netzwerkfehler'));
+    return;
+  }
+  if (my !== citySearchSeq || !d.open) return;
+  if (!hits.length) return say(_t('citySearch.nichtsGefunden', { q }));
+  const take = (h) => {
+    d.close();
+    setSearchCity(h.city);
+  };
+  // Eindeutig (einziger Treffer, auch im Reiseland): gleich anzeigen, sonst auswählen lassen
+  const here = hits.filter((h) => h.here);
+  if (hits.length === 1 || here.length === 1) return take(hits[0]);
+  box.replaceChildren(
+    ...hits.slice(0, 6).map((h) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'search-item';
+      b.textContent = h.label;
+      b.addEventListener('click', () => take(h));
+      return b;
+    }),
+  );
+}
+// Orte aus der Nominatim-Antwort, das Reiseland vorn, dann nach Bedeutung; dieselbe Stadt nur einmal.
+// Manche Großstadt fehlt unter ihrem Kurznamen („金沢“ liefert nur Weiler und den Bahnhof, nicht 金沢市): Dann steckt
+// sie in der Adresse eines Treffers.
+function cityHits(list, q = '') {
+  const kind = (r) => r.addresstype || r.type;
+  const plain = (x) =>
+    String(x || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  const all = [];
+  for (const r of Array.isArray(list) ? list : []) {
+    const lat = parseFloat(r?.lat),
+      lng = parseFloat(r?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || kind(r) === 'country') continue;
+    const place = SETTLEMENT_TYPES.includes(kind(r)) || /^(island|islet)$/.test(kind(r)),
+      region = REGION_TYPES.includes(kind(r)),
+      a = r.address || {};
+    let name = String(r.name || r.display_name || '').split(',')[0],
+      label = r.display_name || name;
+    if (!place && !region) {
+      name = [a.city, a.town, a.village].find((n) => n && plain(n).startsWith(plain(q)));
+      if (!q || !name) continue;
+      label = [name, a.province || a.state, a.country].filter(Boolean).join(', ');
+    }
+    name = name.trim().slice(0, 80);
+    if (!name) continue;
+    const latin = place ? latinName(r) : '';
+    all.push({
+      city: { name, lat, lng, ...(latin ? { nameLat: latin } : {}) },
+      label,
+      region,
+      imp: Number(r.importance) || 0,
+      here:
+        !!tripCountry &&
+        (a.country === countryText(tripCountry) || canonCountry(a.country || '') === tripCountry),
+    });
+  }
+  const towns = all.filter((h) => !h.region);
+  const out = [];
+  for (const h of (towns.length ? towns : all).sort((x, y) => y.here - x.here || y.imp - x.imp))
+    if (!out.some((o) => distanceKm(o.city.lat, o.city.lng, h.city.lat, h.city.lng) <= 10))
+      out.push(h);
+  // Unbedeutende Namensvettern (Weiler, Stadtviertel) neben einer richtigen Stadt weglassen
+  return out.filter((h) => h.imp >= out[0].imp - 0.25);
+}
 // Filter: Ort (Station) oder Sammelansicht (Alle, Favoriten, Mein Standort)
 const HERE_RADIUS_KM = 15;
 let hereLocating = false,
@@ -14452,7 +14716,7 @@ function restoreActsFilter() {
   const v = readJsonKey(ACTS_FILTER_KEY, isObj, {});
   if (v.trip !== tripActiveId() || v.day !== todayISO()) return;
   if (v.station !== (currentStationCity() || '')) return;
-  const city = typeof v.f === 'string' && places.some((p) => clean(p.name) === v.f);
+  const city = typeof v.f === 'string' && !!stationOf(v.f);
   if (!city && v.f !== '__here__') return;
   currentFilter = v.f;
   currentTypeFilter = typeof v.type === 'string' && v.type ? v.type : 'Alle';
@@ -14601,7 +14865,8 @@ function openActivityDialog(a) {
   const cities = [...new Set(places.map((p) => clean(p.name)))];
   if (a && a.topPlace && !cities.includes(a.topPlace)) cities.push(a.topPlace);
   sel.innerHTML = cities.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-  sel.value = a ? a.topPlace : filterCity() || cities[0] || '';
+  const city = filterCity();
+  sel.value = a ? a.topPlace : cities.includes(city) ? city : cities[0] || '';
   sel.disabled = !cities.length;
   document.getElementById('a-noplaces').hidden = !!cities.length;
   const typeSel = document.getElementById('a-type');
