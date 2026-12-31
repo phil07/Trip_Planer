@@ -11374,3 +11374,36 @@ t(
     assert.deepEqual(errors, []);
   },
 );
+
+t('Aktivitäten: spät antwortende Quelle bringt nahe Orte nach, aber nicht Hunderte', async () => {
+  await open();
+  await go('view-activities', 'Aktivitäten');
+  const n = await page.evaluate(async () => {
+    acts = [];
+    const p = places[0],
+      cat = CATS.find((c) => c.t === '🍣 Restaurant');
+    fetchPOIDetails = async (x) => ({ desc: x.title, imgUrl: null });
+    fetchRating = async () => null;
+    wikiCatQuery = async (l) =>
+      l === 'en' ? [{ title: 'Fernes Lokal', lat: p.hotelLat + 0.08, lng: p.hotelLng }] : [];
+    let answer;
+    osmRestoQuery = () => new Promise((r) => (answer = r)); // antwortet erst nach der Auswahl
+    const real = window.setTimeout;
+    window.setTimeout = (f, ms, ...a) => real(f, ms >= 3000 ? 50 : ms, ...a); // Wartezeit abkürzen
+    await loadCategory('Tokio', cat, true, 5);
+    const first = acts.length;
+    answer(
+      Array.from({ length: 120 }, (_, i) => ({
+        title: `Nahes Lokal ${String.fromCharCode(65 + (i % 26))}${i}`,
+        lat: p.hotelLat + 0.0003 * (i + 1),
+        lng: p.hotelLng,
+      })),
+    );
+    await new Promise((r) => real(r, 1500));
+    window.setTimeout = real;
+    return [first, acts.length];
+  });
+  assert.equal(n[0], 1);
+  assert.ok(n[1] > 1 && n[1] <= 6, `Einträge: ${n[1]}`);
+  assert.deepEqual(errors, []);
+});

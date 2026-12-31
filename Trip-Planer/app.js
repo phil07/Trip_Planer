@@ -4155,7 +4155,8 @@ async function loadCategory(
           ['Google Places', googlePlacesRestoQuery(q.lat, q.lng, wide ? 50000 : 10000)],
           ['OpenStreetMap', osmRestoQuery(q.lat, q.lng, wide ? 8000 : 2500)],
         );
-      let late = false;
+      let late = false,
+        lateLeft = Math.max(5, need);
       const running = sources.map(([name, p]) =>
         p
           .then(async (list) => {
@@ -4163,7 +4164,12 @@ async function loadCategory(
             addToPool(list, name);
             // Nachzügler nach der Auswahl: was näher liegt als das bisher Gezeigte, kommt sofort
             // dazu – sonst tauchte ein naher Ort erst beim nächsten Nachladen auf.
-            if (late && shownMaxKm) await takeNearest(Infinity, shownMaxKm);
+            // Höchstens noch einmal so viele wie bestellt: Ist das bisher Gezeigte weit weg, wären es sonst Hunderte.
+            if (late && shownMaxKm && lateLeft > 0) {
+              const n = lateLeft;
+              lateLeft = 0; // gleichzeitig antwortende Nachzügler teilen sich den Rest
+              lateLeft = n - (await takeNearest(n, shownMaxKm));
+            }
           })
           .catch((e) => console.warn(name + ' fehlgeschlagen:', cityKey, cat.t, e.message || e)),
       );
