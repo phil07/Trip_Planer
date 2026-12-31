@@ -2037,7 +2037,7 @@ function enrichActs() {
           !protectedAct(a) &&
           !famousAnyway(a) &&
           ((info.kinds || []).some((k) => NOT_SIGHT_KIND_RE.test(k)) ||
-            NOT_SIGHT_TITLE_RE.test(`${a.title} ${info.nameDe || ''}`))
+            notSightTitle(`${a.title} ${info.nameDe || ''}`))
         ) {
           acts = acts.filter((x) => x !== a);
           console.log(`  · entfernt (keine Sehenswürdigkeit): ${a.title}`);
@@ -2743,6 +2743,15 @@ const AI_TIP_KIND = {
 };
 const NOT_SIGHT_TITLE_RE =
   /\b(?:universit(?:y|ät|é|à)|college|hochschule|fachhochschule|high school|school|schule|gymnasium|gakuen|gakuin|daigaku|campus|hospital|krankenhaus|klinik|clinic|station|bahnhof|hauptbahnhof|haltestelle|bus terminal|busbahnhof|eki|stadium|stadion|arena|ballpark|championships?|meisterschaft(?:en)?|olympics|toll ?gate|mautstelle|interchange|expressway|highway|autobahn|airport|flughafen|city hall|rathaus|river|fluss|district|landkreis|bezirk|line|linie|bicycles?|cycles?|bikes?|rent-a-car|rental|shop|store|supermarket|convenience|pharmacy|apotheke|fahrrad|verleih|laden)\b|daigakk[oō]|universität|hochschule|^[^\s,]+, [^\s,]+$|大学|学園|学院|学校|高校|中学|小学|駅|病院|キャンパス/i;
+// Behörden und Ämter (Ministerium, Botschaft, Finanzamt, „Japan Meteorological Agency“) sind Büros.
+// Bleiben: Museen, Schlösser, ehemalige/historische Amtssitze (Former Hokkaidō Government Office),
+// Parlamente und Regierungsgebäude mit Aussicht (Tokyo Metropolitan Government Building, 東京都庁).
+const OFFICE_TITLE_RE =
+  /\b(?:ministry|agency|bureau|coast guard|embassy (?:of|in)|consulate(?:[- ]general)? (?:of|in)|(?:high|district|family|summary) court|supreme court of japan|police (?:department|station|headquarters)|fire (?:department|station)|(?:tax|ward|city|town|village|prefectural|patent|immigration|cabinet|prosecutors['’]?|prime minister['’]s|federal(?: \w+)?) office|cabinet secretariat|(?:metropolitan|prefectural|city) government(?! building)|botschaft|(?:general)?konsulat|wetterdienst|auswärtiges amt|polizei(?:präsidium|revier|station|wache)|feuerwache)\b|\b(?:embassy|consulate(?:[- ]general)?)\s*$|ministerium\b|(?:bundes|landes|finanz|patent|landrats|standes|bürger|ordnungs|personal|informations|hof|zoll)amt\b|(?:amts|land|verwaltungs|arbeits|sozial|ober)gericht\b|(?:庁|庁舎|省|役所|役場|大使館|領事館|裁判所|警察署|消防署|税務署|法務局|労働局|気象台)(?:\s|$)/i;
+const OFFICE_KEEP_RE =
+  /\b(?:museum|palace|palais|palast|schloss|castle|gardens?|park|former|old|historic(?:al)?|ehemalig\w*|alte[rsn]?)\b|\breichs[a-zäöüß]*ministerium|都庁|旧|博物館|資料館|記念館/i;
+const notSightTitle = (t) =>
+  NOT_SIGHT_TITLE_RE.test(t) || (OFFICE_TITLE_RE.test(t) && !OFFICE_KEEP_RE.test(t));
 // Wikipedia-Artikel über Ereignisse/Organisationen haben auch Koordinaten („Battle of Toba–Fushimi“)
 // Staudämme und Talsperren sind keine Ausflugsziele (kommen oft über die Wikipedia-Umkreissuche).
 // „Dam“ nur am Ende des Titels – „Dam Square“ in Amsterdam bleibt.
@@ -2969,7 +2978,7 @@ async function pruneFestActs() {
 const famousAnyway = (a) => (Array.isArray(a.badges) && a.badges.length > 0) || !!a.voyage;
 const nonSightByName = (a) =>
   a.type === '🏯 Sehenswürdigkeit' &&
-  NOT_SIGHT_TITLE_RE.test(`${a.title} ${a.titleDe || ''}`) &&
+  notSightTitle(`${a.title} ${a.titleDe || ''}`) &&
   !famousAnyway(a);
 function notASight(text, cat) {
   if (!text || (cat && cat.t !== '🏯 Sehenswürdigkeit')) return false;
@@ -3673,11 +3682,7 @@ async function sightNotable(p) {
   const srcs = p.srcs || [];
   if (p.voyage || srcs.includes('Wikivoyage') || srcs.includes('KI-Tipp'))
     return (p.notable = true);
-  if (
-    NOT_SIGHT_TITLE_RE.test(p.title) ||
-    EVENT_TITLE_RE.test(p.title) ||
-    DAM_TITLE_RE.test(p.title)
-  )
+  if (notSightTitle(p.title) || EVENT_TITLE_RE.test(p.title) || DAM_TITLE_RE.test(p.title))
     return (p.notable = false);
   // known: Wikidata-Eintrag mit Foto und Wikipedia-Artikel in irgendeiner Sprache (features/placesdata.js)
   if (p.known || (p.rate || 0) >= 6 || srcs.some((x) => /^Wikipedia/.test(x)))
@@ -3928,12 +3933,7 @@ async function loadCategory(
     async function addOne(p) {
       // Universität, Schule, Bahnhof … nur, wenn Wikivoyage sie als Sehenswürdigkeit führt
       // oder OpenTripMap sie als bekannt einstuft; Denkmalschutz prüft die Anreicherung.
-      if (
-        cat.t === '🏯 Sehenswürdigkeit' &&
-        !p.voyage &&
-        !(p.rate >= 3) &&
-        NOT_SIGHT_TITLE_RE.test(p.title)
-      )
+      if (cat.t === '🏯 Sehenswürdigkeit' && !p.voyage && !(p.rate >= 3) && notSightTitle(p.title))
         return false;
       const det = await fetchPOIDetails(p, areaName, cat);
       if (det.skip) {

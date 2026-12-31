@@ -1645,7 +1645,7 @@
       const skip =
         (typeof DAM_TITLE_RE !== 'undefined' && DAM_TITLE_RE.test(x.n)) ||
         (x.src === 'Wikipedia' &&
-          ((typeof NOT_SIGHT_TITLE_RE !== 'undefined' && NOT_SIGHT_TITLE_RE.test(x.n)) ||
+          ((typeof notSightTitle === 'function' && notSightTitle(x.n)) ||
             (typeof EVENT_TITLE_RE !== 'undefined' && EVENT_TITLE_RE.test(x.n)))) ||
         (typeof notASight === 'function' && notASight(x.d, { t: '🏯 Sehenswürdigkeit' }));
       if (!skip && !ideas.some((i) => sameName(i.n, x.n)) && !sameName(x.n, a.title)) ideas.push(x);
